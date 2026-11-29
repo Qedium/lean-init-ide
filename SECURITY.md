@@ -20,4 +20,4 @@ Please **do not** disclose unpatched security vulnerabilities in public GitHub I
 | --- | --- | --- |
 | `main` 分支与线上生产部署（`criticalthinking.de5.net` / `lean-init-ide.pages.dev`） | Supported / 受支持 | 持续接收安全修复与依赖更新 |
 | 历史旧提交或已归档分支 / Older commits & archived branches | Unsupported / 不支持 | 请升级至最新 `main` |
-| 实验性 `wasm64` 构建链（`scripts/patches/`、`spike-wasm64`） | Unsupported / 不支持 | 明确标注为实验功能，不面向生产环境承诺 SLA |
+| 实验性 `wasm64` 运行时（构建链在 `lean4-wasm`，本仓消费 `config/lean4-wasm64-runtime.json` 与 `src/lean-wasm64-*.ts`） | Unsupported / 不支持 | 明确标注为实验功能，不面向生产环境承诺 SLA |

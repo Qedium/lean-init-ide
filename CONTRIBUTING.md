@@ -4,6 +4,8 @@
 > [本地开发](docs/DEVELOPMENT.md)；工作流与分支保护见 [CI / CD 工作流地图](docs/CI.md)。
 > 排期与优先级统一登记在[路线图与公开待办 #74](https://github.com/lean-online/lean-init-ide/discussions/74)。
 
+简体中文 | [English](CONTRIBUTING.en.md)
+
 ## 先选一条路
 
 | 想做的事 | 去哪 |

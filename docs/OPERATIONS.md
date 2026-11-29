@@ -2,6 +2,8 @@
 **单一事实来源**：清单与源定义见 [lean4-runtime.json](../config/lean4-runtime.json) 与 [asset-sources.mjs](../src/asset-sources.mjs)，响应头见 [\_headers](../public/_headers)。
 **维护边界**：浏览器禁用 GitHub 源及镜像扁平结构等硬决策见 [DECISIONS.md](DECISIONS.md)；日常本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
+简体中文 | [English](OPERATIONS.en.md)
+
 # 部署与运维
 
 分发链路的设计见 [ARCHITECTURE](ARCHITECTURE.md)；本地命令与门禁见 [DEVELOPMENT](DEVELOPMENT.md)；
@@ -18,7 +20,7 @@ direct push main → Deploy · 应用（CI · 应用 → build + deploy + smoke�
 ```
 
 `Deploy · 应用` 只在 push `main`、且仓库变量 `CD_ENABLED=true` 时执行，其余情况自动跳过。
-它跑完整 `pnpm run build`（含约 102 MB 同源兜底副本，`build:web` 会省掉这一层），
+它跑完整 `pnpm run build`（含约 102 MiB（107 MB）同源兜底副本，`build:web` 会省掉这一层），
 用 `wrangler pages deploy` 推送，成功后立刻对新版本跑冒烟；失败重试 5 次（间隔 10 秒），
 仍是失败则整条流水线标红。运行时资产由独立仓库 [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm) 上传到 R2；应用 CI 与 Deploy 都不写 R2。换 `cacheKey` 后先传资产、再部署页面。
 
@@ -93,7 +95,7 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 | 速率 | 每 IP 每分钟 300 次 |
 | 动作 | 限流，返回 429 |
 
-单次加载 36 个分片，300 次/分钟留了约 8 倍余量，正常用户不会触发，但能挡住脚本刷取。
+单次冷加载约 34 个请求（30 个 4 MiB Range 分片 + 4 个整文件），300 次/分钟留了约 8 倍余量，正常用户不会触发，但能挡住脚本刷取。
 客户端也做了防放大：跨资产全局并发上限 6 条 Range 请求；命中 `429/503` 时按 `Retry-After`
 或指数退避 + 抖动等待，不再二分拆分，重试耗尽后直接换源。
 `/api/telemetry` 另外在 Function 内有单 IP 30 次/分钟的兜底，所以即使没有可用的 WAF 规则也不会被单个来源打满。
@@ -217,7 +219,7 @@ beacon（Pages 项目注入 + zone 注入），建议在面板只保留一个，
 用第三方优选 IP 工具定期更新 A 记录。代价是失去 Cloudflare 的 WAF / 缓存，需要自己补限流与证书。
 
 **方案 B**：国内反代或对象存储镜像。必须保持与主站同源，否则 Service Worker 缓存与 localStorage
-按 origin 隔离，换域名等于让用户重下约 102MB。
+按 origin 隔离，换域名等于让用户重下约 102 MiB。
 
 代码侧提供两个诊断工具，不改 DNS 也能判断问题在哪一段：
 

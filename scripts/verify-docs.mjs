@@ -24,7 +24,26 @@ const STALE_PHRASES = [
   '课程内容只能落在 Init 范围内',
   '尚未合并到主工作流；生产默认只加载 Init',
   '默认仍只加载 Init',
+  '单次加载 36 个分片',
+  'wasm32 4.35',
+  '4.35 的对象 key',
+  'Technical docs are currently in Chinese',
+  '约 75MB',
+  '~75 MB',
+  '5.7MB',
+  '5.7 MB',
+  '183 个模块',
+  '183 modules',
+  '26 个分片请求',
 ];
+
+const DOC_HEADER_MARKERS = {
+  zh: ['**何时读我**', '**单一事实来源**', '**维护边界**'],
+  en: ['**Read this when**', '**Single source of truth**', '**Maintenance boundary**'],
+};
+
+/** README 与文档索引需要与运行时版本、课时总数保持同步的文件。 */
+const SYNC_DOCS = ['README.md', 'README.zh-CN.md', 'docs/README.md', 'docs/README.en.md'];
 
 const stripCodeFences = (markdown) => markdown.replace(/```[\s\S]*?```/g, '');
 
@@ -47,7 +66,7 @@ const collectSubAgents = (dir, out) => {
 /** 收集受 Docs-as-Code 校验的活文档（相对路径，正斜杠，排除 docs/archive）。 */
 export const collectLiveDocs = (rootDir) => {
   const files = [];
-  for (const name of ['AGENTS.md', 'README.md', 'README.en.md']) {
+  for (const name of ['AGENTS.md', 'README.md', 'README.zh-CN.md']) {
     const full = resolve(rootDir, name);
     if (existsSync(full)) files.push(full);
   }
@@ -129,28 +148,33 @@ const extractHeaderWindow = (content) => {
 
 const checkWorkflowsParity = (rootDir, readDoc, errors) => {
   const wfDir = resolve(rootDir, '.github/workflows');
-  const ciDoc = readDoc('docs/CI.md');
-  if (!existsSync(wfDir) || ciDoc === null) return;
+  if (!existsSync(wfDir)) return;
 
   const actualWorkflows = readdirSync(wfDir)
     .filter((name) => /\.ya?ml$/.test(name))
     .sort();
-  const documentedWorkflows = [
-    ...new Set(
-      [...ciDoc.matchAll(/\.\.\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/g)].map(
-        (match) => match[1],
-      ),
-    ),
-  ].sort();
 
-  for (const wf of actualWorkflows) {
-    if (!documentedWorkflows.includes(wf)) {
-      errors.push(`docs/CI.md: 缺少工作流登记 (${wf})`);
+  for (const doc of ['docs/CI.md', 'docs/CI.en.md']) {
+    const ciDoc = readDoc(doc);
+    if (ciDoc === null) continue;
+
+    const documentedWorkflows = [
+      ...new Set(
+        [...ciDoc.matchAll(/\.\.\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/g)].map(
+          (match) => match[1],
+        ),
+      ),
+    ].sort();
+
+    for (const wf of actualWorkflows) {
+      if (!documentedWorkflows.includes(wf)) {
+        errors.push(`${doc}: 缺少工作流登记 (${wf})`);
+      }
     }
-  }
-  for (const wf of documentedWorkflows) {
-    if (!actualWorkflows.includes(wf)) {
-      errors.push(`docs/CI.md: 引用了已不存在的工作流 (${wf})`);
+    for (const wf of documentedWorkflows) {
+      if (!actualWorkflows.includes(wf)) {
+        errors.push(`${doc}: 引用了已不存在的工作流 (${wf})`);
+      }
     }
   }
 };
@@ -163,7 +187,7 @@ const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
     const manifest = JSON.parse(readFileSync(runtimePath, 'utf8'));
     const version = /\b(\d+\.\d+\.\d+)\b/.exec(manifest.runtime ?? '')?.[1];
     if (version) {
-      for (const file of ['README.md', 'README.en.md', 'docs/README.md']) {
+      for (const file of SYNC_DOCS) {
         const text = readDoc(file);
         if (text !== null && !text.includes(version)) {
           errors.push(`${file}: 未与 config/lean4-runtime.json 版本 ${version} 同步`);
@@ -178,7 +202,7 @@ const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
     const lessonCount = (catalog.match(/slug:\s*'[^']+'/g) ?? []).length;
     if (lessonCount > 0) {
       const needle = String(lessonCount);
-      for (const file of ['README.md', 'README.en.md', 'docs/README.md']) {
+      for (const file of SYNC_DOCS) {
         const text = readDoc(file);
         if (text !== null && !text.includes(needle)) {
           errors.push(`${file}: 未体现当前课程总数 ${lessonCount}`);
@@ -229,7 +253,8 @@ export const verifyDocs = (rootDir) => {
 
     if (relFile.startsWith('docs/') && relFile.endsWith('.md')) {
       const headerWindow = extractHeaderWindow(content);
-      for (const marker of ['**何时读我**', '**单一事实来源**', '**维护边界**']) {
+      const markers = relFile.endsWith('.en.md') ? DOC_HEADER_MARKERS.en : DOC_HEADER_MARKERS.zh;
+      for (const marker of markers) {
         if (!headerWindow.includes(marker)) {
           errors.push(`${relFile}: 顶部缺少 AI 定位头标记 ${marker}`);
         }

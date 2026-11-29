@@ -1,0 +1,63 @@
+**Read this when**: you are modifying `.github/workflows/`, changing change-classification rules, PR check tiers, branch-protection required checks, or production deployment/inspection triggers.
+**Single source of truth**: change-classification logic lives in [detect-changes.mjs](../scripts/detect-changes.mjs); each workflow implementation lives in `.github/workflows/*.yml`.
+**Maintenance boundary**: this document only covers this repository's GitHub Actions workflows, trigger matrix and secrets; the document list and workflow filenames must stay strictly 1:1 (enforced by `verify:docs`). Runtime build workflows live in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm).
+
+[简体中文](CI.md) | English
+
+# CI / CD workflow map
+
+Actions workflows are divided by responsibility: app CI / PR refresh, security scanning, production
+deployment, production inspection, and PR branch cleanup. Names consistently use the prefixes
+`CI ·` / `Security ·` / `Deploy ·` / `Smoke ·` / `Cleanup ·`, and `run-name` marks the branch or action so
+similar runs do not get mixed up.
+
+| Workflow | Trigger | Purpose | Output / impact |
+| --- | --- | --- | --- |
+| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only runs the 5-second `docs-check`, workflows run `actionlint`, lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui`, runtime-consumption/gateway changes run the full suite; plus `static` (including `verify:docs`) / `test` / `build` / `audit` | PR check results; no deployment |
+| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (CI/gate paths), manual | When `main` upgrades CI/gate configuration or scripts, automatically merges the latest `main` into open same-repo PRs that are not yet synced and triggers the new `CI · 应用` (comments on conflicts) | In-flight PR branches and latest CI status |
+| [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`, manual | First decides the source and `deployable`: skips non-deployable changes; PR merges build, deploy and smoke directly; direct pushes reuse `CI · 应用` first, then deploy | Production site |
+| [pr-cleanup.yml](../.github/workflows/pr-cleanup.yml) `Cleanup · 自动删除已合并 PR 分支` | `pull_request` (`closed`) | Automatically cleans up temporary source branches after same-repo PR merges (skips `main`, `release/*`, `spike/*`), a second safeguard alongside `delete_branch_on_merge` | Clean branch list |
+| [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | daily 01:00 UTC, manual | Inspects the home page, COOP/COEP, `sw.js`, `/cdn/` Range, and allow-list 404s | Read-only |
+| [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`, every Monday 03:17 UTC, manual | `javascript-typescript` SAST static security analysis and SARIF upload | GitHub Security alerts |
+| [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | branch-protection changes, push `main`, every Monday 04:23 UTC, manual | OpenSSF supply-chain security scoring, result publication and SARIF upload | OpenSSF Scorecard / SARIF |
+
+> The externally required checks of `CI · 应用` are fixed as: `static` / `test` / `build` /
+> `浏览器端到端` / `audit` (plus `changes` / `docs-check` / `actionlint`). Docs-only changes run `changes` +
+> the 5-second `docs-check` (without `pnpm install`); `浏览器端到端` aggregates `e2e-ui`, `e2e-smoke`,
+> `e2e-lessons-full` and `e2e-lessons-changed`. Internal job changes do not affect branch protection.
+
+## Naming and trigger conventions
+
+- The app CI workflow is only called `CI · 应用`. The compiler builds, stack patches, five-layer
+  consistency gates and R2 / ModelScope upload workflows for Lean wasm32 and the wasm64 soft fork (both
+  based on 4.36.0) have moved to [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm).
+- `delete_branch_on_merge` and `pr-cleanup.yml` ensure temporary branches are cleaned after PR merges;
+  `main` protection uses `strict: false` + `ci-refresh-open-prs.yml` + the `changes` gate-freshness hard
+  check (see [DECISIONS](DECISIONS.en.md#adr-04)). Day-to-day parallel PRs do not need to re-run for
+  unrelated commits, but once the gate is upgraded every in-flight PR must pass the new CI.
+
+> Before merging, the PR's `CI · 应用` must be fully green. **Day-to-day changes do not need heavy local
+> E2E** — push a branch and open a PR, and GitHub Actions verifies it automatically. A direct push to
+> `main` reuses `CI · 应用` before deploying.
+
+## Secrets / Variables
+
+| Name | Purpose |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages deployment (`deploy.yml`) |
+| `CD_ENABLED` | When `true`, `Deploy · 应用` runs on pushes to `main` |
+
+## Common operations
+
+```bash
+# Manually deploy the current main (usually triggered automatically by push main)
+gh workflow run deploy.yml
+
+# Production inspection (defaults to pages.dev; datacenter IPs are not blocked by custom-domain bot rules)
+gh workflow run smoke.yml
+```
+
+- Old runs can be filtered by workflow on the Actions page; do not delete historical releases, to keep
+  external links traceable.
+- After a runtime release or extension-pack update, sync the `config/` manifests in this repository and
+  re-run `pnpm run patch:lsp && pnpm install --no-frozen-lockfile` locally.

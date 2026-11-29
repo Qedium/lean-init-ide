@@ -21,7 +21,7 @@ const makeFixture = (files) => {
     'src/i18n/AGENTS.md': '# i18n AGENTS\n',
     'README.md':
       '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n\n```bash\npnpm run lint\n```\n\n## 文档\n',
-    'README.en.md': '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n\n## Docs\n',
+    'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n\n## 文档\n',
     'docs/CI.md':
       '**何时读我**：CI\n**单一事实来源**：[ci.yml](../.github/workflows/ci.yml)\n**维护边界**：CI\n\n# CI\n',
     'docs/README.md':
@@ -75,8 +75,8 @@ describe('verify-docs 文档不变量门禁', () => {
     const relaxedRoot = makeFixture({
       'AGENTS.md': Array.from({ length: 140 }, (_, i) => `line ${i}`).join('\n'),
       'src/i18n/AGENTS.md': Array.from({ length: 90 }, (_, i) => `line ${i}`).join('\n'),
-      'README.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n\n## 文档\n\n## 致谢\n',
-      'README.en.md': '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n',
+      'README.md': '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n\n## Docs\n\n## Thanks\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n',
       'docs/LATE_HEADER.md': [
         '# Title',
         ...Array.from({ length: 14 }, () => ''),
@@ -99,5 +99,27 @@ describe('verify-docs 文档不变量门禁', () => {
     expect(errors.some((e) => e.includes('AGENTS.md 超出上限'))).toBe(true);
     expect(errors.some((e) => e.includes('src/i18n/AGENTS.md 超出上限'))).toBe(true);
     expect(errors.some((e) => e.includes('docs/NO_HEADER.md'))).toBe(true);
+  });
+
+  it('英文文档使用英文定位头，并校验英文 CI 工作流登记', () => {
+    const okRoot = makeFixture({
+      'docs/EN_OK.en.md':
+        '**Read this when**: test\n**Single source of truth**: test\n**Maintenance boundary**: test\n\n## Overview\n',
+      'docs/CI.en.md':
+        '**Read this when**: CI\n**Single source of truth**: [ci.yml](../.github/workflows/ci.yml)\n**Maintenance boundary**: CI\n\n# CI\n',
+    });
+    expect(verifyDocs(okRoot)).toEqual([]);
+
+    const badRoot = makeFixture({
+      'docs/EN_BAD.en.md':
+        '**何时读我**：test\n**单一事实来源**：test\n**维护边界**：test\n\n## Overview\n',
+      'docs/CI.en.md':
+        '**Read this when**: CI\n**Single source of truth**: CI\n**Maintenance boundary**: CI\n\n# CI\n',
+      '.github/workflows/deploy.yml': 'name: Deploy\n',
+    });
+    const errors = verifyDocs(badRoot);
+    expect(errors.some((e) => e.includes('docs/EN_BAD.en.md'))).toBe(true);
+    expect(errors.some((e) => e.includes('docs/CI.en.md') && e.includes('deploy.yml'))).toBe(true);
+    expect(errors.some((e) => e.includes('docs/CI.en.md') && e.includes('ci.yml'))).toBe(true);
   });
 });

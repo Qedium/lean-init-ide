@@ -33,7 +33,7 @@ body:
     attributes:
       label: 运行时版本与 cacheKey
       description: 控制台会打印清单里的版本与 cacheKey，用于判断是不是资产版本问题
-      placeholder: Lean 4.35.0 / zff98dcf5
+      placeholder: Lean 4.36.0 / z5ea18057
 
   - type: dropdown
     id: source

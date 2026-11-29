@@ -2,6 +2,8 @@
 **单一事实来源**：架构约束总图见 [AGENTS.md](../AGENTS.md)，具体配置以 `config/`、`.github/workflows/` 为准。
 **维护边界**：每条 ADR 只用三句话写清「决定 / 原因 / 禁止回退的替代方案」；新增重大决策追加编号，不随意删除旧 ADR。
 
+简体中文 | [English](DECISIONS.en.md)
+
 # 架构决策记录（ADR）
 
 ## ADR-01：浏览器侧绝不直接请求 GitHub Release {#adr-01}
@@ -42,6 +44,6 @@
 
 ## ADR-07：`wasm32` 极简 Mathlib 战术子集可选扩展受严格内存预算约束 {#adr-07}
 
-- **决定**：在 `lean4-wasm` 先使用 `mathlib-slice.ts` 实测 `Mathlib.Tactic.Ring` / `Tauto` 等最小闭包的模块数与解压体积，仅当在 1 GiB 线性内存安全预算内（解压后 `<= 150–200 MB`）才编译 32 位 `.olean` 可选扩展包，并在前端启用更严格的 `MemoryGuard`（低内存/移动端禁用、75% 空闲软回收）。
+- **决定**：`wasm32` Mathlib 扩展目前未发布；若在 `lean4-wasm` 用 `mathlib-slice.ts` 实测 `Mathlib.Tactic.Ring` / `Tauto` 等最小闭包的模块数与解压体积，仅当在 1 GiB 线性内存安全预算内（解压后 `<= 150–200 MB`）才编译 32 位 `.olean` 可选扩展包，并在前端启用更严格的 `MemoryGuard`（低内存/移动端禁用、75% 空闲软回收）。当前已发布的 Mathlib 教学子集仅随实验性 wasm64 提供。
 - **原因**：`wasm32` 受限于浏览器单页 1–2 GiB 线性内存上限，若不加裁切与硬性内存守卫直接挂载大包会触发 OOM 标签页崩溃。
 - **禁止回退的方案**：禁止未测算闭合体积就在 `wasm32` 打包全量 Mathlib，或绕过 `MemoryGuard` 在低内存设备开放大扩展包。

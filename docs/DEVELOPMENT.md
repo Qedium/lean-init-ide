@@ -2,6 +2,8 @@
 **单一事实来源**：脚本命令定义见 [package.json](../package.json)，CI 分档矩阵见 [CI.md](CI.md)。
 **维护边界**：不重复抄写 CI 分档表；课程编写细节转读 [src/i18n/AGENTS.md](../src/i18n/AGENTS.md)，脚本规范转读 [scripts/AGENTS.md](../scripts/AGENTS.md)。
 
+简体中文 | [English](DEVELOPMENT.en.md)
+
 # 本地开发
 
 项目定位见 [README](../README.md)；分发链路见 [ARCHITECTURE](ARCHITECTURE.md)；
@@ -103,7 +105,7 @@ CI 按改动类型自动分档（纯文档、纯工作流、仅单测、增量�
 - `v0.2.0`：新增「认识 Lean」导论课（共 9 节）、课程进度记忆与首页继续学习入口、LSP 语义补全与 Lean Unicode 缩写（`\to`、`\forall`）；补齐 CSP / Referrer-Policy / Permissions-Policy、favicon、robots/sitemap 等合规与门面。
 - `v0.1.1`：第一课的 `rfl` 代码块改为可见输出；README 回归项目介绍，技术文档移入 `docs/`。
 - `v0.1.0`：首个公开版本（8 节入门课、启动链路指标、低内存策略、隐私说明、国内源诊断）。
-- 英文 README 属于纯文档，不单独发版，随下一个版本发布。
+- README 与 docs 的中英双语版本属于纯文档，不单独发版，随下一个版本发布。
 
 `main` 上每次推送都会由 CI 部署；正式版本额外打 tag，便于回滚与对外引用。
 回滚方式见 [OPERATIONS](OPERATIONS.md#部署与冒烟)；运行时资产由清单里的 `cacheKey` 决定，回滚页面不会改动 R2 对象。

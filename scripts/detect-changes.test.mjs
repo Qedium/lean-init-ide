@@ -37,7 +37,8 @@ describe('CI 变更分类', () => {
   it('纯文档改动不进 install / build / e2e，也不触发部署', () => {
     const result = flags([
       'docs/ARCHITECTURE.md',
-      'README.en.md',
+      'docs/ARCHITECTURE.en.md',
+      'README.zh-CN.md',
       'AGENTS.md',
       'src/i18n/AGENTS.md',
       'scripts/AGENTS.md',

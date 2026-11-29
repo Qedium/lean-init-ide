@@ -2,9 +2,11 @@
 **单一事实来源**：资产源与清单见 [asset-sources.mjs](../src/asset-sources.mjs) 与 [lean4-runtime.json](../config/lean4-runtime.json)。
 **维护边界**：不写本地命令清单（见 [DEVELOPMENT](DEVELOPMENT.md)）或 CI 工作流（见 [CI](CI.md)）；设计权衡与禁用方案见 [DECISIONS](DECISIONS.md)。
 
+简体中文 | [English](ARCHITECTURE.en.md)
+
 # 架构与运行时分发
 
-这份文档讲「它是怎么跑起来的」：三层边界、主要数据流，以及约 102MB 运行时如何到达浏览器。
+这份文档讲「它是怎么跑起来的」：三层边界、主要数据流，以及约 102 MiB（107 MB）运行时如何到达浏览器。
 
 项目定位与使用方式见 [README](../README.md)；本地开发与门禁见 [DEVELOPMENT](DEVELOPMENT.md)；
 部署、指标与排查见 [OPERATIONS](OPERATIONS.md)；CI 工作流地图见 [CI](CI.md)。
@@ -21,7 +23,7 @@
          LSP over postMessage：诊断、悬停、补全、跳转定义、$/lean/plainGoal
           ↓
 资产层   Service Worker → /cdn/<key> → Pages Functions → R2
-         4MB 分片并行下载 → SHA-256 校验 → zstd 解码 → 回退镜像/同源静态副本
+         4 MiB 分片并行下载 → SHA-256 校验 → zstd 解码 → 回退镜像/同源静态副本
 ```
 
 三条主要数据流：
@@ -32,18 +34,18 @@
 
 ## 运行时分发（同源 R2 网关）
 
-约 102MB 的 Lean 4.36.0 Init 资产放在 R2 桶 `lean4-ide-releases`。
+约 102 MiB（107 MB）的 Lean 4.36.0 Init 资产放在 R2 桶 `lean4-ide-releases`。
 浏览器**只请求站点自己的域名**：Pages Functions 的 `/cdn/<key>` 通过 R2 binding
 在 Cloudflare 内网读取对象，不需要公网 R2 自定义域、不需要证书/DNS、不需要跨源 CORS。
 
-- **主源**：同源 `/cdn/` 网关，支持 Range；Service Worker 按 4MB 分片并行下载后组装成同源响应。
+- **主源**：同源 `/cdn/` 网关，支持 Range；Service Worker 按 4 MiB 分片并行下载后组装成同源响应。
   跨资产共享全局在途请求上限（6 条）；遇到 `429/503` 时按 `Retry-After` 或指数退避 + 抖动等待，
   且**禁止二分拆分**——限流窗口内拆分会把一次失败放大成数十次请求，改为快速失败交给下一源。
 - **回退**：网关不可用 → 魔搭镜像（配置且可用时）→ 同源 `dist/wasm-lean4/` 全量请求。
   清单里的 `fallback`（GitHub Release）只作可选归档与构建期参考（`fetch:assets` 拉上游 gzip）：
   Release 下载不带 CORS 响应头且在 COOP/COEP 下会被拦截，**浏览器端无 Release 回退源**；
   发版流水线不配置 `RELEASE_TOKEN` 也不会影响线上主源 R2（`/cdn/`）与魔搭镜像。
-- **版本键**：4.35 的对象 key 带 `wasm-lean4/4.36.0/` 前缀；URL 仍带 `?r=<cacheKey>` 绕开旧缓存
+- **版本键**：4.36.0 的对象 key 带 `wasm-lean4/4.36.0/` 前缀；URL 仍带 `?r=<cacheKey>` 绕开旧缓存
   （`config/lean4-runtime.json`）。实验性 wasm64（`config/lean4-wasm64-runtime.json`，前缀 `wasm-lean4/4.36.0-wasm64/`）
   共用同一个 `/cdn/` Pages Function 与 R2 / 魔搭分发路径，仅在用户手动切换时加载，默认仍是 wasm32。
 - **完整性**：清单固定每个资产的字节数与 SHA-256；构建期下载、SW 组装、上传前后分别校验。
@@ -51,11 +53,12 @@
 
 Init 与 wasm 以 zstd（level 19）重新压缩，运行时从 136.45 MiB 降到约 102 MiB；
 worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压后的字节与上游 gzip 完全一致。
-一次完整加载约产生 26 个分片请求（约 102 MiB ÷ 4 MiB）。没有缓存时全部回源，命中缓存后重复访问的成本接近零。
+一次完整冷加载约产生 34 个请求：30 个 4 MiB Range 分片（7 个可 Range 资产）+ 4 个整文件请求（清单、worker 与索引）。
+没有缓存时全部回源，命中缓存后重复访问的成本接近零。
 
 ### 运行时缓存的归属
 
-约 102MB 的「持久缓存」不在 Service Worker 层：
+约 102 MiB 的「持久缓存」不在 Service Worker 层：
 
 - `src/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 Blob 后直接返回内存中的
   `Response`。SW 的 CacheStorage 只存 `?source=` 强制源偏好（`lean-source`），不缓存资产字节。

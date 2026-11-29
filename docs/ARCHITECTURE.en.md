@@ -1,0 +1,146 @@
+**Read this when**: you want to understand the decoupled application / language / asset layers, the Service Worker and R2 gateway flow, or where CacheStorage ownership lives.
+**Single source of truth**: asset sources and manifests are defined in [asset-sources.mjs](../src/asset-sources.mjs) and [lean4-runtime.json](../config/lean4-runtime.json).
+**Maintenance boundary**: this document does not list local commands (see [DEVELOPMENT](DEVELOPMENT.en.md)) or CI workflows (see [CI](CI.en.md)); design trade-offs and forbidden alternatives live in [DECISIONS](DECISIONS.en.md).
+
+[简体中文](ARCHITECTURE.md) | English
+
+# Architecture and runtime distribution
+
+This document explains how the app runs: the three-layer boundary, the main data flows, and how an
+approximately 102 MiB runtime reaches the browser.
+
+For the project positioning and usage, see the [README](../README.md); for local development and gates,
+see [DEVELOPMENT](DEVELOPMENT.en.md); for deployment, telemetry and troubleshooting, see
+[OPERATIONS](OPERATIONS.en.md); for the CI workflow map, see [CI](CI.en.md).
+
+## Three-layer architecture
+
+Each layer talks to the others only through a narrow interface:
+
+```
+Application layer   src/main.ts → views/ → components/lean-panel.ts
+                    Routing, i18n, theming; render functions return strings, bind* attaches events
+                    ↓
+Language layer      Monaco editor + @wasm-idle/lsp (Lean 4.36.0 inside a Web Worker)
+                    LSP over postMessage: diagnostics, hover, completion, go-to-definition, $/lean/plainGoal
+                    ↓
+Asset layer         Service Worker → /cdn/<key> → Pages Functions → R2
+                    4 MiB range downloads in parallel → SHA-256 verification → zstd decode → mirror/static fallback
+```
+
+Three main data flows:
+
+1. **Editing**: user input → Monaco model → `didChange` (350 ms debounce) → LSP → `publishDiagnostics` → editor markers and panel
+2. **Cursor**: `onDidChangeCursorPosition` → `$/lean/plainGoal` (250 ms debounce) → goal panel
+3. **Startup**: register the Service Worker → download 11 assets in ranges → verify each one → zstd decode → initialize LSP → `didOpen`
+
+## Runtime distribution (same-origin R2 gateway)
+
+The roughly 102 MiB Lean 4.36.0 Init assets live in the R2 bucket `lean4-ide-releases`.
+The browser **only requests the site's own domain**: the Pages Functions `/cdn/<key>` route reads objects
+through the R2 binding inside Cloudflare's network, so no public R2 custom domain, certificate, DNS or
+cross-origin CORS is required.
+
+- **Primary source**: the same-origin `/cdn/` gateway, with Range support; the Service Worker downloads
+  assets in 4 MiB ranges in parallel and assembles a same-origin response. Range requests across all
+  assets share a global in-flight cap (6); on `429/503` the client waits according to `Retry-After` or an
+  exponential backoff with jitter, and **never splits a range further** — splitting inside a rate-limit
+  window turns one failure into dozens of requests, so it fails fast and moves to the next source.
+- **Fallback**: if the gateway is unavailable → the ModelScope mirror (when configured and reachable) →
+  the full request against the same-origin `dist/wasm-lean4/` copy. The manifest's `fallback` (GitHub
+  Release) is only an optional archive and build-time reference (`fetch:assets` pulls the upstream gzip):
+  Release downloads do not carry CORS headers and are blocked under COOP/COEP, so **browsers have no
+  Release fallback source**; a release pipeline without `RELEASE_TOKEN` does not affect the primary R2
+  `/cdn/` source or the ModelScope mirror.
+- **Version key**: 4.36.0 object keys carry the `wasm-lean4/4.36.0/` prefix; URLs still carry
+  `?r=<cacheKey>` to bypass stale caches (`config/lean4-runtime.json`). The experimental wasm64 runtime
+  (`config/lean4-wasm64-runtime.json`, prefix `wasm-lean4/4.36.0-wasm64/`) shares the same `/cdn/` Pages
+  Function and the R2 / ModelScope distribution path; it only loads when the user switches manually, and
+  wasm32 remains the default.
+- **Integrity**: the manifest pins each asset's byte count and SHA-256; verification happens at build-time
+  download, Service Worker assembly, and before/after upload.
+- **Single entry point**: `criticalthinking.de5.net` is the Pages custom domain, so pages and `/cdn/`
+  assets share one connection; `*.pages.dev` is only a fallback.
+
+Init and wasm are recompressed with zstd (level 19), shrinking the runtime from 136.45 MiB to about
+102 MiB; at worker startup the same-origin wasm decoder in `public/vendor/zstddec.mjs` decompresses it,
+and the decompressed bytes match the upstream gzip byte-for-byte.
+A full cold load makes about 34 requests: 30 4 MiB range requests (the 7 range-capable assets) plus 4
+whole-file requests (manifest, worker and indexes). Everything hits the origin on a cold cache; after the
+cache is warm, repeat visits cost almost nothing.
+
+### Runtime cache ownership
+
+The roughly 102 MiB "persistent cache" does not live in the Service Worker layer:
+
+- Every chunk and whole-file request in `src/sw.ts` explicitly uses `cache: 'no-store'` and returns an
+  in-memory `Response` assembled from Blobs. The Service Worker's CacheStorage only stores the
+  `?source=` forced-source preference (`lean-source`); it does not cache asset bytes.
+- The wasm32 runtime cache is managed by `@wasm-idle/core` (through the `persistentCache` passed by
+  `src/components/lean-panel.ts`) and lives in CacheStorage under
+  `wasm-idle-assets-v1:<namespace>`; IndexedDB stores only metadata, and a missing body counts as a cache
+  miss. The budget is tiered by device: 512 MiB standard, 128 MiB low-memory (`src/device.ts`).
+- The experimental wasm64 runtime writes CacheStorage directly from `src/lean-wasm64-runtime.ts` under
+  `wasm-idle-assets-v1:wasm64:<cacheKey>`; hits are still verified per asset by byte count and SHA-256.
+- The cleanup entry point is `clearRuntimeCache` in `src/runtime-cache.ts` (the settings panel's "clear
+  runtime cache" and `?fresh`); it deletes only the `wasm-idle-assets-v1:` prefix and keeps site
+  preferences.
+
+When debugging cache issues, look at `wasm-idle-assets-v1:*`; do not assume `sw.js` caches large files.
+
+Access control, rate limiting and asset maintenance are covered in [OPERATIONS](OPERATIONS.en.md).
+
+### Experimental wasm64
+
+- A separate manifest, `config/lean4-wasm64-runtime.json`, with the asset prefix
+  `wasm-lean4/4.36.0-wasm64/`; it shares the `/cdn/` gateway, R2 bucket and ModelScope mirror with
+  wasm32. wasm32 is still loaded by default.
+- `src/lean-wasm64-runtime.ts` verifies each asset's byte count and SHA-256, decompresses zstd and checks
+  the decompression receipt; each source has a 60-minute budget by default, with fallback in the order
+  ModelScope / same-origin `/cdn/`.
+- LSP is managed by `src/lean-wasm64-supervisor.ts`: a bootstrap process negotiates initialize
+  capabilities, and file processes own documents. Each process gets a Worker, and stdin uses a
+  SharedArrayBuffer ring buffer.
+- When a FileWorker requests a restart with exit code 2, initialize + didOpen are replayed; repeatedly
+  exiting within 15 seconds of startup triggers restart-storm protection, preventing an endless reload of
+  hundreds of MiB of libraries.
+- wasm64 loads Init by default and supports mounting the `Std / Lean` and `Mathlib` teaching-subset
+  extensions on demand; lessons that require `Batteries` (wasm64 does not ship a Batteries pack yet)
+  automatically fall back to wasm32.
+
+## Directory layout
+
+```
+src/
+  main.ts            App shell: routing, language and theme switching
+  sw.ts              Range chunk Service Worker (compiled to public/sw.js)
+  cdn-range.ts       Range header parsing (shared with Pages Functions)
+  asset-sources.mjs  Asset source resolution (shared by Node / SW / Functions)
+  asset-source.ts    Page-side ?source= forced-source switch
+  telemetry.ts       Startup-chain metrics and error reporting (sendBeacon)
+  device.ts          Device tiers: cache budget and auto-start policy
+  i18n/              Chinese/English dictionaries and message lookup
+  theme.ts           Light / dark / follow-system
+  views/             Landing page, lesson pages, playground
+  components/        Reusable Lean editor panel
+  lean-language.ts   Lean syntax highlighting and language configuration
+functions/
+  cdn/[[path]].ts    Same-origin R2 gateway (Range / 206 / allow-list)
+  api/telemetry.ts   Runtime telemetry receiver (validate, then write logs / Analytics Engine)
+public/
+  wasm-lean4/        Same-origin static fallback copy (downloaded/recompressed at build time, not committed)
+  vendor/zstddec.mjs Same-origin zstd wasm decoder (loaded dynamically by the worker)
+  _routes.json       Only /cdn/* and /api/telemetry go through Functions
+config/
+  lean4-runtime.json Asset manifest, byte counts/SHA-256, primary source and optional archive reference, cache key
+scripts/             Asset download/upload, LSP patches, manifest and artifact verification, production smoke tests
+wrangler.toml        Pages project configuration and R2 binding
+```
+
+The repository does not keep generated JS artifacts: `src/sw.ts` is compiled to `public/sw.js` by
+`pnpm run build:sw` (not committed); `sitemap.xml` and `robots.txt` are written into `dist/` by
+`scripts/generate-seo.mjs` only during a build. Routes come directly from `allStaticRoutes` in
+`src/prerender.ts`, and the lesson data source remains `src/i18n/*.ts`.
+`config/lean4-runtime.json` is the only asset manifest: `assets` are the Init runtime required for
+startup, while `extensions` (Std / Batteries) only register indexes and chunks so the editor can download
+them on demand and mount them into the same Lean process.

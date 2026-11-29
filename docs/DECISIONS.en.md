@@ -1,0 +1,49 @@
+**Read this when**: you need to understand why the current system is designed this way, or you are about to replace the underlying distribution, cache, CI or runtime architecture.
+**Single source of truth**: the architecture-constraint map lives in [AGENTS.md](../AGENTS.md); concrete configuration is defined by `config/` and `.github/workflows/`.
+**Maintenance boundary**: each ADR uses only three sentences for "decision / reason / forbidden alternative"; append a new number for a new major decision and never delete old ADRs casually.
+
+[简体中文](DECISIONS.md) | English
+
+# Architecture decision records (ADR)
+
+## ADR-01: The browser must never request GitHub Releases directly {#adr-01}
+
+- **Decision**: the front end, Service Worker and browser-facing docs may only fetch runtime assets through the same-origin `/cdn/` gateway or the ModelScope mirror. GitHub Releases are only an optional archive and build-time reference (browsers have no Release fallback; a pipeline without `RELEASE_TOKEN` does not affect the primary R2 source or the ModelScope mirror).
+- **Reason**: GitHub Release download 302 redirect chains do not return CORS response headers, so they are always blocked under the site's mandatory `COOP + COEP (require-corp)` cross-origin isolation.
+- **Forbidden alternative**: never restore a browser-facing `github` / `raw.githubusercontent.com` direct path in the front-end source selector, the `sw.ts` fallback chain or CSP `connect-src`.
+
+## ADR-02: The ModelScope mirror uses a flat directory layout {#adr-02}
+
+- **Decision**: the ModelScope dataset mirror (upload script maintained in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) and consumed by [src/asset-sources.mjs](../src/asset-sources.mjs)) uses a flat `<prefix>/<asset.name>` layout for both base assets and extension packs, not R2's subdirectory tree.
+- **Reason**: the ModelScope dataset repository is primarily pulled by a single path, and `addMirror` in `src/asset-sources.mjs` builds direct links as `${prefix}/${asset.name}`; mixing in `extensions/<id>/` subdirectories makes upload and download paths diverge and return 404.
+- **Forbidden alternative**: never have the upload script write `asset.key` verbatim into multi-level `extensions/<id>/` ModelScope subdirectories while the front end still builds flat URLs.
+
+## ADR-03: A patched wasm64 build must compile its `.olean` files from the same source tree {#adr-03}
+
+- **Decision**: whenever the [lean4-wasm soft-fork source](https://github.com/lean-online/lean4-wasm/tree/wasm64-v4.36.0/src) changes signatures or exports in `.lean` kernel or tactic sources (such as `WHNF.lean` or `Simp/Main.lean`), `.olean` files must be compiled from the same patched source tree (with the same `LEAN_GITHASH` and `USE_GMP=ON`).
+- **Reason**: tests have shown that after signature changes such as `simpLoop.visitPreContinue`, mixing in official unpatched `.olean` files causes link-symbol or runtime-structure mismatches.
+- **Forbidden alternative**: never use `continue-on-error: true` to mask failures such as `lake exe cache get` just to skip the compile step and put unpatched `.olean` files directly into an extension pack.
+
+## ADR-04: Use automatic refresh + freshness validation instead of GitHub `strict: true` {#adr-04}
+
+- **Decision**: keep `main` branch protection at `strict: false`, but use [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) to automatically merge `main` into all open same-repo PRs and re-run the new CI whenever CI/gates are upgraded, and use the built-in gate-freshness hard check in [ci.yml](../.github/workflows/ci.yml) to block unsynced commits.
+- **Reason**: under high-frequency concurrent development, `strict: true` makes unrelated PRs re-run 10-minute E2E suites in a chain; `strict: false` alone cannot prevent an old PR from merging with a stale-gate green light.
+- **Forbidden alternative**: never remove `ci-refresh-open-prs.yml` or the latest-gate-ancestor check inside `changes` while turning off `strict: true`.
+
+## ADR-05: All logic files are bound by `max-lines` and the Vitest coverage allow-list {#adr-05}
+
+- **Decision**: business, view and runtime logic files must stay modular and within controlled size limits, and must be included in `vitest.config.ts` coverage accounting; `coverage.exclude` may only keep a whitelist of pure entry points or tool configuration that cannot be unit-tested, and must not become a trash bin for avoiding tests.
+- **Reason**: once thousand-line files (such as the assembly component before it was split) are excluded from coverage long-term, later AI changes can easily pile core memory/state logic into the untested zone, causing regressions without test protection.
+- **Forbidden alternative**: never loosen or expand `vitest.config.ts`'s `coverage.exclude` just to make coverage thresholds pass.
+
+## ADR-06: The default `wasm32` production engine uses the same `lean4-wasm` kernel (`-O3` + explicit stack) {#adr-06}
+
+- **Decision**: compile the default `wasm32` and experimental `wasm64` production builds from the same soft-fork source tree in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm), so all default users get `-O3` optimization and an explicit-stack overflow-proof kernel certified by the five-layer behavioural consistency gate plus the `leanchecker` / Rust `nanoda_bin` dual checkers.
+- **Reason**: maintaining two source trees is expensive, and the five-layer gate plus two independent mathematical checkers have already verified semantic equivalence of the soft fork. Running the full `e2e:lessons` regression before launch and keeping the old `cacheKey` as a rollback path safely removes the Worker 1 MiB stack-overflow risk.
+- **Forbidden alternative**: never maintain two independent Lean source patch trees long-term, or overwrite the production `cacheKey` in place without a full `e2e:lessons` regression and an old-version rollback plan.
+
+## ADR-07: A wasm32 Mathlib tactic subset, if ever published, is constrained by a strict memory budget {#adr-07}
+
+- **Decision**: a wasm32 Mathlib extension is not published today; if `mathlib-slice.ts` is used in `lean4-wasm` to measure the module count and decompressed size of a minimal closure such as `Mathlib.Tactic.Ring` / `Tauto`, compile 32-bit `.olean` optional extension packs only when it fits within the 1 GiB linear-memory safety budget (`<= 150–200 MB` decompressed), and enable a stricter front-end `MemoryGuard` (disabled on low-memory/mobile devices, soft reclaim at 75% free memory). The currently published Mathlib teaching subset exists only on experimental wasm64.
+- **Reason**: wasm32 is limited by the browser's 1–2 GiB per-tab linear-memory ceiling; mounting a large pack without slicing and a hard memory guard triggers OOM tab crashes.
+- **Forbidden alternative**: never package full Mathlib for `wasm32` without measuring the closure size, or bypass `MemoryGuard` to expose large extension packs on low-memory devices.

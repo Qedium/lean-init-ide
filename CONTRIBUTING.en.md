@@ -1,0 +1,117 @@
+# Contributing
+
+> This page covers "how to participate". For hard constraints, module boundaries and known traps see
+> [AGENTS.md](AGENTS.md); for commands, coverage thresholds and local pitfalls see
+> [local development](docs/DEVELOPMENT.en.md); for workflows and branch protection see the
+> [CI / CD workflow map](docs/CI.en.md).
+> Scheduling and priorities are tracked in the [roadmap and public TODO #74](https://github.com/lean-online/lean-init-ide/discussions/74).
+
+[简体中文](CONTRIBUTING.md) | English
+
+## Pick a path first
+
+| What you want to do | Where to go |
+| --- | --- |
+| Report a bug, a wrong lesson or a runtime exception | Open an [Issue](https://github.com/lean-online/lean-init-ide/issues) with the matching template (the "engine / runtime" template includes wasm32 / wasm64, mirror source and `#codez=` reproduction fields) |
+| Share an idea, ask how something works, fix lesson wording | The Ideas category in [Discussions](https://github.com/lean-online/lean-init-ide/discussions); roadmap: #74, puzzle call: #75 |
+| Change code, add lessons, fix docs | Branch from the latest `origin/main` and open a PR; see the workflow below |
+| Claim a task | Comment on an item marked "claimable" in [#74](https://github.com/lean-online/lean-init-ide/discussions/74) with your plan |
+
+The runtime and compiler toolchain (wasm32 / wasm64 builds, explicit-stack patches, five-layer
+consistency gates, R2 / ModelScope release scripts) live in
+[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm). **That repository has Issues
+disabled**, so even changes landing in `lean4-wasm` are tracked in this repository.
+
+## Local development
+
+Requires **Node 24+**, and only `pnpm` is allowed for package management (`pnpm-lock.yaml` is the only
+lockfile; npm / yarn will pollute it).
+
+```bash
+pnpm install         # install dependencies and apply the @wasm-idle/lsp patches
+pnpm run dev         # dev server; downloads and verifies runtime assets on first run
+pnpm run build:web   # front-end build only, skipping asset download (this is what CI uses)
+pnpm run preview     # preview the build output
+```
+
+Two Windows notes: `pnpm audit` needs an explicit `--registry=https://registry.npmjs.org` (the mirror
+does not support audit POST requests); the first install pulls native binaries, so if antivirus flags
+them, add the pnpm install directory and `node_modules` to the exclusion list.
+
+## Testing and regression
+
+Do **not** run the full suite locally: push a branch and open a PR, and `CI · 应用` automatically trims
+and runs the complete gate by change scope. Run these on demand for a quick confirmation:
+
+| Command | What it confirms |
+| --- | --- |
+| `pnpm run format:check` | Prettier formatting (Markdown is excluded by `.prettierignore`) |
+| `pnpm run lint` | ESLint for the app, scripts and configuration |
+| `pnpm run typecheck` | Three tsconfigs: app / Service Worker / Pages Functions |
+| `pnpm test` | Vitest + coverage thresholds |
+| `pnpm run verify:docs` | Docs invariants: broken links, ghost commands, version and lesson-count sync |
+| `pnpm run verify:manifest` | Asset manifest structure (unique keys, sha256 format, same-origin baseUrl) |
+| `pnpm run verify:build` | Artifact contract: `#app` mount point, `sw.js`, `_routes.json`, COOP/COEP, size budget |
+
+When changing the editor or runtime-consumption chain, local E2E requires the same-origin gateway
+(matching production `/cdn` semantics):
+
+```bash
+pnpm run gateway     # in a separate terminal
+pnpm run e2e         # real browser: initialize / diagnostics / Nat.add
+pnpm run e2e:lessons # run every code block in every lesson; any error-level diagnostic fails
+pnpm run e2e:ui      # multi-viewport WASM-free UI contract
+```
+
+`pnpm run preview` cannot replace production judgement: it has no Pages Functions, and `/cdn` falls back
+to ranges.
+
+## Opening a PR
+
+1. **Branch cleanly from the latest `origin/main`**, one concern per PR. Suggested branch names:
+   `fix/…`, `feat/…`, `docs/…`.
+2. **Commit message**: `<type>(<scope>): one-line conclusion`, for example
+   `fix(panel): stop diagnostics from being squeezed into one line by logs`.
+3. **Do not push directly to `main`**, and do not merge PRs on someone else's behalf without permission.
+4. **Fill in the PR template**: change summary, related Issue / Discussion, verification method and
+   red-line self-check.
+5. **Wait for `CI · 应用` to be fully green** before asking for review; docs-only changes take the
+   5-second `docs-check` tier.
+
+## Content and copy
+
+- **User-visible copy must be added in Chinese and English together**: the key set in `src/i18n/` is
+  strictly enforced by the `locale-parity` test; adding only Chinese turns CI red.
+- **Lesson code must stay within what the runtime can load**: only `Init` by default; engineering lessons
+  may use `Std` / `Batteries`; Mathlib is mounted on demand only under experimental wasm64 as a teaching
+  subset.
+- **Do not write `simp` calls that blow the stack**: combinations such as
+  `simp [Nat.succ_add, Nat.add_succ]` form rewrite loops and overflow the worker stack. Use
+  `simp only [...]` / `rw [...]` in default examples. Details are in [AGENTS.md](AGENTS.md) and the
+  [architecture decision records](docs/DECISIONS.en.md).
+- **Read before changing lessons**: [lesson and i18n guide](src/i18n/AGENTS.md).
+
+## Platform red lines
+
+If a change touches any of the following, explain the impact and rollback plan in the PR description (the
+full list is in section 3 of [AGENTS.md](AGENTS.md)):
+
+- Cross-origin isolation COOP / COEP and `SharedArrayBuffer` must not be removed; do not add a second
+  user-accessible origin (it would break the origin-isolated persistent cache).
+- Core CSP allowances (`'wasm-unsafe-eval'`, `blob:`, `https://*.modelscope.cn`, `data:`) must not be
+  removed.
+- The R2 binding name is fixed as `LEAN_ASSETS` (`ASSETS` is reserved by Pages).
+- Changing asset content requires syncing the manifest byte counts / SHA-256 and `cacheKey`; extension
+  packs use an independent `h=<sha256>` and must not force a change to the base `cacheKey`, otherwise all
+  users must re-download the 100 MB-class `Init`.
+- Telemetry must not collect user Lean code, cookies or device fingerprints.
+
+## Security and privacy
+
+Do not open a public Issue for a security problem; report it privately through the channel in
+[SECURITY.md](SECURITY.md).
+
+## Code of conduct
+
+Criticize ideas, not people: sharp criticism of a proposal is fine, attacks on the submitter are not.
+Accounts that repeatedly spam, post ads or deliberately waste maintainers' time will be muted.

@@ -29,10 +29,10 @@
 ## 3. 机器难拦的物理与平台红线
 
 1. **包管理唯一用 `pnpm`**（Node >= 24）；禁止 `npm` / `npx` / `yarn` 污染锁文件；`scripts/assets/**` 禁止文本换行符转换（`.gitattributes` `-text`）。
-2. **严格跨源隔离与单域名**：始终保留 COOP (`same-origin`) + COEP (`require-corp`) 与 `SharedArrayBuffer`；绝不新增第二个用户可访问 origin（会破坏按 origin 隔离的 102MB 持久缓存）。
+2. **严格跨源隔离与单域名**：始终保留 COOP (`same-origin`) + COEP (`require-corp`) 与 `SharedArrayBuffer`；绝不新增第二个用户可访问 origin（会破坏按 origin 隔离的 102 MiB 持久缓存）。
 3. **CSP 核心放行不可删**：`'wasm-unsafe-eval'`（编译）、`blob:`（Worker 动态导入）、`https://*.modelscope.cn`（镜像回退）、`data:`（zstddec 内嵌 wasm）、`static.cloudflareinsights.com`（分析）；浏览器端禁止直连 GitHub（见 [ADR-01](docs/DECISIONS.md#adr-01)）。
 4. **R2 binding 名固定为 `LEAN_ASSETS`**（`ASSETS` 为 Pages 保留名）；`connect-src` 与 CORS 对齐后方可改源。
-5. **扩展包与基础 `cacheKey` 解耦**：扩展资产使用独立 `h=<sha256>`，升级 Std / Batteries / Mathlib **不要**改基础 `cacheKey`（避免迫使全量用户重下 100MB Init）；`wasm32` 与 `wasm64` 扩展 `.olean` 不可混挂（见 [ADR-03](docs/DECISIONS.md#adr-03)）。
+5. **扩展包与基础 `cacheKey` 解耦**：扩展资产使用独立 `h=<sha256>`，升级 Std / Batteries / Mathlib **不要**改基础 `cacheKey`（避免迫使全量用户重下 100 MiB 级 Init）；`wasm32` 与 `wasm64` 扩展 `.olean` 不可混挂（见 [ADR-03](docs/DECISIONS.md#adr-03)）。
 6. **核心纯逻辑与装配分离**：`vitest.config.ts` 中 `coverage.exclude` 只放纯装配/入口；新增纯函数、解析器、网关或状态机必须配单测，视图测结构、测交互而非整段 HTML 快照。
 7. **遥测与隐私底线**：严禁采集用户 Lean 代码、cookie 或设备指纹；任何上报失败静默降级，改动采集字段需同步站内隐私页（`src/views/privacy.ts` 与 `src/i18n/`）。
 8. **模块边界**：`src/views/` 只做纯字符串渲染与事件绑定，`src/sw.ts` 分片请求固定 `cache: 'no-store'`（持久缓存归 `wasm-idle-assets-v1:*`），`scripts/*.mjs` 不硬编码生产域名（走 `LEAN_ASSET_ORIGIN`）。
