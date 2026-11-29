@@ -300,6 +300,7 @@ An invalid parameter or `?source=reset` clears the override and restores the def
 | --- | --- |
 | Blank page, no `#app` content | `pnpm run verify:build`; confirm `dist/index.html` references the entry script |
 | Progress bar stuck at 0% | Check in the console whether `sw.js` registered successfully; whether `/cdn/<key>` returns 206 |
+| Course pages / playgrounds with extensions stay in a download state | Check whether the log says "Downloading … libraries"; make sure `?source=` was not forced to `cdn` — mainland networks should hit the ModelScope mirror first |
 | Logs keep falling back to ModelScope or the static copy | `/cdn/` gateway issue: is the binding named `LEAN_ASSETS`, and is it declared in both production and preview? |
 | Diagnostics never appear | Is `crossOriginIsolated` true; is COOP/COEP stripped by an intermediary? |
 | Completion and hover do nothing | Is LSP ready in the panel log; did `initialize` succeed? |

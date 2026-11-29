@@ -217,6 +217,65 @@ const main = async () => {
       await context.close();
     }
 
+    // 国内语言/时区单独跑一遍：此前所有档位都固定 en-US + UTC，导致「国内优先魔搭」的
+    // 选源分支从未进入 CI。这里用轻量参数（saveData）只验证偏好写入与页面回显，不拉 102MB。
+    const domesticContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: 'zh-CN',
+      timezoneId: 'Asia/Shanghai',
+      extraHTTPHeaders: { 'Accept-Language': 'zh-CN,zh;q=0.9' },
+    });
+    await domesticContext.addInitScript(() => {
+      try {
+        Object.defineProperty(globalThis.navigator, 'connection', {
+          configurable: true,
+          get: () => ({ saveData: true }),
+        });
+      } catch {
+        // 忽略不可重定义的浏览器实现
+      }
+    });
+    const domesticPage = await domesticContext.newPage();
+    const domesticErrors = [];
+    domesticPage.on('pageerror', (err) => domesticErrors.push(`pageerror: ${err.message}`));
+    domesticPage.on('console', (msg) => {
+      if (msg.type() === 'error') domesticErrors.push(`console.error: ${msg.text()}`);
+    });
+    await domesticPage.goto(`${origin}/zh/playground?source=mirror`, {
+      waitUntil: 'domcontentloaded',
+    });
+    // 首次加载时 applySourcePreference 与 bindLayout 的 CacheStorage 读写可能并发；
+    // 重载一次确保设置面板读取的是已经落盘的强制源，避免竞态造成假失败。
+    await domesticPage.reload({ waitUntil: 'domcontentloaded' });
+    await domesticPage.waitForSelector('[data-role="status"]');
+    await domesticPage
+      .waitForFunction(
+        () => globalThis.document.querySelector('#asset-source')?.value === 'mirror',
+        undefined,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    const domestic = await domesticPage.evaluate(() => ({
+      source: globalThis.document.querySelector('#asset-source')?.value ?? null,
+      state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state ?? null,
+      scrollWidth: globalThis.document.documentElement.scrollWidth,
+      innerWidth: globalThis.window.innerWidth,
+    }));
+    await domesticContext.close();
+    if (domestic.source !== 'mirror') {
+      throw new Error(`国内环境没有回显 ?source=mirror 偏好: ${JSON.stringify(domestic)}`);
+    }
+    if (domestic.state === 'loading') {
+      throw new Error(`国内环境在 saveData 下不应自动开始下载: ${JSON.stringify(domestic)}`);
+    }
+    if (domestic.scrollWidth > domestic.innerWidth + 1) {
+      throw new Error(`国内环境出现横向溢出: ${JSON.stringify(domestic)}`);
+    }
+    if (domesticErrors.length > 0) {
+      throw new Error(`国内环境发现浏览器错误:\n${domesticErrors.join('\n')}`);
+    }
+    console.log(`[${stamp()}] 国内语言/时区与 ?source=mirror 回显通过`);
+
     // 桌面端额外校验 SSG 水合标记、语言属性、根路径规范入口及 CLS < 0.05。
     const ssgContext = await browser.newContext({
       viewport: { width: 1440, height: 900 },

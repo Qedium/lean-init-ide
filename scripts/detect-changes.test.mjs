@@ -129,6 +129,7 @@ describe('CI 变更分类', () => {
       'src/sw.ts',
       'src/lsp-completion.ts',
       'src/asset-sources.mjs',
+      'src/runtime-extensions.ts',
       'config/lean4-runtime.json',
       'functions/cdn/[[path]].ts',
       'public/_headers',

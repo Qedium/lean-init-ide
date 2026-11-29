@@ -456,6 +456,7 @@ end
     lowMemoryHint:
       '检测到可用内存偏小：启动 Lean 需要约 400MB 空闲内存，已关闭自动下载。确认设备有余量后手动点「启动 Lean」。',
     statusLoading: '正在下载/加载 Lean 内核（首次约 102 MB）…',
+    statusLibraryLoading: (labels) => `正在下载扩展库 ${labels}…`,
     statusStarting: '启动 LSP…',
     statusChunks: (loaded, total) => `${loaded} / ${total} MB`,
     statusChunkFallback: (name, message) => `分片回退 ${name}：${message}`,

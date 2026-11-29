@@ -461,6 +461,8 @@ export type Messages = {
     /** 低内存设备的额外提示，放在启动按钮的 title 上。 */
     lowMemoryHint: string;
     statusLoading: string;
+    /** 课程/带扩展的编辑器在下载 Std / Batteries 等扩展包时的状态，避免误以为在内核下载。 */
+    statusLibraryLoading: (labels: string) => string;
     statusStarting: string;
     statusChunks: (loaded: string, total: string) => string;
     statusChunkFallback: (name: string, message: string) => string;

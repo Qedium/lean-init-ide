@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
@@ -22,14 +21,16 @@ describe('首页入口与边缘安全/路由契约', () => {
     expect(scriptSrc).toContain('https://static.cloudflareinsights.com');
 
     const executableTypes = new Set(['', 'module', 'text/javascript', 'application/javascript']);
-    const doc = new JSDOM(html).window.document;
-    const inlineScripts = Array.from(doc.querySelectorAll('script'))
-      .filter((el) => {
-        if (el.hasAttribute('src')) return false;
-        const type = (el.getAttribute('type') ?? '').trim().toLowerCase();
-        return executableTypes.has(type);
+    // 直接扫描 <script>，避免 jsdom -> html-encoding-sniffer -> @exodus/bytes 的 ESM/CJS 打包问题。
+    const inlineScripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi))
+      .filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs))
+      .map(([, attrs, body]) => {
+        const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attrs);
+        const type = (typeMatch?.slice(1).find(Boolean) ?? '').trim().toLowerCase();
+        return { type, body: body ?? '' };
       })
-      .map((el) => el.textContent ?? '');
+      .filter((script) => executableTypes.has(script.type))
+      .map((script) => script.body);
     expect(inlineScripts.length).toBeGreaterThan(0);
     for (const body of inlineScripts) {
       const hash = `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;

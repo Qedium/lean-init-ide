@@ -243,6 +243,7 @@ LEAN_ASSET_ORIGIN=https://lean-init-ide.pages.dev pnpm run probe:sources
 | --- | --- |
 | 页面白屏、没有 `#app` 内容 | `pnpm run verify:build`；确认 `dist/index.html` 引用了入口脚本 |
 | 进度条卡在 0% | 控制台看 `sw.js` 是否注册成功；`/cdn/<key>` 是否返回 206 |
+| 课程页/带扩展的 Playground 长时间停在下载态 | 看日志是否显示「正在下载扩展库 …」；确认 `?source=` 没有被强制成 `cdn`，国内网络应优先命中魔搭镜像 |
 | 日志里一直回退到魔搭或同源副本 | `/cdn/` 网关异常：binding 是否叫 `LEAN_ASSETS`，production / preview 是否都声明了 |
 | 诊断一直不出现 | `crossOriginIsolated` 是否为 true；COOP/COEP 是否被中间层剥掉 |
 | 补全、悬停没反应 | 面板日志里 LSP 是否 ready，`initialize` 是否成功 |

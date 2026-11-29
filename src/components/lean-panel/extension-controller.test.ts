@@ -83,7 +83,8 @@ describe('createExtensionController', () => {
     });
 
     const restoring = controller.restoreSavedExtensions();
-    expect(statuses).toContain(t.statusLoading);
+    expect(statuses).toContain(t.statusLibraryLoading('Std'));
+    expect(statuses).not.toContain(t.statusLoading);
     expect(statuses).not.toContain(t.libraryRestarting);
 
     releaseLoad();

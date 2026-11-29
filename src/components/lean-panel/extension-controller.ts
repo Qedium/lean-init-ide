@@ -378,7 +378,11 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     restorePromise = (async () => {
       syncLibraryButtons();
       for (const button of libraryButtons) button.disabled = true;
-      setStatus(isSessionActive() ? t.libraryRestarting : t.statusLoading, 'loading');
+      const labels = ids.map((id) => extensionById(id, arch)?.label ?? id).join(' / ');
+      setStatus(
+        isSessionActive() ? t.libraryRestarting : t.statusLibraryLoading(labels),
+        'loading',
+      );
       try {
         await loadMissingPacks(ids, false, arch);
         commitExtensionSet(ids, arch !== 'wasm64');
