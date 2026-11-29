@@ -197,7 +197,10 @@ describe('assetSources', () => {
       expect(resolveSourceGroup('cdn', 'zh-CN', 'Asia/Shanghai')).toBe('overseas');
       expect(resolveSourceGroup('github', 'zh-CN', 'Asia/Shanghai')).toBe('github');
       expect(resolveSourceGroup(null, 'zh-CN', 'Asia/Shanghai')).toBe('domestic');
+      expect(resolveSourceGroup(null, 'en-US', 'Asia/Hong_Kong')).toBe('domestic');
+      expect(resolveSourceGroup(null, 'en-US', 'Asia/Singapore')).toBe('domestic');
       expect(resolveSourceGroup(null, 'zh-CN', 'UTC')).toBe('overseas');
+      expect(resolveSourceGroup(null, 'en-US', 'Asia/Tokyo')).toBe('overseas');
       expect(resolveSourceGroup(null, 'en-US', 'UTC')).toBe('overseas');
       expect(resolveSourceGroup(null, null, 'Asia/Shanghai')).toBe('domestic');
     });
@@ -214,17 +217,38 @@ describe('pickClientLanguages', () => {
 });
 
 describe('prefersDomesticMirror', () => {
-  it('仅 Asia/Shanghai 时区走镜像', () => {
-    expect(prefersDomesticMirror('Asia/Shanghai')).toBe(true);
+  it('UTC+8 目标圈（中国大陆 + 港澳台 + 新马）走镜像', () => {
+    for (const timeZone of [
+      'Asia/Shanghai',
+      'Asia/Chongqing',
+      'Asia/Urumqi',
+      'Asia/Hong_Kong',
+      'Asia/Macau',
+      'Asia/Macao',
+      'Asia/Taipei',
+      'Asia/Singapore',
+      'Asia/Kuala_Lumpur',
+      'Asia/Kuching',
+    ]) {
+      expect(prefersDomesticMirror(timeZone)).toBe(true);
+    }
     expect(prefersDomesticMirror(' Asia/Shanghai ')).toBe(true);
   });
 
-  it('其他时区（含中文用户与大陆时区别名）一律默认 R2', () => {
-    expect(prefersDomesticMirror('UTC')).toBe(false);
-    expect(prefersDomesticMirror('America/New_York')).toBe(false);
-    expect(prefersDomesticMirror('Asia/Tokyo')).toBe(false);
-    expect(prefersDomesticMirror('Asia/Chongqing')).toBe(false);
-    expect(prefersDomesticMirror('Asia/Urumqi')).toBe(false);
+  it('其他时区（含同为 UTC+8 但不在目标圈的地区）一律默认 R2', () => {
+    for (const timeZone of [
+      'UTC',
+      'America/New_York',
+      'Europe/London',
+      'Asia/Tokyo',
+      'Asia/Seoul',
+      'Australia/Sydney',
+      'Australia/Perth',
+      'Asia/Manila',
+      'Asia/Irkutsk',
+    ]) {
+      expect(prefersDomesticMirror(timeZone)).toBe(false);
+    }
     expect(prefersDomesticMirror('')).toBe(false);
     expect(prefersDomesticMirror(null)).toBe(false);
     expect(prefersDomesticMirror(undefined)).toBe(false);

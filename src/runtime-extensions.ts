@@ -156,7 +156,7 @@ const withContentHash = (url: string, sha256: string): string => {
 };
 
 /**
- * 扩展包与 Init 共用同一套选源策略：仅 Asia/Shanghai 时区优先魔搭镜像，
+ * 扩展包与 Init 共用同一套选源策略：UTC+8 目标圈（中国大陆 + 港澳台 + 新马）优先魔搭镜像，
  * `?source=mirror|cdn` 显式选择时尊重设置。浏览器端不提供 GitHub 源，
  * 历史残留的 `github` 偏好按自动策略处理，避免丢掉镜像回退。
  */

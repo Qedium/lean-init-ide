@@ -97,13 +97,35 @@ export const pickClientLanguages = (headerValue, navigatorLanguages, navigatorLa
 };
 
 /**
- * 判断自动选源时是否应优先走国内镜像：只看时区。
- * 仅 `Asia/Shanghai`（中国大陆常用时区）优先魔搭镜像，其余时区一律默认 R2。
- * 语言/Accept-Language 不再参与判断——海外中文用户也应先走 R2，避免先撞国内镜像。
+ * 自动选源时优先走国内镜像的时区白名单（UTC+8 圈）：
+ * 中国大陆 + 港澳台 + 新加坡 / 马来西亚。
+ *
+ * 不直接用 `getTimezoneOffset() === -480`，因为 UTC+8 还包含
+ * `Australia/Perth`、`Asia/Manila`、`Asia/Irkutsk` 等不在目标区域的流量。
+ * 其余时区（欧美、日韩、澳新等）一律默认 R2 优先，避免先撞魔搭再回退。
  * 只调整源顺序，不做硬路由：两个方向都保留完整回退。
  */
+const MIRROR_FIRST_TIMEZONES = new Set([
+  // 中国大陆（含历史/别名时区）
+  'Asia/Shanghai',
+  'Asia/Chongqing',
+  'Asia/Chungking',
+  'Asia/Harbin',
+  'Asia/Urumqi',
+  'Asia/Kashgar',
+  // 港澳台
+  'Asia/Hong_Kong',
+  'Asia/Macau',
+  'Asia/Macao',
+  'Asia/Taipei',
+  // 新加坡 / 马来西亚
+  'Asia/Singapore',
+  'Asia/Kuala_Lumpur',
+  'Asia/Kuching',
+]);
+
 export const prefersDomesticMirror = (timeZone) =>
-  typeof timeZone === 'string' && timeZone.trim() === 'Asia/Shanghai';
+  typeof timeZone === 'string' && MIRROR_FIRST_TIMEZONES.has(timeZone.trim());
 
 /* ---------------------------------------------------------------------------
  * 诊断用的强制源开关：页面带 ?source=mirror|cdn|github 时，把对应的源排到最前。

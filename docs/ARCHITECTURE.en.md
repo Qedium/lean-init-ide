@@ -59,9 +59,10 @@ cross-origin CORS is required.
   wasm32 remains the default.
 - **Integrity**: the manifest pins each asset's byte count and SHA-256; verification happens at build-time
   download, Service Worker assembly, and before/after upload.
-- **Extension source selection**: Std / Batteries packs share the same policy as Init — the ModelScope
-  mirror first only for the `Asia/Shanghai` timezone; every other timezone (including Chinese-speaking
-  users abroad) defaults to R2 first. `?source=mirror|cdn` overrides it.
+- **Extension source selection**: Std / Batteries packs share the same policy as Init — a UTC+8
+  allow-list (mainland China + Hong Kong/Macau/Taiwan + Singapore/Malaysia) prefers the ModelScope
+  mirror; every other timezone (Europe/US, Japan/Korea, Australia/NZ, etc.) defaults to R2 first.
+  `?source=mirror|cdn` overrides it.
 - **Single entry point**: `criticalthinking.de5.net` is the Pages custom domain, so pages and `/cdn/`
   assets share one connection; `*.pages.dev` is only a fallback.
 
