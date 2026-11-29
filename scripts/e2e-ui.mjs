@@ -244,8 +244,16 @@ const main = async () => {
     await domesticPage.goto(`${origin}/zh/playground?source=mirror`, {
       waitUntil: 'domcontentloaded',
     });
-    // 首次加载时 applySourcePreference 与 bindLayout 的 CacheStorage 读写可能并发；
-    // 重载一次确保设置面板读取的是已经落盘的强制源，避免竞态造成假失败。
+    // applySourcePreference 是异步写 CacheStorage；先等它真正落盘，再重载让设置面板读取。
+    await domesticPage.waitForFunction(
+      async () => {
+        const cache = await globalThis.caches.open('lean-source');
+        const hit = await cache.match('/__lean/source-preference');
+        return hit ? (await hit.text()).trim() === 'mirror' : false;
+      },
+      undefined,
+      { timeout: 10_000 },
+    );
     await domesticPage.reload({ waitUntil: 'domcontentloaded' });
     await domesticPage.waitForSelector('[data-role="status"]');
     await domesticPage
