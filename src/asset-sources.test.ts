@@ -213,17 +213,19 @@ describe('pickClientLanguages', () => {
 });
 
 describe('prefersDomesticMirror', () => {
-  it('treats Chinese languages or Mainland China timezones as domestic', () => {
+  it('treats a Chinese top language or Mainland China timezone as domestic', () => {
     expect(prefersDomesticMirror('zh-CN,zh;q=0.9,en;q=0.8')).toBe(true);
     expect(prefersDomesticMirror('zh-Hant-TW,zh;q=0.9')).toBe(true);
-    expect(prefersDomesticMirror('en-US,en;q=0.9,zh-CN;q=0.8')).toBe(true);
+    expect(prefersDomesticMirror('zh-CN;q=0.9,en-US;q=0.8,en;q=0.8')).toBe(true);
     expect(prefersDomesticMirror('zh')).toBe(true);
     expect(prefersDomesticMirror('en-US', 'Asia/Shanghai')).toBe(true);
     expect(prefersDomesticMirror(null, 'Asia/Urumqi')).toBe(true);
   });
 
-  it('keeps other languages and non-mainland timezones on the overseas order', () => {
+  it('keeps English-first bilingual users, other languages and non-mainland timezones on the overseas order', () => {
     expect(prefersDomesticMirror('en-US,en;q=0.9')).toBe(false);
+    // 英文优先、中文仅作备选的海外用户：默认 R2 优先，避免先撞国内镜像。
+    expect(prefersDomesticMirror('en-US,en;q=0.9,zh-CN;q=0.8')).toBe(false);
     expect(prefersDomesticMirror('en-US,en;q=0.9,zh-CN;q=0')).toBe(false);
     expect(prefersDomesticMirror('en-US', 'America/New_York')).toBe(false);
     expect(prefersDomesticMirror('ja-JP,ja;q=0.9,en;q=0.5')).toBe(false);

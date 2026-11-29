@@ -243,7 +243,9 @@ describe('createExtensionController', () => {
     await controller.drainExtensionSelections();
     expect(controller.getSelectedArch()).toBe('wasm64');
     expect(onArchChanged).not.toHaveBeenCalled();
-    expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm64');
+    expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm64', {
+      requireOpfs: true,
+    });
     expect(controller.getActiveExtensions()).toEqual(['std']);
     expect(controller.getExtensionPacks()).toEqual({});
   });
@@ -318,7 +320,9 @@ describe('createExtensionController', () => {
     // 2. 在 wasm64 点击加载 Std，进度回调只更新 wasm64 按钮且真正调用 loadPacks(..., 'wasm64')。
     btn64.click();
     await new Promise((r) => setTimeout(r, 0));
-    expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm64');
+    expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm64', {
+      requireOpfs: true,
+    });
     expect(btn32.textContent).toBe(t.libraryLoad);
     expect(btn64.dataset.state).toBe('loaded');
 

@@ -108,8 +108,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
       if (!session.isReady || diagnosticsView.isFileProcessing() || startInflight) return;
       options.log(t.logMemorySoftRecycle(mb));
       stop();
-      // 回收发生在空闲态，扩展选择此刻已经提交；跳过 drain 防止重入死锁。
-      void beginStart(true);
+      // 回收发生在空闲态，扩展选择此刻已经提交；跳过 restore/drain 防止重入并避免重复下载。
+      void beginStart({ restore: false, drain: false });
     },
     onHardLimit: ({ bytes, maxBytes }) => {
       options.log(t.logMemoryHardLimit(formatMb(bytes), formatMb(maxBytes)));
@@ -139,8 +139,14 @@ export const createSessionController = (options: SessionControllerOptions) => {
       const message = status.message ?? 'unknown error';
       options.log(t.logRuntimeError(message));
       reportError('runtime', message, { arch });
-      if (engineEverReady) options.getCrashRecovery().handleCrash(message);
-      else options.setStatus(t.statusError(message), 'error');
+      if (engineEverReady) {
+        options.getCrashRecovery().handleCrash(message);
+      } else {
+        options.setStatus(t.statusError(message), 'error');
+        // 没有在途启动却收到错误时（例如扩展挂载失败/存储配额异常），
+        // 必须确保 Start 按钮不会停留在 disabled。
+        if (!startInflight) startEl.disabled = false;
+      }
     }
   };
 
@@ -233,19 +239,19 @@ export const createSessionController = (options: SessionControllerOptions) => {
     options.onBumpGoalSeq();
     const startedAt = performance.now();
     runStartedAt = startedAt;
-    if ('serviceWorker' in navigator) {
-      await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
-      ]);
-    }
-    if (!freshHandled && new URLSearchParams(location.search).has('fresh')) {
-      freshHandled = true;
-      await clearRuntimeCache();
-      options.log(t.logCacheCleared);
-    }
-    if (token !== startToken) return false;
     try {
+      if ('serviceWorker' in navigator) {
+        await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
+        ]);
+      }
+      if (!freshHandled && new URLSearchParams(location.search).has('fresh')) {
+        freshHandled = true;
+        await clearRuntimeCache();
+        options.log(t.logCacheCleared);
+      }
+      if (token !== startToken) return false;
       const startCode = options.getCode();
       lastSyncedImports = extractImportLines(startCode);
       await session.start(startCode);
@@ -275,7 +281,14 @@ export const createSessionController = (options: SessionControllerOptions) => {
     }
   };
 
-  const beginStart = (skipDrain: boolean): Promise<boolean> => {
+  type StartSteps = {
+    /** 是否在启动前恢复持久化的扩展选择；热挂载/回收重启时应跳过，避免重复下载。 */
+    readonly restore?: boolean;
+    /** 是否等待扩展选择队列；从 drain 内部触发的重启必须跳过，否则形成环。 */
+    readonly drain?: boolean;
+  };
+
+  const beginStart = (steps: StartSteps = {}): Promise<boolean> => {
     options.getCrashRecovery().cancelAutoRecover();
     if (startInflight) return startInflight;
     if (!supportsLeanRuntime()) {
@@ -290,10 +303,19 @@ export const createSessionController = (options: SessionControllerOptions) => {
     const token = ++startToken;
     const task = (async () => {
       try {
-        await options.restoreSavedExtensions();
-        if (!skipDrain) await options.drainExtensionSelections();
+        if (steps.restore !== false) await options.restoreSavedExtensions();
+        if (steps.drain !== false) await options.drainExtensionSelections();
         if (token !== startToken) return false;
         return await runStart(token);
+      } catch (error) {
+        // restore/drain 自身抛错时也要落回失败态，避免按钮停在 disabled。
+        if (token !== startToken) return false;
+        const message =
+          error instanceof Error ? `${error.name}: ${error.message}` : formatWorkerError(error);
+        lastStartError = message;
+        options.persistSession(false);
+        options.getCrashRecovery().onStartFailed(message, error);
+        return false;
       } finally {
         if (token === startToken) {
           startInflight = null;
@@ -305,15 +327,16 @@ export const createSessionController = (options: SessionControllerOptions) => {
     return task;
   };
 
-  const start = (): Promise<boolean> => beginStart(false);
+  const start = (): Promise<boolean> => beginStart();
 
   /**
    * 扩展库热挂载触发的重启：调用方本身就在 drainExtensionSelections 内，
-   * 若再次 await drain 会与当前 drain 形成环，导致按钮永远 disabled。
+   * 若再次 await drain 会与当前 drain 形成环；同时跳过 restore，避免把已提交的
+   * 扩展重新下载一遍（存储配额紧张时会直接卡死按钮）。
    */
   const restartForExtensions = async (): Promise<void> => {
     stop();
-    await beginStart(true);
+    await beginStart({ restore: false, drain: false });
   };
 
   const run = (nextCode: string): Promise<LspDiagnostic[]> => {

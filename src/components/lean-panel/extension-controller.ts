@@ -273,7 +273,12 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       const packs =
         !showProgress && arch === 'wasm32'
           ? await loadPacks([id])
-          : await loadPacks([id], onProgress, arch);
+          : await loadPacks(
+              [id],
+              onProgress,
+              arch,
+              arch === 'wasm64' ? { requireOpfs: true } : undefined,
+            );
       // wasm64 扩展包已由 OPFS 持久化，由 loadWasm64Runtime 按 id 挂载，无需在主线程保留 packs。
       extensionPackCache.set(id, arch === 'wasm64' ? {} : packs);
     }

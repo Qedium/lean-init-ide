@@ -354,6 +354,20 @@ describe('loadExtensionPacks', () => {
     expect(seenUrls.some((u) => u.includes('lean-std-64-00.pack.zst.bin'))).toBe(false);
   });
 
+  it('requireOpfs 时 OPFS 不可用直接报错，避免退回主线程 SAB 白占内存', async () => {
+    await expect(
+      loadExtensionPacks(['std'], undefined, 'wasm64', {
+        requireOpfs: true,
+        opfsStorage: {
+          getDirectory: async () => {
+            throw new Error('quota exceeded');
+          },
+        },
+        fetchImpl: vi.fn() as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/wasm64 扩展包需要 OPFS/);
+  });
+
   it('wasm32 大分片走同源 Range 分片下载并推进实时进度；同源失败时不让镜像 CORS 掩盖真实错误', async () => {
     const opfs = createMockOpfs();
     const rangeHeaders: string[] = [];

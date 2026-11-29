@@ -60,7 +60,7 @@ describe('createSessionController', () => {
 
   const makeHarness = (
     crossOriginIsolated = true,
-    opts?: { deferRestore?: boolean; deferRuntime?: boolean },
+    opts?: { deferRestore?: boolean; deferRuntime?: boolean; drainError?: boolean },
   ) => {
     Object.defineProperty(globalThis, 'crossOriginIsolated', {
       value: crossOriginIsolated,
@@ -150,6 +150,7 @@ describe('createSessionController', () => {
             }),
       drainExtensionSelections: async () => {
         events.push('drain');
+        if (opts?.drainError) throw new Error('storage quota exceeded');
       },
       swBridge,
       diagnosticsView,
@@ -290,16 +291,39 @@ describe('createSessionController', () => {
     h.controller.dispose();
   });
 
-  it('扩展热挂载重启跳过 drain，避免与当前 drain 互相等待导致按钮锁死', async () => {
+  it('扩展热挂载重启跳过 drain 与 restore，避免重复下载/重入把按钮锁死', async () => {
     const h = makeHarness(true);
     expect(await h.controller.start()).toBe(true);
     expect(h.events.filter((event) => event === 'drain')).toHaveLength(1);
+    expect(h.events.filter((event) => event === 'restore')).toHaveLength(1);
 
     await h.controller.restartForExtensions();
-    // 扩展重启不应再次进入 drainExtensionSelections，否则会与调用方形成环。
+    // 扩展重启不应再次进入 drain 或 restore，否则会与调用方形成环、并重复下载大包。
     expect(h.events.filter((event) => event === 'drain')).toHaveLength(1);
+    expect(h.events.filter((event) => event === 'restore')).toHaveLength(1);
     expect(h.events.filter((event) => event === 'runtime')).toHaveLength(2);
     expect(h.startEl.disabled).toBe(false);
+    h.controller.dispose();
+  });
+
+  it('扩展队列抛错（如存储配额不足）也会复位 Start 按钮并回落失败态', async () => {
+    const h = makeHarness(true, { drainError: true });
+    expect(await h.controller.start()).toBe(false);
+    expect(h.startEl.disabled).toBe(false);
+    expect(h.crashRecovery.onStartFailed).toHaveBeenCalled();
+    h.controller.dispose();
+  });
+
+  it('wasm64 档位下 1928MB 不再触发预警，超过 80% 才进入 warning', async () => {
+    const h = makeHarness(true);
+    expect(await h.controller.start()).toBe(true);
+    h.controller.setArchCeiling('wasm64');
+
+    h.emitMemory(1928 * 1024 * 1024);
+    expect(h.logs.some((m) => m.includes('预警水位'))).toBe(false);
+
+    h.emitMemory(Math.ceil(3072 * 0.81) * 1024 * 1024);
+    expect(h.logs.some((m) => m.includes('预警水位'))).toBe(true);
     h.controller.dispose();
   });
 });

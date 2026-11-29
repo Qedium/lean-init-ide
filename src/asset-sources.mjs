@@ -106,32 +106,38 @@ export const pickClientLanguages = (headerValue, navigatorLanguages, navigatorLa
 
 /**
  * 判断自动选源时是否应优先走国内镜像：
- * - 浏览器语言列表包含非禁用的中文条目（含中英双语设置），或
- * - 所在时区属于中国大陆（英文系统/英文界面下的国内用户同样走快源）。
+ * - 所在时区属于中国大陆（英文系统/英文界面下的国内用户同样走快源），或
+ * - Accept-Language 中「优先级最高」的语言是中文（`zh` / `zh-*`）。
+ *
+ * 只把 zh 作为最高优先语言才走镜像：`en-US,en;q=0.9,zh-CN;q=0.8` 这类
+ * 英文为主、中文仅作备选的海外用户仍默认 R2 优先，避免先撞国内镜像再回退。
  * 只调整源顺序，不做硬路由：两个方向都保留完整回退。
  */
 export const prefersDomesticMirror = (acceptLanguage, timeZone) => {
   if (typeof timeZone === 'string' && MAINLAND_CHINA_TIMEZONES.has(timeZone.trim())) {
     return true;
   }
-  const entries = (acceptLanguage ?? '').split(',');
-  for (const rawEntry of entries) {
+  let bestTag = '';
+  let bestQ = 0;
+  for (const rawEntry of (acceptLanguage ?? '').split(',')) {
     const [rawTag, ...params] = rawEntry.split(';');
     const tag = (rawTag ?? '').trim().toLowerCase();
-    if (!tag) continue;
-    const disabled = params.some((part) => {
-      const normalized = part.replace(/\s+/g, '').toLowerCase();
-      return (
-        normalized === 'q=0' ||
-        normalized === 'q=0.0' ||
-        normalized === 'q=0.00' ||
-        normalized === 'q=0.000'
-      );
-    });
-    if (disabled) continue;
-    if (tag === 'zh' || tag.startsWith('zh-')) return true;
+    if (!tag || tag === '*') continue;
+    let q = 1;
+    for (const part of params) {
+      const [key, value] = part.split('=');
+      if (key?.trim().toLowerCase() !== 'q') continue;
+      const parsed = Number.parseFloat((value ?? '').trim());
+      q = Number.isFinite(parsed) ? parsed : 0;
+    }
+    if (q <= 0) continue;
+    // 同 q 时保留 header 中更靠前的语言，避免被后续低权重条目覆盖。
+    if (q > bestQ) {
+      bestQ = q;
+      bestTag = tag;
+    }
   }
-  return false;
+  return bestTag === 'zh' || bestTag.startsWith('zh-');
 };
 
 /* ---------------------------------------------------------------------------
