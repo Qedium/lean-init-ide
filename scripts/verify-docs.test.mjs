@@ -75,7 +75,8 @@ describe('verify-docs 文档不变量门禁', () => {
     const relaxedRoot = makeFixture({
       'AGENTS.md': Array.from({ length: 140 }, (_, i) => `line ${i}`).join('\n'),
       'src/i18n/AGENTS.md': Array.from({ length: 90 }, (_, i) => `line ${i}`).join('\n'),
-      'README.md': '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n\n## Docs\n\n## Thanks\n',
+      'README.md':
+        '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n\n## Docs\n\n## Thanks\n',
       'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n',
       'docs/LATE_HEADER.md': [
         '# Title',
