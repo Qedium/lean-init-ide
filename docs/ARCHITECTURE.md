@@ -30,7 +30,7 @@
 
 1. **编辑**：用户输入 → Monaco model → `didChange`（350ms 防抖）→ LSP → `publishDiagnostics` → 编辑器标记与面板
 2. **光标**：`onDidChangeCursorPosition` → `$/lean/plainGoal`（250ms 防抖）→ 目标面板
-3. **启动**：注册 Service Worker → 分片下载 11 个资产 → 逐个校验 → zstd 解码 → 初始化 LSP → `didOpen`
+3. **启动**：注册 Service Worker → 分片下载 10 个资产 → 逐个校验 → zstd 解码 → 初始化 LSP → `didOpen`
 
 ## 运行时分发（同源 R2 网关）
 
@@ -53,7 +53,7 @@
 
 Init 与 wasm 以 zstd（level 19）重新压缩，运行时从 136.45 MiB 降到约 102 MiB；
 worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压后的字节与上游 gzip 完全一致。
-一次完整冷加载约产生 34 个请求：30 个 4 MiB Range 分片（7 个可 Range 资产）+ 4 个整文件请求（清单、worker 与索引）。
+一次完整冷加载约产生 33 个请求：30 个 4 MiB Range 分片（7 个可 Range 资产）+ 3 个整文件请求（清单、入口脚本与索引）。
 没有缓存时全部回源，命中缓存后重复访问的成本接近零。
 
 ### 运行时缓存的归属

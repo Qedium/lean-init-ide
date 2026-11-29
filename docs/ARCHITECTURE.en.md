@@ -32,7 +32,7 @@ Three main data flows:
 
 1. **Editing**: user input → Monaco model → `didChange` (350 ms debounce) → LSP → `publishDiagnostics` → editor markers and panel
 2. **Cursor**: `onDidChangeCursorPosition` → `$/lean/plainGoal` (250 ms debounce) → goal panel
-3. **Startup**: register the Service Worker → download 11 assets in ranges → verify each one → zstd decode → initialize LSP → `didOpen`
+3. **Startup**: register the Service Worker → download 10 assets in ranges → verify each one → zstd decode → initialize LSP → `didOpen`
 
 ## Runtime distribution (same-origin R2 gateway)
 
@@ -65,8 +65,8 @@ cross-origin CORS is required.
 Init and wasm are recompressed with zstd (level 19), shrinking the runtime from 136.45 MiB to about
 102 MiB; at worker startup the same-origin wasm decoder in `public/vendor/zstddec.mjs` decompresses it,
 and the decompressed bytes match the upstream gzip byte-for-byte.
-A full cold load makes about 34 requests: 30 4 MiB range requests (the 7 range-capable assets) plus 4
-whole-file requests (manifest, worker and indexes). Everything hits the origin on a cold cache; after the
+A full cold load makes about 33 requests: 30 4 MiB range requests (the 7 range-capable assets) plus 3
+whole-file requests (manifest, entry script and indexes). Everything hits the origin on a cold cache; after the
 cache is warm, repeat visits cost almost nothing.
 
 ### Runtime cache ownership

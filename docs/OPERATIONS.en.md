@@ -110,7 +110,7 @@ paths in one expression:
 | Rate | 300 requests per IP per minute |
 | Action | Rate limit, return 429 |
 
-A single load makes about 34 requests, so 300/minute leaves roughly an 8× margin; normal users never hit
+A single load makes about 33 requests, so 300/minute leaves roughly a 9× margin; normal users never hit
 it, but scripted scraping is blocked. The client also prevents amplification: a global cap of 6 Range
 requests across assets; on `429/503` it waits according to `Retry-After` or an exponential backoff with
 jitter, does not split ranges further, and switches source after retries are exhausted.

@@ -331,15 +331,15 @@ describe('边缘缓存', () => {
       ),
     };
     vi.stubGlobal('caches', { default: cache });
-    const worker = assets.find((asset) => asset.key.endsWith('/runner-worker.js'))!;
+    const entry = assets.find((asset) => asset.key.endsWith('/lean.mjs'))!;
 
     await onRequest({
-      request: new Request(`https://example.test/cdn/${worker.key}?r=${manifest.cacheKey}`),
-      env: createEnv(() => hit(worker.bytes)),
-      params: { path: worker.key },
+      request: new Request(`https://example.test/cdn/${entry.key}?r=${manifest.cacheKey}`),
+      env: createEnv(() => hit(entry.bytes)),
+      params: { path: entry.key },
     });
 
-    const expectedSha = `sha=${worker.sha256.slice(0, 12)}`;
+    const expectedSha = `sha=${entry.sha256.slice(0, 12)}`;
     expect(cache.match.mock.calls[0]?.[0].url).toContain(expectedSha);
     expect(cache.put.mock.calls[0]?.[0].url).toContain(expectedSha);
   });

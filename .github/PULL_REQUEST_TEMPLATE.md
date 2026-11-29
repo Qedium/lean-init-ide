@@ -36,7 +36,7 @@
 - [ ] 未破坏 COOP / COEP 与 `SharedArrayBuffer`，未新增用户可访问的第二 origin
 - [ ] 未改动 CSP 核心放行项（`'wasm-unsafe-eval'`、`blob:`、`https://*.modelscope.cn`、`data:`）
 - [ ] 若动了 `config/` 清单：字节数、SHA-256、`cacheKey` 与 `public/wasm-lean4/` 副本、R2 上传均已同步
-- [ ] 若动了运行时 worker：`scripts/patch-lsp.mjs` 的 `workerReceipt` 已重算，未误改基础 `cacheKey`
+- [ ] 若升级 `@wasm-idle/lsp`：已重跑 `pnpm run patch:lsp`，`pnpm run verify:manifest` 通过，且未误改基础 `cacheKey`
 - [ ] 遥测未新增用户代码、cookie 或设备指纹字段
 - [ ] 用户可见文案中英同步（`locale-parity` 会校验）
 

@@ -89,7 +89,7 @@ describe('assetSources', () => {
   });
 
   it('does not invent a fallback for a local-only asset', () => {
-    const localOnly = { ...assetByName('runner-worker.js'), source: undefined };
+    const localOnly = { ...assetByName('lean.mjs'), source: undefined };
     const sources = assetSources(manifest, localOnly);
     expect(sources).toHaveLength(1);
     expect(sources[0]?.url).toBe(`/cdn/${localOnly.key}?r=${manifest.cacheKey}`);
@@ -178,7 +178,7 @@ describe('assetSources', () => {
     });
 
     it('没有 fallback 的资产不会凭空造源', () => {
-      const localOnly = { ...assetByName('runner-worker.js'), source: undefined };
+      const localOnly = { ...assetByName('lean.mjs'), source: undefined };
       const sources = assetSources(manifest, localOnly, undefined, { githubFirst: true });
       expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
     });

@@ -145,15 +145,6 @@
       "upstreamSha256": "cadab5b99741a37a9a4f4f7fca99e97af6e890443ce18f04e17edc752e835b91",
       "uncompressedBytes": 21112180,
       "uncompressedSha256": "7285a20b930349dc5cb91bf9a341fa645f5d6942def77ace0606a206dd804946"
-    },
-    {
-      "name": "runner-worker.js",
-      "key": "wasm-lean4/4.36.0/runner-worker.js",
-      "local": "scripts/assets/runner-worker.js",
-      "source": "runner-worker.js",
-      "bytes": 16049,
-      "sha256": "85110ec465ef34de8ff2a03431e848a65483f7c8f03aa642e103abd3ec66f7e1",
-      "contentType": "text/javascript"
     }
   ],
   "extensions": [

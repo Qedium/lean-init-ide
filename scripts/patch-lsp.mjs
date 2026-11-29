@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -790,17 +789,10 @@ applyPatch(
   'worker non-blocking pollMemory handler',
 );
 
-/**
- * 5. 包内硬编码的 runner worker 字节数与 SHA-256 用我们的源文件动态重算，
- *    并同步到 workerReceipt；?v= 随之变化，cacheKey 保持不变。
- */
-const workerPath = path.join(root, 'scripts', 'assets', 'runner-worker.js');
-const workerBytes = readFileSync(workerPath);
-const workerSha = createHash('sha256').update(workerBytes).digest('hex');
 const runtimePath = path.join(lspDist, 'bundledLean4Runtime.js');
 
 /**
- * 6. 把 config/lean4-runtime.json 的交付哈希同步进包内 profile。
+ * 5. 把 config/lean4-runtime.json 的交付哈希同步进包内 profile。
  *    这里直接 import 干净包里的 profile、改 assets 再整体写回，避免用正则
  *    逐个匹配六个 pack；上游升级后字段形状变化会在这里立刻暴露。
  */
@@ -824,11 +816,8 @@ for (const asset of manifest.assets) {
     };
   }
 }
-profile.workerReceipt = { bytes: workerBytes.length, sha256: workerSha };
 writeFileSync(
   runtimePath,
   `export const WASM_LEAN4_PROFILE = ${JSON.stringify(profile, null, 4)};\n//# sourceMappingURL=bundledLean4Runtime.js.map\n`,
 );
-console.log(
-  `lsp patch: profile assets synced (${profile.version ?? 'unknown'}); workerReceipt -> ${workerBytes.length} bytes / ${workerSha.slice(0, 12)}…`,
-);
+console.log(`lsp patch: profile assets synced (${profile.version ?? 'unknown'})`);

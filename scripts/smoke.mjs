@@ -32,7 +32,6 @@ const wasm64Manifest = JSON.parse(
 );
 const probe = manifest.assets[0];
 const tailAsset = manifest.assets.find((asset) => asset.name === 'lean-init-05.pack.gz.bin');
-const workerAsset = manifest.assets.find((asset) => asset.name === 'runner-worker.js');
 const wasm64Ranged = wasm64Manifest.assets.find((asset) => asset.ranged === true);
 const wasm64Index = wasm64Manifest.assets.find((asset) => asset.name === 'lean-init-64.index.json');
 const wasm64Packs = wasm64Manifest.assets
@@ -275,18 +274,6 @@ if (wasm64Index) {
     return `200，${response.body.length} B，sha256 一致`;
   });
 }
-
-await check('worker 资产与清单一致', async () => {
-  const response = await request(`${origin}/cdn/${workerAsset.key}?r=${manifest.cacheKey}`);
-  assert(response.status === 200, `期望 200，实际 ${response.status}`);
-  assert(
-    response.body.length === workerAsset.bytes,
-    `字节数 ${response.body.length}，期望 ${workerAsset.bytes}`,
-  );
-  const sha256 = createHash('sha256').update(response.body).digest('hex');
-  assert(sha256 === workerAsset.sha256, `sha256=${sha256}，期望 ${workerAsset.sha256}`);
-  return `200，${response.body.length} B，sha256 一致`;
-});
 
 const checkExtensions = async (archLabel, targetManifest) => {
   for (const ext of targetManifest.extensions ?? []) {

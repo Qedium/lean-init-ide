@@ -303,16 +303,8 @@ console.log(
           if (expectedVersion && !String(profile.profileId ?? '').includes(expectedVersion)) {
             pFail(`profile.profileId (${profile.profileId}) 未包含 ${expectedVersion}`);
           }
-          if (profile.assets?.['runner-worker.js'] !== undefined) {
-            pFail(
-              'profile.assets 禁止包含 runner-worker.js（应只在 workerReceipt，避免 MIME 校验误伤）',
-            );
-          }
           const manifestByName = new Map(assets.map((asset) => [asset.name, asset]));
-          const expectedProfileNames = assets
-            .filter((asset) => asset.name !== 'runner-worker.js')
-            .map((asset) => asset.name)
-            .sort();
+          const expectedProfileNames = assets.map((asset) => asset.name).sort();
           const actualProfileNames = Object.keys(profile.assets ?? {}).sort();
           if (JSON.stringify(actualProfileNames) !== JSON.stringify(expectedProfileNames)) {
             pFail(
@@ -335,15 +327,6 @@ console.log(
               if (p.uncompressed?.sha256 !== m.uncompressedSha256) {
                 pFail(`${name}.uncompressed.sha256 与清单不一致`);
               }
-            }
-          }
-          const worker = manifestByName.get('runner-worker.js');
-          if (worker) {
-            if (profile.workerReceipt?.bytes !== worker.bytes) {
-              pFail(`workerReceipt.bytes: 补丁=${profile.workerReceipt?.bytes} != ${worker.bytes}`);
-            }
-            if (profile.workerReceipt?.sha256 !== worker.sha256) {
-              pFail('workerReceipt.sha256 与清单不一致');
             }
           }
         }

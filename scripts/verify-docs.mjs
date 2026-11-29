@@ -35,6 +35,10 @@ const STALE_PHRASES = [
   '183 个模块',
   '183 modules',
   '26 个分片请求',
+  '11 个资产',
+  '11 assets',
+  '34 个请求',
+  '34 requests',
 ];
 
 const DOC_HEADER_MARKERS = {
