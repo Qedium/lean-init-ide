@@ -209,7 +209,9 @@ const w64MathlibIndexBytes = enc({
 
 const { loadExtensionPacks, extensionMirrorFirst } = await import('./runtime-extensions');
 
-const createMockOpfs = (): {
+const createMockOpfs = (options?: {
+  failWrites?: boolean;
+}): {
   storage: OpfsStorageLike;
   files: Map<string, Uint8Array>;
 } => {
@@ -233,6 +235,7 @@ const createMockOpfs = (): {
           const chunks: Uint8Array[] = [];
           return {
             write: async (chunk: BufferSource | Blob | string) => {
+              if (options?.failWrites) throw new Error('QuotaExceededError');
               if (chunk instanceof Uint8Array) chunks.push(new Uint8Array(chunk));
               else if (ArrayBuffer.isView(chunk)) {
                 chunks.push(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
@@ -392,18 +395,44 @@ describe('loadExtensionPacks', () => {
     expect(seenUrls.some((u) => u.includes('lean-std-64-00.pack.zst.bin'))).toBe(false);
   });
 
-  it('requireOpfs 时 OPFS 不可用直接报错，避免退回主线程 SAB 白占内存', async () => {
-    await expect(
-      loadExtensionPacks(['std'], undefined, 'wasm64', {
-        requireOpfs: true,
-        opfsStorage: {
-          getDirectory: async () => {
-            throw new Error('quota exceeded');
-          },
+  it('wasm64 无 OPFS 时预加载直接返回空，由运行时在 Worker 内纯内存挂载', async () => {
+    const fetchImpl = vi.fn();
+    const packs = await loadExtensionPacks(['std'], undefined, 'wasm64', {
+      retainInMemory: false,
+      opfsStorage: {
+        getDirectory: async () => {
+          throw new Error('quota exceeded');
         },
-        fetchImpl: vi.fn() as unknown as typeof fetch,
-      }),
-    ).rejects.toThrow(/wasm64 扩展包需要 OPFS/);
+      },
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(packs).toEqual({});
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('wasm64 预加载遇到 QuotaExceededError 时停止落盘且不抛错，剩余交给运行时内存加载', async () => {
+    const opfs = createMockOpfs({ failWrites: true });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('lean-std-64.index.json')) {
+        return new Response(new Uint8Array(w64StdIndexBytes), { status: 200 });
+      }
+      if (url.includes('lean-std-64-00.pack.zst.bin')) {
+        return new Response(new Uint8Array(compSmall), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const packs = await loadExtensionPacks(['std'], undefined, 'wasm64', {
+      retainInMemory: false,
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      createDecoder: async () => ({ init: async () => {}, decode: () => rawSmall }),
+    });
+
+    // 只有索引进入了返回值；失败分片不保留 SAB，由运行时自行内存加载。
+    expect(Object.keys(packs)).toEqual(['lean-std-64.index.json']);
+    expect(Object.keys(packs).some((key) => key.endsWith('.pack'))).toBe(false);
   });
 
   it('wasm32 大分片走同源 Range 分片下载并推进实时进度；同源失败时不让镜像 CORS 掩盖真实错误', async () => {

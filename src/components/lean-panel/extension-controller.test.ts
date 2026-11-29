@@ -244,7 +244,7 @@ describe('createExtensionController', () => {
     expect(controller.getSelectedArch()).toBe('wasm64');
     expect(onArchChanged).not.toHaveBeenCalled();
     expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm64', {
-      requireOpfs: true,
+      retainInMemory: false,
     });
     expect(controller.getActiveExtensions()).toEqual(['std']);
     expect(controller.getExtensionPacks()).toEqual({});
@@ -321,7 +321,7 @@ describe('createExtensionController', () => {
     btn64.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm64', {
-      requireOpfs: true,
+      retainInMemory: false,
     });
     expect(btn32.textContent).toBe(t.libraryLoad);
     expect(btn64.dataset.state).toBe('loaded');

@@ -246,11 +246,11 @@ export type LoadExtensionOptions = {
   readonly fetchImpl?: typeof fetch;
   readonly createDecoder?: () => Promise<ZstdDecoder>;
   /**
-   * wasm64 只从 OPFS 挂载扩展包，主线程拿到的 SAB 会被丢弃。
-   * 打开后 OPFS 不可用或写入失败（如存储配额不足）直接报错，
-   * 避免白白占用数百 MB 主线程内存再触发内存护栏。
+   * 是否在主线程保留 SAB 回退。wasm32 的 Worker 直接消费这些 pack，必须保留；
+   * wasm64 由运行时在 Worker 内自行从 OPFS 或内存加载，传 `false`：
+   * 预加载只负责预热 OPFS，配额不足/无痕模式下直接停止预加载，不抛错也不白占内存。
    */
-  readonly requireOpfs?: boolean;
+  readonly retainInMemory?: boolean;
 };
 
 /**
@@ -282,9 +282,9 @@ export const loadExtensionPacks = async (
       ? `wasm64-${(wasm64Manifest as unknown as { cacheKey: string }).cacheKey}`
       : `ext-${arch}`;
   const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
-  if (options?.requireOpfs && !opfsStore) {
-    throw new Error('wasm64 扩展包需要 OPFS，但当前浏览器不可用；请释放存储空间或改用 wasm32');
-  }
+  const retainInMemory = options?.retainInMemory !== false;
+  // wasm64 无 OPFS 时无需预加载：运行时会在 Worker 内走纯内存挂载。
+  if (!opfsStore && !retainInMemory) return {};
   // 与 Init 的 Service Worker 选源保持一致：国内客户端优先魔搭，避免先撞不可达的 R2。
   const mirrorFirst = await readExtensionMirrorFirst();
   const packs: ExtensionPacks = {};
@@ -295,7 +295,9 @@ export const loadExtensionPacks = async (
     onProgress?.(Math.min(1, (loaded + chunkLoaded) / total), label);
   };
   try {
+    let degraded = false;
     for (const extension of selected) {
+      if (degraded) break;
       onProgress?.(total === 0 ? 0 : loaded / total, extension.label);
       const indexAsset = extension.assets.find((asset) => asset.name.endsWith('.index.json'));
       if (!indexAsset) throw new Error(`${extension.label} 缺少索引资产`);
@@ -314,6 +316,7 @@ export const loadExtensionPacks = async (
       })();
 
       for (const chunk of index.chunks) {
+        if (degraded) break;
         // wasm64 索引里的 path 为 `*.pack.zst`，而 CDN/OPFS 清单资产名为 `*.pack.zst.bin`，两种都匹配。
         const asset = extension.assets.find(
           (item) => item.name === chunk.path || item.name === `${chunk.path}.bin`,
@@ -367,15 +370,14 @@ export const loadExtensionPacks = async (
           try {
             packs[logicalName] = await opfsStore.write(logicalName, expectedSha256, raw);
             continue;
-          } catch (error) {
-            if (options?.requireOpfs) {
-              const detail = error instanceof Error ? error.message : String(error);
-              throw new Error(
-                `${extension.label} 分片 ${chunk.path} 写入本地存储失败（可能存储配额不足）：${detail}`,
-                { cause: error },
-              );
+          } catch {
+            // wasm64（retainInMemory=false）：无痕模式/配额不足时停止预热，
+            // 已成功落盘的分片仍可在运行时命中 OPFS，剩余分片由 Worker 纯内存加载。
+            if (!retainInMemory) {
+              degraded = true;
+              break;
             }
-            // wasm32 允许退回 SharedArrayBuffer；wasm64 的调用方会显式要求 OPFS。
+            // wasm32 允许退回 SharedArrayBuffer。
           }
         }
         packs[logicalName] = toSharedBuffer(raw);

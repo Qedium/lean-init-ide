@@ -12,10 +12,12 @@
 import manifestJson from '../config/lean4-wasm64-runtime.json';
 import {
   assetSources,
-  prefersDomesticMirror,
+  pickClientLanguages,
+  resolveSourceGroup,
   type RuntimeAsset,
   type RuntimeManifest,
 } from './asset-sources.mjs';
+import { readSourcePreference } from './asset-source';
 import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
 
 export type Wasm64Asset = {
@@ -143,20 +145,27 @@ export const wasm64AssetUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): st
 export const wasm64CdnUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): string =>
   `/cdn/${asset.key}?r=${manifest.cacheKey}&h=${asset.sha256.slice(0, 12)}`;
 
-const isDomesticClient = (): boolean => {
-  let timeZone: string | null;
+/**
+ * 与 wasm32 / Service Worker 共用同一套选源档位：读取 `?source=` 强制偏好 +
+ * 客户端语言与时区，交给 `resolveSourceGroup` 统一判定，避免 wasm64 单独维护一套源顺序。
+ */
+const resolveWasm64Domestic = async (): Promise<boolean> => {
+  let timeZone: string | null = null;
   try {
     timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
   } catch {
-    timeZone = null;
+    // 隐私模式或裁剪 Intl 实现没有时区：按海外处理，默认 R2。
   }
-  return prefersDomesticMirror(timeZone);
+  const nav = (globalThis as { navigator?: { languages?: readonly string[]; language?: string } })
+    .navigator;
+  const languages = pickClientLanguages(undefined, nav?.languages, nav?.language);
+  return resolveSourceGroup(await readSourcePreference(), languages, timeZone) === 'domestic';
 };
 
 export const wasm64CandidateUrls = (
   manifest: Wasm64Manifest,
   asset: Wasm64Asset,
-  domestic: boolean = isDomesticClient(),
+  domestic: boolean,
 ): string[] => {
   const urls: string[] = [];
   if (asset.ranged) urls.push(wasm64AssetUrl(manifest, asset));
@@ -241,6 +250,7 @@ export const loadWasm64Runtime = async (
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(manifest.cacheKey);
   const opfsStore = await openOpfsPackStore(`wasm64-${manifest.cacheKey}`, options.opfsStorage);
+  const domestic = await resolveWasm64Domestic();
   let zstdPromise: Promise<ZstdDecoder> | undefined;
   const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (options.createZstd ?? defaultZstd)());
 
@@ -267,7 +277,7 @@ export const loadWasm64Runtime = async (
 
     const errors: string[] = [];
     const assetTimeoutMs = options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS;
-    for (const url of wasm64CandidateUrls(manifest, asset)) {
+    for (const url of wasm64CandidateUrls(manifest, asset, domestic)) {
       const sameOrigin = url.startsWith('/');
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), assetTimeoutMs);

@@ -114,6 +114,9 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 - wasm64 has its own memory-guard profile: the ~1.9 GiB Std + Mathlib baseline raises the soft / hard
   thresholds to 90% / 97%, and idle soft recycling is delayed by 30 seconds so a short pause does not
   tear down and re-mount the Worker.
+- wasm64 extension packs prefer OPFS so Workers can lazily read them; on incognito mode / exhausted
+  storage quota (`QuotaExceededError`) the pre-write stops and Workers mount them purely in memory
+  instead of failing the load.
 
 ## Directory layout
 
