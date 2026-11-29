@@ -59,6 +59,9 @@ cross-origin CORS is required.
   wasm32 remains the default.
 - **Integrity**: the manifest pins each asset's byte count and SHA-256; verification happens at build-time
   download, Service Worker assembly, and before/after upload.
+- **Extension source selection**: Std / Batteries packs share the same policy as Init — the ModelScope
+  mirror first for Chinese-language / mainland-China clients, overridable via `?source=mirror|cdn` — so
+  course pages do not stall on a slow or unreachable R2 before falling back.
 - **Single entry point**: `criticalthinking.de5.net` is the Pages custom domain, so pages and `/cdn/`
   assets share one connection; `*.pages.dev` is only a fallback.
 

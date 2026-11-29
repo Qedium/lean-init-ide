@@ -207,7 +207,7 @@ const w64MathlibIndexBytes = enc({
   files: [],
 });
 
-const { loadExtensionPacks } = await import('./runtime-extensions');
+const { loadExtensionPacks, extensionMirrorFirst } = await import('./runtime-extensions');
 
 const createMockOpfs = (): {
   storage: OpfsStorageLike;
@@ -259,6 +259,19 @@ const createMockOpfs = (): {
     files,
   };
 };
+
+describe('extensionMirrorFirst', () => {
+  it('国内语言/时区或显式 mirror 时优先镜像，其余保持 R2 优先', () => {
+    expect(extensionMirrorFirst(null, 'zh-CN,zh;q=0.9', 'Asia/Shanghai')).toBe(true);
+    expect(extensionMirrorFirst(null, 'en-US', 'Asia/Shanghai')).toBe(true);
+    expect(extensionMirrorFirst(null, 'en-US', 'UTC')).toBe(false);
+    expect(extensionMirrorFirst('mirror', 'en-US', 'UTC')).toBe(true);
+    expect(extensionMirrorFirst('cdn', 'zh-CN', 'Asia/Shanghai')).toBe(false);
+    // 浏览器端没有 GitHub 源：历史残留值按自动策略处理，国内仍应优先镜像。
+    expect(extensionMirrorFirst('github', 'zh-CN', 'Asia/Shanghai')).toBe(true);
+    expect(extensionMirrorFirst('github', 'en-US', 'UTC')).toBe(false);
+  });
+});
 
 describe('loadExtensionPacks', () => {
   beforeEach(() => {

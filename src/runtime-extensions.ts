@@ -1,6 +1,7 @@
 import runtimeManifest from '../config/lean4-runtime.json';
 import wasm64RuntimeManifest from '../config/lean4-wasm64-runtime.json';
-import { assetSources } from './asset-sources.mjs';
+import { readSourcePreference, type AssetSourcePreference } from './asset-source';
+import { assetSources, resolveSourceGroup } from './asset-sources.mjs';
 import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
 import { downloadRanges, downloadStream } from './sw-download';
 
@@ -154,16 +155,50 @@ const withContentHash = (url: string, sha256: string): string => {
   return `${url}${url.includes('?') ? '&' : '?'}h=${hash}`;
 };
 
+/**
+ * 扩展包与 Init 共用同一套选源策略：中文环境 / 中国大陆时区优先魔搭镜像，
+ * `?source=mirror|cdn` 显式选择时尊重设置。浏览器端不提供 GitHub 源，
+ * 历史残留的 `github` 偏好按自动策略处理，避免丢掉镜像回退。
+ */
+export const extensionMirrorFirst = (
+  mode: AssetSourcePreference,
+  acceptLanguage: string | null,
+  timeZone: string | null,
+): boolean =>
+  resolveSourceGroup(mode === 'github' ? null : mode, acceptLanguage, timeZone) === 'domestic';
+
+/** Node（单测 / 构建）没有 window，保持 primary-first，避免测试结果受宿主时区影响。 */
+const readExtensionMirrorFirst = async (): Promise<boolean> => {
+  if (typeof window === 'undefined') return false;
+  let timeZone: string | null = null;
+  try {
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
+  } catch {
+    // 隐私模式或裁剪的 Intl 实现没有时区：保持 null，按语言判断。
+  }
+  const languages =
+    typeof navigator === 'undefined'
+      ? null
+      : navigator.languages?.length
+        ? navigator.languages.join(',')
+        : navigator.language;
+  return extensionMirrorFirst(await readSourcePreference(), languages, timeZone);
+};
+
 const fetchAsset = async (
   asset: ExtensionAsset,
   manifest: Manifest,
+  mirrorFirst: boolean,
   onChunkProgress?: (loaded: number) => void,
   fetchImpl?: typeof fetch,
 ): Promise<Uint8Array> => {
   // 扩展包只发布在 R2/魔搭：用 zstd 标记跳过 GitHub Release 回退。
-  const resolved = assetSources(manifest, { ...asset, encoding: 'zstd' }, undefined, {
-    includeMirror: true,
-  }).filter((source) => source.url.startsWith('/') || /^https?:/i.test(source.url));
+  const resolved = assetSources(
+    manifest,
+    { ...asset, encoding: 'zstd' },
+    undefined,
+    mirrorFirst ? { mirrorFirst: true } : { includeMirror: true },
+  ).filter((source) => source.url.startsWith('/') || /^https?:/i.test(source.url));
   const sources = resolved.map((source) =>
     source.url.startsWith(`/cdn/${asset.key}`)
       ? { ...source, url: withContentHash(source.url, asset.sha256) }
@@ -248,6 +283,8 @@ export const loadExtensionPacks = async (
       ? `wasm64-${(wasm64Manifest as unknown as { cacheKey: string }).cacheKey}`
       : `ext-${arch}`;
   const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
+  // 与 Init 的 Service Worker 选源保持一致：国内客户端优先魔搭，避免先撞不可达的 R2。
+  const mirrorFirst = await readExtensionMirrorFirst();
   const packs: ExtensionPacks = {};
   let loaded = 0;
   const state: { decoder?: ZstdDecoder } = {};
@@ -264,6 +301,7 @@ export const loadExtensionPacks = async (
         const indexBytes = await fetchAsset(
           indexAsset,
           manifest,
+          mirrorFirst,
           (chunkLoaded) => reportChunkProgress(extension.label, chunkLoaded),
           options?.fetchImpl,
         );
@@ -303,6 +341,7 @@ export const loadExtensionPacks = async (
           const compressed = await fetchAsset(
             asset,
             manifest,
+            mirrorFirst,
             (chunkLoaded) => reportChunkProgress(extension.label, chunkLoaded),
             options?.fetchImpl,
           );
