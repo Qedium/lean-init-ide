@@ -58,11 +58,16 @@ export interface MemoryGuardTimers {
   readonly clearInterval: (id: ReturnType<typeof globalThis.setInterval>) => void;
 }
 
-export interface LeanMemoryGuardOptions {
+export interface MemoryLimits {
   readonly maxBytes: number;
   readonly warningThresholdRatio?: number;
   readonly softThresholdRatio?: number;
   readonly hardThresholdRatio?: number;
+  /** 空闲后延迟多久再执行 soft 回收；0 表示立即回收（wasm32 默认行为）。 */
+  readonly idleRecycleDelayMs?: number;
+}
+
+export interface LeanMemoryGuardOptions extends MemoryLimits {
   readonly pollIntervalMs?: number;
   /** 连续多少次短平快防抖编辑后，在下次检查归零时补采一次内存。 */
   readonly editSampleThreshold?: number;
@@ -79,6 +84,8 @@ export interface LeanMemoryGuardOptions {
 }
 
 export interface LeanMemoryGuard {
+  /** 运行时架构切换后动态调整内存天花板、三级阈值与空闲回收宽限期。 */
+  setMemoryProfile: (limits: MemoryLimits) => void;
   /** 运行时架构切换后动态调整内存天花板，并重算三级阈值。 */
   setMaxBytes: (nextMaxBytes: number) => void;
   /** 上报一次观测到的线性内存或总堆字节数（来自事件或轮询）。 */
@@ -190,9 +197,6 @@ export const sampleBrowserMemoryBytes = async (
 /** 创建带事件驱动、动态上限、三级预警与活跃期条件轮询的混合内存守卫。 */
 export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemoryGuard => {
   const {
-    softThresholdRatio = DEFAULT_SOFT_THRESHOLD_RATIO,
-    warningThresholdRatio = Math.min(DEFAULT_WARNING_THRESHOLD_RATIO, softThresholdRatio * 0.85),
-    hardThresholdRatio = DEFAULT_HARD_THRESHOLD_RATIO,
     pollIntervalMs = DEFAULT_MEMORY_POLL_MS,
     editSampleThreshold = DEFAULT_EDIT_SAMPLE_THRESHOLD,
     sampleCooldownMs = DEFAULT_SAMPLE_COOLDOWN_MS,
@@ -209,20 +213,31 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     },
   } = options;
 
+  let softThresholdRatio = options.softThresholdRatio ?? DEFAULT_SOFT_THRESHOLD_RATIO;
+  let warningThresholdRatio =
+    options.warningThresholdRatio ??
+    Math.min(DEFAULT_WARNING_THRESHOLD_RATIO, softThresholdRatio * 0.85);
+  let hardThresholdRatio = options.hardThresholdRatio ?? DEFAULT_HARD_THRESHOLD_RATIO;
+  let idleRecycleDelayMs = options.idleRecycleDelayMs ?? 0;
   let maxBytes = options.maxBytes;
+
+  const validateRatios = (warning: number, soft: number, hard: number): void => {
+    if (warning <= 0 || warning >= soft || soft >= hard || hard > 1) {
+      throw new RangeError(`非法内存阈值比例：warning=${warning}, soft=${soft}, hard=${hard}`);
+    }
+  };
+
+  const validateIdleDelay = (delayMs: number): void => {
+    if (!Number.isFinite(delayMs) || delayMs < 0) {
+      throw new RangeError(`idleRecycleDelayMs 必须为非负有限数，收到 ${delayMs}`);
+    }
+  };
+
   if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
     throw new RangeError(`maxBytes 必须为正有限数，收到 ${maxBytes}`);
   }
-  if (
-    warningThresholdRatio <= 0 ||
-    warningThresholdRatio >= softThresholdRatio ||
-    softThresholdRatio >= hardThresholdRatio ||
-    hardThresholdRatio > 1
-  ) {
-    throw new RangeError(
-      `非法内存阈值比例：warning=${warningThresholdRatio}, soft=${softThresholdRatio}, hard=${hardThresholdRatio}`,
-    );
-  }
+  validateRatios(warningThresholdRatio, softThresholdRatio, hardThresholdRatio);
+  validateIdleDelay(idleRecycleDelayMs);
   if (!Number.isInteger(editSampleThreshold) || editSampleThreshold < 1) {
     throw new RangeError(`editSampleThreshold 必须为正整数，收到 ${editSampleThreshold}`);
   }
@@ -243,17 +258,36 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
   let processing = false;
   let disposed = false;
   let pollTimer: ReturnType<typeof globalThis.setInterval> | null = null;
+  let idleTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
   let pollInflight = false;
   let pendingEditCount = 0;
   let lastSampleAt: number | null = null;
   let epoch = 0;
 
-  const setMaxBytes = (nextMaxBytes: number): void => {
+  const clearIdleTimer = (): void => {
+    if (idleTimer === null) return;
+    globalThis.clearTimeout(idleTimer);
+    idleTimer = null;
+  };
+
+  const setMemoryProfile = (limits: MemoryLimits): void => {
+    const nextMaxBytes = limits.maxBytes;
     if (!Number.isFinite(nextMaxBytes) || nextMaxBytes <= 0) {
       throw new RangeError(`maxBytes 必须为正有限数，收到 ${nextMaxBytes}`);
     }
+    const nextWarning = limits.warningThresholdRatio ?? warningThresholdRatio;
+    const nextSoft = limits.softThresholdRatio ?? softThresholdRatio;
+    const nextHard = limits.hardThresholdRatio ?? hardThresholdRatio;
+    const nextIdleDelay = limits.idleRecycleDelayMs ?? idleRecycleDelayMs;
+    validateRatios(nextWarning, nextSoft, nextHard);
+    validateIdleDelay(nextIdleDelay);
     if (disposed) return;
+
     maxBytes = nextMaxBytes;
+    warningThresholdRatio = nextWarning;
+    softThresholdRatio = nextSoft;
+    hardThresholdRatio = nextHard;
+    idleRecycleDelayMs = nextIdleDelay;
     warningBytes = Math.round(maxBytes * warningThresholdRatio);
     softBytes = Math.round(maxBytes * softThresholdRatio);
     hardBytes = Math.round(maxBytes * hardThresholdRatio);
@@ -267,6 +301,8 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
       needsRecycle = false;
     }
   };
+
+  const setMaxBytes = (nextMaxBytes: number): void => setMemoryProfile({ maxBytes: nextMaxBytes });
 
   const stopPolling = (): void => {
     if (pollTimer === null) return;
@@ -344,6 +380,8 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     if (disposed || active === processing) return;
     processing = active;
     if (active) {
+      // 重新开始处理（比如用户又敲了一行）：取消待执行的空闲回收。
+      clearIdleTimer();
       if (sampleMemoryBytes && pollTimer === null && !hardTriggered) {
         pollTimer = timers.setInterval(() => {
           void pollOnce();
@@ -353,7 +391,18 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     }
     stopPolling();
     if (needsRecycle && !hardTriggered) {
-      triggerRecycle('soft-limit-idle');
+      // 软阈值只在空闲后回收；给 wasm64 这类高基线运行时留一段宽限期，
+      // 期间任何编辑/重新处理都会取消回收，避免刚停手就重建 Worker。
+      if (idleRecycleDelayMs > 0) {
+        clearIdleTimer();
+        idleTimer = globalThis.setTimeout(() => {
+          idleTimer = null;
+          if (disposed || hardTriggered || processing || !needsRecycle) return;
+          triggerRecycle('soft-limit-idle');
+        }, idleRecycleDelayMs);
+      } else {
+        triggerRecycle('soft-limit-idle');
+      }
       return;
     }
     const cooldownElapsed = lastSampleAt === null || now() - lastSampleAt >= sampleCooldownMs;
@@ -370,6 +419,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
   const setVisible = (visible: boolean): void => {
     if (disposed || visible || processing || hardTriggered) return;
     if (needsRecycle || peakBytes >= softBytes) {
+      clearIdleTimer();
       triggerRecycle('background-hidden');
     }
   };
@@ -385,6 +435,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     processing = false;
     pendingEditCount = 0;
     lastSampleAt = null;
+    clearIdleTimer();
     stopPolling();
   };
 
@@ -409,6 +460,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
   });
 
   return {
+    setMemoryProfile,
     setMaxBytes,
     reportBytes,
     recordEdit,

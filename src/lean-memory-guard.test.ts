@@ -61,6 +61,78 @@ describe('createLeanMemoryGuard', () => {
     expect(guard.getSnapshot().needsRecycle).toBe(false);
   });
 
+  it('idleRecycleDelayMs 延长空闲回收，期间恢复处理会取消待执行回收', async () => {
+    vi.useFakeTimers();
+    const recycles: MemoryRecycleEvent[] = [];
+    const guard = createLeanMemoryGuard({
+      maxBytes: 1000 * MIB,
+      softThresholdRatio: 0.7,
+      idleRecycleDelayMs: 30_000,
+      onRecycle: (event) => recycles.push(event),
+      onHardLimit: () => {},
+    });
+
+    guard.setProcessing(true);
+    guard.reportBytes(750 * MIB, 'event');
+    guard.setProcessing(false);
+    // 空闲后不会立刻杀 Worker，而是等待宽限期。
+    expect(recycles).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    // 中途继续处理会取消待执行的回收。
+    guard.setProcessing(true);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(recycles).toHaveLength(0);
+
+    // 再次空闲并熬过宽限期后才真正回收。
+    guard.setProcessing(false);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(recycles).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recycles).toEqual([
+      { bytes: 750 * MIB, peakBytes: 750 * MIB, maxBytes: 1000 * MIB, reason: 'soft-limit-idle' },
+    ]);
+    guard.dispose();
+  });
+
+  it('setMemoryProfile 动态抬高阈值并重新分级，清空过期的 needsRecycle', () => {
+    const softs: MemoryThresholdEvent[] = [];
+    const guard = createLeanMemoryGuard({
+      maxBytes: 1000 * MIB,
+      softThresholdRatio: 0.7,
+      onSoftLimit: (event) => softs.push(event),
+      onHardLimit: () => {},
+    });
+
+    guard.reportBytes(750 * MIB, 'event');
+    expect(softs).toHaveLength(1);
+    expect(guard.getSnapshot().needsRecycle).toBe(true);
+
+    guard.setMemoryProfile({
+      maxBytes: 2000 * MIB,
+      warningThresholdRatio: 0.8,
+      softThresholdRatio: 0.9,
+      hardThresholdRatio: 0.97,
+      idleRecycleDelayMs: 30_000,
+    });
+    expect(guard.getSnapshot().softBytes).toBe(1800 * MIB);
+    expect(guard.getSnapshot().hardBytes).toBe(1940 * MIB);
+    expect(guard.getSnapshot().level).toBe('normal');
+    expect(guard.getSnapshot().needsRecycle).toBe(false);
+
+    expect(() => guard.setMemoryProfile({ maxBytes: 0 })).toThrow(RangeError);
+    expect(() =>
+      guard.setMemoryProfile({
+        maxBytes: 1000 * MIB,
+        warningThresholdRatio: 0.9,
+        softThresholdRatio: 0.8,
+      }),
+    ).toThrow(RangeError);
+    expect(() => guard.setMemoryProfile({ maxBytes: 1000 * MIB, idleRecycleDelayMs: -1 })).toThrow(
+      RangeError,
+    );
+  });
+
   it('到达硬阈值立刻中止并停掉轮询', async () => {
     vi.useFakeTimers();
     const hardEvents: MemoryThresholdEvent[] = [];

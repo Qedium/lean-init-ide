@@ -9,6 +9,7 @@ import {
   probeMemory64Support,
   readMemorySignals,
   resolveRuntimeMemoryCeiling,
+  resolveRuntimeMemoryProfile,
   shouldAutoStart,
   wasm64MaxMemoryBytes,
 } from './device';
@@ -92,7 +93,8 @@ describe('readMemorySignals', () => {
 
 describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
   it('低内存与标准档位返回对应的 wasm64 堆上限', () => {
-    expect(wasm64MaxMemoryBytes('low')).toBe(1536 * 1024 * 1024);
+    // wasm64 基线（Std + Mathlib）约 1.9 GiB，低档位也必须高于基线。
+    expect(wasm64MaxMemoryBytes('low')).toBe(2560 * 1024 * 1024);
     expect(wasm64MaxMemoryBytes('standard')).toBe(3072 * 1024 * 1024);
     expect(WASM64_MEMORY_BUDGET_BYTES.low).toBeLessThan(WASM64_MEMORY_BUDGET_BYTES.standard);
   });
@@ -129,7 +131,31 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
     expect(DEFAULT_RUNTIME_ARCH).toBe('wasm32');
     expect(resolveRuntimeMemoryCeiling('wasm32', 'low')).toBe(WASM32_MEMORY_BYTES);
     expect(resolveRuntimeMemoryCeiling('wasm32', 'standard')).toBe(1024 * 1024 * 1024);
-    expect(resolveRuntimeMemoryCeiling('wasm64', 'low')).toBe(1536 * 1024 * 1024);
+    expect(resolveRuntimeMemoryCeiling('wasm64', 'low')).toBe(2560 * 1024 * 1024);
     expect(resolveRuntimeMemoryCeiling('wasm64', 'standard')).toBe(3072 * 1024 * 1024);
+  });
+
+  it('wasm64 使用更高的三级阈值与空闲回收宽限期，wasm32 保持默认', () => {
+    const wasm32 = resolveRuntimeMemoryProfile('wasm32', 'standard');
+    expect(wasm32).toEqual({
+      maxBytes: WASM32_MEMORY_BYTES,
+      warningThresholdRatio: 0.6,
+      softThresholdRatio: 0.72,
+      hardThresholdRatio: 0.9,
+      idleRecycleDelayMs: 0,
+    });
+
+    const wasm64 = resolveRuntimeMemoryProfile('wasm64', 'standard');
+    expect(wasm64).toEqual({
+      maxBytes: 3072 * 1024 * 1024,
+      warningThresholdRatio: 0.8,
+      softThresholdRatio: 0.9,
+      hardThresholdRatio: 0.97,
+      idleRecycleDelayMs: 30_000,
+    });
+    // 基线约 1.9 GiB 必须落在 warning 线以下，否则一加载就告警/回收。
+    expect(wasm64.maxBytes * wasm64.warningThresholdRatio!).toBeGreaterThan(
+      1.9 * 1024 * 1024 * 1024,
+    );
   });
 });

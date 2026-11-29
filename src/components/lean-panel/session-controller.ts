@@ -4,7 +4,7 @@
  * 以及 wasm32/wasm64 统一运行时接入与 L1/L2/L3 渐进内存保护。
  */
 import type { MessageConnection } from 'vscode-jsonrpc/browser';
-import { resolveRuntimeMemoryCeiling, type LeanRuntimeArch, type MemoryTier } from '../../device';
+import { resolveRuntimeMemoryProfile, type LeanRuntimeArch, type MemoryTier } from '../../device';
 import type { Messages } from '../../i18n/types';
 import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../lean-memory-guard';
 import { supportsLeanRuntime } from '../../lean-recovery';
@@ -67,6 +67,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
   let debounceTimer: number | undefined;
   let autoStartTimer: number | undefined;
   let startInflight: Promise<boolean> | null = null;
+  /** 每次启动/停止递增；用于作废被 stop 打断的在途启动，避免陈旧结果覆盖新状态。 */
+  let startToken = 0;
   let startingRuntime = false;
   let engineEverReady = false;
   let suppressSync = false;
@@ -80,7 +82,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
   };
 
   const memoryGuard = createLeanMemoryGuard({
-    maxBytes: resolveRuntimeMemoryCeiling(options.getSelectedArch(), memoryTier),
+    ...resolveRuntimeMemoryProfile(options.getSelectedArch(), memoryTier),
     sampleMemoryBytes: async () =>
       (await activeRuntime?.sampleMemoryBytes()) ?? sampleBrowserMemoryBytes(),
     onPollError: (error) => {
@@ -106,7 +108,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
       if (!session.isReady || diagnosticsView.isFileProcessing() || startInflight) return;
       options.log(t.logMemorySoftRecycle(mb));
       stop();
-      void start();
+      // 回收发生在空闲态，扩展选择此刻已经提交；跳过 drain 防止重入死锁。
+      void beginStart(true);
     },
     onHardLimit: ({ bytes, maxBytes }) => {
       options.log(t.logMemoryHardLimit(formatMb(bytes), formatMb(maxBytes)));
@@ -191,6 +194,12 @@ export const createSessionController = (options: SessionControllerOptions) => {
 
   const stop = () => {
     cancelAutoStart();
+    // 任何停止/回收都必须让「Start Lean」重新可点：作废在途启动并立即复位按钮，
+    // 避免慢启动或异常停止后 startInflight 永久挂起、按钮长期 disabled。
+    startToken += 1;
+    startInflight = null;
+    startingRuntime = false;
+    startEl.disabled = false;
     options.getCrashRecovery().reset();
     memoryGuard.reset();
     window.clearTimeout(debounceTimer);
@@ -212,7 +221,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     options.log(t.logStopped);
   };
 
-  const runStart = async (): Promise<boolean> => {
+  const runStart = async (token: number): Promise<boolean> => {
     startingRuntime = true;
     lastStartError = null;
     swBridge.clearLastAssetFallback();
@@ -235,10 +244,13 @@ export const createSessionController = (options: SessionControllerOptions) => {
       await clearRuntimeCache();
       options.log(t.logCacheCleared);
     }
+    if (token !== startToken) return false;
     try {
       const startCode = options.getCode();
       lastSyncedImports = extractImportLines(startCode);
       await session.start(startCode);
+      // 启动期间可能被 stop()/内存回收打断；陈旧的启动结果不得再改 UI。
+      if (token !== startToken) return false;
       flushChange();
       startEl.textContent = t.stop;
       engineEverReady = true;
@@ -251,6 +263,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
       options.onScheduleGoal(800);
       return true;
     } catch (error) {
+      if (token !== startToken) return false;
       const message =
         error instanceof Error ? `${error.name}: ${error.message}` : formatWorkerError(error);
       lastStartError = message;
@@ -258,11 +271,11 @@ export const createSessionController = (options: SessionControllerOptions) => {
       options.getCrashRecovery().onStartFailed(message, error);
       return false;
     } finally {
-      startingRuntime = false;
+      if (token === startToken) startingRuntime = false;
     }
   };
 
-  const start = (): Promise<boolean> => {
+  const beginStart = (skipDrain: boolean): Promise<boolean> => {
     options.getCrashRecovery().cancelAutoRecover();
     if (startInflight) return startInflight;
     if (!supportsLeanRuntime()) {
@@ -272,19 +285,35 @@ export const createSessionController = (options: SessionControllerOptions) => {
       diagnosticsView.showLoadFailure(message, true);
       return Promise.resolve(false);
     }
-    // 刚点下启动就立刻禁用按钮，并在同一轮启动前排空排队中的扩展变更，避免首启后二次重启。
+    // 刚点下启动就立刻禁用按钮；同一轮启动前排空排队中的扩展变更，避免首启后二次重启。
     startEl.disabled = true;
-    startInflight = (async () => {
+    const token = ++startToken;
+    const task = (async () => {
       try {
         await options.restoreSavedExtensions();
-        await options.drainExtensionSelections();
-        return await runStart();
+        if (!skipDrain) await options.drainExtensionSelections();
+        if (token !== startToken) return false;
+        return await runStart(token);
       } finally {
-        startInflight = null;
-        startEl.disabled = false;
+        if (token === startToken) {
+          startInflight = null;
+          startEl.disabled = false;
+        }
       }
     })();
-    return startInflight;
+    startInflight = task;
+    return task;
+  };
+
+  const start = (): Promise<boolean> => beginStart(false);
+
+  /**
+   * 扩展库热挂载触发的重启：调用方本身就在 drainExtensionSelections 内，
+   * 若再次 await drain 会与当前 drain 形成环，导致按钮永远 disabled。
+   */
+  const restartForExtensions = async (): Promise<void> => {
+    stop();
+    await beginStart(true);
   };
 
   const run = (nextCode: string): Promise<LspDiagnostic[]> => {
@@ -320,7 +349,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     request: <T>(method: string, params: unknown) => session.request<T>(method, params),
     setProcessing: (active: boolean) => memoryGuard.setProcessing(active),
     setArchCeiling: (arch: LeanRuntimeArch) =>
-      memoryGuard.setMaxBytes(resolveRuntimeMemoryCeiling(arch, memoryTier)),
+      memoryGuard.setMemoryProfile(resolveRuntimeMemoryProfile(arch, memoryTier)),
     scheduleAutoStart: () => {
       autoStartTimer = window.setTimeout(() => {
         autoStartTimer = undefined;
@@ -339,6 +368,11 @@ export const createSessionController = (options: SessionControllerOptions) => {
       debounceTimer = window.setTimeout(syncEditorChange, 350);
     },
     onCrashTeardown: () => {
+      // 崩溃同样要作废在途启动并复位按钮，否则自动恢复会复用挂起的 startInflight。
+      startToken += 1;
+      startInflight = null;
+      startingRuntime = false;
+      startEl.disabled = false;
       options.onBumpGoalSeq();
       memoryGuard.reset();
       activeRuntime = null;
@@ -353,11 +387,16 @@ export const createSessionController = (options: SessionControllerOptions) => {
     },
     start,
     stop,
+    restartForExtensions,
     run,
     restart: async () => {
       cancelAutoStart();
       options.getCrashRecovery().prepareManualRestart();
       diagnosticsView.resetRunOk();
+      startToken += 1;
+      startInflight = null;
+      startingRuntime = false;
+      startEl.disabled = false;
       activeRuntime = null;
       session.stop();
       engineEverReady = false;

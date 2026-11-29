@@ -6,6 +6,12 @@
  * 所以只在低内存档位下调缓存预算，并把自动启动交还给用户。
  */
 
+import {
+  DEFAULT_HARD_THRESHOLD_RATIO,
+  DEFAULT_SOFT_THRESHOLD_RATIO,
+  DEFAULT_WARNING_THRESHOLD_RATIO,
+} from './lean-memory-guard';
+
 export type MemoryTier = 'low' | 'standard';
 
 const MIB = 1024 * 1024;
@@ -17,11 +23,27 @@ export const CACHE_BUDGET_BYTES: Record<MemoryTier, number> = {
   standard: 512 * MIB,
 };
 
-/** wasm64 运行时的单实例线性内存上限：按设备内存档位限制，给浏览器标签页留安全余量。 */
+/**
+ * wasm64 运行时的单实例线性内存上限：按设备内存档位限制，给浏览器标签页留安全余量。
+ * 注意：wasm64 仅加载 Std + Mathlib 基线就要约 1.9 GiB，低档位若沿用 1.5 GiB
+ * 会在刚挂载完就触发硬限，因此低档位也必须高于基线。
+ */
 export const WASM64_MEMORY_BUDGET_BYTES: Record<MemoryTier, number> = {
-  low: 1536 * MIB,
+  low: 2560 * MIB,
   standard: 3072 * MIB,
 };
+
+/**
+ * wasm64 的内存护栏阈值：基线约 1.9 GiB，不能沿用 wasm32 的 0.6 / 0.72。
+ * warning 只在日志里提示；soft 达到后才在空闲后回收，并额外留出宽限期，
+ * 避免用户刚停手就重建 Worker、重新解压挂载上百 MB 的库。
+ */
+export const WASM64_MEMORY_THRESHOLDS = {
+  warningThresholdRatio: 0.8,
+  softThresholdRatio: 0.9,
+  hardThresholdRatio: 0.97,
+  idleRecycleDelayMs: 30_000,
+} as const;
 
 /**
  * ============================================================================
@@ -65,6 +87,32 @@ export const wasm64MaxMemoryBytes = (tier: MemoryTier): number => WASM64_MEMORY_
 /** 按用户所选运行时架构计算 Wasm 堆上限：默认 wasm32 固定 1 GiB，实验性 wasm64 按设备分档。 */
 export const resolveRuntimeMemoryCeiling = (arch: LeanRuntimeArch, tier: MemoryTier): number =>
   arch === 'wasm64' ? wasm64MaxMemoryBytes(tier) : WASM32_MEMORY_BYTES;
+
+export type RuntimeMemoryProfile = {
+  readonly maxBytes: number;
+  readonly warningThresholdRatio?: number;
+  readonly softThresholdRatio?: number;
+  readonly hardThresholdRatio?: number;
+  readonly idleRecycleDelayMs?: number;
+};
+
+/**
+ * 按运行时架构给出内存护栏配置：wasm32 继续沿用 1 GiB + 默认三级阈值；
+ * wasm64 使用更高的 warning / soft / hard 线，并在空闲后延迟回收。
+ */
+export const resolveRuntimeMemoryProfile = (
+  arch: LeanRuntimeArch,
+  tier: MemoryTier,
+): RuntimeMemoryProfile =>
+  arch === 'wasm64'
+    ? { maxBytes: wasm64MaxMemoryBytes(tier), ...WASM64_MEMORY_THRESHOLDS }
+    : {
+        maxBytes: WASM32_MEMORY_BYTES,
+        warningThresholdRatio: DEFAULT_WARNING_THRESHOLD_RATIO,
+        softThresholdRatio: DEFAULT_SOFT_THRESHOLD_RATIO,
+        hardThresholdRatio: DEFAULT_HARD_THRESHOLD_RATIO,
+        idleRecycleDelayMs: 0,
+      };
 
 type MemoryProbeScope = {
   Memory?: typeof WebAssembly.Memory;

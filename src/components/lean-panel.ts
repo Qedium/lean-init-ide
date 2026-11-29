@@ -146,8 +146,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     closeMenus: layout.closeMenus,
     isSessionActive: () => sessionCtrl.isActive(),
     restartSession: async () => {
-      sessionCtrl.stop();
-      await sessionCtrl.start();
+      await sessionCtrl.restartForExtensions();
     },
     onArchChanged: (arch) => sessionCtrl.setArchCeiling(arch),
   });
