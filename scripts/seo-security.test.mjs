@@ -22,7 +22,10 @@ describe('首页入口与边缘安全/路由契约', () => {
 
     const executableTypes = new Set(['', 'module', 'text/javascript', 'application/javascript']);
     // 直接扫描 <script>，避免 jsdom -> html-encoding-sniffer -> @exodus/bytes 的 ESM/CJS 打包问题。
-    const inlineScripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi))
+    // 结束标签按 HTML 解析规则允许尾随空白/属性（如 </script foo>），否则 CodeQL 会判定为不安全过滤。
+    const inlineScripts = Array.from(
+      html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi),
+    )
       .filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs))
       .map(([, attrs, body]) => {
         const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attrs);
