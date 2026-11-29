@@ -12,7 +12,6 @@
 import manifestJson from '../config/lean4-wasm64-runtime.json';
 import {
   assetSources,
-  pickClientLanguages,
   prefersDomesticMirror,
   type RuntimeAsset,
   type RuntimeManifest,
@@ -145,16 +144,13 @@ export const wasm64CdnUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): stri
   `/cdn/${asset.key}?r=${manifest.cacheKey}&h=${asset.sha256.slice(0, 12)}`;
 
 const isDomesticClient = (): boolean => {
-  const nav = (globalThis as { navigator?: { languages?: readonly string[]; language?: string } })
-    .navigator;
-  const languages = pickClientLanguages(undefined, nav?.languages, nav?.language);
   let timeZone: string | null;
   try {
     timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
   } catch {
     timeZone = null;
   }
-  return prefersDomesticMirror(languages, timeZone);
+  return prefersDomesticMirror(timeZone);
 };
 
 export const wasm64CandidateUrls = (

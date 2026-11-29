@@ -261,9 +261,10 @@ const createMockOpfs = (): {
 };
 
 describe('extensionMirrorFirst', () => {
-  it('国内语言/时区或显式 mirror 时优先镜像，其余保持 R2 优先', () => {
+  it('仅 Asia/Shanghai 时区或显式 mirror 时优先镜像，其余保持 R2 优先', () => {
     expect(extensionMirrorFirst(null, 'zh-CN,zh;q=0.9', 'Asia/Shanghai')).toBe(true);
     expect(extensionMirrorFirst(null, 'en-US', 'Asia/Shanghai')).toBe(true);
+    expect(extensionMirrorFirst(null, 'zh-CN', 'UTC')).toBe(false);
     expect(extensionMirrorFirst(null, 'en-US', 'UTC')).toBe(false);
     expect(extensionMirrorFirst('mirror', 'en-US', 'UTC')).toBe(true);
     expect(extensionMirrorFirst('cdn', 'zh-CN', 'Asia/Shanghai')).toBe(false);

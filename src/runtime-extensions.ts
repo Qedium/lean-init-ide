@@ -156,16 +156,15 @@ const withContentHash = (url: string, sha256: string): string => {
 };
 
 /**
- * 扩展包与 Init 共用同一套选源策略：中文为最高优先语言 / 中国大陆时区优先魔搭镜像，
+ * 扩展包与 Init 共用同一套选源策略：仅 Asia/Shanghai 时区优先魔搭镜像，
  * `?source=mirror|cdn` 显式选择时尊重设置。浏览器端不提供 GitHub 源，
  * 历史残留的 `github` 偏好按自动策略处理，避免丢掉镜像回退。
  */
 export const extensionMirrorFirst = (
   mode: AssetSourcePreference,
-  acceptLanguage: string | null,
+  _acceptLanguage: string | null,
   timeZone: string | null,
-): boolean =>
-  resolveSourceGroup(mode === 'github' ? null : mode, acceptLanguage, timeZone) === 'domestic';
+): boolean => resolveSourceGroup(mode === 'github' ? null : mode, null, timeZone) === 'domestic';
 
 /** Node（单测 / 构建）没有 window，保持 primary-first，避免测试结果受宿主时区影响。 */
 const readExtensionMirrorFirst = async (): Promise<boolean> => {
@@ -174,15 +173,9 @@ const readExtensionMirrorFirst = async (): Promise<boolean> => {
   try {
     timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
   } catch {
-    // 隐私模式或裁剪的 Intl 实现没有时区：保持 null，按语言判断。
+    // 隐私模式或裁剪的 Intl 实现没有时区：按海外处理，默认 R2。
   }
-  const languages =
-    typeof navigator === 'undefined'
-      ? null
-      : navigator.languages?.length
-        ? navigator.languages.join(',')
-        : navigator.language;
-  return extensionMirrorFirst(await readSourcePreference(), languages, timeZone);
+  return extensionMirrorFirst(await readSourcePreference(), null, timeZone);
 };
 
 const fetchAsset = async (

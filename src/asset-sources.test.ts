@@ -192,11 +192,12 @@ describe('assetSources', () => {
       expect(isSourceMode('MIRROR')).toBe(false);
     });
 
-    it('resolveSourceGroup 在强制源、语言与时区间正确路由', () => {
+    it('resolveSourceGroup 在强制源与时区间正确路由，语言不再参与', () => {
       expect(resolveSourceGroup('mirror', 'en-US', 'UTC')).toBe('domestic');
       expect(resolveSourceGroup('cdn', 'zh-CN', 'Asia/Shanghai')).toBe('overseas');
       expect(resolveSourceGroup('github', 'zh-CN', 'Asia/Shanghai')).toBe('github');
-      expect(resolveSourceGroup(null, 'zh-CN')).toBe('domestic');
+      expect(resolveSourceGroup(null, 'zh-CN', 'Asia/Shanghai')).toBe('domestic');
+      expect(resolveSourceGroup(null, 'zh-CN', 'UTC')).toBe('overseas');
       expect(resolveSourceGroup(null, 'en-US', 'UTC')).toBe('overseas');
       expect(resolveSourceGroup(null, null, 'Asia/Shanghai')).toBe('domestic');
     });
@@ -213,25 +214,20 @@ describe('pickClientLanguages', () => {
 });
 
 describe('prefersDomesticMirror', () => {
-  it('treats a Chinese top language or Mainland China timezone as domestic', () => {
-    expect(prefersDomesticMirror('zh-CN,zh;q=0.9,en;q=0.8')).toBe(true);
-    expect(prefersDomesticMirror('zh-Hant-TW,zh;q=0.9')).toBe(true);
-    expect(prefersDomesticMirror('zh-CN;q=0.9,en-US;q=0.8,en;q=0.8')).toBe(true);
-    expect(prefersDomesticMirror('zh')).toBe(true);
-    expect(prefersDomesticMirror('en-US', 'Asia/Shanghai')).toBe(true);
-    expect(prefersDomesticMirror(null, 'Asia/Urumqi')).toBe(true);
+  it('仅 Asia/Shanghai 时区走镜像', () => {
+    expect(prefersDomesticMirror('Asia/Shanghai')).toBe(true);
+    expect(prefersDomesticMirror(' Asia/Shanghai ')).toBe(true);
   });
 
-  it('keeps English-first bilingual users, other languages and non-mainland timezones on the overseas order', () => {
-    expect(prefersDomesticMirror('en-US,en;q=0.9')).toBe(false);
-    // 英文优先、中文仅作备选的海外用户：默认 R2 优先，避免先撞国内镜像。
-    expect(prefersDomesticMirror('en-US,en;q=0.9,zh-CN;q=0.8')).toBe(false);
-    expect(prefersDomesticMirror('en-US,en;q=0.9,zh-CN;q=0')).toBe(false);
-    expect(prefersDomesticMirror('en-US', 'America/New_York')).toBe(false);
-    expect(prefersDomesticMirror('ja-JP,ja;q=0.9,en;q=0.5')).toBe(false);
-    expect(prefersDomesticMirror('*')).toBe(false);
+  it('其他时区（含中文用户与大陆时区别名）一律默认 R2', () => {
+    expect(prefersDomesticMirror('UTC')).toBe(false);
+    expect(prefersDomesticMirror('America/New_York')).toBe(false);
+    expect(prefersDomesticMirror('Asia/Tokyo')).toBe(false);
+    expect(prefersDomesticMirror('Asia/Chongqing')).toBe(false);
+    expect(prefersDomesticMirror('Asia/Urumqi')).toBe(false);
     expect(prefersDomesticMirror('')).toBe(false);
     expect(prefersDomesticMirror(null)).toBe(false);
+    expect(prefersDomesticMirror(undefined)).toBe(false);
   });
 });
 

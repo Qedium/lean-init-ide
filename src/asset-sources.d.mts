@@ -57,11 +57,8 @@ export declare function pickClientLanguages(
   navigatorLanguages?: readonly string[] | null,
   navigatorLanguage?: string | null,
 ): string | null;
-/** 按语言与时区判断是否优先走国内镜像（只影响源顺序）。 */
-export declare function prefersDomesticMirror(
-  acceptLanguage: string | null | undefined,
-  timeZone?: string | null,
-): boolean;
+/** 仅按 Asia/Shanghai 时区判断是否优先走国内镜像（只影响源顺序）。 */
+export declare function prefersDomesticMirror(timeZone?: string | null): boolean;
 
 /* 诊断用的强制源开关：?source=mirror|cdn|github */
 export type SourceMode = 'mirror' | 'cdn' | 'github';
