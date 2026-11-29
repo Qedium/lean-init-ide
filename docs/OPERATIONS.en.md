@@ -25,7 +25,7 @@ is skipped automatically. It runs the full `pnpm run build` (including the rough
 fallback copy; `build:web` skips that layer), pushes with `wrangler pages deploy`, and immediately runs the
 smoke test against the new version. A failure is retried five times (10-second interval); if it still
 fails, the whole pipeline turns red. Runtime assets are uploaded to R2 by the separate
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm) repository; neither app CI nor Deploy
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) repository; neither app CI nor Deploy
 writes to R2. After changing `cacheKey`, upload the assets first, then deploy the pages.
 
 ### First-time setup
@@ -180,7 +180,7 @@ must still be `LEAN_ASSETS`.
 
 The R2 (S3 upload), ModelScope mirror upload (`--prune` / `--metadata`) and runtime packaging/release
 scripts have moved to the separate toolchain repository
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm) (see its `upload:assets` /
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) (see its `upload:assets` /
 `upload:modelscope`). This repository only **consumes** manifests and downloads/verifies the static
 fallback copy at build time:
 

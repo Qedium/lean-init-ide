@@ -2,7 +2,7 @@
 
 > 本页管「怎么参与」。硬约束、模块边界与已知陷阱见 [AGENTS.md](AGENTS.md)；命令、覆盖率阈值与本地坑见
 > [本地开发](docs/DEVELOPMENT.md)；工作流与分支保护见 [CI / CD 工作流地图](docs/CI.md)。
-> 排期与优先级统一登记在[路线图与公开待办 #74](https://github.com/lean-online/lean-init-ide/discussions/74)。
+> 排期与优先级统一登记在[路线图与公开待办 #74](https://github.com/Qedium/lean-init-ide/discussions/74)。
 
 简体中文 | [English](CONTRIBUTING.en.md)
 
@@ -10,14 +10,15 @@
 
 | 想做的事 | 去哪 |
 | --- | --- |
-| 反馈 Bug、课程内容有误、运行时异常 | [Issues](https://github.com/lean-online/lean-init-ide/issues) 选对应模板（「引擎 / 运行时问题」含 wasm32 / wasm64、镜像源、`#codez=` 复现链接字段） |
-| 提想法、问用法、改课程表述 | [Discussions](https://github.com/lean-online/lean-init-ide/discussions) 的 Ideas 分类；路线图见 #74，题库征集见 #75 |
+| 反馈站点 Bug、课程内容有误、翻译问题 | [Issues](https://github.com/Qedium/lean-init-ide/issues) 选对应模板（Bug / 课程问题 / 翻译与文案） |
+| WASM 运行时、LSP、构建链问题 | [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues) |
+| 提想法、问用法、改课程表述 | [Discussions](https://github.com/Qedium/lean-init-ide/discussions) 的 Ideas 分类；路线图见 #74，题库征集见 #75 |
 | 改代码、补课程、修文档 | 直接从最新 `origin/main` 开分支提 PR，流程见下 |
-| 认领任务 | [#74](https://github.com/lean-online/lean-init-ide/discussions/74) 里标了「可认领」的条目，评论一句说明打算怎么做即可 |
+| 认领任务 | [#74](https://github.com/Qedium/lean-init-ide/discussions/74) 里标了「可认领」的条目，评论一句说明打算怎么做即可 |
 
 运行时与编译器工具链（wasm32 / wasm64 构建、显式栈改造、5 层一致性门禁、R2 / 魔搭发布脚本）在
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)。**那个仓库关闭了 Issues**，
-所以即使改动落在 `lean4-wasm`，议题也统一在本仓追踪。
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。**运行时 / LSP / 构建链问题请直接在该仓
+Issues 提交**；本仓只通过 `config/lean4-runtime.json` 与 `config/lean4-wasm64-runtime.json` 消费契约。
 
 ## 本地开发
 

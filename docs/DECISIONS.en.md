@@ -14,13 +14,13 @@
 
 ## ADR-02: The ModelScope mirror uses a flat directory layout {#adr-02}
 
-- **Decision**: the ModelScope dataset mirror (upload script maintained in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) and consumed by [src/asset-sources.mjs](../src/asset-sources.mjs)) uses a flat `<prefix>/<asset.name>` layout for both base assets and extension packs, not R2's subdirectory tree.
+- **Decision**: the ModelScope dataset mirror (upload script maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) and consumed by [src/asset-sources.mjs](../src/asset-sources.mjs)) uses a flat `<prefix>/<asset.name>` layout for both base assets and extension packs, not R2's subdirectory tree.
 - **Reason**: the ModelScope dataset repository is primarily pulled by a single path, and `addMirror` in `src/asset-sources.mjs` builds direct links as `${prefix}/${asset.name}`; mixing in `extensions/<id>/` subdirectories makes upload and download paths diverge and return 404.
 - **Forbidden alternative**: never have the upload script write `asset.key` verbatim into multi-level `extensions/<id>/` ModelScope subdirectories while the front end still builds flat URLs.
 
 ## ADR-03: A patched wasm64 build must compile its `.olean` files from the same source tree {#adr-03}
 
-- **Decision**: whenever the [lean4-wasm soft-fork source](https://github.com/lean-online/lean4-wasm/tree/wasm64-v4.36.0/src) changes signatures or exports in `.lean` kernel or tactic sources (such as `WHNF.lean` or `Simp/Main.lean`), `.olean` files must be compiled from the same patched source tree (with the same `LEAN_GITHASH` and `USE_GMP=ON`).
+- **Decision**: whenever the [lean4-wasm soft-fork source](https://github.com/Qedium/lean4-wasm/tree/wasm64-v4.36.0/src) changes signatures or exports in `.lean` kernel or tactic sources (such as `WHNF.lean` or `Simp/Main.lean`), `.olean` files must be compiled from the same patched source tree (with the same `LEAN_GITHASH` and `USE_GMP=ON`).
 - **Reason**: tests have shown that after signature changes such as `simpLoop.visitPreContinue`, mixing in official unpatched `.olean` files causes link-symbol or runtime-structure mismatches.
 - **Forbidden alternative**: never use `continue-on-error: true` to mask failures such as `lake exe cache get` just to skip the compile step and put unpatched `.olean` files directly into an extension pack.
 
@@ -38,7 +38,7 @@
 
 ## ADR-06: The default `wasm32` production engine uses the same `lean4-wasm` kernel (`-O3` + explicit stack) {#adr-06}
 
-- **Decision**: compile the default `wasm32` and experimental `wasm64` production builds from the same soft-fork source tree in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm), so all default users get `-O3` optimization and an explicit-stack overflow-proof kernel certified by the five-layer behavioural consistency gate plus the `leanchecker` / Rust `nanoda_bin` dual checkers.
+- **Decision**: compile the default `wasm32` and experimental `wasm64` production builds from the same soft-fork source tree in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm), so all default users get `-O3` optimization and an explicit-stack overflow-proof kernel certified by the five-layer behavioural consistency gate plus the `leanchecker` / Rust `nanoda_bin` dual checkers.
 - **Reason**: maintaining two source trees is expensive, and the five-layer gate plus two independent mathematical checkers have already verified semantic equivalence of the soft fork. Running the full `e2e:lessons` regression before launch and keeping the old `cacheKey` as a rollback path safely removes the Worker 1 MiB stack-overflow risk.
 - **Forbidden alternative**: never maintain two independent Lean source patch trees long-term, or overwrite the production `cacheKey` in place without a full `e2e:lessons` regression and an old-version rollback plan.
 

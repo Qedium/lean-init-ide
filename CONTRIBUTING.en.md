@@ -4,7 +4,7 @@
 > [AGENTS.md](AGENTS.md); for commands, coverage thresholds and local pitfalls see
 > [local development](docs/DEVELOPMENT.en.md); for workflows and branch protection see the
 > [CI / CD workflow map](docs/CI.en.md).
-> Scheduling and priorities are tracked in the [roadmap and public TODO #74](https://github.com/lean-online/lean-init-ide/discussions/74).
+> Scheduling and priorities are tracked in the [roadmap and public TODO #74](https://github.com/Qedium/lean-init-ide/discussions/74).
 
 [简体中文](CONTRIBUTING.md) | English
 
@@ -12,15 +12,17 @@
 
 | What you want to do | Where to go |
 | --- | --- |
-| Report a bug, a wrong lesson or a runtime exception | Open an [Issue](https://github.com/lean-online/lean-init-ide/issues) with the matching template (the "engine / runtime" template includes wasm32 / wasm64, mirror source and `#codez=` reproduction fields) |
-| Share an idea, ask how something works, fix lesson wording | The Ideas category in [Discussions](https://github.com/lean-online/lean-init-ide/discussions); roadmap: #74, puzzle call: #75 |
+| Report a site bug, a wrong lesson or a translation issue | Open an [Issue](https://github.com/Qedium/lean-init-ide/issues) with the matching template (Bug / Lesson bug / Translation & i18n) |
+| WASM runtime, LSP or build-chain issue | [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues) |
+| Share an idea, ask how something works, fix lesson wording | The Ideas category in [Discussions](https://github.com/Qedium/lean-init-ide/discussions); roadmap: #74, puzzle call: #75 |
 | Change code, add lessons, fix docs | Branch from the latest `origin/main` and open a PR; see the workflow below |
-| Claim a task | Comment on an item marked "claimable" in [#74](https://github.com/lean-online/lean-init-ide/discussions/74) with your plan |
+| Claim a task | Comment on an item marked "claimable" in [#74](https://github.com/Qedium/lean-init-ide/discussions/74) with your plan |
 
 The runtime and compiler toolchain (wasm32 / wasm64 builds, explicit-stack patches, five-layer
 consistency gates, R2 / ModelScope release scripts) live in
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm). **That repository has Issues
-disabled**, so even changes landing in `lean4-wasm` are tracked in this repository.
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm). **Open runtime / LSP / build-chain
+issues directly in that repository**; this repository only consumes the
+`config/lean4-runtime.json` and `config/lean4-wasm64-runtime.json` contracts.
 
 ## Local development
 

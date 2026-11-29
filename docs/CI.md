@@ -1,6 +1,6 @@
 **何时读我**：修改 `.github/workflows/`、变更分类规则、PR 检查档位、分支保护 required checks 或触发线上部署/巡检时阅读。
 **单一事实来源**：变更分档逻辑见 [detect-changes.mjs](../scripts/detect-changes.mjs)，各工作流实现见 `.github/workflows/*.yml`。
-**维护边界**：本文件只管本仓 GitHub Actions 工作流、触发矩阵与 Secrets；文档清单与工作流文件名必须保持 1:1 严格一致（`verify:docs` 强制校验）。运行时构建工作流见 [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)。
+**维护边界**：本文件只管本仓 GitHub Actions 工作流、触发矩阵与 Secrets；文档清单与工作流文件名必须保持 1:1 严格一致（`verify:docs` 强制校验）。运行时构建工作流见 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
 
 简体中文 | [English](CI.en.md)
 
@@ -11,7 +11,7 @@ Actions 里按职责划分工作流：应用 CI / PR 刷新、安全扫描、生
 
 | 工作流 | 触发 | 用途 | 产物 / 影响 |
 | --- | --- | --- | --- |
-| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR、手动、`Deploy` 复用 | 先做 3 秒门禁新鲜度硬校验，再由 `changes` 分类：纯文档跑 5 秒 `docs-check`、工作流跑 `actionlint`、课程/视图走增量/金丝雀 `e2e`、UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显）、运行时消费/网关改动走全量；另有 `static`（含 `verify:docs`） / `test` / `build` / `audit` | PR 检查结果，不部署 |
+| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR、手动、`Deploy` 复用 | 先做 3 秒门禁新鲜度硬校验，再由 `changes` 分类：纯文档跑 5 秒 `docs-check`、工作流跑 `actionlint`、课程/视图走增量/金丝雀 `e2e`、UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显）、运行时消费/网关改动走全量；另有 `static`（含 `verify:docs` 与 i18n 不变量） / `test` / `build` / `audit` | PR 检查结果，不部署 |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（CI/门禁路径）、手动 | 当 `main` 升级了 CI/门禁配置或脚本时，自动将最新 `main` 合入尚未同步的同仓在途 PR 并触发新版 `CI · 应用`（冲突则评论提醒） | 在途 PR 分支与最新 CI 状态 |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
 | [pr-cleanup.yml](../.github/workflows/pr-cleanup.yml) `Cleanup · 自动删除已合并 PR 分支` | `pull_request` (`closed`) | 同仓 PR 合并后自动兜底清理临时源分支（跳过 `main`、`release/*`、`spike/*`），与仓库 `delete_branch_on_merge` 双保险 | 仓库分支整洁 |
@@ -23,7 +23,7 @@ Actions 里按职责划分工作流：应用 CI / PR 刷新、安全扫描、生
 
 ## 命名与触发约定
 
-- 应用 CI 只叫 `CI · 应用`。Lean wasm32 与软 Fork wasm64（均基于 4.36.0）的编译器构建、堆栈改造、5 层一致性门禁及 R2 / 魔搭上传工作流已拆入 [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)。
+- 应用 CI 只叫 `CI · 应用`。Lean wasm32 与软 Fork wasm64（均基于 4.36.0）的编译器构建、堆栈改造、5 层一致性门禁及 R2 / 魔搭上传工作流已拆入 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
 - `delete_branch_on_merge` 与 `pr-cleanup.yml` 保障 PR 合并后自动清理临时分支；`main` 保护采用 `strict: false` + `ci-refresh-open-prs.yml` + `changes` 门禁新鲜度硬校验组合（见 [DECISIONS](DECISIONS.md#adr-04)），日常并行 PR 无需为了无关提交重跑，但一旦门禁升级全体在途 PR 必须重过新版 CI。
 
 > 合并前必须让 PR 的 `CI · 应用` 全绿。**日常改动无需在本地硬跑重型 E2E**——推送分支提 PR 即由 GitHub Actions 自动验证。direct push `main` 会先复用 `CI · 应用` 再部署。

@@ -1,0 +1,58 @@
+name: 翻译与文案 / Translation & i18n
+description: 中英文漏翻、译文错误、术语不一致，或翻译后 Lean 代码块被误改
+title: '[i18n] '
+labels: ['i18n']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        课程与界面文案必须中英双语同步，且 **Lean 代码块与 `starter` 的代码本身不能翻译**（`--` 注释可以）。
+        CI 的 `i18n 不变量` 会校验键对齐、Markdown 链接与代码块一致性。
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 范围 / Scope
+      options:
+        - 界面文案（导航、按钮、提示）
+        - 课程正文或练习
+        - 趣味挑战
+        - 隐私页 / SEO 元信息
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: 位置 / Location
+      description: 页面 URL 或课时 slug；界面文案可写所在区域
+      placeholder: /en/learn/connectives 或 nav.playground
+    validations:
+      required: true
+
+  - type: textarea
+    id: current
+    attributes:
+      label: 当前文案 / Current text
+      description: 粘贴现有中英文原文
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggested
+    attributes:
+      label: 建议译文 / Suggested text
+      description: 如果同时涉及两侧语言，请给出中英文对照
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前自查
+      options:
+        - label: 本次修改没有改动 Lean 代码块或 `starter` 中的代码（只改说明文字 / 注释）
+          required: true
+        - label: 我确认中英文两侧都已同步，而不是只改一种语言
+          required: true

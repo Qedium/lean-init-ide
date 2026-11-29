@@ -10,7 +10,7 @@
 | **边缘网关与 SW** | `functions/cdn/[[path]].ts`（R2 网关）、`functions/api/`（遥测/限流）、`src/sw.ts` + `src/sw-*.ts`、`src/cdn-range.ts` | [ARCHITECTURE](docs/ARCHITECTURE.md)、[OPERATIONS](docs/OPERATIONS.md) | `pnpm exec vitest run functions/ src/sw-*.test.ts src/cdn-range.test.ts` |
 | **应用脚本、资产消费与 E2E** | `scripts/*.mjs`（资产下载 `scripts/fetch-assets.mjs`、LSP 补丁、SEO/预渲染、清单/产物/文档校验、Playwright `scripts/e2e-*.mjs`） | 脚手架细节见 [scripts 指南](scripts/AGENTS.md)；工作流见 [CI](docs/CI.md) | `pnpm run verify:manifest && pnpm run verify:docs && pnpm run build:web && pnpm run verify:build` |
 
-> **运行时构建链与历史归档边界**：Lean WASM（wasm32 / wasm64 共用同一份 Lean 4.36.0 软 Fork 源码树、堆栈改造、5 层一致性门禁、R2 / 魔搭发布脚本）已独立拆分为 [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)；关键不可回退决定见 [DECISIONS](docs/DECISIONS.md)。
+> **运行时构建链与历史归档边界**：Lean WASM（wasm32 / wasm64 共用同一份 Lean 4.36.0 软 Fork 源码树、堆栈改造、5 层一致性门禁、R2 / 魔搭发布脚本）已独立拆分为 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)；关键不可回退决定见 [DECISIONS](docs/DECISIONS.md)。
 
 ## 2. 单一事实来源（SSOT）与强联动表
 
@@ -43,13 +43,14 @@
 - **重型门禁交给 `CI · 应用`**：本地只跑轻量检查（`verify:docs` / `format:check` / `lint` / `typecheck` / 目标单测）；`CI · 应用` 会通过 `scripts/detect-changes.mjs` 自动按档裁剪，纯文档改动 5 秒完结，门禁升级时 [ci-refresh-open-prs.yml](.github/workflows/ci-refresh-open-prs.yml) 会自动刷新在途 PR。
 - **用户可见文本双语同步**：任何前端文案、课程或挑战必须同步更新 `src/i18n/`（通过 `locale-parity.test.ts` 与 `curriculum-invariants.test.ts`）。
 - **文档改动同步触发 `verify:docs`**：修改架构、工作流、脚本、版本、课时数或 ADR 时，同步对应唯一的权威文档。
-- **公开协作入口**：路线图与题库征集见 [Discussions](https://github.com/lean-online/lean-init-ide/discussions)（`#74` / `#75`），跨仓排期与缺陷追踪统一建在 [Issues](https://github.com/lean-online/lean-init-ide/issues)（如 `#76` / `#77`，因 `lean4-wasm` 禁用 Issues），代码合入走 [Pull Requests](https://github.com/lean-online/lean-init-ide/pulls)。
+- **公开协作入口**：路线图与题库征集见 [Discussions](https://github.com/Qedium/lean-init-ide/discussions)（`#74` / `#75`）；本仓 [Issues](https://github.com/Qedium/lean-init-ide/issues) 接收 IDE 前端 Bug、Lesson Testing & Pedagogy 与 i18n 反馈；WASM 运行时 / LSP Worker / 内存与构建链问题走 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)；代码合入走 [Pull Requests](https://github.com/Qedium/lean-init-ide/pulls)。
 - **面向人类的完整流程**（本地开发、门禁档位、分支与提交规范、Issue/PR 模板约定）写在 [CONTRIBUTING.md](CONTRIBUTING.md)；本文件只保留 Agent 必须遵守的硬约束。
 
-## 5. Trae Agent 必看（仅限 Trae 执行环境）
+## 5. 自动化 Agent 执行边界（工具中立）
 
-以下是 Trae Agent 沙箱的凭据限制，**不代表人类贡献者或其他 Agent**：
+本节不绑定任何特定 IDE / Agent 产品，只说明托管执行环境的通用边界：
 
-- **只推分支、不代开 PR**：本环境 GitHub 凭据只有 push 权限，`gh pr create` 与 REST 创建 PR 都会返回 `403 Resource not accessible by integration`；不要换账号或反复重试。
-- **交付方式**：推送 `trae/*` 分支后，把对比链接 `https://github.com/lean-online/lean-init-ide/compare/main...<fork-owner>:<branch>?expand=1` 连同建议标题与描述交给用户，由用户点击 “Create pull request”。
-- **其他协作规则**（分支、提交、门禁、双语、文档）仍以上文第 4 节为准，不因本环境例外而放宽。
+- **凭据最小化**：若执行环境只有分支 push 权限（集成 Token 无法创建 PR），不要换账号或反复重试；先推分支，把 compare 链接与建议标题/描述交给有权限的人。
+- **分支约定**：自动化产出统一使用 `agent/*` 前缀分支，不直接改 `main`，不代用户合入。
+- **验收自证**：交付前粘贴实际跑过的本地门禁命令与结果；无法运行时说明具体阻塞原因。
+- **其他协作规则**（分支、提交、门禁、双语、文档）以上文第 4 节为准，不因执行环境不同而放宽。

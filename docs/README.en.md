@@ -1,6 +1,6 @@
 **Read this when**: you are new to the project's technical docs, looking for the document that covers a topic, or checking the current runtime version baseline.
 **Single source of truth**: the runtime consumption manifest is [lean4-runtime.json](../config/lean4-runtime.json); the lesson total is defined in [lesson-catalog.ts](../src/i18n/lesson-catalog.ts).
-**Maintenance boundary**: this page is only an index and version overview; it does not duplicate detailed chapters. Compiler builds and stack-patch SOPs live in the separate [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm) repository.
+**Maintenance boundary**: this page is only an index and version overview; it does not duplicate detailed chapters. Compiler builds and stack-patch SOPs live in the separate [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) repository.
 
 [简体中文](README.md) | English
 
@@ -21,10 +21,10 @@ Other entry points:
 - Project introduction and **27** bilingual lessons: [English README](../README.md) / [简体中文 README](../README.zh-CN.md)
 - Contribution workflow (local setup, gate tiers, branch and commit conventions): [CONTRIBUTING](../CONTRIBUTING.en.md)
 - AI collaboration map and technical constraints: [AGENTS](../AGENTS.md) (Chinese)
-- Runtime toolchain repository (wasm32 / wasm64 builds and asset publishing): [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)
+- Runtime toolchain repository (wasm32 / wasm64 builds and asset publishing): [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 
 ## Current runtime
 
 - Production default: Lean **4.36.0** Init (`-O3`, wasm32); **Std / Batteries load on demand in production** (engineering lessons mount them through `requires`, and the editor can load and release them manually).
-- Experimental branch runtime: wasm64 (Memory64 + GMP; the consumption-side manifest is `config/lean4-wasm64-runtime.json`). Compiler builds and upgrade procedures are maintained in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm).
+- Experimental branch runtime: wasm64 (Memory64 + GMP; the consumption-side manifest is `config/lean4-wasm64-runtime.json`). Compiler builds and upgrade procedures are maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 - Asset manifests: [config/lean4-runtime.json](../config/lean4-runtime.json) (about 102 MiB of zstd chunks, including `extensions`) and [config/lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json).

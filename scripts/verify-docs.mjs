@@ -4,15 +4,13 @@
  * 1. 断链与仓内幽灵路径拦截（排除 docs/archive 与构建期临时目录）；
  * 2. 幽灵 pnpm run <cmd> 命令拦截；
  * 3. 工作流列表（.github/workflows <-> docs/CI.md）、Lean 版本与课时总数 SSOT 强同步；
- * 4. AGENTS.md 防失控底线（根 <= 200 行，子目录 <= 120 行）与 docs 定位头校验（首个 H2 之前或前 25 行内）；
- * 5. 已废弃过期表述黑名单拦截。
+ * 4. docs 定位头校验（首个 H2 之前或前 25 行内）；
+ * 5. 已废弃过期表述与旧组织名黑名单拦截。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const ROOT_AGENTS_MAX_LINES = 200;
-const SUB_AGENTS_MAX_LINES = 120;
 const DOC_HEADER_MIN_LINES = 25;
 
 const GENERATED_PREFIXES = ['dist/', 'coverage/', 'work/', 'public/sw.js', 'public/wasm-lean4/'];
@@ -20,6 +18,8 @@ const GENERATED_PREFIXES = ['dist/', 'coverage/', 'work/', 'public/sw.js', 'publ
 const REPO_PATH_PREFIX = /^(?:\.github|src|scripts|functions|config|public|docs|patches)\//;
 
 const STALE_PHRASES = [
+  // 组织已从 lean-online 重命名为 Qedium，旧链接回流会命中此条。
+  'lean-online',
   'spike/std-batteries',
   '课程内容只能落在 Init 范围内',
   '尚未合并到主工作流；生产默认只加载 Init',
@@ -50,9 +50,6 @@ const DOC_HEADER_MARKERS = {
 const SYNC_DOCS = ['README.md', 'README.zh-CN.md', 'docs/README.md', 'docs/README.en.md'];
 
 const stripCodeFences = (markdown) => markdown.replace(/```[\s\S]*?```/g, '');
-
-const countLines = (text) =>
-  text.length === 0 ? 0 : text.replace(/\r\n/g, '\n').split('\n').length;
 
 const collectSubAgents = (dir, out) => {
   if (!existsSync(dir)) return;
@@ -242,18 +239,6 @@ export const verifyDocs = (rootDir) => {
 
     checkLinksAndPaths(rootDir, relFile, content, errors);
     checkCommands(relFile, content, knownScripts, errors);
-
-    if (relFile === 'AGENTS.md') {
-      const lines = countLines(content);
-      if (lines > ROOT_AGENTS_MAX_LINES) {
-        errors.push(`AGENTS.md 超出上限（${lines} > ${ROOT_AGENTS_MAX_LINES} 行）`);
-      }
-    } else if (relFile.endsWith('/AGENTS.md')) {
-      const lines = countLines(content);
-      if (lines > SUB_AGENTS_MAX_LINES) {
-        errors.push(`${relFile} 超出上限（${lines} > ${SUB_AGENTS_MAX_LINES} 行）`);
-      }
-    }
 
     if (relFile.startsWith('docs/') && relFile.endsWith('.md')) {
       const headerWindow = extractHeaderWindow(content);

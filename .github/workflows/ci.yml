@@ -136,6 +136,8 @@ jobs:
         run: pnpm run verify:manifest
       - name: 文档不变量校验
         run: pnpm run verify:docs
+      - name: i18n 不变量（键对齐 / 链接 / 代码块）
+        run: pnpm exec vitest run src/i18n/i18n-invariants.test.ts
 
   actionlint:
     name: Actions 工作流静态检查

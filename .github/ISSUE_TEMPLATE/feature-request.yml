@@ -6,11 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        还没想清楚要不要做，去 [Ideas](https://github.com/lean-online/lean-init-ide/discussions/categories/ideas) 先聊；
-        已经知道要改什么、想推动它进路线图，用这个模板。排期最终统一登记在[路线图与公开待办 #74](https://github.com/lean-online/lean-init-ide/discussions/74)。
+        还没想清楚要不要做，去 [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) 先聊；
+        已经知道要改什么、想推动它进路线图，用这个模板。排期最终统一登记在[路线图与公开待办 #74](https://github.com/Qedium/lean-init-ide/discussions/74)。
 
         涉及平台红线的提案（COOP/COEP、`cacheKey`、R2 binding、单域名、遥测字段）必须在「影响面与回退」里写清楚，
-        红线清单见 [AGENTS.md](https://github.com/lean-online/lean-init-ide/blob/main/AGENTS.md)。
+        红线清单见 [AGENTS.md](https://github.com/Qedium/lean-init-ide/blob/main/AGENTS.md)。
+        纯 WASM 运行时 / LSP / 构建链改动请直接提 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)。
 
   - type: dropdown
     id: area

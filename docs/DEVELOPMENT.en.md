@@ -59,8 +59,8 @@ the related tests. If not, keep it.
 
 Compiler builds, version pinning, the three stack patches and the five-layer behavioural consistency gate
 for Lean wasm32 and the wasm64 soft fork have moved to the separate
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm) repository; see its
-[WASM64-SPIKE](https://github.com/lean-online/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/docs/WASM64-SPIKE.md).
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) repository; see its
+[WASM64-SPIKE](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/docs/WASM64-SPIKE.md).
 This repository only keeps the browser-side adapter and manifest-consumption logic
 (`config/lean4-wasm64-runtime.json`, `src/lean-wasm64-*.ts`).
 

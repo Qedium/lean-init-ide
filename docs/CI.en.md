@@ -1,6 +1,6 @@
 **Read this when**: you are modifying `.github/workflows/`, changing change-classification rules, PR check tiers, branch-protection required checks, or production deployment/inspection triggers.
 **Single source of truth**: change-classification logic lives in [detect-changes.mjs](../scripts/detect-changes.mjs); each workflow implementation lives in `.github/workflows/*.yml`.
-**Maintenance boundary**: this document only covers this repository's GitHub Actions workflows, trigger matrix and secrets; the document list and workflow filenames must stay strictly 1:1 (enforced by `verify:docs`). Runtime build workflows live in [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm).
+**Maintenance boundary**: this document only covers this repository's GitHub Actions workflows, trigger matrix and secrets; the document list and workflow filenames must stay strictly 1:1 (enforced by `verify:docs`). Runtime build workflows live in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 
 [简体中文](CI.md) | English
 
@@ -13,7 +13,7 @@ similar runs do not get mixed up.
 
 | Workflow | Trigger | Purpose | Output / impact |
 | --- | --- | --- | --- |
-| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only runs the 5-second `docs-check`, workflows run `actionlint`, lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), runtime-consumption/gateway changes run the full suite; plus `static` (including `verify:docs`) / `test` / `build` / `audit` | PR check results; no deployment |
+| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only runs the 5-second `docs-check`, workflows run `actionlint`, lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), runtime-consumption/gateway changes run the full suite; plus `static` (including `verify:docs` and i18n invariants) / `test` / `build` / `audit` | PR check results; no deployment |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (CI/gate paths), manual | When `main` upgrades CI/gate configuration or scripts, automatically merges the latest `main` into open same-repo PRs that are not yet synced and triggers the new `CI · 应用` (comments on conflicts) | In-flight PR branches and latest CI status |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`, manual | First decides the source and `deployable`: skips non-deployable changes; PR merges build, deploy and smoke directly; direct pushes reuse `CI · 应用` first, then deploy | Production site |
 | [pr-cleanup.yml](../.github/workflows/pr-cleanup.yml) `Cleanup · 自动删除已合并 PR 分支` | `pull_request` (`closed`) | Automatically cleans up temporary source branches after same-repo PR merges (skips `main`, `release/*`, `spike/*`), a second safeguard alongside `delete_branch_on_merge` | Clean branch list |
@@ -30,7 +30,7 @@ similar runs do not get mixed up.
 
 - The app CI workflow is only called `CI · 应用`. The compiler builds, stack patches, five-layer
   consistency gates and R2 / ModelScope upload workflows for Lean wasm32 and the wasm64 soft fork (both
-  based on 4.36.0) have moved to [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm).
+  based on 4.36.0) have moved to [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 - `delete_branch_on_merge` and `pr-cleanup.yml` ensure temporary branches are cleaned after PR merges;
   `main` protection uses `strict: false` + `ci-refresh-open-prs.yml` + the `changes` gate-freshness hard
   check (see [DECISIONS](DECISIONS.en.md#adr-04)). Day-to-day parallel PRs do not need to re-run for

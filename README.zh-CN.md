@@ -2,14 +2,14 @@
 
 # Lean Init IDE
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lean-online/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/lean-online/lean-init-ide)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![阮一峰周刊 #420](https://img.shields.io/badge/%E9%98%AE%E4%B8%80%E5%B3%B0%E5%91%A8%E5%88%8A-%E7%AC%AC420%E6%9C%9F%E6%94%B6%E5%BD%95-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
 
 **在浏览器里，跑一个真的定理证明器。**
 
 不是演示，不是正则模拟，也不是把你的代码悄悄发到云端。Lean 4.36.0 由
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm) 软 Fork 编译成 WebAssembly，
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) 软 Fork 编译成 WebAssembly，
 连同完整的语言服务器一起塞进一个 Web Worker。你写下证明，编译器当场判对错；而你的代码，
 从来没有离开过这台电脑。
 
@@ -18,9 +18,9 @@
 
 在线使用：<https://criticalthinking.de5.net>（备用：<https://lean-init-ide.pages.dev>）
 
-> **路线图与公开待办**：[Discussion #74](https://github.com/lean-online/lean-init-ide/discussions/74) —— P0 / P1 的版本节点、
-> 当前阻塞项（[#76](https://github.com/lean-online/lean-init-ide/issues/76) 默认 wasm32 内核同源、
-> [#77](https://github.com/lean-online/lean-init-ide/issues/77) wasm64 Mathlib 依赖）以及标注了「可认领」的任务都在那里。
+> **路线图与公开待办**：[Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74) —— P0 / P1 的版本节点、
+> 当前阻塞项（[#76](https://github.com/Qedium/lean-init-ide/issues/76) 默认 wasm32 内核同源、
+> [#77](https://github.com/Qedium/lean-init-ide/issues/77) wasm64 Mathlib 依赖）以及标注了「可认领」的任务都在那里。
 > 准备动手改代码前先读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 30 秒上手
@@ -123,7 +123,7 @@
 - **应用层**：静态站点，路由 / i18n / 主题都在前端；Pages Functions 只提供资产网关与指标接收端。
 
 实现细节见 [架构与运行时分发](docs/ARCHITECTURE.md)（[English](docs/ARCHITECTURE.en.md)）；
-wasm32 / wasm64 编译器构建与资产发布工具链已拆分为独立仓库 [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)。
+wasm32 / wasm64 编译器构建与资产发布工具链已拆分为独立仓库 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
 
 ## 本地开发
 
@@ -145,16 +145,16 @@ pnpm run smoke       # 线上冒烟，发版后跑
 - 改代码前先读 [AGENTS.md](AGENTS.md)：硬约束、模块边界与已知陷阱都在那里
 - 一个提交只做一件事；课程代码只能在运行时可加载的范围内（Init，工程课可用 Std / Batteries）
 - 用户可见文案必须中英文同时补齐，`locale-parity` 测试会校验键集合
-- 第一次参与：挑 [#74](https://github.com/lean-online/lean-init-ide/discussions/74) 里标了「可认领」的任务，或按
-  [`good first issue`](https://github.com/lean-online/lean-init-ide/labels/good%20first%20issue) 标签找
+- 第一次参与：挑 [#74](https://github.com/Qedium/lean-init-ide/discussions/74) 里标了「可认领」的任务，或按
+  [`good first issue`](https://github.com/Qedium/lean-init-ide/labels/good%20first%20issue) 标签找
 
 ## 联系、讨论与反馈
 
 反馈与协作请优先走公开渠道，这样别人也能搜到答案，维护者也不用重复回答：
 
-- **公开讨论与社区共创（[Discussions](https://github.com/lean-online/lean-init-ide/discussions)）**：查看/参与[项目路线图与公开 TODO（#74）](https://github.com/lean-online/lean-init-ide/discussions/74)、[Proof Arcade 题库共创征集（#75）](https://github.com/lean-online/lean-init-ide/discussions/75)，或在 [Ideas](https://github.com/lean-online/lean-init-ide/discussions/categories/ideas) 提出想法。
-- **发现 Bug、课程内容有误、追踪已知待办** → 去 [Issues](https://github.com/lean-online/lean-init-ide/issues) 提交或认领（如 `wasm32 v4.36.0` 升级 [#76](https://github.com/lean-online/lean-init-ide/issues/76)、`wasm64` Mathlib 扩展依赖 [#77](https://github.com/lean-online/lean-init-ide/issues/77)），附上复现步骤或页面链接。
-- **已经想好怎么改** → 直接开 [Pull Request](https://github.com/lean-online/lean-init-ide/pulls)，先读 [AGENTS.md](AGENTS.md) 再动手。
+- **公开讨论与社区共创（[Discussions](https://github.com/Qedium/lean-init-ide/discussions)）**：查看/参与[项目路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)、[Proof Arcade 题库共创征集（#75）](https://github.com/Qedium/lean-init-ide/discussions/75)，或在 [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) 提出想法。
+- **发现 Bug、课程内容有误、追踪已知待办** → 去 [Issues](https://github.com/Qedium/lean-init-ide/issues) 提交或认领（如 `wasm32 v4.36.0` 升级 [#76](https://github.com/Qedium/lean-init-ide/issues/76)、`wasm64` Mathlib 扩展依赖 [#77](https://github.com/Qedium/lean-init-ide/issues/77)），附上复现步骤或页面链接。
+- **已经想好怎么改** → 直接开 [Pull Request](https://github.com/Qedium/lean-init-ide/pulls)，先读 [AGENTS.md](AGENTS.md) 再动手。
 - **别的正经事情**（合作、授权、安全问题等不方便公开的内容）→ 发邮件到 <sumingkai1@outlook.com>。
 
 简单说：能用 Discussion / Issue / PR 解决的，就别发邮件；邮箱留给真的不适合公开讨论的事。

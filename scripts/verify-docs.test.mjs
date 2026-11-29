@@ -71,10 +71,10 @@ describe('verify-docs 文档不变量门禁', () => {
     expect(errors.some((e) => e.includes('课程内容只能落在 Init 范围内'))).toBe(true);
   });
 
-  it('放宽 AGENTS 合理篇幅、定位头位置与 README 双语章节数，同时守住防失控底线与缺漏拦截', () => {
+  it('不再按行数硬阻断 AGENTS.md，同时保留定位头缺漏拦截', () => {
     const relaxedRoot = makeFixture({
-      'AGENTS.md': Array.from({ length: 140 }, (_, i) => `line ${i}`).join('\n'),
-      'src/i18n/AGENTS.md': Array.from({ length: 90 }, (_, i) => `line ${i}`).join('\n'),
+      'AGENTS.md': Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\n'),
+      'src/i18n/AGENTS.md': Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n'),
       'README.md':
         '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n\n## Docs\n\n## Thanks\n',
       'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n',
@@ -91,15 +91,25 @@ describe('verify-docs 文档不变量门禁', () => {
     expect(verifyDocs(relaxedRoot)).toEqual([]);
 
     const failingRoot = makeFixture({
-      'AGENTS.md': Array.from({ length: 210 }, (_, i) => `line ${i}`).join('\n'),
-      'src/i18n/AGENTS.md': Array.from({ length: 130 }, (_, i) => `line ${i}`).join('\n'),
       'docs/NO_HEADER.md': '# 没写定位头\n',
     });
 
     const errors = verifyDocs(failingRoot);
-    expect(errors.some((e) => e.includes('AGENTS.md 超出上限'))).toBe(true);
-    expect(errors.some((e) => e.includes('src/i18n/AGENTS.md 超出上限'))).toBe(true);
     expect(errors.some((e) => e.includes('docs/NO_HEADER.md'))).toBe(true);
+  });
+
+  it('拦截旧组织名 lean-online 回流', () => {
+    const root = makeFixture({
+      'docs/OLD_ORG.md': [
+        '**何时读我**：test',
+        '**单一事实来源**：test',
+        '**维护边界**：test',
+        '旧链接：[runtime](https://github.com/lean-online/lean4-wasm)',
+      ].join('\n'),
+    });
+
+    const errors = verifyDocs(root);
+    expect(errors.some((e) => e.includes('lean-online'))).toBe(true);
   });
 
   it('英文文档使用英文定位头，并校验英文 CI 工作流登记', () => {

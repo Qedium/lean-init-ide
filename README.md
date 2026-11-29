@@ -2,14 +2,14 @@
 
 # Lean Init IDE
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lean-online/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/lean-online/lean-init-ide)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![Ruanyf Weekly #420](https://img.shields.io/badge/Ruanyf%20Weekly-Issue%20420-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
 
 **A real theorem prover, running in your browser.**
 
 Not a demo, not a regex mock, and your code is never quietly shipped to a server. Lean 4.36.0 is
-compiled to WebAssembly by the [lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm)
+compiled to WebAssembly by the [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 soft fork and packed into a Web Worker together with the full language server. You write a proof, the
 compiler judges it on the spot — and your code never leaves your machine.
 
@@ -19,10 +19,10 @@ Beyond `Init`, it mounts `Std` and `Batteries` on demand across **27 bilingual i
 
 Live: <https://criticalthinking.de5.net> (fallback: <https://lean-init-ide.pages.dev>)
 
-> **Roadmap & public TODO**: [Discussion #74](https://github.com/lean-online/lean-init-ide/discussions/74) —
+> **Roadmap & public TODO**: [Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74) —
 > version targets for P0 / P1, the current blockers
-> ([#76](https://github.com/lean-online/lean-init-ide/issues/76) wasm32 unified kernel,
-> [#77](https://github.com/lean-online/lean-init-ide/issues/77) wasm64 Mathlib dependencies), and the tasks
+> ([#76](https://github.com/Qedium/lean-init-ide/issues/76) wasm32 unified kernel,
+> [#77](https://github.com/Qedium/lean-init-ide/issues/77) wasm64 Mathlib dependencies), and the tasks
 > marked as claimable. Read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before you start coding.
 
 ## Start in 30 seconds
@@ -151,7 +151,7 @@ Page views and Core Web Vitals are collected by Cloudflare Web Analytics.
 Technical docs are available in both English and Chinese: [architecture](docs/ARCHITECTURE.en.md),
 [development](docs/DEVELOPMENT.en.md), [operations](docs/OPERATIONS.en.md). The wasm32/wasm64 runtime
 builder, stack patches and asset publisher live in
-[lean-online/lean4-wasm](https://github.com/lean-online/lean4-wasm).
+[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 
 ## Local development
 
@@ -177,24 +177,24 @@ Here is how to make it better:
   Batteries for engineering lessons).
 - User-visible copy must be added in both languages; a parity test enforces the key set.
 - New here? Pick a task marked *claimable* in
-  [Discussion #74](https://github.com/lean-online/lean-init-ide/discussions/74), or filter by the
-  [`good first issue`](https://github.com/lean-online/lean-init-ide/labels/good%20first%20issue) label.
+  [Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74), or filter by the
+  [`good first issue`](https://github.com/Qedium/lean-init-ide/labels/good%20first%20issue) label.
 
 ## Contact & Community
 
 Please use the public channels first, so others can find the answer and maintainers do not repeat
 themselves:
 
-- **Discussions & community roadmap ([Discussions](https://github.com/lean-online/lean-init-ide/discussions))** →
-  follow the [Public Roadmap & TODO (#74)](https://github.com/lean-online/lean-init-ide/discussions/74),
-  submit puzzles in [Proof Arcade Community Challenges (#75)](https://github.com/lean-online/lean-init-ide/discussions/75),
-  or share proposals in [Ideas](https://github.com/lean-online/lean-init-ide/discussions/categories/ideas).
+- **Discussions & community roadmap ([Discussions](https://github.com/Qedium/lean-init-ide/discussions))** →
+  follow the [Public Roadmap & TODO (#74)](https://github.com/Qedium/lean-init-ide/discussions/74),
+  submit puzzles in [Proof Arcade Community Challenges (#75)](https://github.com/Qedium/lean-init-ide/discussions/75),
+  or share proposals in [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas).
 - **Found a bug, a wrong lesson, or tracking planned work** → open or pick up an
-  [Issue](https://github.com/lean-online/lean-init-ide/issues) (e.g.
-  [`wasm32 v4.36.0` upgrade #76](https://github.com/lean-online/lean-init-ide/issues/76),
-  [`wasm64` Mathlib dependencies #77](https://github.com/lean-online/lean-init-ide/issues/77)) with
+  [Issue](https://github.com/Qedium/lean-init-ide/issues) (e.g.
+  [`wasm32 v4.36.0` upgrade #76](https://github.com/Qedium/lean-init-ide/issues/76),
+  [`wasm64` Mathlib dependencies #77](https://github.com/Qedium/lean-init-ide/issues/77)) with
   reproduction steps or a page link.
-- **Already know how to fix it** → send a [Pull Request](https://github.com/lean-online/lean-init-ide/pulls);
+- **Already know how to fix it** → send a [Pull Request](https://github.com/Qedium/lean-init-ide/pulls);
   read [AGENTS.md](AGENTS.md) before you start.
 - **Anything else** (partnerships, licensing, security reports and other things that should not be
   public) → email <sumingkai1@outlook.com>.
