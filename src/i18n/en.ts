@@ -41,7 +41,7 @@ export const en: Messages = {
     seoDescription:
       'Run Lean 4.36.0 in your browser: the real compiler and language server run as WebAssembly in a Web Worker, with Init, Std and Batteries and zero backend.',
     facts: (lessonCount) =>
-      `Lean 4.36.0 runtime · client-side Web Worker · Init built in, Std and Batteries on demand · zero backend · ${lessonCount} bilingual lessons · open source`,
+      `Qedium · Lean Init IDE · Lean 4.36.0 runtime · client-side Web Worker · Init built in, Std and Batteries on demand · zero backend · ${lessonCount} bilingual lessons · criticalthinking.de5.net`,
     factsRepo: 'GitHub repository',
     heroNote:
       'Unit tests only cover the cases you remembered to write. Lean uses mathematical logic to rule out every possible input at once, and the compiler stops you with a red line the moment a step breaks.',

@@ -500,6 +500,30 @@ describe('LeanSession', () => {
     await expect(h.session.request('textDocument/hover', {})).resolves.toBeNull();
   });
 
+  it('启动只有 import 的文档时主动补一次处理屏障，让缺失 .olean 诊断立即出现', async () => {
+    const h = makeHarness();
+    await h.session.start('import Mathlib.Data.Set.Basic');
+    const symbols = h.connection.sendRequest.mock.calls.filter(
+      ([name]) => name === 'textDocument/documentSymbol',
+    );
+    expect(symbols).toHaveLength(1);
+  });
+
+  it('import 集合变化时补 documentSymbol 屏障，普通编辑不重复触发', async () => {
+    const h = makeHarness();
+    await h.session.start('def a := 1');
+    const countSymbols = () =>
+      h.connection.sendRequest.mock.calls.filter(([name]) => name === 'textDocument/documentSymbol')
+        .length;
+    const before = countSymbols();
+
+    h.session.change('import Std\n#check Nat');
+    expect(countSymbols()).toBe(before + 1);
+
+    h.session.change('import Std\n#check Int');
+    expect(countSymbols()).toBe(before + 1);
+  });
+
   it('正确响应服务端发起的 workspace 与 progress 请求并转发日志', async () => {
     const h = makeHarness();
     await h.session.start('initial');

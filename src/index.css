@@ -228,3 +228,82 @@
 @utility gutter-x {
   padding-inline: clamp(16px, 4vw, 40px);
 }
+
+/*
+ * 顶栏下拉菜单：提升到侧栏之上，避免 Libraries / 面板菜单被 Goal、诊断卡片
+ * 或 Monaco 的溢出浮层压住；打开时建立独立层叠上下文。
+ */
+details[data-role='runtime-arch'],
+details[data-role='libraries'],
+details[data-role='panels'] {
+  position: relative;
+  isolation: isolate;
+}
+
+details[data-role='runtime-arch'][open],
+details[data-role='libraries'][open],
+details[data-role='panels'][open] {
+  z-index: 40;
+}
+
+[data-role='menu-popover'] {
+  z-index: 41;
+}
+
+/* 长报错（无空格路径、类型表达式）在诊断卡片内强制断行，杜绝横向滚动条。 */
+[data-role='diagnostics'] li,
+[data-role='diagnostics'] button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-role='diagnostics'] button > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/*
+ * 极简嵌入模式（?embed=1）：隐藏站点顶栏、页脚、课程目录与日志/诊断面板，
+ * 只保留编辑器与 Goal 视图，便于通过 <iframe> 嵌入博客或教案。
+ */
+html[data-embed='true'] #app > header,
+html[data-embed='true'] #app > footer,
+html[data-embed='true'] [data-embed-hide],
+html[data-embed='true'] [data-panel='log'],
+html[data-embed='true'] [data-panel='diagnostics'] {
+  display: none !important;
+}
+
+html[data-embed='true'] main {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+html[data-embed='true'] [data-ssr-markup='full'] {
+  min-height: 100svh;
+}
+
+/* 标题被隐藏后，保留右上角的启动/菜单控件，并把工具栏压成一条窄带。 */
+html[data-embed='true'] [data-ssr-markup='full'] > div:first-child {
+  justify-content: flex-end;
+  padding-block: 0.5rem;
+}
+
+/* 课程页嵌入时去掉左侧目录列，只保留正文与 Goal 侧栏。 */
+html[data-embed='true'] [data-role='lesson-grid'] {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+@media (max-width: 1040px) {
+  html[data-embed='true'] [data-role='lesson-grid'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html[data-embed='true'] [data-ssr-markup='full'] [data-role='editor-wrap'],
+html[data-embed='true'] [data-ssr-markup='full'] [data-role='aside'] {
+  height: calc(100svh - 176px);
+  min-height: 280px;
+}

@@ -1,5 +1,6 @@
 import './index.css';
 import { applySourcePreference } from './asset-source';
+import { isEmbedRequest } from './embed';
 import {
   detectLocale,
   loadLessons,
@@ -20,6 +21,15 @@ const app = document.querySelector<HTMLElement>('#app');
 
 initTelemetry();
 void applySourcePreference(location.search);
+
+// 极简嵌入模式：只改展示层，不改变路由与数据加载；同时避免被搜索引擎当作独立页面收录。
+if (isEmbedRequest(location.search)) {
+  document.documentElement.dataset.embed = 'true';
+  const robots = document.createElement('meta');
+  robots.name = 'robots';
+  robots.content = 'noindex, nofollow';
+  document.head.append(robots);
+}
 
 const boot = async (route: Route, root: HTMLElement) => {
   await Promise.all([

@@ -206,6 +206,22 @@ export class LeanSession {
       textDocument: { uri: this.uri, version: this.version },
       contentChanges: [{ text: code }],
     });
+    // 只输入一行 import 时 Lean 可能先发布空诊断，等下一个命令才解析模块依赖。
+    // import 集合变化时补一次 documentSymbol 屏障，让 .olean 缺失错误立即出现。
+    const imports = importLines(code);
+    if (imports !== this.lastRunImports) {
+      this.lastRunImports = imports;
+      this.nudgeDocumentSymbol();
+    }
+  }
+
+  /** 触发一次文档处理屏障；结果不参与 UI，只用于推动 Lean 尽早发布诊断。 */
+  private nudgeDocumentSymbol(): void {
+    const connection = this.connection;
+    if (!connection) return;
+    void connection
+      .sendRequest('textDocument/documentSymbol', { textDocument: { uri: this.uri } })
+      .catch(() => undefined);
   }
 
   /**
@@ -310,6 +326,8 @@ export class LeanSession {
       this.lastRunDiagnostics = null;
       this.lastRunImports = importLines(code);
       this.setState('ready');
+      // 首屏代码可能只有一行 import；主动触发一次处理屏障，避免诊断要等用户再敲一行才出现。
+      if (this.lastRunImports) this.nudgeDocumentSymbol();
     } catch (error) {
       if (generation === this.generation) {
         this.releaseResources();
