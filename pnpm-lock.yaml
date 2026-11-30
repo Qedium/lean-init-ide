@@ -180,8 +180,8 @@ importers:
         specifier: 1.3.0
         version: 1.3.0(patch_hash=1188cc1ec764cbdbce0bf347851fa82acf46fe45846ca1fbfcd3e9362a476011)(typescript@6.0.3)
       monaco-editor:
-        specifier: ^0.57.0
-        version: 0.57.0
+        specifier: ^0.58.0
+        version: 0.58.0
       vscode-jsonrpc:
         specifier: ^10.0.0
         version: 10.0.0
@@ -850,6 +850,9 @@ packages:
   '@vitest/spy@5.1.0':
     resolution: {integrity: sha512-2DPO5OMHWKrBngC+fCmTQqemNF0gidRhp3lxbBmRhW+M1XJrfgPpqNqWVevXtn2f2ufD5ZaR1B6B641aAlcX5A==}
 
+  '@vscode/diff@0.0.2-145':
+    resolution: {integrity: sha512-atPcmNrAU4B8OsbrmqYlHbZREt//m8z52o400YA8uuvq3Be5wnmIhLoLqhMum7Jv7kRC0FE+m3WAUbaZF681wg==}
+
   '@wasm-idle/core@1.3.0':
     resolution: {integrity: sha512-EflvlKNL9lITcNExzuRZyhbU61J8tRRCqw0VqRaI00D3QppwA1WDr6mZI0Lje+GpO4jpvuTh8kCq6PB3ZJdAPw==}
 
@@ -1266,8 +1269,8 @@ packages:
     resolution: {integrity: sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==}
     engines: {node: 20 || >=22}
 
-  monaco-editor@0.57.0:
-    resolution: {integrity: sha512-5BkI9KGoqrNvBGUe15/QlZq3OooZ8WLg1AxTpaqHRCP3HNpzPPZKE2EDz8M7c+VRmCeUw1Brp4cx/PWm3kI/5A==}
+  monaco-editor@0.58.0:
+    resolution: {integrity: sha512-Lj5hlfT4zdM5GSG9VxTHslWnwibGBvO6d9Mq/+9zmb1CkTZnib4+uAZUKl1zg+tMHRgY2OGax6hHKZNBtldR1g==}
 
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
@@ -2060,6 +2063,8 @@ snapshots:
 
   '@vitest/spy@5.1.0': {}
 
+  '@vscode/diff@0.0.2-145': {}
+
   '@wasm-idle/core@1.3.0(patch_hash=fd2d65bbb446d8ae66f0cde3cee4ef8aff59cb948d9981bd1d9cec901d02dc15)':
     dependencies:
       fflate: 0.8.3
@@ -2463,8 +2468,9 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
-  monaco-editor@0.57.0:
+  monaco-editor@0.58.0:
     dependencies:
+      '@vscode/diff': 0.0.2-145
       dompurify: 3.4.17
       marked: 14.0.0
 
