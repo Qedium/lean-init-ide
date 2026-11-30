@@ -576,6 +576,15 @@ export type Messages = {
       lead: string;
       columns: { scope: string; included: string; missing: string };
       rows: Array<{ scope: string; included: string[]; missing: string[] }>;
+      tactics: {
+        title: string;
+        lead: string;
+        availableTitle: string;
+        unavailableTitle: string;
+        available: Array<{ name: string; module: string }>;
+        unavailable: string[];
+        coreNote: string;
+      };
       note: string;
       docLabel: string;
     };

@@ -1,4 +1,4 @@
-# Mathlib 教学子集支持表
+# Mathlib 教学子集支持表（Wasm 64 运行时）
 
 **何时读我**：想知道浏览器里 wasm64 运行时加载的「Mathlib 教学子集」到底带了什么、能 `import` 什么、哪些常用战术和数学库不可用时阅读。
 **单一事实来源**：本表快照自 [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json) 指向的 `lean-mathlib-64.index.json`，对应 `cacheKey: w64-eabd1224` / Lean 4.36.0。
@@ -12,7 +12,7 @@
 - 它是 **189 个 `.olean` 的构建依赖闭包**，不是完整 Mathlib，也不是拿来直接做数学的 Mathlib。
 - 没有 `import Mathlib`、`import Mathlib.Tactic` 这类伞形入口；必须按具体模块导入。
 - 可用的是**基础定义 + 战术基础设施 + 元编程工具**：例如 `Set` 类型、`Order` 基础引理、`simp_rw`、`gcongr`、`congr!`、`convert`、`split_ifs`、`simps`。
-- 不可用的是**绝大多数数学内容**和常用自动化战术：`ring`、`linarith`、`nlinarith`、`norm_num`、`positivity`、`field_simp`、`aesop`，以及 `Nat.Prime`、`Even` / `Odd` 等 Mathlib 名字。
+- 不可用的是**绝大多数数学内容**和常用自动化战术：`ring`、`ring_nf`、`linarith`、`nlinarith`、`norm_num`、`positivity`、`field_simp`、`aesop`、`exact_mod_cast`、`polyrith`，以及 `Nat.Prime`、`Even` / `Odd` 等 Mathlib 名字。
 - 使用成本：Mathlib 包约 **33.2 MiB 下载 / 182.2 MiB 解压**，但依赖 Std 包（约 334.6 MiB 下载 / 1.72 GiB 解压），两者合计约 **368 MiB 下载 / 1.90 GiB 内存**。
 
 > `omega`、`grind`、`simp`、`decide`、`rw` 来自 Init，不属于这个子集，也不需要加载 Mathlib。
@@ -28,7 +28,7 @@
 | 构建工具闭包 | 45 | `ImportGraph.*`、`LeanExport.*`、`LakeMain`、`Leanc`、`LeanIR`、`LeanChecker` | 不面向用户代码，随 Mathlib 包带入 |
 | 装载条件 | — | wasm64 + Std + Mathlib | wasm32；`import Mathlib`；`import Mathlib.Tactic` |
 
-## 已验证可用的战术与命令
+## Wasm 64 运行时可用战术与命令
 
 | 名字 | 所在模块 |
 | --- | --- |
@@ -46,6 +46,25 @@
 | `lemma` 命令 | `Mathlib.Tactic.Lemma` |
 | `push` 属性 | `Mathlib.Tactic.Push.Attr` |
 | `⊆` / `⊂` / `⊇` / `⊃` / `∪` / `∩` 等集合记法 | `Mathlib.Tactic.SetNotationForOrder` |
+
+### Wasm 64 运行时未提供的常用战术
+
+以下战术在完整 Mathlib 或其它扩展里，但**不随 Wasm 64 的 Mathlib 教学子集提供**：
+
+```text
+ring
+ring_nf
+linarith
+nlinarith
+norm_num
+positivity
+field_simp
+aesop
+exact_mod_cast
+polyrith
+```
+
+`omega`、`grind`、`simp`、`decide`、`rw` 来自 Init，不属于 Wasm 64 Mathlib 子集，也不需要加载 Mathlib。
 
 ## 课程里的 Mathlib 名字：子集内能不能用
 

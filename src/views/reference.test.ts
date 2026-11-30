@@ -14,6 +14,12 @@ describe('速查表页面', () => {
       expect(html).toContain(t.errorsTitle);
       expect(html).toContain(t.mathlib.title);
       for (const row of t.mathlib.rows) expect(html).toContain(row.scope);
+      expect(html).toContain(t.mathlib.tactics.title);
+      for (const item of t.mathlib.tactics.available) {
+        expect(html).toContain(item.name);
+        expect(html).toContain(item.module);
+      }
+      for (const item of t.mathlib.tactics.unavailable) expect(html).toContain(item);
       for (const tactic of t.tactics) expect(html).toContain(tactic.name);
       for (const symbol of t.symbols) expect(html).toContain(symbol.abbreviation);
       for (const error of t.errors) expect(html).toContain(error.error);

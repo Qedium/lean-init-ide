@@ -10,6 +10,9 @@ const chip = (value: string): string =>
 const chipList = (values: readonly string[]): string =>
   `<span class="flex flex-wrap gap-1">${values.map(chip).join('')}</span>`;
 
+const mutedChip = (value: string): string =>
+  `<code class="inline-block rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[11px] leading-relaxed text-muted">${escapeHtml(value)}</code>`;
+
 export const renderReference = (locale: Locale): string => {
   const t = messagesFor(locale).reference;
 
@@ -59,6 +62,18 @@ export const renderReference = (locale: Locale): string => {
     )
     .join('');
 
+  const availableTactics = t.mathlib.tactics.available
+    .map(
+      (item) => `
+        <li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-line/70 py-1.5 first:border-t-0 first:pt-0 last:pb-0">
+          <code class="font-mono text-[12px] text-fg">${escapeHtml(item.name)}</code>
+          <span class="font-mono text-[11px] text-muted">${escapeHtml(item.module)}</span>
+        </li>`,
+    )
+    .join('');
+
+  const unavailableTactics = t.mathlib.tactics.unavailable.map(mutedChip).join('');
+
   const mathlibDocHref = `${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${locale === 'en' ? '.en' : ''}.md`;
 
   return `
@@ -102,7 +117,22 @@ export const renderReference = (locale: Locale): string => {
         </table>
       </div>
       <p class="mt-3 mb-0 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.note)}</p>
-      <a class="mt-2 inline-flex min-h-7 items-center text-sm text-accent no-underline hover:underline" href="${escapeHtml(mathlibDocHref)}" target="_blank" rel="noreferrer">${escapeHtml(t.mathlib.docLabel)}</a>
+
+      <h3 class="mt-8 mb-1.5 text-base font-bold">${escapeHtml(t.mathlib.tactics.title)}</h3>
+      <p class="mt-0 mb-3 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.tactics.lead)}</p>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3">
+        <div class="rounded-2xl border border-line bg-panel p-4">
+          <p class="mt-0 mb-2 text-xs font-[650] uppercase tracking-[0.08em] text-ok">${escapeHtml(t.mathlib.tactics.availableTitle)}</p>
+          <ul class="m-0 list-none p-0">${availableTactics}</ul>
+        </div>
+        <div class="rounded-2xl border border-line bg-panel p-4">
+          <p class="mt-0 mb-2 text-xs font-[650] uppercase tracking-[0.08em] text-muted">${escapeHtml(t.mathlib.tactics.unavailableTitle)}</p>
+          <span class="flex flex-wrap gap-1">${unavailableTactics}</span>
+        </div>
+      </div>
+      <p class="mt-3 mb-0 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.tactics.coreNote)}</p>
+
+      <a class="mt-4 inline-flex min-h-7 items-center text-sm text-accent no-underline hover:underline" href="${escapeHtml(mathlibDocHref)}" target="_blank" rel="noreferrer">${escapeHtml(t.mathlib.docLabel)}</a>
     </section>
 
     <section class="mt-[clamp(36px,5vw,56px)] rounded-2xl border border-line bg-panel p-6">

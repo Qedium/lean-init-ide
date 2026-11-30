@@ -1,4 +1,4 @@
-# Mathlib teaching subset support matrix
+# Mathlib teaching subset support matrix (Wasm 64 runtime)
 
 **Read this when**: you want to know what the "Mathlib teaching subset" loaded by the wasm64 runtime actually contains, which modules you can `import`, and which common tactics and math libraries are unavailable.
 **Single source of truth**: this snapshot comes from `lean-mathlib-64.index.json` referenced by [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json), pinned to `cacheKey: w64-eabd1224` / Lean 4.36.0.
@@ -12,7 +12,7 @@
 - It is a **build dependency closure of 189 `.olean` modules**, not full Mathlib, and not a Mathlib you can use directly for mathematics.
 - There is no `import Mathlib` or `import Mathlib.Tactic` umbrella module; import specific modules instead.
 - What works: **basic definitions, tactic infrastructure and metaprogramming utilities** such as the `Set` type, basic `Order` lemmas, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs` and `simps`.
-- What does not work: **almost all mathematical content** and common automation tactics such as `ring`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, plus Mathlib names like `Nat.Prime`, `Even` / `Odd`.
+- What does not work: **almost all mathematical content** and common automation tactics such as `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `exact_mod_cast`, `polyrith`, plus Mathlib names like `Nat.Prime`, `Even` / `Odd`.
 - Cost: the Mathlib pack is about **33.2 MiB compressed / 182.2 MiB decompressed**, but it depends on the Std pack (about 334.6 MiB compressed / 1.72 GiB decompressed), for roughly **368 MiB of downloads and 1.90 GiB of memory** in total.
 
 > `omega`, `grind`, `simp`, `decide` and `rw` come from Init. They are independent of this subset and do not require loading Mathlib.
@@ -28,7 +28,7 @@
 | Build-tool closure | 45 | `ImportGraph.*`, `LeanExport.*`, `LakeMain`, `Leanc`, `LeanIR`, `LeanChecker` | Not a user-facing API; shipped as part of the Mathlib pack |
 | Load conditions | — | wasm64 + Std + Mathlib | wasm32; `import Mathlib`; `import Mathlib.Tactic` |
 
-## Verified tactics and commands
+## Tactics and commands available in the Wasm 64 runtime
 
 | Name | Module |
 | --- | --- |
@@ -46,6 +46,25 @@
 | `lemma` command | `Mathlib.Tactic.Lemma` |
 | `push` attribute | `Mathlib.Tactic.Push.Attr` |
 | Set notation such as `⊆` / `⊂` / `⊇` / `⊃` / `∪` / `∩` | `Mathlib.Tactic.SetNotationForOrder` |
+
+### Common tactics not provided by the Wasm 64 runtime
+
+The following tactics exist in full Mathlib or other extensions, but are **not shipped with the Wasm 64 Mathlib teaching subset**:
+
+```text
+ring
+ring_nf
+linarith
+nlinarith
+norm_num
+positivity
+field_simp
+aesop
+exact_mod_cast
+polyrith
+```
+
+`omega`, `grind`, `simp`, `decide` and `rw` come from Init. They are not part of the Wasm 64 Mathlib subset and do not require loading Mathlib.
 
 ## Mathlib names used in the lessons: available in the subset?
 
