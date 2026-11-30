@@ -19,6 +19,10 @@
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 
+/og-image.png
+  Content-Type: image/png
+  Cache-Control: public, max-age=604800
+
 /.well-known/ai-catalog.json
   Content-Type: application/json; charset=utf-8
   Access-Control-Allow-Origin: *

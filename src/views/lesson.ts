@@ -266,7 +266,7 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
     .join('');
 
   const mobileToc = `
-    <details class="group mb-6 rounded-xl border border-line bg-panel px-3 py-2 min-[1041px]:hidden">
+    <details data-embed-hide class="group mb-6 rounded-xl border border-line bg-panel px-3 py-2 min-[1041px]:hidden">
       <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-1 text-sm text-fg [&::-webkit-details-marker]:hidden">
         <span>${escapeHtml(t.tocTitle)}</span>
         <span class="flex items-center gap-2 font-mono text-xs text-muted">${String(
@@ -418,8 +418,8 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
       </aside>`;
 
   return `
-    <div class="grid grid-cols-[180px_minmax(0,1fr)_280px] items-start gap-6 max-[1040px]:grid-cols-1">
-      <nav class="sticky top-[84px] max-h-[calc(100vh-100px)] overflow-auto max-[1040px]:hidden" aria-label="${escapeHtml(t.tocTitle)}">
+    <div data-role="lesson-grid" class="grid grid-cols-[180px_minmax(0,1fr)_280px] items-start gap-6 max-[1040px]:grid-cols-1">
+      <nav data-embed-hide class="sticky top-[84px] max-h-[calc(100vh-100px)] overflow-auto max-[1040px]:hidden" aria-label="${escapeHtml(t.tocTitle)}">
         <div class="mb-2 flex items-baseline justify-between gap-2 px-2.5">
           <p class="m-0 text-xs uppercase tracking-[0.08em] text-muted">${escapeHtml(t.tocTitle)}</p>
           <span data-role="toc-progress" class="font-mono text-xs tabular-nums text-muted"></span>

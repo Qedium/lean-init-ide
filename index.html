@@ -3,27 +3,80 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Lean Init IDE · 浏览器里的 Lean 4 定理证明器</title>
+    <title>Lean Init IDE · 浏览器里的 Lean 4.36.0 定理证明器</title>
     <meta
       name="description"
-      content="在浏览器里跑真正的 Lean 4.35.0 定理证明器（内置 Init + Std + Batteries）：完整编译器和语言服务器在 Web Worker 中运行，无需安装工具链。"
+      content="Lean Init IDE by Qedium 在浏览器里运行真正的 Lean 4.36.0：完整编译器与语言服务器在 Web Worker 中以纯 WebAssembly 运行，零后端、零安装。官网 https://criticalthinking.de5.net，源码 https://github.com/Qedium/lean-init-ide。"
     />
+    <meta name="application-name" content="Lean Init IDE" />
+    <meta name="author" content="Qedium" />
+    <meta name="generator" content="Lean Init IDE · Qedium" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="me" href="https://github.com/Qedium" />
     <meta name="theme-color" content="#0b0f14" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Lean Init IDE" />
-    <meta property="og:title" content="Lean Init IDE · 浏览器里的 Lean 4 定理证明器" />
+    <meta property="og:site_name" content="Lean Init IDE · Qedium" />
+    <meta property="og:title" content="Lean Init IDE · 浏览器里的 Lean 4.36.0 定理证明器" />
     <meta
       property="og:description"
-      content="不是正则模拟，也不是云端跑代码：完整 Lean 4.35.0 编译器与语言服务器就塞在 Web Worker 里。单元测试只能测几个用例，Lean 能把所有输入一次性证死。"
+      content="Qedium 出品的 Lean Init IDE：完整 Lean 4.36.0 编译器与语言服务器以纯 WebAssembly 在 Web Worker 中运行，零后端、零安装。官网 https://criticalthinking.de5.net，源码 https://github.com/Qedium/lean-init-ide。"
     />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Lean Init IDE · 浏览器里的 Lean 4 定理证明器" />
+    <meta property="og:url" content="https://criticalthinking.de5.net/" />
+    <meta property="og:image" content="https://criticalthinking.de5.net/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE at criticalthinking.de5.net"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Lean Init IDE · 浏览器里的 Lean 4.36.0 定理证明器" />
     <meta
       name="twitter:description"
-      content="不是正则模拟，也不是云端跑代码：完整 Lean 4.35.0 编译器与语言服务器就塞在 Web Worker 里。单元测试只能测几个用例，Lean 能把所有输入一次性证死。"
+      content="Qedium 出品的 Lean Init IDE：完整的 Lean 4.36.0 编译器与语言服务器以纯 WebAssembly 在 Web Worker 中运行，零后端、零安装。criticalthinking.de5.net · github.com/Qedium/lean-init-ide"
     />
+    <meta name="twitter:image" content="https://criticalthinking.de5.net/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Lean Init IDE",
+        "alternateName": "Qedium Lean Init IDE",
+        "url": "https://criticalthinking.de5.net/",
+        "codeRepository": "https://github.com/Qedium/lean-init-ide",
+        "description": "Browser-native Lean 4.36.0 IDE by Qedium: the real compiler and language server run as pure WebAssembly inside a Web Worker, with zero backend and zero install.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires WebAssembly, Web Workers and cross-origin isolation",
+        "isAccessibleForFree": true,
+        "softwareVersion": "4.36.0",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": {
+          "@type": "Organization",
+          "name": "Qedium",
+          "url": "https://github.com/Qedium"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Qedium",
+          "url": "https://github.com/Qedium"
+        },
+        "sameAs": ["https://github.com/Qedium", "https://github.com/Qedium/lean-init-ide"],
+        "featureList": [
+          "Browser-native Lean 4.36.0 IDE",
+          "Real Lean language server in a Web Worker",
+          "Pure WebAssembly, zero backend",
+          "Zero install, code never leaves the browser"
+        ],
+        "inLanguage": ["zh-CN", "en"]
+      }
+    </script>
     <script>
       // 首屏绘制前确定主题，避免闪白或闪黑；同时代理首屏零下载演示按钮，防止脚本加载前点击无效。
       (() => {

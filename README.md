@@ -2,6 +2,9 @@
 
 # Lean Init IDE
 
+**Qedium · Lean Init IDE** — live at <https://criticalthinking.de5.net>, source at
+<https://github.com/Qedium/lean-init-ide>.
+
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![Ruanyf Weekly #420](https://img.shields.io/badge/Ruanyf%20Weekly-Issue%20420-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
@@ -53,6 +56,10 @@ possible input at once.
   playground mount `Std` (~68 MiB) and `Batteries` (~4.8 MiB) on demand and release them to free memory.
 - **27 lessons + math challenges.** Three structured paths take learners from everyday intuition to real
   data structures and state machines, alongside standalone proof puzzles.
+- **Zero-download axiomatic reals.** For analysis lessons, `lean/AxiomaticReal.lean` provides an
+  `Init`-only complete ordered field `ℝ` with `sSup`, absolute value and ε-δ templates, so wasm32 can start
+  calculus without the 368 MiB Mathlib construction. See the
+  [module guide](docs/AXIOMATIC-REAL.en.md).
 
 ## Three learning paths
 

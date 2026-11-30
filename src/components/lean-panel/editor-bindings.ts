@@ -99,7 +99,8 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     renderLineHighlight: 'all',
     tabSize: 2,
     wordWrap: 'on',
-    fixedOverflowWidgets: true,
+    // 浮层限制在编辑器容器内，避免自动补全弹窗越过中缝遮住右侧 GOAL 标题。
+    fixedOverflowWidgets: false,
     acceptSuggestionOnEnter: 'on',
     suggestOnTriggerCharacters: true,
     quickSuggestions: { other: true, comments: false, strings: false },

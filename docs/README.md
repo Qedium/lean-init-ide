@@ -16,6 +16,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 | [CI](CI.md) | GitHub Actions 工作流地图、触发条件、secrets | [EN](CI.en.md) |
 | [DECISIONS](DECISIONS.md) | 架构决策记录（ADR-01~07：为什么这样设计、禁止回退哪些方案） | [EN](DECISIONS.en.md) |
 | [MATHLIB-SUBSET](MATHLIB-SUBSET.md) | wasm64 Mathlib 教学子集的实际模块清单、可用战术与缺口 | [EN](MATHLIB-SUBSET.en.md) |
+| [AXIOMATIC-REAL](AXIOMATIC-REAL.md) | 只依赖 Init 的公理化实数教学模块、完备有序域公理与 ε-δ 模板 | [EN](AXIOMATIC-REAL.en.md) |
 
 其他入口：
 
