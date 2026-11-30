@@ -2,6 +2,9 @@
 
 # Lean Init IDE
 
+**Qedium · Lean Init IDE** —— 在线地址 <https://criticalthinking.de5.net>，源码仓库
+<https://github.com/Qedium/lean-init-ide>。
+
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![阮一峰周刊 #420](https://img.shields.io/badge/%E9%98%AE%E4%B8%80%E5%B3%B0%E5%91%A8%E5%88%8A-%E7%AC%AC420%E6%9C%9F%E6%94%B6%E5%BD%95-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
@@ -39,6 +42,7 @@
 - **全流程 Goal 与实时诊断。** 全部 27 节课程均配有右侧 **Goal 步骤演练面板**，运行页面代码块时还会将真实诊断与实时 `⊢` 状态同步回面板；从课后作业或趣味挑战进入编辑器时，顶部自动保留当前题干与折叠提示，不再切过去就忘题。
 - **Init + Std + Batteries 按需分包。** 默认只下载 `Init`；工程实战课与编辑器按需挂载 `Std`（约 68 MiB）与 `Batteries`（约 4.8 MiB），用完即可手动释放内存。
 - **27 节课 + 趣味数学挑战。** 三条渐进路径从零基础一直讲到真实数据结构与状态机，外加开箱即用的经典数学挑战题。
+- **零下载公理化实数。** 分析课可用 `lean/AxiomaticReal.lean`：只依赖 `Init` 的完备有序域 `ℝ`，自带 `sSup`、绝对值与 ε-δ 模板，wasm32 无需为 368 MiB 的 Mathlib 构造买单。详见[模块说明](docs/AXIOMATIC-REAL.md)。
 
 ## 三条学习路径
 

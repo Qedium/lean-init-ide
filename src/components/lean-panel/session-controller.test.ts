@@ -117,6 +117,7 @@ describe('createSessionController', () => {
     } as unknown as SwBridge;
 
     const onReleaseMemory = vi.fn();
+    const onScheduleGoal = vi.fn();
     const events: string[] = [];
     let resolveRestore!: () => void;
     const controller = createSessionController({
@@ -157,7 +158,7 @@ describe('createSessionController', () => {
       getCrashRecovery: () => crashRecovery,
       onBumpGoalSeq: vi.fn(),
       onResetGoalSupport: vi.fn(),
-      onScheduleGoal: vi.fn(),
+      onScheduleGoal,
       onUpdateStatement: vi.fn(),
       onReleaseMemory,
       createConnection: () =>
@@ -199,6 +200,7 @@ describe('createSessionController', () => {
       logs,
       statuses,
       onReleaseMemory,
+      onScheduleGoal,
       setCodeValue: (v: string) => {
         code = v;
       },
@@ -217,6 +219,19 @@ describe('createSessionController', () => {
     expect(await startPromise).toBe(true);
     expect(h.startEl.disabled).toBe(false);
     expect(h.events).toEqual(['restore:start', 'restore:end', 'drain', 'runtime']);
+    h.controller.dispose();
+  });
+
+  it('内容变化并同步到 Lean 后重新调度 Goal，避免停留在旧结论', async () => {
+    const h = makeHarness(true);
+    expect(await h.controller.start()).toBe(true);
+    vi.useFakeTimers();
+    h.onScheduleGoal.mockClear();
+    h.setCodeValue('theorem demo : True := by\n  trivial');
+    h.controller.onContentChange();
+    await vi.advanceTimersByTimeAsync(350);
+    expect(h.onScheduleGoal).toHaveBeenCalledWith(0);
+    vi.useRealTimers();
     h.controller.dispose();
   });
 

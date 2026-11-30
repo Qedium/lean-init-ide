@@ -39,7 +39,7 @@ export const zh: Messages = {
     seoDescription:
       '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init，Std 与 Batteries 按需加载，零后端，代码不会上传，同时提供双语课程、速查表与在线编辑器。',
     facts: (lessonCount) =>
-      `Lean 4.36.0 运行时 · 客户端 Web Worker · 内置 Init，Std 与 Batteries 按需加载 · 零后端 · ${lessonCount} 节双语课程 · 开源仓库`,
+      `Qedium · Lean Init IDE · Lean 4.36.0 运行时 · 客户端 Web Worker · 内置 Init，Std 与 Batteries 按需加载 · 零后端 · ${lessonCount} 节双语课程 · criticalthinking.de5.net`,
     factsRepo: 'GitHub 仓库',
     heroNote:
       '单元测试只能测出你写到的那几个用例没错；Lean 能用数学逻辑把所有可能输入一次性证死，错一步编译器当场红线拦住。',

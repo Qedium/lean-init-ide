@@ -24,7 +24,7 @@ export const pillClass =
 export const mutedItemClass = 'mb-1 px-2 py-2 text-[13px] text-muted';
 
 export const diagnosticClass =
-  'grid w-full [font:inherit] cursor-pointer grid-cols-[auto_auto_1fr] items-center gap-2 rounded-lg border border-line bg-transparent px-2 py-[7px] text-left text-fg hover:border-line-strong hover:bg-panel-soft';
+  'grid w-full [font:inherit] cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2 rounded-lg border border-line bg-transparent px-2 py-[7px] text-left text-fg hover:border-line-strong hover:bg-panel-soft';
 
 /** LSP severity：1 错误、2 警告、3 信息、4 提示；#eval / #check 的输出属于 3。 */
 export const diagnosticLocationClass = (severity?: number) =>
@@ -45,7 +45,8 @@ export const diagnosticBadgeClass = (severity?: number) =>
         : 'border-accent/40 bg-accent-soft text-accent'
   }`;
 
-export const diagnosticMessageClass = 'text-[13px] leading-normal';
+export const diagnosticMessageClass =
+  'min-w-0 break-words [overflow-wrap:anywhere] text-[13px] leading-normal';
 
 /**
  * 编辑器主包异步加载失败时替换占位层，给出明确错误与重试按钮，
@@ -218,7 +219,7 @@ const renderWorkspace = (t: Messages['playground'], compact: boolean) => `
             <span data-role="run-ok-detail" class="block text-xs text-muted"></span>
           </span>
         </div>
-        <ul data-role="diagnostics" class="m-0 flex-1 list-none overflow-auto p-2 max-[1024px]:max-h-[280px]">
+        <ul data-role="diagnostics" class="m-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
           <li class="${mutedItemClass}">${t.diagnosticsPlaceholder}</li>
         </ul>
       </section>
@@ -367,7 +368,7 @@ export const renderLeanMarkup = (
             ? `<div
           class="flex items-end justify-between gap-4 border-b border-line gutter-x pb-3 pt-5 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-3"
         >
-          <div class="min-w-0 flex-1 max-w-[540px]">
+          <div data-embed-hide class="min-w-0 flex-1 max-w-[540px]">
             <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
             <h1 class="m-0 text-[clamp(20px,2.6vw,26px)] font-bold">${t.title}</h1>
             <p class="mt-1.5 mb-0 text-xs text-muted">${t.hint}</p>

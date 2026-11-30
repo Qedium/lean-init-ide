@@ -86,7 +86,21 @@ describe('SSG 预渲染', () => {
       '<link rel="alternate" hreflang="zh" href="https://criticalthinking.de5.net/zh/" />',
     );
     expect(enHtml).toContain('<script type="application/ld+json">');
-    expect(enHtml).toContain('"@type":"WebApplication"');
+    expect(enHtml).toContain('"@type":"SoftwareApplication"');
+  });
+
+  it('模板自带站点级 JSON-LD 与 og:url 时不重复注入，只做页面级替换', () => {
+    const template = BASE_TEMPLATE.replace(
+      '</head>',
+      '    <meta property="og:url" content="https://criticalthinking.de5.net/" />\n' +
+        '    <script type="application/ld+json">{"@type":"SoftwareApplication"}</script>\n  </head>',
+    );
+    const html = injectPrerenderedHtml(template, { page: 'home', locale: 'zh' });
+    expect((html.match(/application\/ld\+json/g) ?? []).length).toBe(1);
+    expect((html.match(/property="og:url"/g) ?? []).length).toBe(1);
+    expect(html).toContain(
+      '<meta property="og:url" content="https://criticalthinking.de5.net/zh/" />',
+    );
   });
 
   it('每个预渲染页面都恰好一个 H1，标题与描述满足 SEO 长度规范', () => {

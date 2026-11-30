@@ -5,6 +5,7 @@
  * 而是复用 src/prerender.ts 的 allStaticRoutes，与预渲染页面保持同一份数据源。
  */
 import { CHALLENGES } from './challenges';
+import { REPO_URL } from './feedback';
 import { lessonsFor, messagesFor } from './i18n';
 import { SITE_ORIGIN } from './meta';
 import { FIRST_LESSON_SLUG, type Route } from './router';
@@ -74,7 +75,13 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
   return [
     '# Lean Init IDE',
     '',
-    `> ${en.home.lead}`,
+    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE (pure WebAssembly, real LSP in a Web Worker, zero backend). Live: ${origin}. Source: ${REPO_URL}.`,
+    '',
+    '## Organization & Source',
+    '',
+    `- [Qedium](https://github.com/Qedium): organization maintaining Lean Init IDE.`,
+    `- [lean-init-ide](${REPO_URL}): source code for the site at ${origin}.`,
+    '- [lean4-wasm](https://github.com/Qedium/lean4-wasm): Lean 4.36.0 WebAssembly runtime soft fork.',
     '',
     '## Core Pages (English)',
     '',
