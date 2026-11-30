@@ -75,6 +75,8 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain(t.libraryReleaseAll);
     // 单个库的释放按钮仍然存在，释放全部是独立控件。
     expect(html).toContain('data-library="std"');
+    expect(html).toContain(t.librariesScope);
+    expect(html).toContain('docs/MATHLIB-SUBSET.md');
   });
 
   it('完整变体提供默认 wasm32、实验性 wasm64 手动切换、安全菜单浮层及有效失败恢复源', () => {

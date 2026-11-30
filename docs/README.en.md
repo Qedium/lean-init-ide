@@ -15,6 +15,7 @@ Lean Init IDE docs are organized by "what to read first", so you do not have to 
 | [OPERATIONS](OPERATIONS.en.md) | Deployment, the R2 consumption gateway, ModelScope fallback, rate limits and troubleshooting | [中文](OPERATIONS.md) |
 | [CI](CI.en.md) | GitHub Actions workflow map, triggers and secrets | [中文](CI.md) |
 | [DECISIONS](DECISIONS.en.md) | Architecture decision records (ADR-01 to ADR-07: why the system is designed this way and which alternatives must not come back) | [中文](DECISIONS.md) |
+| [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md) | The actual wasm64 Mathlib teaching-subset module list, available tactics and gaps | [中文](MATHLIB-SUBSET.md) |
 
 Other entry points:
 

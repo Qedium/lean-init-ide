@@ -109,7 +109,8 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
   exiting within 15 seconds of startup triggers restart-storm protection, preventing an endless reload of
   hundreds of MiB of libraries.
 - wasm64 loads Init by default and supports mounting the `Std / Lean` and `Mathlib` teaching-subset
-  extensions on demand; lessons that require `Batteries` (wasm64 does not ship a Batteries pack yet)
+  extensions on demand (see the [Mathlib subset support matrix](MATHLIB-SUBSET.en.md) for the actual
+  module list and gaps); lessons that require `Batteries` (wasm64 does not ship a Batteries pack yet)
   automatically fall back to wasm32.
 - wasm64 has its own memory-guard profile: the ~1.9 GiB Std + Mathlib baseline raises the soft / hard
   thresholds to 90% / 97%, and idle soft recycling is delayed by 30 seconds so a short pause does not

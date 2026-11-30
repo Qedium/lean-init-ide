@@ -15,6 +15,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 | [OPERATIONS](OPERATIONS.md) | 部署、R2 消费网关、魔搭回退、限流、故障排查 | [EN](OPERATIONS.en.md) |
 | [CI](CI.md) | GitHub Actions 工作流地图、触发条件、secrets | [EN](CI.en.md) |
 | [DECISIONS](DECISIONS.md) | 架构决策记录（ADR-01~07：为什么这样设计、禁止回退哪些方案） | [EN](DECISIONS.en.md) |
+| [MATHLIB-SUBSET](MATHLIB-SUBSET.md) | wasm64 Mathlib 教学子集的实际模块清单、可用战术与缺口 | [EN](MATHLIB-SUBSET.en.md) |
 
 其他入口：
 

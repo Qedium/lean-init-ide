@@ -422,6 +422,8 @@ export type Messages = {
     /** 扩展库菜单：Init 内置，Std / Batteries 按需下载并占用额外内存。 */
     librariesTitle: string;
     librariesHint: string;
+    /** 库菜单里指向 Mathlib 子集支持表的入口。 */
+    librariesScope: string;
     libraryBuiltin: string;
     /** 库名前的勾选框：勾选后启动 Lean 时自动加载。 */
     libraryDefault: string;
@@ -568,6 +570,15 @@ export type Messages = {
     errorsTitle: string;
     errorsLead: string;
     errors: Array<{ error: string; cause: string; fix: string }>;
+    /** 实验性 wasm64 的 Mathlib 教学子集支持范围：只做摘要，完整清单见仓库文档。 */
+    mathlib: {
+      title: string;
+      lead: string;
+      columns: { scope: string; included: string; missing: string };
+      rows: Array<{ scope: string; included: string[]; missing: string[] }>;
+      note: string;
+      docLabel: string;
+    };
     ctaTitle: string;
     ctaBody: string;
     ctaPlayground: string;

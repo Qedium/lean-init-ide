@@ -106,7 +106,7 @@
 ## 限制
 
 - 默认（wasm32）只带 **Init**；Std 与 Batteries 是可选扩展包。
-- 实验性 wasm64 运行时可按需加载 **Std / Lean 核心** 与 **Mathlib 教学子集**（189 个 `.olean` 模块，含 `Mathlib.Order.Basic`、`Mathlib.Tactic.Spread`），不是完整 Mathlib；默认仍走 wasm32。
+- 实验性 wasm64 运行时可按需加载 **Std / Lean 核心** 与 **Mathlib 教学子集**（189 个 `.olean` 模块，含 `Mathlib.Order.Basic`、`Mathlib.Tactic.Spread`），不是完整 Mathlib；默认仍走 wasm32。具体带了哪些模块、缺哪些常用战术，见 [Mathlib 教学子集支持表](docs/MATHLIB-SUBSET.md)。
 - 需要 cross-origin isolation（COOP/COEP）与 SharedArrayBuffer，Chromium 系浏览器体验最佳。
 
 ## 隐私

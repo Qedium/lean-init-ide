@@ -127,7 +127,8 @@ If you would rather start from a classic puzzle than lesson one:
 - **Init by default** (wasm32); Std and Batteries are optional extension packs.
 - The experimental wasm64 runtime can load **Std / Lean core** and a curated **Mathlib subset** on demand
   (189 `.olean` modules including `Mathlib.Order.Basic` and `Mathlib.Tactic.Spread`), not full Mathlib;
-  wasm32 stays the default.
+  wasm32 stays the default. See the [Mathlib subset support matrix](docs/MATHLIB-SUBSET.en.md) for the
+  exact module list and missing tactics.
 - Requires cross-origin isolation (COOP/COEP) and SharedArrayBuffer; Chromium-based browsers work best.
 
 ## Privacy

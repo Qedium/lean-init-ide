@@ -1,7 +1,14 @@
 import { buttonClass, ghostButtonClass } from '../components/ui';
+import { REPO_URL } from '../feedback';
 import { messagesFor, type Locale } from '../i18n';
 import { FIRST_LESSON_SLUG } from '../router';
 import { escapeHtml } from './html';
+
+const chip = (value: string): string =>
+  `<code class="inline-block rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[11px] leading-relaxed text-fg">${escapeHtml(value)}</code>`;
+
+const chipList = (values: readonly string[]): string =>
+  `<span class="flex flex-wrap gap-1">${values.map(chip).join('')}</span>`;
 
 export const renderReference = (locale: Locale): string => {
   const t = messagesFor(locale).reference;
@@ -41,6 +48,19 @@ export const renderReference = (locale: Locale): string => {
     )
     .join('');
 
+  const mathlibRows = t.mathlib.rows
+    .map(
+      (row) => `
+        <tr class="border-t border-line align-top">
+          <th scope="row" class="w-[22%] px-3 py-3 text-left text-[13px] font-[650] text-fg">${escapeHtml(row.scope)}</th>
+          <td class="px-3 py-3">${chipList(row.included)}</td>
+          <td class="px-3 py-3">${chipList(row.missing)}</td>
+        </tr>`,
+    )
+    .join('');
+
+  const mathlibDocHref = `${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${locale === 'en' ? '.en' : ''}.md`;
+
   return `
     <section class="max-w-[820px]">
       <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${escapeHtml(t.eyebrow)}</p>
@@ -64,6 +84,25 @@ export const renderReference = (locale: Locale): string => {
       <h2 class="mt-0 mb-1.5 text-lg font-bold">${escapeHtml(t.errorsTitle)}</h2>
       <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.errorsLead)}</p>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">${errors}</div>
+    </section>
+
+    <section class="mt-[clamp(36px,5vw,56px)]">
+      <h2 class="mt-0 mb-1.5 text-lg font-bold">${escapeHtml(t.mathlib.title)}</h2>
+      <p class="mt-0 mb-4 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.lead)}</p>
+      <div class="overflow-x-auto rounded-2xl border border-line bg-panel">
+        <table class="w-full min-w-[720px] border-collapse text-left text-sm">
+          <thead>
+            <tr class="text-xs uppercase tracking-[0.08em] text-muted">
+              <th scope="col" class="px-3 py-2.5 font-[650]">${escapeHtml(t.mathlib.columns.scope)}</th>
+              <th scope="col" class="px-3 py-2.5 font-[650]">${escapeHtml(t.mathlib.columns.included)}</th>
+              <th scope="col" class="px-3 py-2.5 font-[650]">${escapeHtml(t.mathlib.columns.missing)}</th>
+            </tr>
+          </thead>
+          <tbody>${mathlibRows}</tbody>
+        </table>
+      </div>
+      <p class="mt-3 mb-0 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.note)}</p>
+      <a class="mt-2 inline-flex min-h-7 items-center text-sm text-accent no-underline hover:underline" href="${escapeHtml(mathlibDocHref)}" target="_blank" rel="noreferrer">${escapeHtml(t.mathlib.docLabel)}</a>
     </section>
 
     <section class="mt-[clamp(36px,5vw,56px)] rounded-2xl border border-line bg-panel p-6">
