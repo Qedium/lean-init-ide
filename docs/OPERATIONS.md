@@ -252,3 +252,21 @@ LEAN_ASSET_ORIGIN=https://lean-init-ide.pages.dev pnpm run probe:sources
 | 国内部分网络打不开、换 IP 就好 | 跑 `pnpm run probe:sources`，再用 `?source=` 逐源验证；确认是 Anycast IP 被 reset 后按「国内访问与源诊断」处理 |
 
 开发模式下 `window.__monaco` 与 `window.__editor` 可用；URL 加 `?fresh` 会清空资产缓存重新下载。
+
+## 运行时性能与内存基线
+
+<!-- PERF-FACTS:START -->
+> 由 [config/perf-baseline.json](../config/perf-baseline.json) 自动生成，严禁手工修改；仅采信标准 CI 实测：GitHub Actions [Run #46617654739](https://github.com/Qedium/lean-init-ide/actions/runs/46617654739) · 提交 [`1dff4df`](https://github.com/Qedium/lean-init-ide/commit/1dff4df2cc16fb6a17dd6d845ae7d3b69db84490) · `ubuntu-latest` + `chrome` · 2 次采样中位数 · 2026-12-01T09:51:17Z
+
+| 指标 | wasm32（默认） | wasm64（实验性） |
+| --- | --- | --- |
+| 冷启动（`initialize`） | 7103 ms | 6495 ms |
+| 热启动（OPFS / 缓存命中） | 651 ms | 1234 ms |
+| 冷启动首诊断耗时 | 4314 ms | 4698 ms |
+| 热启动首诊断耗时 | 4247 ms | 4725 ms |
+| 冷启动主线程 JS 堆峰值 | 29.3 MiB | 333.5 MiB |
+| 热启动主线程 JS 堆峰值 | 26.7 MiB | 142.0 MiB |
+| 冷启动 Wasm 线性内存峰值 | 442.5 MiB | 1316.9 MiB |
+| 热启动 Wasm 线性内存峰值 | 442.5 MiB | 1365.8 MiB |
+| 冷启动 OPFS 分片落盘体积 | n/a | 289.4 MiB |
+<!-- PERF-FACTS:END -->

@@ -310,3 +310,21 @@ An invalid parameter or `?source=reset` clears the override and restores the def
 
 In development mode, `window.__monaco` and `window.__editor` are available; adding `?fresh` to the URL
 clears the asset cache and downloads again.
+
+## Runtime performance and memory baseline
+
+<!-- PERF-FACTS:START -->
+> Machine-generated from [config/perf-baseline.json](../config/perf-baseline.json); do not hand-edit. Source: GitHub Actions [Run #46617654739](https://github.com/Qedium/lean-init-ide/actions/runs/46617654739) · commit [`1dff4df`](https://github.com/Qedium/lean-init-ide/commit/1dff4df2cc16fb6a17dd6d845ae7d3b69db84490) · `ubuntu-latest` + `chrome` · median of 2 runs · 2026-12-01T09:51:17Z
+
+| Metric | wasm32 (default) | wasm64 (experimental) |
+| --- | --- | --- |
+| Cold start (`initialize`) | 7103 ms | 6495 ms |
+| Hot start (OPFS / cache hit) | 651 ms | 1234 ms |
+| Cold start first diagnostic | 4314 ms | 4698 ms |
+| Hot start first diagnostic | 4247 ms | 4725 ms |
+| Cold main-thread JS heap peak | 29.3 MiB | 333.5 MiB |
+| Hot main-thread JS heap peak | 26.7 MiB | 142.0 MiB |
+| Cold Wasm linear memory peak | 442.5 MiB | 1316.9 MiB |
+| Hot Wasm linear memory peak | 442.5 MiB | 1365.8 MiB |
+| Cold OPFS pack disk usage | n/a | 289.4 MiB |
+<!-- PERF-FACTS:END -->
