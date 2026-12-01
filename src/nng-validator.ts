@@ -1,10 +1,10 @@
 /**
  * 自然数游戏前端证明合规校验器：
  * 在真实 Lean WASM 编译零错误、零 sorry 的基础上，进一步校验证明体是否遵守
- * 当前关卡的“战术白名单”与“禁止自动化/作弊战术”规则。
+ * 当前关卡的“战术白名单”与上游 NNG4 明确禁止的跳步自动化。
  */
 import { isExerciseSolved, type DiagnosticLike } from './exercise';
-import type { NngLevel } from './nng-levels';
+import type { NngLevel, NngTacticId } from './nng-levels';
 
 export type NngValidationResult =
   | { readonly ok: true; readonly codeChars: number }
@@ -17,9 +17,47 @@ export type NngValidationResult =
 const stripLeanComments = (code: string): string =>
   code.replace(/\/-[\s\S]*?-\//g, ' ').replace(/--[^\n]*/g, ' ');
 
-/** 本游戏旨在亲手构造自然数算术，禁用一键跳步自动化或作弊指令。 */
+/** NNG4 已经用 `simp` / `decide` / `tauto` 教学；这里只拦截上游不提供的重型自动化。 */
 const FORBIDDEN_AUTOMATION_PATTERN =
-  /\b(?:simp_all|simp|omega|decide|native_decide|grind|aesop|tauto|ring|linarith|nlinarith|norm_num)\b|\b(?:exact\?|apply\?|rw\?)/;
+  /\b(?:simp_all|omega|linarith|nlinarith|norm_num|aesop|grind|native_decide|ring|exact\?|apply\?|rw\?)\b/;
+
+const KNOWN_TACTICS: readonly NngTacticId[] = [
+  'rfl',
+  'rw',
+  'repeat',
+  'nth_rewrite',
+  'induction',
+  'exact',
+  'apply',
+  'intro',
+  'symm',
+  'cases',
+  'use',
+  'left',
+  'right',
+  'constructor',
+  'have',
+  'simp',
+  'simp_add',
+  'decide',
+  'trivial',
+  'contrapose',
+  'tauto',
+  'change',
+  'revert',
+  'exfalso',
+  'assumption',
+  'contradiction',
+  'by_contra',
+  'rcases',
+  'ring',
+  'xyzzy',
+];
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const tacticPattern = (tactic: NngTacticId): RegExp =>
+  new RegExp(`(?<![A-Za-z0-9_'])${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`);
 
 const extractProofBody = (userCode: string, localeStarter: string): string => {
   const cleanUser = stripLeanComments(userCode);
@@ -55,14 +93,11 @@ export const validateNngProof = (
   }
 
   const allowed = new Set(level.allowedTactics);
-  if (/\binduction\b/.test(proofBody) && !allowed.has('induction')) {
-    return { ok: false, reason: 'locked-tactic', token: 'induction' };
-  }
-  if (/\b(?:rw|rewrite)\b/.test(proofBody) && !allowed.has('rw')) {
-    return { ok: false, reason: 'locked-tactic', token: 'rw' };
-  }
-  if (/\bsymm\b/.test(proofBody) && !allowed.has('symm')) {
-    return { ok: false, reason: 'locked-tactic', token: 'symm' };
+  for (const tactic of KNOWN_TACTICS) {
+    if (allowed.has(tactic)) continue;
+    if (tacticPattern(tactic).test(proofBody)) {
+      return { ok: false, reason: 'locked-tactic', token: tactic };
+    }
   }
 
   return { ok: true, codeChars: countCompactChars(proofBody) };

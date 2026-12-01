@@ -18,19 +18,156 @@ export const renderInlineCode = (text: string): string =>
     '<code class="rounded bg-panel-soft px-1 py-0.5 font-mono text-[0.9em] text-accent">$1</code>',
   );
 
-export const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
-  const g = messagesFor(locale).game;
-  const parts: string[] = [];
-  if (level.unlocksTactic) {
-    parts.push(
-      `<p class="m-0">${renderInlineCode(
-        g.victory.unlockedTactic(level.unlocksTactic.name[locale], level.unlocksTactic.code),
+const inlineMarkdown = (text: string): string =>
+  renderInlineCode(text)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>')
+    .replace(
+      /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a class="text-accent underline decoration-accent/40 underline-offset-2" href="$2" target="_blank" rel="noreferrer noopener">$1</a>',
+    );
+
+const headingClass = (level: number): string => {
+  if (level <= 1) return 'mt-4 mb-2 text-lg font-bold text-fg first:mt-0';
+  if (level === 2) return 'mt-4 mb-2 text-base font-bold text-fg first:mt-0';
+  return 'mt-3 mb-1.5 text-sm font-bold text-fg first:mt-0';
+};
+/**
+ * NNG4 关卡故事/结论使用的轻量 Markdown 渲染器：
+ * 支持标题、段落、围栏代码、无序/有序列表、引用、分隔线与行内代码/粗斜体/链接。
+ * 输入先整体 HTML 转义，再只放行本函数生成的标签，保持零 XSS。
+ */
+export const renderGameMarkdown = (text: string): string => {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const blocks: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = (lines[i] ?? '').trim();
+    if (!line) {
+      i += 1;
+      continue;
+    }
+    const fence = /^```([^\n]*)$/.exec(line);
+    if (fence) {
+      const code: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```\s*$/.test((lines[i] ?? '').trim())) {
+        code.push(lines[i] ?? '');
+        i += 1;
+      }
+      i += 1;
+      blocks.push(
+        `<pre class="my-3 overflow-auto rounded-xl border border-line bg-panel-soft p-3 font-mono text-xs leading-relaxed text-fg"><code>${escapeHtml(
+          code.join('\n'),
+        )}</code></pre>`,
+      );
+      continue;
+    }
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (heading) {
+      const sourceLevel = heading[1]!.length;
+      const level = Math.min(4, sourceLevel + 1);
+      blocks.push(
+        `<h${level} class="${headingClass(sourceLevel)}">${inlineMarkdown(heading[2] ?? '')}</h${level}>`,
+      );
+      i += 1;
+      continue;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length) {
+        const current = (lines[i] ?? '').trim();
+        const item = /^[-*]\s+(.*)$/.exec(current);
+        if (item) {
+          items.push(item[1] ?? '');
+          i += 1;
+        } else if (current && !/^#{1,4}\s|^```|^\d+\.\s|^>/.test(current)) {
+          items[items.length - 1] = `${items[items.length - 1] ?? ''} ${current}`;
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      blocks.push(
+        `<ul class="my-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-fg">${items
+          .map((item) => `<li>${inlineMarkdown(item)}</li>`)
+          .join('')}</ul>`,
+      );
+      continue;
+    }
+    if (/^\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length) {
+        const current = (lines[i] ?? '').trim();
+        const item = /^\d+\.\s+(.*)$/.exec(current);
+        if (item) {
+          items.push(item[1] ?? '');
+          i += 1;
+        } else if (current && !/^#{1,4}\s|^```|^[-*]\s|^>/.test(current)) {
+          items[items.length - 1] = `${items[items.length - 1] ?? ''} ${current}`;
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      blocks.push(
+        `<ol class="my-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-fg">${items
+          .map((item) => `<li>${inlineMarkdown(item)}</li>`)
+          .join('')}</ol>`,
+      );
+      continue;
+    }
+    if (/^>\s?/.test(line)) {
+      const quote: string[] = [];
+      while (i < lines.length && /^>\s?/.test((lines[i] ?? '').trim())) {
+        quote.push((lines[i] ?? '').trim().replace(/^>\s?/, ''));
+        i += 1;
+      }
+      blocks.push(
+        `<blockquote class="my-2 border-l-2 border-accent/50 pl-3 text-sm italic leading-relaxed text-muted">${inlineMarkdown(
+          quote.join(' '),
+        )}</blockquote>`,
+      );
+      continue;
+    }
+    if (/^---+$/.test(line)) {
+      blocks.push('<hr class="my-4 border-line" />');
+      i += 1;
+      continue;
+    }
+    const paragraph: string[] = [];
+    while (i < lines.length) {
+      const current = (lines[i] ?? '').trim();
+      if (!current) break;
+      if (/^#{1,4}\s|^```|^[-*]\s|^\d+\.\s|^>/.test(current)) break;
+      paragraph.push(current);
+      i += 1;
+    }
+    blocks.push(
+      `<p class="my-2 text-sm leading-relaxed text-fg first:mt-0">${inlineMarkdown(
+        paragraph.join(' '),
       )}</p>`,
     );
   }
-  if (level.unlocksLemma) {
+  return blocks.join('');
+};
+
+export const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
+  const g = messagesFor(locale).game;
+  const parts: string[] = [];
+  for (const tactic of level.unlocksTactics) {
     parts.push(
-      `<p class="m-0">${renderInlineCode(g.victory.unlockedLemma(level.unlocksLemma))}</p>`,
+      `<p class="m-0">${renderInlineCode(g.victory.unlockedTactic(tactic.name[locale], tactic.code))}</p>`,
+    );
+  }
+  for (const theorem of level.unlocksTheorems) {
+    parts.push(`<p class="m-0">${renderInlineCode(g.victory.unlockedLemma(theorem.name))}</p>`);
+  }
+  for (const definition of level.unlocksDefinitions) {
+    parts.push(
+      `<p class="m-0">${renderInlineCode(
+        g.victory.unlockedDefinition(definition.name, definition.notation[locale]),
+      )}</p>`,
     );
   }
   return parts.join('');
@@ -69,6 +206,35 @@ export const renderInventoryLemmas = (locale: Locale, level: NngLevel): string =
       </button>`;
     })
     .join('');
+};
+
+/** 右侧「本关新解锁」卡片：战术 / 定理 / 定义的上游 NNG4 文档。 */
+export const renderNewUnlockCards = (locale: Locale, level: NngLevel): string => {
+  const g = messagesFor(locale).game;
+  const cards: string[] = [];
+  for (const tactic of level.unlocksTactics) {
+    if (tactic.hidden) continue;
+    cards.push(`
+      <details class="rounded-xl border border-line bg-panel-soft p-3">
+        <summary class="cursor-pointer font-mono text-xs font-bold text-accent">${escapeHtml(tactic.code)}</summary>
+        <div class="mt-2 text-xs leading-relaxed text-fg">${renderGameMarkdown(tactic.doc[locale])}</div>
+      </details>`);
+  }
+  for (const theorem of level.unlocksTheorems) {
+    cards.push(`
+      <details class="rounded-xl border border-line bg-panel-soft p-3">
+        <summary class="cursor-pointer font-mono text-xs font-bold text-fg">${escapeHtml(theorem.name)}</summary>
+        <div class="mt-2 text-xs leading-relaxed text-fg">${renderGameMarkdown(theorem.doc[locale])}</div>
+      </details>`);
+  }
+  for (const definition of level.unlocksDefinitions) {
+    cards.push(`
+      <details class="rounded-xl border border-line bg-panel-soft p-3">
+        <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.definitionLabel)} · ${escapeHtml(definition.name)} <span class="font-mono text-accent">${escapeHtml(definition.notation[locale])}</span></summary>
+        <div class="mt-2 text-xs leading-relaxed text-fg">${renderGameMarkdown(definition.doc[locale])}</div>
+      </details>`);
+  }
+  return cards.join('');
 };
 
 export const renderGoalCard = (

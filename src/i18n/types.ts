@@ -45,7 +45,7 @@ export type LessonPage = {
 export type Messages = {
   nav: {
     home: string;
-    /** 自然数游戏（NNG 改编版）主入口。 */
+    /** 自然数游戏（NNG4 1:1 复刻版）主入口。 */
     game: string;
     lesson: string;
     playground: string;
@@ -653,6 +653,9 @@ export type Messages = {
     chipsHint: string;
     lemmasTitle: string;
     tacticsTitle: string;
+    newUnlocksTitle: string;
+    conclusionTitle: string;
+    definitionLabel: string;
     hintsTitle: (count: number) => string;
     nextHint: string;
     hintCountLabel: (shown: number, total: number) => string;
@@ -695,6 +698,7 @@ export type Messages = {
       title: string;
       unlockedTactic: (name: string, code: string) => string;
       unlockedLemma: (name: string) => string;
+      unlockedDefinition: (name: string, notation: string) => string;
       nextButton: string;
       allClearTitle: string;
       allClearBody: string;

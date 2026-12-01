@@ -89,18 +89,35 @@ export const resolveTacticInventoryAction = (
   tactic: NngTacticId,
   level: NngLevel,
 ): TacticInventoryAction => {
-  if (tactic === 'rfl') return { mode: 'submit', value: 'rfl' };
-  if (tactic === 'symm') return { mode: 'submit', value: 'symm' };
   if (tactic === 'rw_rev') return { mode: 'toggle-reverse' };
   if (tactic === 'rw') return { mode: 'prefill', value: 'rw []' };
-  const inductionChip = level.quickChips.find((item) =>
-    item.snippet.trimStart().startsWith('induction'),
-  );
-  if (inductionChip) return { mode: 'submit', value: inductionChip.snippet };
-  return {
-    mode: 'prefill',
-    value: 'induction n with\n| zero => sorry\n| succ d hd => sorry',
-  };
+  if (tactic === 'induction' || tactic === 'cases') {
+    const chip = level.quickChips.find((item) => item.snippet.trimStart().startsWith(tactic));
+    if (chip) return { mode: 'submit', value: chip.snippet };
+    return {
+      mode: 'prefill',
+      value: tactic === 'induction' ? 'induction n with d hd' : 'cases n with d',
+    };
+  }
+  if (
+    tactic === 'rfl' ||
+    tactic === 'symm' ||
+    tactic === 'trivial' ||
+    tactic === 'assumption' ||
+    tactic === 'contradiction' ||
+    tactic === 'exfalso' ||
+    tactic === 'decide' ||
+    tactic === 'simp' ||
+    tactic === 'simp_add' ||
+    tactic === 'left' ||
+    tactic === 'right' ||
+    tactic === 'constructor' ||
+    tactic === 'tauto' ||
+    tactic === 'xyzzy'
+  ) {
+    return { mode: 'submit', value: tactic };
+  }
+  return { mode: 'prefill', value: `${tactic} ` };
 };
 
 /** 构造右侧引理卡片对应的正向或反向 `rw` 指令。 */

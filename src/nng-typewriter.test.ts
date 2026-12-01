@@ -17,12 +17,12 @@ import {
 describe('NNG 单步护航（Typewriter）状态机', () => {
   const lvl1 = nngLevelBySlug('tutorial-1')!;
   const lvl2 = nngLevelBySlug('tutorial-2')!;
-  const add1 = nngLevelBySlug('add-1')!;
-  const pow5 = nngLevelBySlug('pow-5')!;
+  const add1 = nngLevelBySlug('addition-1')!;
+  const pow9 = nngLevelBySlug('power-9')!;
 
   it('提取定理头并按步拼装带 sorry 或多行归纳的证明文本', () => {
     const header = extractTheoremHeader(lvl1.starter.zh);
-    expect(header).toBe('theorem tutorial_1 (x q : MyNat) : 37 * x + q = 37 * x + q := by');
+    expect(header).toBe('theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by');
     expect(assembleProofFromSteps(header, [])).toBe(`${header}\n  sorry\n`);
     expect(assembleProofFromSteps(header, ['rfl'])).toBe(`${header}\n  rfl\n`);
     expect(buildLemmaRewrite('add_zero', false)).toBe('rw [add_zero]');
@@ -56,7 +56,7 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
   });
 
   it('仅含 unsolved goals 诊断时允许推进并抽取最新 Goal；含策略失败时安全拒收', () => {
-    const header = extractTheoremHeader(pow5.starter.zh);
+    const header = extractTheoremHeader(pow9.starter.zh);
     const { nextSteps, code } = applyCandidateStep(header, [], 'rw [pow_two]');
     expect(nextSteps).toHaveLength(1);
 
@@ -69,7 +69,7 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
     expect(extractUnsolvedGoal(unsolvedOnly)).toContain('⊢ (a + b) * (a + b)');
 
     const progressed = evaluateTypewriterStep(
-      pow5,
+      pow9,
       'rw [pow_two]',
       code,
       unsolvedOnly,
@@ -124,8 +124,8 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
     );
     expect(simpAttempt).toEqual({
       kind: 'rejected',
-      reason: 'forbidden-tactic',
-      message: 'forbidden:simp',
+      reason: 'locked-tactic',
+      message: 'locked:simp',
     });
   });
 
@@ -173,7 +173,7 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
     });
     expect(resolveTacticInventoryAction('induction', lvl1)).toEqual({
       mode: 'prefill',
-      value: 'induction n with\n| zero => sorry\n| succ d hd => sorry',
+      value: 'induction n with d hd',
     });
   });
 });

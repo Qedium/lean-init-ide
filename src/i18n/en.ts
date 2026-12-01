@@ -52,7 +52,7 @@ export const en: Messages = {
     ctaSecondary: 'Open Playground',
     ctaSecondarySub: 'for Lean veterans',
     ctaArcade: '🎮 Play Number Game',
-    ctaArcadeSub: 'NNG edition · prove from 2+2 to (a+b)^2',
+    ctaArcadeSub: '1:1 NNG4 port · 9 worlds, 79 levels',
     featuresTitle: 'Under the hood',
     featuresLead: 'Lean 4.36.0 · Init + Std + Batteries · LSP in the browser · zero backend',
     features: [
@@ -82,9 +82,9 @@ export const en: Messages = {
     courseCta: 'Start learning',
     pathsTitle: 'Three learning paths',
     pathMeta: (count) => `${count} lessons`,
-    gameTitle: 'Natural Number Game (NNG Edition)',
+    gameTitle: 'Natural Number Game (1:1 NNG4 Port)',
     gameBody:
-      'Adapted from Kevin Buzzard’s classic Natural Number Game and powered locally by Lean 4.36 Init: unlock rfl, rw, and induction step by step from 2 + 2 = 4 to the binomial square!',
+      'A 1:1 port of Kevin Buzzard’s classic Natural Number Game: all 9 worlds and 79 levels running locally on Lean 4.36 Init, from 2 + 2 = 4 all the way to the NNG version of Fermat’s Last Theorem!',
     gameCta: 'Play Number Game',
     challengesTitle: 'In Development · Experimental Prototypes',
     challengesBody:
@@ -903,12 +903,12 @@ end
     cta: 'Back home',
   },
   game: {
-    eyebrow: 'Natural Number Game · Browser NNG Edition',
+    eyebrow: 'Natural Number Game · 1:1 NNG4 Port',
     title: 'The Natural Number Game: Build Arithmetic from Zero',
-    lead: 'Zero install, zero backend. Starting from bare zero and succ, prove addition, multiplication, and power laws step by step on the real Lean 4.36.0 compiler.',
+    lead: 'Zero install, zero backend. A 1:1 port of the classic Natural Number Game — all 9 worlds and 79 levels — on the real Lean 4.36.0 compiler: addition, multiplication, powers, implication, inequalities and algorithms.',
     seoTitle: 'Natural Number Game in Lean 4: Prove Arithmetic in Your Browser',
     seoDescription:
-      'Browser adaptation of The Natural Number Game powered by Lean 4.36.0 Init WebAssembly across Tutorial, Addition, Multiplication, and Power Worlds (23 levels).',
+      'A 1:1 port of the classic Natural Number Game (NNG4) with 9 worlds and 79 levels, running Lean 4.36.0 Init as WebAssembly in the browser.',
     totalProgress: (cleared, total) => `Cleared ${cleared} / ${total}`,
     continueLevel: (levelTitle) => `Continue · ${levelTitle} →`,
     startFirstLevel: 'Start Level 1 · 10-sec onboarding →',
@@ -921,7 +921,7 @@ end
       'The earlier Proof Tower prototype and 11 classic challenges remain preserved under the secondary “In Dev” route.',
     devSectionCta: 'View In-Dev prototypes →',
     attribution:
-      'Adapted from The Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) and rebuilt with a pure Init Lean 4.36 browser prelude.',
+      'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36 browser prelude.',
     backToMap: '← Back to World Map',
     prevLevel: '← Previous',
     nextLevel: 'Next level →',
@@ -944,6 +944,9 @@ end
       'Click any chip to replace `sorry` or insert at your cursor—or type directly (`\\l ` for `←`).',
     lemmasTitle: 'Unlocked Lemmas',
     tacticsTitle: 'Allowed Tactics',
+    newUnlocksTitle: 'New This Level · Upstream NNG4 Notes',
+    conclusionTitle: 'Conclusion',
+    definitionLabel: 'Definition',
     hintsTitle: (count) => `Need a hint? (${count} available)`,
     nextHint: 'Reveal next hint',
     hintCountLabel: (shown, total) => `Showing ${shown} / ${total} hints`,
@@ -989,10 +992,12 @@ end
       title: '🎉 Goal accomplished! Level cleared.',
       unlockedTactic: (name, code) => `🔓 Unlocked tactic: ${name} (\`${code}\`)`,
       unlockedLemma: (name) => `📜 Added theorem to library: \`${name}\``,
+      unlockedDefinition: (name, notation) =>
+        `🧩 New definition: ${name} (notation \`${notation}\`)`,
       nextButton: 'Next level →',
-      allClearTitle: '🏆 All 4 Worlds (23 Levels) Cleared!',
+      allClearTitle: '🏆 All 9 NNG4 Worlds (79 Levels) Cleared!',
       allClearBody:
-        'You rebuilt natural number arithmetic from zero and succ all the way to (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2!',
+        'From bare 0 and succ you built all the way to the NNG version of Fermat’s Last Theorem — natural-number arithmetic and inequality theory, proved by hand in your browser.',
       posterButton: '🖼️ Generate Victory Poster',
       downloadPoster: 'Download PNG Poster',
     },
