@@ -56,6 +56,7 @@ export type LeanPanel = {
   run: (code: string) => Promise<LspDiagnostic[]>;
   start: () => Promise<boolean>;
   isReady: () => boolean;
+  whenReady: () => Promise<boolean>;
   getProgress: () => LeanPanelProgress;
   restart: () => Promise<boolean>;
 };
@@ -304,6 +305,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     run: sessionCtrl.run,
     start: sessionCtrl.start,
     isReady: sessionCtrl.isReady,
+    whenReady: sessionCtrl.whenReady,
     getProgress: () => ({ label: progressLabel, kind: progressKind, ratio: progressRatio }),
     restart: sessionCtrl.restart,
   };

@@ -1,8 +1,9 @@
 /**
- * 自然数游戏（NNG 改编版）单关交互舞台与防呆单步护航视图：
- * - 默认开启 NNG4 风格「单步护航（Typewriter）」模式：每步经真 Lean 4.36 内核校验通过才落盘并收缩 Goal，
- *   报错时自动回滚至上一有效步骤，绝不把整段代码点红；
- * - 支持一键「撤销一步 / 重置本关」、右侧可点击引理图鉴（支持正向 / 反向 ← 切换）、渐进提示与自由编辑模式切换。
+ * 自然数游戏（NNG 改编版）单关 NNG4 三栏交互舞台与防呆单步护航视图：
+ * - 左栏：关卡使命故事（支持内联代码高亮）、定理签名卡片与渐进式提示；
+ * - 中栏：NNG4 标志性 Proof Timeline（初始目标 → 已通过步骤 + 一键回到该步前 → 收缩后的当前目标 → 通关绿卡）
+ *        与底部指令栏；通关后硬锁定出招区防止连点刷出重复代码，同时保留 `</> 自由编辑` 切换；
+ * - 右栏：NNG4 可点击 Inventory（允许战术 / 正反向可切换已解锁定理 / 推荐连招）。
  */
 import {
   getArcadeNickname,
@@ -19,7 +20,6 @@ import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components
 import { draftKeyFor } from '../draft';
 import { messagesFor, type Locale } from '../i18n';
 import type { LspDiagnostic } from '../lean-session';
-import { getLemmaDoc } from '../nng-lemma-docs';
 import {
   buildLevelPrelude,
   gameLevelPath,
@@ -28,7 +28,7 @@ import {
   nngLevelBySlug,
   nngWorldById,
   prevNngLevel,
-  type NngLevel,
+  type NngTacticId,
 } from '../nng-levels';
 import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
 import {
@@ -37,51 +37,29 @@ import {
   buildLemmaRewrite,
   evaluateTypewriterStep,
   extractTheoremHeader,
+  resolveTacticInventoryAction,
   safeApplyEditorSnippet,
+  type TimelineEntry,
 } from '../nng-typewriter';
 import { validateNngProof } from '../nng-validator';
 import { renderNotFound } from '../page-meta';
 import { escapeHtml } from './html';
+import {
+  renderInlineCode,
+  renderInventoryLemmas,
+  renderInventoryTactics,
+  renderProofTimeline,
+  renderUnlockLines,
+} from './nng-level-markup';
 
 /** 自由编辑模式下的防呆片段写入（单步模式会走真实校验护航流程）。 */
 export const applyNngChipSnippet = (currentCode: string, snippet: string): string =>
   safeApplyEditorSnippet(currentCode, snippet).code;
 
-const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
-  const g = messagesFor(locale).game;
-  const parts: string[] = [];
-  if (level.unlocksTactic) {
-    parts.push(
-      `<p class="m-0">${escapeHtml(g.victory.unlockedTactic(level.unlocksTactic.name[locale], level.unlocksTactic.code))}</p>`,
-    );
-  }
-  if (level.unlocksLemma) {
-    parts.push(`<p class="m-0">${escapeHtml(g.victory.unlockedLemma(level.unlocksLemma))}</p>`);
-  }
-  return parts.join('');
-};
-
-const renderInventoryLemmas = (locale: Locale, level: NngLevel): string => {
-  if (level.unlockedLemmas.length === 0) {
-    return '<p class="m-0 text-xs text-muted">—</p>';
-  }
-  return level.unlockedLemmas
-    .map((lemma) => {
-      const doc = getLemmaDoc(lemma);
-      return `
-      <button
-        type="button"
-        data-nng-lemma="${escapeHtml(lemma)}"
-        title="${escapeHtml(doc.note[locale])}"
-        class="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-xl border border-line bg-panel-soft px-3 py-2 text-left transition hover:border-accent hover:bg-accent-soft"
-      >
-        <span class="font-mono text-xs font-bold text-fg">${escapeHtml(lemma)}</span>
-        <span class="font-mono text-[11px] text-accent">${escapeHtml(doc.sig)}</span>
-        <span class="text-[11px] leading-snug text-muted">${escapeHtml(doc.note[locale])}</span>
-      </button>`;
-    })
-    .join('');
-};
+const IDLE_STATUS_CLASS =
+  'rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted';
+const CLEARED_STATUS_CLASS =
+  'rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-xs font-bold text-ok';
 
 export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const level = nngLevelBySlug(slug);
@@ -92,13 +70,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const prev = prevNngLevel(level.slug);
   const next = nextNngLevel(level.slug);
   const supportsReverse = level.allowedTactics.includes('rw_rev');
-
-  const tacticChipsHtml = level.allowedTactics
-    .map(
-      (tac) =>
-        `<span class="rounded-md border border-accent/35 bg-accent-soft px-2 py-0.5 font-mono text-xs font-semibold text-accent">${escapeHtml(tac === 'rw_rev' ? 'rw [← ...]' : tac)}</span>`,
-    )
-    .join('');
+  const theoremSignature = extractTheoremHeader(level.starter[locale]).replace(/\s*:=\s*by$/, '');
 
   const quickChipsHtml = level.quickChips
     .map(
@@ -106,7 +78,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <button
         type="button"
         data-nng-chip="${index}"
-        class="${toolbarButtonClass} border-accent/40 bg-panel-soft text-xs hover:border-accent hover:bg-accent-soft"
+        class="${toolbarButtonClass} border-accent/40 bg-panel-soft text-xs hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
       >${escapeHtml(item.label[locale])}</button>`,
     )
     .join('');
@@ -114,7 +86,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const hintsHtml = level.hints
     .map(
       (hint, idx) =>
-        `<li data-nng-hint-item="${idx}"${idx > 0 ? ' hidden' : ''} class="rounded-lg border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-fg">${idx + 1}. ${escapeHtml(hint[locale])}</li>`,
+        `<li data-nng-hint-item="${idx}"${idx > 0 ? ' hidden' : ''} class="rounded-lg border border-line bg-panel-soft px-3 py-2 text-xs leading-relaxed text-fg">${idx + 1}. ${renderInlineCode(hint[locale])}</li>`,
     )
     .join('');
 
@@ -134,9 +106,9 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
     </div>
 
     <section class="mb-4">
-      <h1 class="m-0 mb-2 text-[clamp(22px,3.2vw,32px)] tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
+      <h1 class="m-0 mb-2 text-[clamp(22px,3vw,30px)] tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
       <div class="flex flex-wrap items-center gap-2">
-        <span data-role="nng-goal-status" class="rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted">${escapeHtml(g.statusWaiting)}</span>
+        <span data-role="nng-goal-status" class="${IDLE_STATUS_CLASS}">${escapeHtml(g.statusWaiting)}</span>
       </div>
     </section>
 
@@ -186,95 +158,14 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <img data-role="nng-poster-img" class="mt-3 max-w-full rounded-xl border border-line" alt="NNG Victory Poster" hidden />
     </section>
 
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
-      <div class="flex min-w-0 flex-col gap-4">
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(230px,280px)_minmax(0,1fr)_minmax(240px,300px)]">
+      <aside class="flex min-w-0 flex-col gap-3">
         <article class="rounded-2xl border border-line bg-panel p-4">
-          <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.storyLabel)}</h2>
-          <p class="m-0 text-sm leading-relaxed text-fg">${escapeHtml(level.story[locale])}</p>
-        </article>
-
-        <section class="rounded-2xl border border-accent/40 bg-panel p-4">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap gap-2">
-              <button
-                type="button"
-                data-role="nng-mode-typewriter"
-                aria-pressed="true"
-                class="${buttonClass} min-h-9 px-3 py-1.5 text-xs"
-              >${escapeHtml(g.modeTypewriter)}</button>
-              <button
-                type="button"
-                data-role="nng-mode-editor"
-                aria-pressed="false"
-                class="${ghostButtonClass} min-h-9 px-3 py-1.5 text-xs"
-              >${escapeHtml(g.modeEditor)}</button>
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" data-role="nng-undo" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.undoButton)}</button>
-              <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
-            </div>
+          <h2 class="m-0 mb-2 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.storyLabel)}</h2>
+          <p class="m-0 mb-3 text-sm leading-relaxed text-fg">${renderInlineCode(level.story[locale])}</p>
+          <div class="rounded-xl border border-line bg-panel-soft p-2.5">
+            <pre class="m-0 whitespace-pre-wrap font-mono text-xs leading-relaxed text-accent">${escapeHtml(theoremSignature)}</pre>
           </div>
-          <p class="mt-0 mb-3 text-xs leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
-
-          <div data-role="nng-typewriter-panel" class="flex flex-col gap-3">
-            <div class="rounded-xl border border-line bg-panel-soft p-3">
-              <p class="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.liveGoalTitle)}</p>
-              <pre data-role="nng-live-goal" class="m-0 overflow-auto font-mono text-[13px] leading-relaxed text-fg">${escapeHtml(level.goalPreview)}</pre>
-            </div>
-
-            <div class="rounded-xl border border-line bg-panel-soft p-3">
-              <p class="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.stepsTitle)}</p>
-              <ol data-role="nng-step-history" class="m-0 flex list-none flex-col gap-1 p-0 font-mono text-xs text-fg">
-                <li class="text-muted">${escapeHtml(g.stepsEmpty)}</li>
-              </ol>
-            </div>
-
-            <form data-role="nng-step-form" class="flex flex-wrap gap-2">
-              <input
-                type="text"
-                data-role="nng-step-input"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="${escapeHtml(g.stepPlaceholder)}"
-                class="min-h-10 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 font-mono text-xs text-fg focus:border-accent focus:outline-none"
-              />
-              <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0">${escapeHtml(g.stepSubmit)}</button>
-            </form>
-
-            <div data-role="nng-step-feedback" hidden class="rounded-xl border px-3 py-2 text-xs leading-relaxed"></div>
-          </div>
-
-          <details data-role="nng-editor-details" class="mt-3 border-t border-line pt-3">
-            <summary class="cursor-pointer text-xs font-bold text-muted hover:text-fg">${escapeHtml(g.editorHeading)}</summary>
-            <div data-role="nng-editor-host" class="mt-3">
-              ${renderLeanMarkup(locale, 'compact', tPlay, undefined, { hideShare: true })}
-            </div>
-          </details>
-        </section>
-      </div>
-
-      <aside class="flex flex-col gap-3">
-        <article class="rounded-2xl border border-line bg-panel p-4">
-          <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.chipsTitle)}</h2>
-          <p class="m-0 mb-2.5 text-xs leading-relaxed text-muted">${escapeHtml(g.chipsHint)}</p>
-          <div class="flex flex-wrap gap-2">${quickChipsHtml}</div>
-          <div class="mt-3 border-t border-line pt-3">
-            <p class="m-0 mb-1.5 text-xs font-semibold text-muted">${escapeHtml(g.tacticsTitle)}</p>
-            <div class="flex flex-wrap gap-1.5">${tacticChipsHtml}</div>
-          </div>
-        </article>
-
-        <article class="rounded-2xl border border-line bg-panel p-4">
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)}</h2>
-            ${
-              supportsReverse
-                ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
-                : ''
-            }
-          </div>
-          <p class="mt-0 mb-2.5 text-xs leading-relaxed text-muted">${escapeHtml(g.inventoryHint)}</p>
-          <div class="flex flex-col gap-2">${renderInventoryLemmas(locale, level)}</div>
         </article>
 
         <details class="rounded-2xl border border-line bg-panel p-4">
@@ -292,28 +183,119 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
           <pre data-role="nng-solution-code" hidden class="mt-2 overflow-auto rounded-lg border border-line bg-panel-soft p-2.5 font-mono text-xs text-fg">${escapeHtml(level.solution[locale])}</pre>
         </details>
       </aside>
+
+      <section class="flex min-w-0 flex-col rounded-2xl border border-accent/40 bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-role="nng-mode-typewriter"
+              aria-pressed="true"
+              class="${buttonClass} min-h-9 px-3 py-1.5 text-xs"
+            >${escapeHtml(g.modeTypewriter)}</button>
+            <button
+              type="button"
+              data-role="nng-mode-editor"
+              aria-pressed="false"
+              class="${ghostButtonClass} min-h-9 px-3 py-1.5 text-xs"
+            >${escapeHtml(g.modeEditor)}</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-role="nng-undo" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.undoButton)}</button>
+            <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
+          </div>
+        </div>
+        <p class="mt-0 mb-3 text-xs leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
+
+        <div data-role="nng-typewriter-panel" class="flex flex-1 flex-col gap-3">
+          <div
+            data-role="nng-timeline"
+            class="flex max-h-[540px] flex-col gap-2.5 overflow-y-auto pr-0.5"
+          >${renderProofTimeline(level.goalPreview, [], false, g)}</div>
+
+          <div data-role="nng-step-feedback" hidden class="rounded-xl border px-3 py-2 text-xs leading-relaxed"></div>
+
+          <form data-role="nng-step-form" class="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <span class="font-mono text-sm font-bold text-accent" aria-hidden="true">&gt;</span>
+            <input
+              type="text"
+              data-role="nng-step-input"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="${escapeHtml(g.stepPlaceholder)}"
+              class="min-h-10 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 font-mono text-xs text-fg focus:border-accent focus:outline-none disabled:opacity-50"
+            />
+            <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0 disabled:opacity-50">${escapeHtml(g.stepSubmit)}</button>
+          </form>
+
+          <div
+            data-role="nng-cleared-bar"
+            hidden
+            class="mt-auto flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3.5 py-2.5"
+          >
+            <span class="text-xs font-medium text-ok">${escapeHtml(g.clearedLockedBanner)}</span>
+            <div class="flex flex-wrap items-center gap-2">
+              ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.victory.nextButton)}</a>` : ''}
+              <button type="button" data-role="nng-replay-btn" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.replayButton)}</button>
+            </div>
+          </div>
+        </div>
+
+        <div data-role="nng-editor-panel" hidden class="flex flex-col gap-2">
+          <p class="m-0 text-xs font-bold text-muted">${escapeHtml(g.editorHeading)}</p>
+          <div data-role="nng-editor-host">
+            ${renderLeanMarkup(locale, 'compact', tPlay, undefined, { hideShare: true })}
+          </div>
+        </div>
+      </section>
+
+      <aside class="flex min-w-0 flex-col gap-3">
+        <article class="rounded-2xl border border-line bg-panel p-4">
+          <h2 class="m-0 mb-1 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.tacticsTitle)}</h2>
+          <p class="mt-0 mb-2.5 text-[11px] leading-relaxed text-muted">${escapeHtml(g.tacticsClickHint)}</p>
+          <div class="flex flex-wrap gap-1.5">${renderInventoryTactics(level)}</div>
+        </article>
+
+        <article class="rounded-2xl border border-line bg-panel p-4">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)}</h2>
+            ${
+              supportsReverse
+                ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
+                : ''
+            }
+          </div>
+          <p class="mt-0 mb-2.5 text-xs leading-relaxed text-muted">${escapeHtml(g.inventoryHint)}</p>
+          <div class="flex flex-col gap-2">${renderInventoryLemmas(locale, level)}</div>
+        </article>
+
+        <article class="rounded-2xl border border-line bg-panel p-4">
+          <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.chipsTitle)}</h2>
+          <p class="m-0 mb-2.5 text-xs leading-relaxed text-muted">${renderInlineCode(g.chipsHint)}</p>
+          <div class="flex flex-wrap gap-2">${quickChipsHtml}</div>
+        </article>
+      </aside>
     </div>
 
     <p class="mt-5 text-xs leading-relaxed text-muted">${escapeHtml(g.attribution)}</p>
   `;
 };
 
-const renderStepList = (
-  listEl: HTMLElement | null,
-  steps: readonly string[],
-  emptyText: string,
+const syncActionLockState = (
+  root: HTMLElement,
+  disabled: boolean,
+  cleared: boolean,
+  stepFormEl: HTMLFormElement | null,
+  clearedBarEl: HTMLElement | null,
 ) => {
-  if (!listEl) return;
-  if (steps.length === 0) {
-    listEl.innerHTML = `<li class="text-muted">${escapeHtml(emptyText)}</li>`;
-    return;
+  if (stepFormEl) stepFormEl.hidden = cleared;
+  if (clearedBarEl) clearedBarEl.hidden = !cleared;
+  const actionButtons = root.querySelectorAll<HTMLButtonElement>(
+    '[data-nng-chip], [data-nng-lemma], [data-nng-tactic]',
+  );
+  for (const btn of actionButtons) {
+    btn.disabled = disabled;
   }
-  listEl.innerHTML = steps
-    .map(
-      (step, idx) =>
-        `<li class="rounded-lg border border-ok/35 bg-ok/10 px-2.5 py-1 text-fg"><span class="mr-1.5 text-ok">${idx + 1}.</span>${escapeHtml(step)}</li>`,
-    )
-    .join('');
 };
 
 export const mountGameLevel = async (
@@ -331,7 +313,7 @@ export const mountGameLevel = async (
   let solvedFired = false;
   let activeMode: 'typewriter' | 'editor' = 'typewriter';
   let reverseRewrite = false;
-  let acceptedSteps: string[] = [];
+  let timelineEntries: TimelineEntry[] = [];
   let isBusy = false;
 
   const byRole = <T extends HTMLElement>(role: string) =>
@@ -346,14 +328,15 @@ export const mountGameLevel = async (
   const editorHost = byRole('nng-editor-host');
   const sfxToggleEl = byRole<HTMLButtonElement>('nng-sfx-toggle');
   const typewriterPanelEl = byRole('nng-typewriter-panel');
-  const editorDetailsEl = byRole<HTMLDetailsElement>('nng-editor-details');
+  const editorPanelEl = byRole('nng-editor-panel');
   const modeTypewriterBtn = byRole<HTMLButtonElement>('nng-mode-typewriter');
   const modeEditorBtn = byRole<HTMLButtonElement>('nng-mode-editor');
   const undoBtn = byRole<HTMLButtonElement>('nng-undo');
   const resetBtn = byRole<HTMLButtonElement>('nng-reset');
-  const liveGoalEl = byRole<HTMLPreElement>('nng-live-goal');
-  const stepHistoryEl = byRole<HTMLOListElement>('nng-step-history');
+  const replayBtn = byRole<HTMLButtonElement>('nng-replay-btn');
+  const timelineEl = byRole('nng-timeline');
   const stepFormEl = byRole<HTMLFormElement>('nng-step-form');
+  const clearedBarEl = byRole('nng-cleared-bar');
   const stepInputEl = byRole<HTMLInputElement>('nng-step-input');
   const stepSubmitBtn = byRole<HTMLButtonElement>('nng-step-submit');
   const stepFeedbackEl = byRole('nng-step-feedback');
@@ -399,7 +382,7 @@ export const mountGameLevel = async (
           ? 'border-warn/50 bg-warn/10 text-fg'
           : 'border-accent/45 bg-accent-soft text-fg';
     stepFeedbackEl.className = `rounded-xl border px-3 py-2 text-xs leading-relaxed ${toneClass}`;
-    stepFeedbackEl.textContent = message;
+    stepFeedbackEl.innerHTML = renderInlineCode(message);
     stepFeedbackEl.hidden = false;
   };
 
@@ -409,15 +392,22 @@ export const mountGameLevel = async (
     stepFeedbackEl.textContent = '';
   };
 
+  const renderTimeline = () => {
+    if (!timelineEl) return;
+    timelineEl.innerHTML = renderProofTimeline(level.goalPreview, timelineEntries, solvedFired, g);
+    timelineEl.scrollTop = timelineEl.scrollHeight;
+  };
+
   const syncControls = () => {
-    renderStepList(stepHistoryEl, acceptedSteps, g.stepsEmpty);
-    if (undoBtn) undoBtn.disabled = isBusy || acceptedSteps.length === 0;
-    if (resetBtn) resetBtn.disabled = isBusy || (acceptedSteps.length === 0 && !solvedFired);
+    renderTimeline();
+    if (undoBtn) undoBtn.disabled = isBusy || timelineEntries.length === 0;
+    if (resetBtn) resetBtn.disabled = isBusy || (timelineEntries.length === 0 && !solvedFired);
     if (stepSubmitBtn) {
-      stepSubmitBtn.disabled = isBusy;
+      stepSubmitBtn.disabled = isBusy || solvedFired;
       stepSubmitBtn.textContent = isBusy ? g.stepChecking : g.stepSubmit;
     }
-    if (stepInputEl) stepInputEl.disabled = isBusy;
+    if (stepInputEl) stepInputEl.disabled = isBusy || solvedFired;
+    syncActionLockState(root, isBusy || solvedFired, solvedFired, stepFormEl, clearedBarEl);
   };
   syncControls();
 
@@ -425,7 +415,7 @@ export const mountGameLevel = async (
     activeMode = mode;
     const isTw = mode === 'typewriter';
     if (typewriterPanelEl) typewriterPanelEl.hidden = !isTw;
-    if (editorDetailsEl) editorDetailsEl.open = !isTw;
+    if (editorPanelEl) editorPanelEl.hidden = isTw;
     if (modeTypewriterBtn) {
       modeTypewriterBtn.setAttribute('aria-pressed', String(isTw));
       modeTypewriterBtn.className = `${isTw ? buttonClass : ghostButtonClass} min-h-9 px-3 py-1.5 text-xs`;
@@ -459,12 +449,11 @@ export const mountGameLevel = async (
       }
       if (statusEl) {
         statusEl.textContent = g.statusCleared;
-        statusEl.className =
-          'rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-xs font-bold text-ok animate-pulse';
+        statusEl.className = CLEARED_STATUS_CLASS;
       }
-      if (liveGoalEl) liveGoalEl.textContent = g.statusCleared;
-      if (!solvedFired) {
-        solvedFired = true;
+      const newlySolved = !solvedFired;
+      solvedFired = true;
+      if (newlySolved) {
         store.recordClear(level.slug, {
           codeChars,
           elapsedMs: Date.now() - startedAt,
@@ -474,6 +463,7 @@ export const mountGameLevel = async (
       }
       if (unlocksEl) unlocksEl.innerHTML = renderUnlockLines(locale, level);
       if (victoryEl) victoryEl.hidden = false;
+      syncControls();
     };
 
     const evaluateFreeEditorState = (diagnostics: LspDiagnostic[]) => {
@@ -484,6 +474,10 @@ export const mountGameLevel = async (
         return;
       }
 
+      if (solvedFired) {
+        solvedFired = false;
+        syncControls();
+      }
       if (victoryEl) victoryEl.hidden = true;
       if (validation.reason === 'forbidden-tactic' && validation.token) {
         if (warningEl) {
@@ -503,8 +497,7 @@ export const mountGameLevel = async (
       const remaining = countGoalTargets(latestGoalText);
       if (statusEl) {
         statusEl.textContent = remaining > 0 ? g.statusGoalRemaining(remaining) : g.statusWaiting;
-        statusEl.className =
-          'rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted';
+        statusEl.className = IDLE_STATUS_CLASS;
       }
     };
 
@@ -519,9 +512,6 @@ export const mountGameLevel = async (
       hideShare: true,
       onGoal: (text) => {
         latestGoalText = text;
-        if (liveGoalEl && !solvedFired && activeMode === 'editor' && text.trim()) {
-          liveGoalEl.textContent = text;
-        }
         const remaining = countGoalTargets(text);
         if (statusEl && !solvedFired) {
           statusEl.textContent = remaining > 0 ? g.statusGoalRemaining(remaining) : g.statusWaiting;
@@ -533,23 +523,41 @@ export const mountGameLevel = async (
     });
 
     const submitTypewriterStep = async (rawCandidate: string) => {
-      if (isBusy) return;
+      if (isBusy || solvedFired) return;
       const trimmed = rawCandidate.trim();
       if (!trimmed) return;
 
       if (!panel.isReady()) {
-        if (readNngRuntimeAck() !== 'accepted' && promptEl) promptEl.hidden = false;
-        showStepFeedback('info', g.runtimeNeededToast);
-        return;
+        if (readNngRuntimeAck() !== 'accepted') {
+          if (promptEl) promptEl.hidden = false;
+          showStepFeedback('info', g.runtimeNeededToast);
+          return;
+        }
+        isBusy = true;
+        syncControls();
+        showStepFeedback('info', g.stepChecking);
+        try {
+          const ready = (await panel.whenReady()) || (await panel.start());
+          if (!ready || !panel.isReady()) {
+            showStepFeedback('info', g.runtimeNeededToast);
+            return;
+          }
+          clearStepFeedback();
+        } finally {
+          isBusy = false;
+          syncControls();
+        }
       }
 
-      const attempt = applyCandidateStep(header, acceptedSteps, trimmed);
+      const currentSteps = timelineEntries.map((entry) => entry.tactic);
+      const attempt = applyCandidateStep(header, currentSteps, trimmed);
       if (attempt.duplicate) {
         showStepFeedback('info', g.stepDuplicate);
         return;
       }
 
-      const previousCode = assembleProofFromSteps(header, acceptedSteps);
+      const previousCode = assembleProofFromSteps(header, currentSteps);
+      const fallbackGoal = timelineEntries.at(-1)?.goalAfter ?? level.goalPreview;
       isBusy = true;
       syncControls();
       try {
@@ -565,7 +573,7 @@ export const mountGameLevel = async (
         );
 
         if (outcome.kind === 'cleared') {
-          acceptedSteps = attempt.nextSteps;
+          timelineEntries = [...timelineEntries, { tactic: trimmed, goalAfter: '' }];
           if (stepInputEl) stepInputEl.value = '';
           clearStepFeedback();
           markCleared(outcome.codeChars);
@@ -573,9 +581,11 @@ export const mountGameLevel = async (
         }
 
         if (outcome.kind === 'progressed') {
-          acceptedSteps = attempt.nextSteps;
+          timelineEntries = [
+            ...timelineEntries,
+            { tactic: trimmed, goalAfter: outcome.goalText ?? fallbackGoal },
+          ];
           if (stepInputEl) stepInputEl.value = '';
-          if (liveGoalEl && outcome.goalText) liveGoalEl.textContent = outcome.goalText;
           showStepFeedback('ok', g.stepAccepted);
           playArcadeSound('click');
           return;
@@ -595,7 +605,64 @@ export const mountGameLevel = async (
       }
     };
 
+    const rewindToLength = async (targetLength: number) => {
+      if (isBusy) return;
+      timelineEntries = timelineEntries.slice(0, Math.max(0, targetLength));
+      solvedFired = false;
+      if (victoryEl) victoryEl.hidden = true;
+      if (warningEl) {
+        warningEl.hidden = true;
+        warningEl.textContent = '';
+      }
+      clearStepFeedback();
+      const reverted = assembleProofFromSteps(
+        header,
+        timelineEntries.map((entry) => entry.tactic),
+      );
+      if (statusEl) {
+        statusEl.textContent = g.statusWaiting;
+        statusEl.className = IDLE_STATUS_CLASS;
+      }
+      syncControls();
+      if (!panel.isReady()) {
+        panel.setCode(reverted);
+        return;
+      }
+      isBusy = true;
+      syncControls();
+      try {
+        await panel.run(reverted);
+      } catch {
+        panel.setCode(reverted);
+      } finally {
+        isBusy = false;
+        syncControls();
+      }
+    };
+
+    const resetLevel = () => {
+      if (isBusy) return;
+      timelineEntries = [];
+      solvedFired = false;
+      if (stepInputEl) stepInputEl.value = '';
+      if (victoryEl) victoryEl.hidden = true;
+      if (warningEl) {
+        warningEl.hidden = true;
+        warningEl.textContent = '';
+      }
+      if (statusEl) {
+        statusEl.textContent = g.statusWaiting;
+        statusEl.className = IDLE_STATUS_CLASS;
+      }
+      clearStepFeedback();
+      const freshCode = level.starter[locale];
+      panel.setCode(freshCode);
+      if (panel.isReady()) void panel.run(freshCode).catch(() => {});
+      syncControls();
+    };
+
     const handleQuickOrLemmaAction = (snippet: string) => {
+      if (isBusy || solvedFired) return;
       if (activeMode === 'typewriter') {
         void submitTypewriterStep(snippet);
         return;
@@ -616,72 +683,46 @@ export const mountGameLevel = async (
     });
 
     undoBtn?.addEventListener('click', () => {
-      if (isBusy || acceptedSteps.length === 0) return;
-      acceptedSteps = acceptedSteps.slice(0, -1);
-      solvedFired = false;
-      if (victoryEl) victoryEl.hidden = true;
-      clearStepFeedback();
-      const reverted = assembleProofFromSteps(header, acceptedSteps);
-      syncControls();
-      if (!panel.isReady()) {
-        panel.setCode(reverted);
-        if (liveGoalEl) liveGoalEl.textContent = level.goalPreview;
-        return;
-      }
-      isBusy = true;
-      syncControls();
-      void panel
-        .run(reverted)
-        .then((diags) => {
-          const outcome = evaluateTypewriterStep(
-            level,
-            acceptedSteps.at(-1) ?? '',
-            reverted,
-            diags,
-            locale,
-            g.statusForbidden,
-            g.statusLocked,
-          );
-          if (liveGoalEl) {
-            liveGoalEl.textContent =
-              outcome.kind === 'progressed' && outcome.goalText
-                ? outcome.goalText
-                : level.goalPreview;
-          }
-          if (statusEl) {
-            statusEl.textContent = g.statusWaiting;
-            statusEl.className =
-              'rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted';
-          }
-        })
-        .catch(() => {
-          panel.setCode(reverted);
-        })
-        .finally(() => {
-          isBusy = false;
-          syncControls();
-        });
+      if (timelineEntries.length === 0) return;
+      void rewindToLength(timelineEntries.length - 1);
     });
 
-    resetBtn?.addEventListener('click', () => {
-      if (isBusy) return;
-      acceptedSteps = [];
-      solvedFired = false;
-      if (stepInputEl) stepInputEl.value = '';
-      if (victoryEl) victoryEl.hidden = true;
-      if (warningEl) warningEl.hidden = true;
-      if (liveGoalEl) liveGoalEl.textContent = level.goalPreview;
-      if (statusEl) {
-        statusEl.textContent = g.statusWaiting;
-        statusEl.className =
-          'rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted';
-      }
-      clearStepFeedback();
-      const freshCode = level.starter[locale];
-      panel.setCode(freshCode);
-      if (panel.isReady()) void panel.run(freshCode).catch(() => {});
-      syncControls();
+    timelineEl?.addEventListener('click', (event) => {
+      const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+        '[data-nng-rewind]',
+      );
+      if (!target) return;
+      const idx = Number(target.dataset.nngRewind);
+      if (!Number.isFinite(idx)) return;
+      void rewindToLength(idx);
     });
+
+    resetBtn?.addEventListener('click', resetLevel);
+    replayBtn?.addEventListener('click', resetLevel);
+
+    for (const tacBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-tactic]')) {
+      tacBtn.addEventListener('click', () => {
+        if (isBusy || solvedFired) return;
+        const tac = tacBtn.dataset.nngTactic as NngTacticId | undefined;
+        if (!tac) return;
+        const action = resolveTacticInventoryAction(tac, level);
+        if (action.mode === 'toggle-reverse') {
+          rwDirBtn?.click();
+          return;
+        }
+        if (action.mode === 'prefill') {
+          if (activeMode === 'typewriter' && stepInputEl) {
+            stepInputEl.value = action.value;
+            stepInputEl.focus();
+            if (action.value === 'rw []') stepInputEl.setSelectionRange(4, 4);
+            return;
+          }
+          handleQuickOrLemmaAction(action.value);
+          return;
+        }
+        handleQuickOrLemmaAction(action.value);
+      });
+    }
 
     for (const chipBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-chip]')) {
       chipBtn.addEventListener('click', () => {

@@ -9,6 +9,8 @@ import {
   explainNngStepError,
   extractTheoremHeader,
   extractUnsolvedGoal,
+  parseGoalCard,
+  resolveTacticInventoryAction,
   safeApplyEditorSnippet,
 } from './nng-typewriter';
 
@@ -137,13 +139,41 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
       explainNngStepError([{ severity: 1, message: "tactic 'rfl' failed" }], 'rfl', 'en'),
     ).toContain('not equal yet');
     expect(
+      explainNngStepError([{ severity: 1, message: "tactic 'rfl' failed" }], 'rfl', 'zh', ['rfl']),
+    ).toContain('两边完全一致');
+    expect(
       explainNngStepError(
         [{ severity: 1, message: 'failed to synthesize instance of type class' }],
         'rfl',
         'zh',
       ),
-    ).toContain('`rfl` 直接收尾');
+    ).toContain('failed to synthesize instance of type class');
     expect(getLemmaDoc('add_zero').sig).toBe('a + 0 = a');
     expect(getLemmaDoc('custom_lemma').name).toBe('custom_lemma');
+  });
+
+  it('parseGoalCard 拆分 Objects / Assumptions / Target 且 Tactics 图鉴动作分派准确', () => {
+    expect(
+      parseGoalCard('x y : MyNat\nh : y = x + 7\ncase succ\nhd : x = 0\n⊢ 2 * y = 2 * (x + 7)'),
+    ).toEqual({
+      objects: ['x y : MyNat'],
+      assumptions: ['h : y = x + 7', 'case succ', 'hd : x = 0'],
+      target: '2 * y = 2 * (x + 7)',
+    });
+    expect(parseGoalCard('')).toEqual({ objects: [], assumptions: [], target: '' });
+    expect(parseGoalCard('a = b')).toEqual({ objects: [], assumptions: [], target: 'a = b' });
+
+    expect(resolveTacticInventoryAction('rfl', lvl1)).toEqual({ mode: 'submit', value: 'rfl' });
+    expect(resolveTacticInventoryAction('symm', lvl1)).toEqual({ mode: 'submit', value: 'symm' });
+    expect(resolveTacticInventoryAction('rw_rev', lvl2)).toEqual({ mode: 'toggle-reverse' });
+    expect(resolveTacticInventoryAction('rw', lvl2)).toEqual({ mode: 'prefill', value: 'rw []' });
+    expect(resolveTacticInventoryAction('induction', add1)).toEqual({
+      mode: 'submit',
+      value: expect.stringMatching(/^induction\b/),
+    });
+    expect(resolveTacticInventoryAction('induction', lvl1)).toEqual({
+      mode: 'prefill',
+      value: 'induction n with\n| zero => sorry\n| succ d hd => sorry',
+    });
   });
 });

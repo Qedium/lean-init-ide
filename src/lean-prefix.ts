@@ -56,14 +56,16 @@ export const shiftDiagnosticFromPrefix = (
   return { ...diagnostic, range: { start, end } };
 };
 
-/** 批量将诊断列表从完整文档坐标回映到用户代码坐标系。 */
+/** 批量将诊断列表从完整文档坐标回映到用户代码坐标系，并过滤仅发生在隐藏前导内的非 Error 警告。 */
 export const shiftDiagnosticsFromPrefix = (
   diagnostics: readonly LspDiagnostic[],
   lineOffset: number,
 ): LspDiagnostic[] =>
   lineOffset <= 0
     ? [...diagnostics]
-    : diagnostics.map((diag) => shiftDiagnosticFromPrefix(diag, lineOffset));
+    : diagnostics
+        .filter((diag) => (diag.severity ?? 1) === 1 || diag.range.end.line >= lineOffset)
+        .map((diag) => shiftDiagnosticFromPrefix(diag, lineOffset));
 
 /** 将跳转目标位置映射回用户代码坐标系；落在隐藏前导内部的定义返回 null（不跳转暴露前导源码）。 */
 export const shiftLocationFromPrefix = <T extends LineRangeLike>(
