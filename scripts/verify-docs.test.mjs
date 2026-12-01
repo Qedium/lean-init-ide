@@ -133,4 +133,66 @@ describe('verify-docs 文档不变量门禁', () => {
     expect(errors.some((e) => e.includes('docs/CI.en.md') && e.includes('deploy.yml'))).toBe(true);
     expect(errors.some((e) => e.includes('docs/CI.en.md') && e.includes('ci.yml'))).toBe(true);
   });
+
+  it('拦截非 CI 来源的性能基线与 PERF-FACTS 托管区块手工漂移', async () => {
+    const { PERF_FACTS_END, PERF_FACTS_START, renderPerfFactsBlock } =
+      await import('./sync-perf-docs.mjs');
+
+    const baseline = {
+      schemaVersion: 1,
+      source: 'github-actions',
+      workflow: '.github/workflows/perf-baseline.yml',
+      runner: 'ubuntu-latest',
+      browser: 'chrome',
+      runId: 46617654739,
+      runUrl: 'https://github.com/Qedium/lean-init-ide/actions/runs/46617654739',
+      commit: 'a'.repeat(40),
+      measuredAt: '2026-12-01T09:51:17Z',
+      runs: 2,
+      metrics: {
+        wasm32: {
+          coldStartMs: 7103,
+          hotStartMs: 651,
+          coldDiagMs: 4314,
+          hotDiagMs: 4247,
+          coldJsHeapPeakBytes: 30671349,
+          hotJsHeapPeakBytes: 28008326,
+          coldLinearMemoryPeakBytes: 463994880,
+          hotLinearMemoryPeakBytes: 463994880,
+        },
+        wasm64: {
+          coldStartMs: 6495,
+          hotStartMs: 1234,
+          coldDiagMs: 4698,
+          hotDiagMs: 4725,
+          coldJsHeapPeakBytes: 349700129,
+          hotJsHeapPeakBytes: 148862059,
+          coldLinearMemoryPeakBytes: 1380909056,
+          hotLinearMemoryPeakBytes: 1432190976,
+          coldOpfsBytes: 303495911,
+        },
+      },
+    };
+
+    const syncedRoot = makeFixture({
+      'config/perf-baseline.json': JSON.stringify(baseline),
+      'docs/OPERATIONS.md': `**何时读我**：运维\n**单一事实来源**：[perf-baseline.json](../config/perf-baseline.json)\n**维护边界**：运维\n\n${PERF_FACTS_START}\n${renderPerfFactsBlock(baseline, 'zh')}\n${PERF_FACTS_END}\n`,
+      'docs/OPERATIONS.en.md': `**Read this when**: Ops\n**Single source of truth**: [perf-baseline.json](../config/perf-baseline.json)\n**Maintenance boundary**: Ops\n\n${PERF_FACTS_START}\n${renderPerfFactsBlock(baseline, 'en')}\n${PERF_FACTS_END}\n`,
+    });
+    expect(verifyDocs(syncedRoot)).toEqual([]);
+
+    const driftedDocRoot = makeFixture({
+      'config/perf-baseline.json': JSON.stringify(baseline),
+      'docs/OPERATIONS.md': `**何时读我**：运维\n**单一事实来源**：运维\n**维护边界**：运维\n\n${PERF_FACTS_START}\n手工瞎改 100ms\n${PERF_FACTS_END}\n`,
+      'docs/OPERATIONS.en.md': `**Read this when**: Ops\n**Single source of truth**: Ops\n**Maintenance boundary**: Ops\n\n${PERF_FACTS_START}\n${renderPerfFactsBlock(baseline, 'en')}\n${PERF_FACTS_END}\n`,
+    });
+    expect(verifyDocs(driftedDocRoot).some((e) => e.includes('PERF-FACTS'))).toBe(true);
+
+    const localFakeRoot = makeFixture({
+      'config/perf-baseline.json': JSON.stringify({ ...baseline, source: 'local-macbook' }),
+      'docs/OPERATIONS.md': `**何时读我**：运维\n**单一事实来源**：运维\n**维护边界**：运维\n`,
+      'docs/OPERATIONS.en.md': `**Read this when**: Ops\n**Single source of truth**: Ops\n**Maintenance boundary**: Ops\n`,
+    });
+    expect(verifyDocs(localFakeRoot).some((e) => e.includes('github-actions'))).toBe(true);
+  });
 });

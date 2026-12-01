@@ -10,6 +10,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  PERF_BASELINE_PATH,
+  PERF_DOCS,
+  extractManagedBlock,
+  renderPerfFactsBlock,
+  validatePerfBaseline,
+} from './sync-perf-docs.mjs';
 
 const DOC_HEADER_MIN_LINES = 25;
 
@@ -208,6 +215,42 @@ const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
         if (text !== null && !text.includes(needle)) {
           errors.push(`${file}: 未体现当前课程总数 ${lessonCount}`);
         }
+      }
+    }
+  }
+
+  const perfBaselinePath = resolve(rootDir, PERF_BASELINE_PATH);
+  if (existsSync(perfBaselinePath)) {
+    let baseline;
+    try {
+      baseline = JSON.parse(readFileSync(perfBaselinePath, 'utf8'));
+    } catch {
+      errors.push(`${PERF_BASELINE_PATH}: 无法解析 JSON`);
+      return;
+    }
+    const schemaErrors = validatePerfBaseline(baseline);
+    if (schemaErrors.length > 0) {
+      errors.push(...schemaErrors);
+      return;
+    }
+    for (const doc of PERF_DOCS) {
+      const text = readDoc(doc.path);
+      if (text === null) {
+        errors.push(`${doc.path}: 缺失性能实测托管文档`);
+        continue;
+      }
+      const actual = extractManagedBlock(text);
+      if (actual === null) {
+        errors.push(
+          `${doc.path}: 缺少 <!-- PERF-FACTS:START --> / <!-- PERF-FACTS:END --> 托管标记`,
+        );
+        continue;
+      }
+      const expected = renderPerfFactsBlock(baseline, doc.locale);
+      if (actual !== expected) {
+        errors.push(
+          `${doc.path}: PERF-FACTS 区块与 ${PERF_BASELINE_PATH} 不一致（禁止手工修改；请通过 CI perf-baseline.yml 或 pnpm run sync:perf-docs 同步）`,
+        );
       }
     }
   }
