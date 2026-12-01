@@ -1,0 +1,142 @@
+name: Perf · 性能基线同步
+run-name: Perf · 基线同步 · ${{ github.ref_name }}
+
+# 只在 GitHub Actions 标准硬件 + 固定 Chrome 下采信实测基线，回写 config/perf-baseline.json 与托管文档。
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 采样次数（取中位数）
+        type: choice
+        options:
+          - '2'
+          - '3'
+          - '5'
+        default: '2'
+
+concurrency:
+  group: perf-baseline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: 标准 Chrome 性能基线采样与文档同步 PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: 检出主干
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.18.0
+
+      - name: 安装 Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: 缓存 Lean 资产
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: public/wasm-lean4
+          key: lean-assets-${{ hashFiles('config/lean4-runtime.json', 'config/lean4-wasm64-runtime.json') }}-wasm64
+
+      - name: 下载 wasm32 + wasm64 资产
+        env:
+          LEAN_FETCH_WASM64: '1'
+        run: pnpm run fetch:assets
+
+      - name: 构建产物
+        run: |
+          pnpm run build:web
+          mkdir -p dist/wasm-lean4
+          cp -r public/wasm-lean4/. dist/wasm-lean4/
+          pnpm run verify:build
+
+      - name: 运行双架构基准采样
+        env:
+          LEAN_E2E_CHANNEL: chrome
+          LEAN_E2E_MEASURE: '1'
+          LEAN_E2E_PERF_ONLY: '1'
+          LEAN_E2E_TIMEOUT_MS: '240000'
+          LEAN_GATEWAY_PORT: '4174'
+          PERF_BASELINE_RUNS: ${{ inputs.runs || '2' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for index in $(seq 1 "$PERF_BASELINE_RUNS"); do
+            echo "::group::基线第 ${index} 次采样"
+            gateway_log="/tmp/gateway-baseline-${index}.log"
+            sample_log="/tmp/baseline-${index}.log"
+            node scripts/local-gateway.mjs >"$gateway_log" 2>&1 &
+            gateway_pid=$!
+            for _ in $(seq 1 50); do
+              if curl -fsS "http://127.0.0.1:4174/__health" >/dev/null; then
+                break
+              fi
+              sleep 0.2
+            done
+
+            set +e
+            node scripts/e2e-lean.mjs >"$sample_log" 2>&1
+            status=$?
+            set -e
+
+            kill "$gateway_pid" 2>/dev/null || true
+            wait "$gateway_pid" 2>/dev/null || true
+            if [ "$status" -ne 0 ]; then
+              cat "$sample_log"
+              cat "$gateway_log"
+              exit "$status"
+            fi
+            grep -a "PERF_MEASURE " "$sample_log" | tail -1
+            echo "::endgroup::"
+          done
+
+      - name: 泵入单一事实源并同步双语文档
+        env:
+          PERF_BASELINE_RUNS: ${{ inputs.runs || '2' }}
+        run: |
+          node scripts/sync-perf-docs.mjs --from-logs /tmp
+          pnpm exec prettier --write config/perf-baseline.json docs/OPERATIONS.md docs/OPERATIONS.en.md
+          pnpm run verify:docs
+
+      - name: 发起或更新基线同步 PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- config/perf-baseline.json docs/OPERATIONS.md docs/OPERATIONS.en.md; then
+            echo "性能基线与托管文档无变更，跳过建单。"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="chore/perf-baseline-sync"
+          git checkout -B "$branch"
+          git add config/perf-baseline.json docs/OPERATIONS.md docs/OPERATIONS.en.md
+          git commit -m "chore(perf): sync CI baseline metrics (#${GITHUB_RUN_NUMBER})"
+          git push --force-with-lease origin "$branch"
+          existing=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          body=$(printf "由工作流 [Perf · 性能基线同步](%s/actions/runs/%s) 自动生成，基于 \`main\` (%s) 在 \`ubuntu-latest\` + \`chrome\` 下的真实采样中位数。\n\n- 更新 \`config/perf-baseline.json\`\n- 自动渲染 \`docs/OPERATIONS.md\` 与 \`docs/OPERATIONS.en.md\` 内 \`PERF-FACTS\` 区块\n" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA")
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body "$body"
+          else
+            gh pr create --base main --head "$branch" --title "chore(perf): sync CI baseline metrics (Run #${GITHUB_RUN_ID})" --body "$body"
+          fi
