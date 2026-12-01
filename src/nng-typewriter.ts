@@ -6,8 +6,24 @@
  */
 import type { DiagnosticLike } from './exercise';
 import type { Locale } from './i18n';
-import type { NngLevel } from './nng-levels';
+import type { NngLevel, NngTacticId } from './nng-levels';
 import { validateNngProof } from './nng-validator';
+
+export type TimelineEntry = {
+  readonly tactic: string;
+  readonly goalAfter: string;
+};
+
+export type ParsedGoalCard = {
+  readonly objects: string[];
+  readonly assumptions: string[];
+  readonly target: string;
+};
+
+export type TacticInventoryAction =
+  | { readonly mode: 'submit'; readonly value: string }
+  | { readonly mode: 'prefill'; readonly value: string }
+  | { readonly mode: 'toggle-reverse' };
 
 export type TypewriterOutcome =
   | { readonly kind: 'cleared'; readonly codeChars: number }
@@ -26,6 +42,65 @@ export const extractTheoremHeader = (starterCode: string): string => {
   const idx = starterCode.indexOf(':= by');
   if (idx < 0) return starterCode.trim();
   return starterCode.slice(0, idx + ':= by'.length).trim();
+};
+
+const PROP_SYNTAX_RE = /[=≠≤<→↔∀∃∧∨¬]|\b(?:Prop|True|False)\b/;
+
+/** 将 Lean Goal 文本拆分为 NNG4 卡片所需的 Objects / Assumptions / Active Target。 */
+export const parseGoalCard = (goalText: string): ParsedGoalCard => {
+  const trimmed = goalText.trim();
+  if (!trimmed) return { objects: [], assumptions: [], target: '' };
+
+  const lines = trimmed.split(/\r?\n/);
+  const turnstileIndex = lines.findIndex((line) => line.trimStart().startsWith('⊢'));
+  if (turnstileIndex < 0) {
+    return { objects: [], assumptions: [], target: trimmed };
+  }
+
+  const contextLines = lines.slice(0, turnstileIndex);
+  const targetLines = lines.slice(turnstileIndex);
+  targetLines[0] = (targetLines[0] ?? '').trimStart().replace(/^⊢\s*/, '');
+  const target = targetLines.join('\n').trim();
+
+  const objects: string[] = [];
+  const assumptions: string[] = [];
+  for (const raw of contextLines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^case\s+/.test(line)) {
+      assumptions.push(line);
+      continue;
+    }
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0) {
+      const rhs = line.slice(colonIdx + 1);
+      if (PROP_SYNTAX_RE.test(rhs)) assumptions.push(line);
+      else objects.push(line);
+      continue;
+    }
+    assumptions.push(line);
+  }
+
+  return { objects, assumptions, target };
+};
+
+/** 决定右侧 Tactics 图鉴按钮点击后的直接执行、反向切换或预填输入框动作。 */
+export const resolveTacticInventoryAction = (
+  tactic: NngTacticId,
+  level: NngLevel,
+): TacticInventoryAction => {
+  if (tactic === 'rfl') return { mode: 'submit', value: 'rfl' };
+  if (tactic === 'symm') return { mode: 'submit', value: 'symm' };
+  if (tactic === 'rw_rev') return { mode: 'toggle-reverse' };
+  if (tactic === 'rw') return { mode: 'prefill', value: 'rw []' };
+  const inductionChip = level.quickChips.find((item) =>
+    item.snippet.trimStart().startsWith('induction'),
+  );
+  if (inductionChip) return { mode: 'submit', value: inductionChip.snippet };
+  return {
+    mode: 'prefill',
+    value: 'induction n with\n| zero => sorry\n| succ d hd => sorry',
+  };
 };
 
 /** 构造右侧引理卡片对应的正向或反向 `rw` 指令。 */
@@ -102,6 +177,7 @@ export const explainNngStepError = (
   diagnostics: readonly DiagnosticLike[],
   candidate: string,
   locale: Locale = 'zh',
+  allowedTactics?: readonly NngTacticId[],
 ): string => {
   const firstError = diagnostics.find((d) => (d.severity ?? 1) === 1)?.message ?? '';
   const msg = firstError.trim();
@@ -111,13 +187,16 @@ export const explainNngStepError = (
       ? `策略「${candidate}」未在当前目标里找到可替换的模式；可以试试点上方切换「← 反向」方向，或换一条右侧引理。`
       : `“${candidate}” did not match any term in the current goal. Try flipping Forward/Reverse ← or picking another lemma.`;
   }
-  if (
-    /tactic 'rfl' failed/i.test(msg) ||
-    (candidate.trim() === 'rfl' && /failed to synthesize|type mismatch/i.test(msg))
-  ) {
-    return locale === 'zh'
-      ? '等号两边化简后还不够一模一样，暂时不能用 `rfl` 直接收尾；请先用 `rw` 化简。'
-      : 'Both sides are not equal yet—keep rewriting with `rw` before closing with `rfl`.';
+  if (/tactic 'rfl' failed|not definitionally equal|the left-hand side/i.test(msg)) {
+    const canRw = !allowedTactics || allowedTactics.includes('rw');
+    if (locale === 'zh') {
+      return canRw
+        ? '等号两边化简后还不够一模一样，暂时不能用 `rfl` 直接收尾；请先用 `rw` 化简。'
+        : '当前目标还不符合 `rfl` 的两边完全一致要求，请检查式子结构后再试。';
+    }
+    return canRw
+      ? 'Both sides are not equal yet—keep rewriting with `rw` before closing with `rfl`.'
+      : 'Both sides are not definitionally equal yet for `rfl`.';
   }
   if (/no goals to be solved/i.test(msg)) {
     return locale === 'zh'
@@ -197,7 +276,7 @@ export const evaluateTypewriterStep = (
     return {
       kind: 'rejected',
       reason: 'tactic-error',
-      message: explainNngStepError(errors, candidate, locale),
+      message: explainNngStepError(errors, candidate, locale, level.allowedTactics),
     };
   }
 
@@ -209,7 +288,7 @@ export const evaluateTypewriterStep = (
   return {
     kind: 'rejected',
     reason: 'tactic-error',
-    message: explainNngStepError(errors, candidate, locale),
+    message: explainNngStepError(errors, candidate, locale, level.allowedTactics),
   };
 };
 

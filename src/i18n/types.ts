@@ -676,6 +676,15 @@ export type Messages = {
     rwDirForward: string;
     rwDirReverse: string;
     inventoryHint: string;
+    objectsLabel: string;
+    assumptionsLabel: string;
+    activeGoalLabel: string;
+    initialGoalTitle: string;
+    stepGoalTitle: (stepNum: number) => string;
+    rewindStep: string;
+    replayButton: string;
+    tacticsClickHint: string;
+    clearedLockedBanner: string;
     statusWaiting: string;
     statusGoalRemaining: (count: number) => string;
     statusCleared: string;

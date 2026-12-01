@@ -47,6 +47,27 @@ describe('隐藏前导代码行号平移', () => {
     });
 
     expect(shiftDiagnosticsFromPrefix([userDiag], 0)).toEqual([userDiag]);
+
+    const preludeWarning: LspDiagnostic = {
+      severity: 2,
+      message: 'linter warning inside hidden prelude',
+      range: { start: { line: 2, character: 0 }, end: { line: 2, character: 10 } },
+    };
+    const userWarning: LspDiagnostic = {
+      severity: 2,
+      message: 'unused variable in user proof',
+      range: { start: { line: 11, character: 2 }, end: { line: 11, character: 5 } },
+    };
+    expect(shiftDiagnosticsFromPrefix([preludeWarning, preludeDiag, userWarning], 10)).toEqual([
+      {
+        ...preludeDiag,
+        range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+      },
+      {
+        ...userWarning,
+        range: { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } },
+      },
+    ]);
   });
 
   it('仅回映用户代码内部的定义跳转位置，隐藏前导内部定义返回 null', () => {

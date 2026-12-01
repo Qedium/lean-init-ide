@@ -53,11 +53,12 @@ def pow : MyNat → MyNat → MyNat
   | _, zero => succ zero
   | a, succ b => pow a b * a
 
-instance : Pow MyNat MyNat where
-  pow := pow
+@[default_instance]
+instance : HPow MyNat MyNat MyNat where
+  hPow := pow
 
 @[induction_eliminator]
-def rec_zero {motive : MyNat → Prop}
+theorem rec_zero {motive : MyNat → Prop}
     (zero : motive 0)
     (succ : ∀ d, motive d → motive (MyNat.succ d)) : ∀ n, motive n
   | MyNat.zero => zero
