@@ -1,0 +1,155 @@
+name: Perf · wasm64 A/B
+run-name: Perf · wasm64 · ${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || github.ref_name }}
+
+# 只在手动触发或 PR 打上 `perf-ab` 标签时运行，避免占用普通 PR 的并发槽位。
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: perf-ab-wasm64-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  ab:
+    name: 冷热启动 A/B（main vs 当前分支）
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'perf-ab')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: 检出待测分支
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+          path: head
+          fetch-depth: 0
+      - name: 检出 main 基线
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          path: base
+          fetch-depth: 0
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.18.0
+      - name: 安装 Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            head/pnpm-lock.yaml
+            base/pnpm-lock.yaml
+      - name: 安装依赖
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline --dir head
+          pnpm install --frozen-lockfile --prefer-offline --dir base
+      - name: 缓存 Lean 资产
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: head/public/wasm-lean4
+          key: lean-assets-${{ hashFiles('head/config/lean4-runtime.json', 'head/config/lean4-wasm64-runtime.json') }}-wasm64
+      - name: 下载 wasm64 资产（当前分支）
+        working-directory: head
+        env:
+          LEAN_FETCH_WASM64: '1'
+        run: pnpm run fetch:assets
+      - name: 缓存 Lean 资产（main 基线）
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: base/public/wasm-lean4
+          key: lean-assets-${{ hashFiles('base/config/lean4-runtime.json', 'base/config/lean4-wasm64-runtime.json') }}-wasm64
+      - name: 下载 wasm64 资产（main 基线）
+        working-directory: base
+        env:
+          LEAN_FETCH_WASM64: '1'
+        run: pnpm run fetch:assets
+      - name: 构建当前分支
+        working-directory: head
+        run: |
+          pnpm run build:web
+          mkdir -p dist/wasm-lean4
+          cp -r public/wasm-lean4/. dist/wasm-lean4/
+          pnpm run verify:build
+      - name: 构建 main 基线
+        working-directory: base
+        run: |
+          pnpm run build:web
+          mkdir -p dist/wasm-lean4
+          cp -r public/wasm-lean4/. dist/wasm-lean4/
+          pnpm run verify:build
+      - name: 运行 A/B 采样
+        env:
+          LEAN_E2E_CHANNEL: chrome
+          LEAN_E2E_MEASURE: '1'
+          LEAN_E2E_PERF_ONLY: '1'
+          LEAN_E2E_TIMEOUT_MS: '240000'
+          LEAN_GATEWAY_PORT: '4174'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run_sample() {
+            local target="$1"
+            local index="$2"
+            local dir="$3"
+            local gateway_log="/tmp/gateway-${target}-${index}.log"
+            local sample_log="/tmp/${target}-${index}.log"
+
+            node "${dir}/scripts/local-gateway.mjs" >"$gateway_log" 2>&1 &
+            local gateway_pid=$!
+            for _ in $(seq 1 50); do
+              if curl -fsS "http://127.0.0.1:4174/__health" >/dev/null; then
+                break
+              fi
+              sleep 0.2
+            done
+
+            set +e
+            node head/scripts/e2e-lean.mjs >"$sample_log" 2>&1
+            local status=$?
+            set -e
+
+            kill "$gateway_pid" 2>/dev/null || true
+            wait "$gateway_pid" 2>/dev/null || true
+            sleep 1
+            return "$status"
+          }
+
+          for target in base head; do
+            for index in 1 2; do
+              echo "::group::${target} 第 ${index} 次采样"
+              if ! run_sample "$target" "$index" "$target"; then
+                echo "采样失败：${target} 第 ${index} 次"
+                cat "/tmp/${target}-${index}.log"
+                cat "/tmp/gateway-${target}-${index}.log"
+                exit 1
+              fi
+              grep -a "WASM64_MEASURE " "/tmp/${target}-${index}.log" | tail -1
+              echo "::endgroup::"
+            done
+          done
+      - name: 汇总 A/B 结果
+        env:
+          PERF_AB_THRESHOLD: '0.15'
+          PERF_AB_RUNS: '2'
+        run: node scripts/perf-ab-summary.mjs /tmp
+      - name: 上传 A/B 日志
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: perf-ab-wasm64-logs
+          path: |
+            /tmp/base-*.log
+            /tmp/head-*.log
+            /tmp/gateway-*.log
+          retention-days: 7
+          if-no-files-found: ignore

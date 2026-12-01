@@ -5,6 +5,7 @@ import {
   isOpfsPackRef,
   openOpfsPackStore,
   opfsPackFileName,
+  pruneStaleWasm64Namespaces,
   type OpfsDirectoryHandle,
   type OpfsFileHandle,
   type OpfsStorageLike,
@@ -16,6 +17,7 @@ type MemFile = { bytes: Uint8Array };
 const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } = {}) => {
   const dirs = new Map<string, Map<string, MemFile>>();
   const removedRoots: string[] = [];
+  const removedNamespaces: string[] = [];
 
   const getOrCreateNamespace = (name: string): Map<string, MemFile> => {
     let map = dirs.get(name);
@@ -81,7 +83,13 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
         async getFileHandle() {
           throw new Error('not expected');
         },
-        async removeEntry() {},
+        async *keys() {
+          for (const key of dirs.keys()) yield key;
+        },
+        async removeEntry(name) {
+          removedNamespaces.push(name);
+          dirs.delete(name);
+        },
       };
     },
     async getFileHandle() {
@@ -96,7 +104,7 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
   const storage: OpfsStorageLike = {
     getDirectory: async () => rootDir,
   };
-  return { storage, dirs, removedRoots };
+  return { storage, dirs, removedRoots, removedNamespaces };
 };
 
 describe('opfs-pack-store', () => {
@@ -166,6 +174,28 @@ describe('opfs-pack-store', () => {
     await clearOpfsPackRoot(storage);
     expect(removedRoots).toEqual([OPFS_PACK_ROOT]);
     expect(dirs.size).toBe(0);
+  });
+
+  it('pruneStaleWasm64Namespaces 只清理旧 wasm64 目录，保留当前与其它架构', async () => {
+    const { storage, dirs, removedNamespaces } = createFakeOpfs();
+    dirs.set('wasm64-old', new Map());
+    dirs.set('wasm64-current', new Map());
+    dirs.set('ext-wasm32', new Map());
+
+    await pruneStaleWasm64Namespaces('wasm64-current', storage);
+
+    expect([...dirs.keys()]).toEqual(['wasm64-current', 'ext-wasm32']);
+    expect(removedNamespaces).toEqual(['wasm64-old']);
+
+    // 存储不可用或抛错时静默返回，不影响启动。
+    await expect(pruneStaleWasm64Namespaces('wasm64-current')).resolves.toBeUndefined();
+    await expect(
+      pruneStaleWasm64Namespaces('wasm64-current', {
+        getDirectory: async () => {
+          throw new Error('SecurityError');
+        },
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it('write 失败会中止流并向上抛错，缺少 createWritable 时拒绝写入', async () => {

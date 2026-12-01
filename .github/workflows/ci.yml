@@ -281,8 +281,6 @@ jobs:
         env:
           LEAN_E2E_CHANNEL: chrome
           LEAN_E2E_WASM64: '1'
-          # 输出 WASM64_MEASURE 行：冷/热启动耗时、内存、OPFS 体积与 CacheStorage 残留。
-          LEAN_E2E_MEASURE: '1'
         run: node scripts/e2e-lean.mjs
       - name: 失败时保留网关日志
         if: failure()

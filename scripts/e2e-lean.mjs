@@ -12,6 +12,8 @@ const timeoutMs = Number(process.env.LEAN_E2E_TIMEOUT_MS ?? 300_000);
 const channel =
   process.env.LEAN_E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
 const executablePath = process.env.LEAN_E2E_EXECUTABLE || undefined;
+const perfOnly = process.env.LEAN_E2E_PERF_ONLY === '1';
+const STALE_OPFS_NAMESPACE = 'wasm64-e2e-stale';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -37,6 +39,31 @@ const measureMemoryBytes = async (page) => {
       if (typeof performance.measureUserAgentSpecificMemory !== 'function') return null;
       const result = await performance.measureUserAgentSpecificMemory();
       return result.bytes;
+    });
+  } catch {
+    return null;
+  }
+};
+
+/** 主线程 JS 堆峰值：只读 performance.memory，不含 Memory64 虚拟地址预留。 */
+const startHeapSampler = (page) =>
+  page.evaluate(() => {
+    const samples = [];
+    globalThis.__leanHeapSamples = samples;
+    globalThis.__leanHeapTimer = setInterval(() => {
+      const used = globalThis.performance?.memory?.usedJSHeapSize;
+      if (typeof used === 'number') samples.push(used);
+    }, 100);
+  });
+
+const stopHeapSampler = async (page) => {
+  try {
+    return await page.evaluate(() => {
+      if (globalThis.__leanHeapTimer) clearInterval(globalThis.__leanHeapTimer);
+      const samples = globalThis.__leanHeapSamples ?? [];
+      delete globalThis.__leanHeapTimer;
+      delete globalThis.__leanHeapSamples;
+      return samples.length > 0 ? Math.max(...samples) : null;
     });
   } catch {
     return null;
@@ -138,11 +165,15 @@ async function measureWasm64HotStart(context) {
     await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-role="start"]');
     await switchToWasm64(page);
+    if (process.env.LEAN_E2E_MEASURE === '1') await startHeapSampler(page);
     const startedAt = Date.now();
     await page.click('[data-role="start"]');
     await waitForInitialize(page, '热启动');
+    const hotJsHeapPeakBytes =
+      process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
     return {
       hotStartMs: Date.now() - startedAt,
+      hotJsHeapPeakBytes,
       hotMemoryBytes: await measureMemoryBytes(page),
       hotOpfs: await readOpfsStats(page),
     };
@@ -177,8 +208,28 @@ const runWasm64Gate = async (context, stamp) => {
     throw new Error(`wasm64 门禁要求 Memory64 与 OPFS，浏览器能力：${JSON.stringify(support)}`);
   }
 
+  // 预热一个旧 cacheKey 目录，验证启动后会清掉历史 wasm64 OPFS 目录且保留当前目录。
+  let seededStale = false;
+  if (!perfOnly) {
+    seededStale = await page.evaluate(async (stale) => {
+      try {
+        const root = await navigator.storage.getDirectory();
+        const packs = await root.getDirectoryHandle('lean-packs-v1', { create: true });
+        const dir = await packs.getDirectoryHandle(stale, { create: true });
+        const file = await dir.getFileHandle('stale.bin', { create: true });
+        const writable = await file.createWritable();
+        await writable.write(new Uint8Array([1, 2, 3]));
+        await writable.close();
+        return true;
+      } catch {
+        return false;
+      }
+    }, STALE_OPFS_NAMESPACE);
+  }
+
   await switchToWasm64(page);
   console.log(`[${stamp()}] wasm64: 已切换架构`);
+  if (process.env.LEAN_E2E_MEASURE === '1') await startHeapSampler(page);
   const coldStartedAt = Date.now();
   await page.click('[data-role="start"]');
 
@@ -225,6 +276,53 @@ const runWasm64Gate = async (context, stamp) => {
   }
   if (!initialized) throw new Error(`wasm64 等待 initialize 超时：${(await read()).status}`);
   const coldStartMs = Date.now() - coldStartedAt;
+  const coldJsHeapPeakBytes =
+    process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
+
+  if (perfOnly) {
+    const coldOpfs = await readOpfsStats(page);
+    const caches = await readCacheStats(page);
+    if (caches.packEntries.length > 0) {
+      throw new Error(`CacheStorage 残留 ${caches.packEntries.length} 个压缩大包，OPFS 双份占盘`);
+    }
+    await page.close();
+    const hot = await measureWasm64HotStart(context);
+    if (hot.hotOpfs.dirs.length === 0) throw new Error('热启动没有命中 OPFS wasm64 目录');
+    console.log(
+      `WASM64_MEASURE ${JSON.stringify({
+        coldStartMs,
+        coldJsHeapPeakBytes,
+        coldOpfs,
+        caches,
+        ...hot,
+      })}`,
+    );
+    return;
+  }
+
+  if (seededStale) {
+    const pruneDeadline = Date.now() + 10_000;
+    let cleanup;
+    do {
+      cleanup = await page.evaluate(async (stale) => {
+        const root = await navigator.storage.getDirectory();
+        const packs = await root.getDirectoryHandle('lean-packs-v1');
+        const names = [];
+        for await (const name of packs.keys()) names.push(name);
+        return {
+          staleGone: !names.includes(stale),
+          hasCurrent: names.some((name) => name.startsWith('wasm64-') && name !== stale),
+          names,
+        };
+      }, STALE_OPFS_NAMESPACE);
+      if (cleanup.staleGone) break;
+      await page.waitForTimeout(250);
+    } while (Date.now() < pruneDeadline);
+    if (!cleanup?.staleGone) {
+      throw new Error(`旧 wasm64 OPFS 目录未被清理：${JSON.stringify(cleanup)}`);
+    }
+    if (!cleanup.hasCurrent) throw new Error('当前 wasm64 OPFS 目录不存在');
+  }
 
   // 编辑器会恢复上一阶段留下的本地草稿，这里固定源码，保证必须经 OPFS 读取 Init .olean 才能出诊断。
   await setSource('theorem w64_demo : 1 + 1 = 2 := by\n  sorry\n\n#check Classical.choice\n');
@@ -292,6 +390,10 @@ const runWasm64Gate = async (context, stamp) => {
     }
   });
   if (!opfsPacks) throw new Error('OPFS 中没有 lean-packs-v1，懒挂载路径未被实际走到');
+  const gateCaches = await readCacheStats(page);
+  if (gateCaches.packEntries.length > 0) {
+    throw new Error(`CacheStorage 残留 ${gateCaches.packEntries.length} 个压缩大包，OPFS 双份占盘`);
+  }
   console.log(`[${stamp()}] wasm64: OPFS 同步句柄读取、二次编译与存活检查通过`);
 
   if (process.env.LEAN_E2E_MEASURE === '1') {
@@ -300,10 +402,11 @@ const runWasm64Gate = async (context, stamp) => {
     const caches = await readCacheStats(page);
     await page.close();
     const hot = await measureWasm64HotStart(context);
-    // 单行 JSON 便于 CI 日志直接 grep：冷/热启动耗时、内存、OPFS 体积与 CacheStorage 残留。
+    // 单行 JSON 便于 CI 日志直接 grep：冷/热启动耗时、JS 堆峰值、OPFS 体积与缓存残留。
     console.log(
       `WASM64_MEASURE ${JSON.stringify({
         coldStartMs,
+        coldJsHeapPeakBytes,
         coldMemoryBytes,
         coldOpfs,
         caches,
@@ -317,7 +420,12 @@ const runWasm64Gate = async (context, stamp) => {
 
 const main = async () => {
   await waitForGateway();
-  const browser = await chromium.launch({ channel, executablePath, headless: true });
+  const browser = await chromium.launch({
+    channel,
+    executablePath,
+    headless: true,
+    args: process.env.LEAN_E2E_MEASURE === '1' ? ['--enable-precise-memory-info'] : [],
+  });
   try {
     // 固定海外英文环境：让 Service Worker 走同源 /cdn/ 网关，避免本机中文/中国时区优先命中外部镜像。
     const context = await browser.newContext({
@@ -381,6 +489,13 @@ const main = async () => {
           }),
       );
       if (!controlled) throw new Error('page is not controlled by the service worker');
+    }
+
+    // A/B 性能模式只测 wasm64 冷/热启动，跳过其余教学与 UI 阶段。
+    if (perfOnly) {
+      await page.close();
+      await runWasm64Gate(context, stamp);
+      return;
     }
 
     // 设置面板里可以直接选有效下载源（自动 / 站点 CDN / 国内镜像），不包含浏览器侧不可用的 GitHub。

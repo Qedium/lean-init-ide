@@ -41,6 +41,7 @@
 
 - **永远从最新 `origin/main` 拉 clean 分支开 PR**：一件事一个 PR，提交规范 `<type>(<scope>): 一句话结论`，不直接 push 到 `main`（也不擅自代用户 merge PR）。
 - **重型门禁交给 `CI · 应用`**：本地只跑轻量检查（`verify:docs` / `format:check` / `lint` / `typecheck` / 目标单测）；`CI · 应用` 会通过 `scripts/detect-changes.mjs` 自动按档裁剪，纯文档改动 5 秒完结，门禁升级时 [ci-refresh-open-prs.yml](.github/workflows/ci-refresh-open-prs.yml) 会自动刷新在途 PR。
+- **性能结论必须有 A/B**：凡声称“启动 / 加载性能优化”的 PR，必须附 [perf-ab-wasm64.yml](.github/workflows/perf-ab-wasm64.yml) 相对 `main` 的冷/热启动中位数（`perf-ab` 标签或手动触发），不得用单分支“冷 vs 热”代替。
 - **用户可见文本双语同步**：任何前端文案、课程或挑战必须同步更新 `src/i18n/`（通过 `locale-parity.test.ts` 与 `curriculum-invariants.test.ts`）。
 - **文档改动同步触发 `verify:docs`**：修改架构、工作流、脚本、版本、课时数或 ADR 时，同步对应唯一的权威文档。
 - **公开协作入口**：路线图见 [Qedium 组织主页](https://github.com/Qedium)，题库征集见 [Discussion #75](https://github.com/Qedium/lean-init-ide/discussions/75)；本仓 [Issues](https://github.com/Qedium/lean-init-ide/issues) 接收 IDE 前端 Bug、Lesson Testing & Pedagogy 与 i18n 反馈；WASM 运行时 / LSP Worker / 内存与构建链问题走 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)；代码合入走 [Pull Requests](https://github.com/Qedium/lean-init-ide/pulls)。

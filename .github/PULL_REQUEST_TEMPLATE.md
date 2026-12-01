@@ -29,6 +29,7 @@
 - [ ] `pnpm test`
 - [ ] `pnpm run e2e`（编辑器 / 运行时链路）
 - [ ] `pnpm run e2e:lessons`（课程代码块）
+- [ ] 若声称“启动 / 加载性能优化”：已附 `Perf · wasm64 A/B` 相对 `main` 的冷/热启动数据（`perf-ab` 标签或手动触发）
 - [ ] 只跑了 / 只改了文档，交给 CI 验证
 
 ## 红线自查（详见 AGENTS.md 第 3 节）

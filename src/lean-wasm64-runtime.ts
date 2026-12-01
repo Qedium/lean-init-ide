@@ -18,7 +18,12 @@ import {
   type RuntimeManifest,
 } from './asset-sources.mjs';
 import { readSourcePreference } from './asset-source';
-import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
+import {
+  openOpfsPackStore,
+  pruneStaleWasm64Namespaces,
+  type OpfsPackRef,
+  type OpfsStorageLike,
+} from './opfs-pack-store';
 
 export type Wasm64Asset = {
   readonly name: string;
@@ -250,6 +255,10 @@ export const loadWasm64Runtime = async (
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(manifest.cacheKey);
   const opfsStore = await openOpfsPackStore(`wasm64-${manifest.cacheKey}`, options.opfsStorage);
+  if (opfsStore) {
+    // 清理旧 cacheKey 的 wasm64 目录，避免历史版本在 OPFS 中长期占盘。
+    void pruneStaleWasm64Namespaces(opfsStore.dir, options.opfsStorage).catch(() => undefined);
+  }
   const domestic = await resolveWasm64Domestic();
   let zstdPromise: Promise<ZstdDecoder> | undefined;
   const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (options.createZstd ?? defaultZstd)());

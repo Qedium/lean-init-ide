@@ -6,13 +6,14 @@
 
 # CI / CD 工作流地图
 
-Actions 里按职责划分工作流：应用 CI / PR 刷新、安全扫描、生产部署、线上巡检、PR 分支清理。
-名称统一用 `CI ·` / `Security ·` / `Deploy ·` / `Smoke ·` / `Cleanup ·` 前缀，运行记录用 `run-name` 标出分支或动作，避免同类运行混在一起。
+Actions 里按职责划分工作流：应用 CI / 性能 A/B / PR 刷新、安全扫描、生产部署、线上巡检、PR 分支清理。
+名称统一用 `CI ·` / `Perf ·` / `Security ·` / `Deploy ·` / `Smoke ·` / `Cleanup ·` 前缀，运行记录用 `run-name` 标出分支或动作，避免同类运行混在一起。
 
 | 工作流 | 触发 | 用途 | 产物 / 影响 |
 | --- | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR、手动、`Deploy` 复用 | 先做 3 秒门禁新鲜度硬校验，再由 `changes` 分类：纯文档跑 5 秒 `docs-check`、工作流跑 `actionlint`、课程/视图走增量/金丝雀 `e2e`、UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显）、运行时消费/网关改动走全量；另有 `static`（含 `verify:docs` 与 i18n 不变量） / `test` / `build` / `audit` | PR 检查结果，不部署 |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（CI/门禁路径）、手动 | 当 `main` 升级了 CI/门禁配置或脚本时，自动将最新 `main` 合入尚未同步的同仓在途 PR 并触发新版 `CI · 应用`（冲突则评论提醒） | 在途 PR 分支与最新 CI 状态 |
+| [perf-ab-wasm64.yml](../.github/workflows/perf-ab-wasm64.yml) `Perf · wasm64 A/B` | PR 打 `perf-ab` 标签、手动 | 同一工作流内分别构建 `main` 与当前分支，各采样 2 次冷/热启动并取中位数；对比差值、主线程 JS 堆峰值、OPFS 命中与 CacheStorage 残留 | PR 性能结论；冷/热回退 >15% 或 OPFS / 双份占盘回归直接失败 |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
 | [pr-cleanup.yml](../.github/workflows/pr-cleanup.yml) `Cleanup · 自动删除已合并 PR 分支` | `pull_request` (`closed`) | 同仓 PR 合并后自动兜底清理临时源分支（跳过 `main`、`release/*`、`spike/*`），与仓库 `delete_branch_on_merge` 双保险 | 仓库分支整洁 |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | 每天 01:00 UTC、手动 | 首页、COOP/COEP、`sw.js`、`/cdn/` Range、白名单 404 巡检 | 只读 |
@@ -43,6 +44,9 @@ gh workflow run deploy.yml
 
 # 线上巡检（默认打 pages.dev，机房 IP 不会被自定义域的机器人规则拦）
 gh workflow run smoke.yml
+
+# wasm64 性能 A/B（手动指定分支；也可给 PR 打 perf-ab 标签）
+gh workflow run perf-ab-wasm64.yml --ref <branch>
 ```
 
 - 旧的运行记录可以在 Actions 页面按工作流过滤；不建议删除历史 release，保留外链可追溯性。
