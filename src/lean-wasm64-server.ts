@@ -4,7 +4,12 @@
  * Memory64 时使用；默认生产路径仍是 @wasm-idle/lsp 的 wasm32。
  */
 import { wasm64Available } from './lean-wasm64-available';
-import { loadWasm64Runtime, type Wasm64Manifest } from './lean-wasm64-runtime';
+import {
+  WASM64_WASM,
+  loadWasm64Runtime,
+  wasm64Manifest,
+  type Wasm64Manifest,
+} from './lean-wasm64-runtime';
 import {
   createWasm64Supervisor,
   type LeanProcessFactory,
@@ -12,6 +17,44 @@ import {
 } from './lean-wasm64-supervisor';
 
 export { wasm64Available };
+
+const INIT_CAPS_STORAGE_KEY = 'lean-lsp-init-caps-v1:wasm64';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** 按 manifest + wasm 哈希读取缓存的 `initialize` 能力结果，版本不一致时自动失效。 */
+export const readCachedInitResult = (
+  cacheId: string,
+  storage?: Pick<Storage, 'getItem'> | null,
+): Record<string, unknown> | undefined => {
+  if (!storage) return undefined;
+  try {
+    const raw = storage.getItem(INIT_CAPS_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isRecord(parsed) || parsed.cacheId !== cacheId) return undefined;
+    const result = parsed.result;
+    if (!isRecord(result) || !isRecord(result.capabilities)) return undefined;
+    return result;
+  } catch {
+    return undefined;
+  }
+};
+
+/** 持久化裁剪后的 `initialize` 能力结果，使热启动跳过 `--server` bootstrap 进程。 */
+export const writeCachedInitResult = (
+  cacheId: string,
+  result: Record<string, unknown>,
+  storage?: Pick<Storage, 'setItem'> | null,
+): void => {
+  if (!storage || !isRecord(result) || !isRecord(result.capabilities)) return;
+  try {
+    storage.setItem(INIT_CAPS_STORAGE_KEY, JSON.stringify({ cacheId, result }));
+  } catch {
+    // 隐私模式或配额满时忽略写入，下次按冷启动处理。
+  }
+};
 
 export type Wasm64ServerOptions = {
   readonly manifest?: Wasm64Manifest;
@@ -23,6 +66,8 @@ export type Wasm64ServerOptions = {
   readonly onError?: (message: string) => void;
   readonly onStage?: (stage: string) => void;
   readonly startupTimeoutMs?: number;
+  /** 测试注入：覆盖能力缓存存储（传 null 禁用）。 */
+  readonly initCapsStorage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   /** 测试注入：替换真实的 Worker 进程工厂。 */
   readonly createFactory?: (
     runtime: Awaited<ReturnType<typeof loadWasm64Runtime>>,
@@ -33,6 +78,20 @@ export type Wasm64ServerOptions = {
 export const createWasm64LanguageServer = async (
   options: Wasm64ServerOptions = {},
 ): Promise<Wasm64SessionServer> => {
+  const activeManifest = options.manifest ?? wasm64Manifest;
+  const wasmAsset = activeManifest.assets.find((item) => item.name === WASM64_WASM);
+  const initCacheId = `${activeManifest.cacheKey}:${wasmAsset?.uncompressedSha256 ?? wasmAsset?.sha256 ?? 'none'}`;
+  const defaultStorage = (() => {
+    if (options.initCapsStorage !== undefined) return options.initCapsStorage;
+    if (options.createFactory !== undefined) return null;
+    try {
+      return typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  const cachedInitializeResult = readCachedInitResult(initCacheId, defaultStorage);
+
   const runtime = await loadWasm64Runtime({
     ...(options.manifest ? { manifest: options.manifest } : {}),
     ...(options.extensions ? { extensions: options.extensions } : {}),
@@ -47,6 +106,13 @@ export const createWasm64LanguageServer = async (
     });
     const server = await createWasm64Supervisor(factory, {
       ...(options.onError ? { onError: options.onError } : {}),
+      ...(cachedInitializeResult ? { cachedInitializeResult } : {}),
+      ...(defaultStorage
+        ? {
+            onInitializeResult: (result) =>
+              writeCachedInitResult(initCacheId, result, defaultStorage),
+          }
+        : {}),
     });
     return {
       ...server,

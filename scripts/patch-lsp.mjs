@@ -789,6 +789,337 @@ applyPatch(
   'worker non-blocking pollMemory handler',
 );
 
+applyPatch(
+  path.join('lean4', 'assets.js'),
+  `    const loaded = new Map();
+    const total = assets.reduce((sum, [, asset]) => sum + asset.bytes, 0);
+    const result = await preflightRuntimeAssets({
+        manifest: LEAN4_RUNTIME_MANIFEST,
+        runtimeId: 'LEAN4',
+        rootUrl: baseUrl,
+        assetUrls: Object.fromEntries(assets.map(([name, asset]) => [name, new URL(\`\${name}?v=\${asset.sha256}\`, baseUrl)])),
+        limits: options.limits,
+        persistentCache: options.persistentCache,
+        signal: options.signal,
+        fetch: options.fetch,
+        redirect: 'error',
+        requireExactResponseUrl: true,
+        maxConcurrentDownloads: 6,
+        maxTotalDeliveryBytes: total,
+        reportProgress(progress) {
+            loaded.set(progress.assetKey, progress.loadedBytes);
+            options.reportProgress?.(0.04 + (0.13 * [...loaded.values()].reduce((a, b) => a + b, 0)) / total, \`Downloading Lean 4 \${progress.assetKey}\`);
+        }
+    });`,
+  `    const skip = options.skipAssets instanceof Set ? options.skipAssets : new Set();
+    const activeAssets = assets.filter(([name]) => !skip.has(name));
+    if (activeAssets.length === 0) {
+        return Object.freeze({
+            fingerprint: profile.assets['producer-receipt.json'].sha256
+        });
+    }
+    const baseRuntime = LEAN4_RUNTIME_MANIFEST.runtimes[0];
+    const filteredManifest = skip.size === 0
+        ? LEAN4_RUNTIME_MANIFEST
+        : {
+            ...LEAN4_RUNTIME_MANIFEST,
+            runtimes: [
+                {
+                    ...baseRuntime,
+                    assets: baseRuntime.assets.filter((asset) => !skip.has(asset.key))
+                }
+            ]
+        };
+    const loaded = new Map();
+    const total = activeAssets.reduce((sum, [, asset]) => sum + asset.bytes, 0) || 1;
+    const result = await preflightRuntimeAssets({
+        manifest: filteredManifest,
+        runtimeId: 'LEAN4',
+        rootUrl: baseUrl,
+        assetUrls: Object.fromEntries(activeAssets.map(([name, asset]) => [name, new URL(\`\${name}?v=\${asset.sha256}\`, baseUrl)])),
+        limits: options.limits,
+        persistentCache: options.persistentCache,
+        signal: options.signal,
+        fetch: options.fetch,
+        redirect: 'error',
+        requireExactResponseUrl: true,
+        maxConcurrentDownloads: 6,
+        maxTotalDeliveryBytes: total,
+        reportProgress(progress) {
+            loaded.set(progress.assetKey, progress.loadedBytes);
+            options.reportProgress?.(0.04 + (0.13 * [...loaded.values()].reduce((a, b) => a + b, 0)) / total, \`Downloading Lean 4 \${progress.assetKey}\`);
+        }
+    });`,
+  'B1: skip preflight download for OPFS/code-cached wasm32 assets',
+);
+
+applyPatch(
+  leanWorker,
+  'let zstdDecoder;\nlet library;',
+  'let zstdDecoder;\nlet cachedInitResult;\nlet library;',
+  'B4: wasm32 cachedInitResult slot',
+);
+
+applyPatch(
+  leanWorker,
+  `        case 'initialize':
+            if (!bootstrap || initializeParams)
+                throw new Error('Lean LSP is already initialized.');
+            initializeParams = message.params;
+            initializeId = message.id;
+            bootstrap.send(message);
+            return;`,
+  `        case 'initialize':
+            if (initializeParams)
+                throw new Error('Lean LSP is already initialized.');
+            if (cachedInitResult && !bootstrap) {
+                initializeParams = message.params;
+                initialized = true;
+                send({
+                    jsonrpc: '2.0',
+                    ...(message.id !== undefined ? { id: message.id } : {}),
+                    result: cachedInitResult
+                });
+                return;
+            }
+            if (!bootstrap)
+                throw new Error('Lean LSP is already initialized.');
+            initializeParams = message.params;
+            initializeId = message.id;
+            bootstrap.send(message);
+            return;`,
+  'B4: wasm32 reply initialize from cache when bootstrap skipped',
+);
+
+applyPatch(
+  leanWorker,
+  `            library = wasmModule = undefined;
+            glueText = '';
+            cancelPending`,
+  `            library = wasmModule = undefined;
+            cachedInitResult = undefined;
+            glueText = '';
+            cancelPending`,
+  'B4: wasm32 clear cachedInitResult on shutdown',
+);
+
+applyPatch(
+  leanWorker,
+  `    library = wasmModule = undefined;
+    glueText = '';
+    active = undefined;`,
+  `    library = wasmModule = undefined;
+    cachedInitResult = undefined;
+    glueText = '';
+    active = undefined;`,
+  'B4: wasm32 clear cachedInitResult on fail',
+);
+
+applyPatch(
+  leanWorker,
+  `    const payload = { ...(await preflightLean4RuntimeAssets(data.options.baseUrl, {
+        limits,
+        persistentCache: data.persistentAssets?.persistentCache,
+        reportProgress: (loaded, stage) => scope.postMessage({ type: 'progress', stage, loaded, total: 1 })
+    })) };
+    library = {};
+    let opfsInitDir;
+    try {
+        if (navigator?.storage?.getDirectory) {
+            const root = await navigator.storage.getDirectory();
+            const packRoot = await root.getDirectoryHandle('lean-packs-v1', { create: true });
+            opfsInitDir = await packRoot.getDirectoryHandle('wasm32', { create: true });
+        }
+    } catch {
+        opfsInitDir = undefined;
+    }
+    for (const [name, receipt] of Object.entries(profile.assets)) {
+        const delivered = payload[name];`,
+  `    library = {};
+    cachedInitResult = undefined;
+    let opfsInitDir;
+    const skipAssets = new Set();
+    try {
+        if (navigator?.storage?.getDirectory) {
+            const root = await navigator.storage.getDirectory();
+            const packRoot = await root.getDirectoryHandle('lean-packs-v1', { create: true });
+            opfsInitDir = await packRoot.getDirectoryHandle('wasm32', { create: true });
+        }
+    } catch {
+        opfsInitDir = undefined;
+    }
+    if (opfsInitDir) {
+        for (const [name, receipt] of Object.entries(profile.assets)) {
+            const logicalName = 'logicalName' in receipt ? receipt.logicalName : name;
+            if (!logicalName.endsWith('.pack'))
+                continue;
+            const expectedBytes = receipt.uncompressed?.bytes ?? receipt.bytes;
+            const hashTag = (receipt.uncompressed?.sha256 ?? receipt.sha256).slice(0, 16);
+            const fileName = \`\${logicalName.replace(/[^A-Za-z0-9._-]/g, '_')}.\${hashTag}.bin\`;
+            try {
+                const fh = await opfsInitDir.getFileHandle(fileName);
+                const file = await fh.getFile();
+                if (file.size === expectedBytes) {
+                    library[logicalName] = { __opfsPack: true, dir: 'wasm32', fileName, bytes: expectedBytes };
+                    skipAssets.add(name);
+                }
+            } catch {
+                // 未命中 OPFS，后续按正常下载流程拉取并落盘。
+            }
+        }
+    }
+    const wasmEntry = Object.entries(profile.assets).find(([n, r]) => ('logicalName' in r ? r.logicalName : n) === 'lean.wasm');
+    const wasmKey = wasmEntry?.[0];
+    const wasmReceipt = wasmEntry?.[1];
+    const wasmRawSha = wasmReceipt?.uncompressed?.sha256 ?? wasmReceipt?.sha256;
+    const wasmRawBytes = wasmReceipt?.uncompressed?.bytes ?? wasmReceipt?.bytes;
+    let wasmCodeCache;
+    const wasmCodeUrl = wasmRawSha ? new URL(\`/wasm-lean4/lean.wasm?sha256=\${wasmRawSha}\`, self.location.origin).href : undefined;
+    const initCapsUrl = wasmRawSha ? new URL(\`/wasm-lean4/init-caps.json?sha256=\${wasmRawSha}\`, self.location.origin).href : undefined;
+    if (typeof caches !== 'undefined' && wasmCodeUrl && wasmKey && wasmRawBytes !== undefined) {
+        try {
+            wasmCodeCache = await caches.open('lean-wasm32-code-v1');
+            for (const req of await wasmCodeCache.keys()) {
+                if (req.url !== wasmCodeUrl && req.url !== initCapsUrl)
+                    await wasmCodeCache.delete(req);
+            }
+            const cachedWasm = await wasmCodeCache.match(wasmCodeUrl);
+            if (cachedWasm) {
+                const ct = cachedWasm.headers.get('content-type') ?? '';
+                const cl = Number(cachedWasm.headers.get('content-length') ?? 0);
+                if (ct.includes('application/wasm') && cl === wasmRawBytes) {
+                    const fallbackResp = cachedWasm.clone();
+                    let compiled;
+                    if (typeof WebAssembly.compileStreaming === 'function') {
+                        try {
+                            compiled = await WebAssembly.compileStreaming(cachedWasm);
+                        } catch { }
+                    }
+                    if (!compiled) {
+                        const buf = await fallbackResp.arrayBuffer();
+                        if (buf.byteLength === wasmRawBytes)
+                            compiled = await WebAssembly.compile(buf);
+                    }
+                    if (compiled) {
+                        wasmModule = compiled;
+                        skipAssets.add(wasmKey);
+                    }
+                }
+                if (!wasmModule)
+                    await wasmCodeCache.delete(wasmCodeUrl);
+            }
+            if (initCapsUrl) {
+                const cachedCaps = await wasmCodeCache.match(initCapsUrl);
+                if (cachedCaps) {
+                    const parsed = await cachedCaps.json().catch(() => undefined);
+                    if (parsed && typeof parsed === 'object' && parsed.capabilities && typeof parsed.capabilities === 'object')
+                        cachedInitResult = parsed;
+                    else
+                        await wasmCodeCache.delete(initCapsUrl);
+                }
+            }
+        } catch {
+            // CacheStorage / compileStreaming 异常时回退冷启动。
+        }
+    }
+    const payload = { ...(await preflightLean4RuntimeAssets(data.options.baseUrl, {
+        limits,
+        skipAssets,
+        persistentCache: data.persistentAssets?.persistentCache,
+        reportProgress: (loaded, stage) => scope.postMessage({ type: 'progress', stage, loaded, total: 1 })
+    })) };
+    for (const [name, receipt] of Object.entries(profile.assets)) {
+        if (skipAssets.has(name))
+            continue;
+        const delivered = payload[name];`,
+  'B1+B3+B4: wasm32 pre-preflight OPFS, raw wasm cache, and init caps lookup',
+);
+
+applyPatch(
+  leanWorker,
+  `        if (logicalName === 'lean.wasm')
+            wasmModule = await WebAssembly.compile(new Uint8Array(bytes));`,
+  `        if (logicalName === 'lean.wasm') {
+            const rawBytes = new Uint8Array(bytes);
+            if (wasmCodeCache && wasmCodeUrl) {
+                try {
+                    await wasmCodeCache.put(wasmCodeUrl, new Response(rawBytes, {
+                        headers: {
+                            'Content-Type': 'application/wasm',
+                            'Content-Length': String(rawBytes.byteLength)
+                        }
+                    }));
+                    if (typeof WebAssembly.compileStreaming === 'function') {
+                        const stored = await wasmCodeCache.match(wasmCodeUrl);
+                        if (stored) {
+                            try {
+                                wasmModule = await WebAssembly.compileStreaming(stored);
+                            } catch { }
+                        }
+                    }
+                } catch { }
+            }
+            if (!wasmModule)
+                wasmModule = await WebAssembly.compile(rawBytes);
+        }`,
+  'B3: wasm32 persist raw application/wasm and pre-warm compileStreaming',
+);
+
+applyPatch(
+  leanWorker,
+  `    bootstrap = startProcess(['-j2', '--server'], 8, (message) => {
+        if (!message.method && message.id === initializeId && message.result) {
+            // These capabilities belong to the native project watchdog, not the FileWorker.
+            const capabilities = { ...message.result.capabilities };
+            for (const key of [
+                'referencesProvider',
+                'renameProvider',
+                'callHierarchyProvider',
+                'workspaceSymbolProvider'
+            ])
+                delete capabilities[key];
+            delete capabilities.experimental;
+            initialized = true;
+            send({ ...message, result: { ...message.result, capabilities } });
+            bootstrap?.dispose();
+            bootstrap = undefined;
+        }
+        else
+            send(message);
+    }, (code) => fail(\`Lean initialization process exited with code \${code}.\`));
+    await bootstrap.ready;`,
+  `    if (!cachedInitResult) {
+        bootstrap = startProcess(['-j2', '--server'], 8, (message) => {
+            if (!message.method && message.id === initializeId && message.result) {
+                // These capabilities belong to the native project watchdog, not the FileWorker.
+                const capabilities = { ...message.result.capabilities };
+                for (const key of [
+                    'referencesProvider',
+                    'renameProvider',
+                    'callHierarchyProvider',
+                    'workspaceSymbolProvider'
+                ])
+                    delete capabilities[key];
+                delete capabilities.experimental;
+                const filteredResult = { ...message.result, capabilities };
+                initialized = true;
+                if (wasmCodeCache && initCapsUrl) {
+                    void wasmCodeCache.put(initCapsUrl, new Response(JSON.stringify(filteredResult), {
+                        headers: { 'Content-Type': 'application/json' }
+                    })).catch(() => { });
+                }
+                send({ ...message, result: filteredResult });
+                bootstrap?.dispose();
+                bootstrap = undefined;
+            }
+            else
+                send(message);
+        }, (code) => fail(\`Lean initialization process exited with code \${code}.\`));
+        await bootstrap.ready;
+    }`,
+  'B4: wasm32 skip throwaway bootstrap when init capabilities cached',
+);
+
 const runtimePath = path.join(lspDist, 'bundledLean4Runtime.js');
 
 /**
