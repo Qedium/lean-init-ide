@@ -1108,8 +1108,8 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
       'theorem mul_left_cancel (a b c : ℕ) (ha : a ≠ 0) (h : a * b = a * c) : b = c := by\n  sorry\n',
     ),
     solution: nngText(
-      'theorem mul_left_cancel (a b c : ℕ) (ha : a ≠ 0) (h : a * b = a * c) : b = c := by\n  induction b with d hd generalizing c\n  ·\n    rw [mul_zero] at h\n    symm at h\n    apply mul_eq_zero at h\n    cases h with h1 h2\n    · tauto\n    · rw [h2]\n      rfl\n  ·\n    cases c with e\n    · rw [mul_succ, mul_zero] at h\n      apply add_left_eq_zero at h\n      tauto\n    · rw [mul_succ, mul_succ] at h\n      apply add_right_cancel at h\n      apply hd at h\n      rw [h]\n      rfl\n',
-      'theorem mul_left_cancel (a b c : ℕ) (ha : a ≠ 0) (h : a * b = a * c) : b = c := by\n  induction b with d hd generalizing c\n  ·\n    rw [mul_zero] at h\n    symm at h\n    apply mul_eq_zero at h\n    cases h with h1 h2\n    · tauto\n    · rw [h2]\n      rfl\n  ·\n    cases c with e\n    · rw [mul_succ, mul_zero] at h\n      apply add_left_eq_zero at h\n      tauto\n    · rw [mul_succ, mul_succ] at h\n      apply add_right_cancel at h\n      apply hd at h\n      rw [h]\n      rfl\n',
+      'theorem mul_left_cancel (a b c : ℕ) (ha : a ≠ 0) (h : a * b = a * c) : b = c := by\n  induction b with d hd generalizing c\n  · rw [mul_zero] at h\n    symm at h\n    have h1 := mul_eq_zero a c h\n    cases h1 with h1a h1b\n    · exact absurd h1a ha\n    · rw [h1b]\n      rfl\n  · cases c with e\n    · rw [mul_succ, mul_zero] at h\n      have h2 := add_left_eq_zero (a * d) a h\n      exact absurd h2 ha\n    · rw [mul_succ, mul_succ] at h\n      have h2 := add_right_cancel (a * d) (a * e) a h\n      have h3 := hd e h2\n      rw [h3]\n      rfl\n',
+      'theorem mul_left_cancel (a b c : ℕ) (ha : a ≠ 0) (h : a * b = a * c) : b = c := by\n  induction b with d hd generalizing c\n  · rw [mul_zero] at h\n    symm at h\n    have h1 := mul_eq_zero a c h\n    cases h1 with h1a h1b\n    · exact absurd h1a ha\n    · rw [h1b]\n      rfl\n  · cases c with e\n    · rw [mul_succ, mul_zero] at h\n      have h2 := add_left_eq_zero (a * d) a h\n      exact absurd h2 ha\n    · rw [mul_succ, mul_succ] at h\n      have h2 := add_right_cancel (a * d) (a * e) a h\n      have h3 := hd e h2\n      rw [h3]\n      rfl\n',
     ),
     conclusion: nngText('', ''),
     allowedTactics: [
@@ -1201,11 +1201,15 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
         'induction b with d hd generalizing c',
         'tactic',
       ),
-      nngChip(nngText('rw [mul_zero] at h', 'rw [mul_zero] at h'), 'rw [mul_zero] at h', 'tactic'),
+      nngChip(
+        nngText('· rw [mul_zero] at h', '· rw [mul_zero] at h'),
+        '· rw [mul_zero] at h',
+        'tactic',
+      ),
       nngChip(nngText('symm at h', 'symm at h'), 'symm at h', 'tactic'),
       nngChip(
-        nngText('apply mul_eq_zero at h', 'apply mul_eq_zero at h'),
-        'apply mul_eq_zero at h',
+        nngText('have h1 := mul_eq_zero a c h', 'have h1 := mul_eq_zero a c h'),
+        'have h1 := mul_eq_zero a c h',
         'tactic',
       ),
     ],

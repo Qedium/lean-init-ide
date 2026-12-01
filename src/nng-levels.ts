@@ -127,6 +127,9 @@ open MyNat
 macro "symm" : tactic =>
   \`(tactic| first | apply Eq.symm | apply Ne.symm | apply Iff.symm)
 
+macro "symm at " h:ident : tactic =>
+  \`(tactic| first | (have $h := Eq.symm $h) | (have $h := Ne.symm $h))
+
 macro "use " x:term : tactic => \`(tactic| refine ⟨$x, ?_⟩)
 
 macro "nth_rewrite " _n:num " [" h:term "]" : tactic => \`(tactic| rw [$h])
