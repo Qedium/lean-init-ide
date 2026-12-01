@@ -115,4 +115,15 @@ describe('@wasm-idle/lsp 补丁', () => {
     // runner-worker.js 已退役；该字段仅用于构造包内未被调用的 workerUrl，保留上游默认值即可。
     expect(WASM_LEAN4_PROFILE.workerReceipt?.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
+
+  it('热启动 P0 优化（B1+B3+B4）：OPFS 预探测跳过下载、application/wasm 缓存流式编译、capabilities 缓存跳过 bootstrap', () => {
+    expect(assetsSource).toContain('options.skipAssets instanceof Set');
+    expect(workerSource).toContain('skipAssets.add(name)');
+    expect(workerSource).toContain("caches.open('lean-wasm32-code-v1')");
+    expect(workerSource).toContain("Content-Type': 'application/wasm'");
+    expect(workerSource).toContain('WebAssembly.compileStreaming');
+    expect(workerSource).toContain('/wasm-lean4/init-caps.json?sha256=');
+    expect(workerSource).toContain('if (cachedInitResult && !bootstrap)');
+    expect(workerSource).toContain('if (!cachedInitResult)');
+  });
 });

@@ -214,6 +214,34 @@ const openRuntimeCache = async (cacheKey: string): Promise<Cache | null> => {
   }
 };
 
+const rawWasmCacheUrl = (sha256: string): string => `/wasm-lean4-64/lean-lsp.wasm?h=${sha256}`;
+
+const compileFromRawCache = async (
+  cached: Response,
+  expectedBytes: number,
+): Promise<WebAssembly.Module | undefined> => {
+  const contentType = cached.headers.get('content-type') ?? '';
+  const contentLength = Number(cached.headers.get('content-length') ?? 0);
+  if (!contentType.includes('application/wasm') || contentLength !== expectedBytes) {
+    return undefined;
+  }
+  const fallbackResp = cached.clone();
+  if (typeof WebAssembly.compileStreaming === 'function') {
+    try {
+      return await WebAssembly.compileStreaming(cached);
+    } catch {
+      // 流式编译在模拟 Response 或非标准响应下可能拒绝，退回读取字节后校验长度再编译。
+    }
+  }
+  try {
+    const buffer = await fallbackResp.arrayBuffer();
+    if (buffer.byteLength !== expectedBytes) return undefined;
+    return await WebAssembly.compile(buffer);
+  } catch {
+    return undefined;
+  }
+};
+
 const requireAsset = (manifest: Wasm64Manifest, name: string): Wasm64Asset => {
   const asset = manifest.assets.find((candidate) => candidate.name === name);
   if (!asset) throw new Error(`wasm64 清单缺少资产 ${name}`);
@@ -371,8 +399,59 @@ export const loadWasm64Runtime = async (
 
   const processAsset = async (asset: Wasm64Asset): Promise<void> => {
     if (asset.name === WASM64_WASM) {
-      const bytes = await download(asset, false);
+      const rawHash = asset.uncompressedSha256;
+      const rawBytes = asset.uncompressedBytes;
+      const rawKey =
+        cache && rawHash !== undefined && rawBytes !== undefined
+          ? rawWasmCacheUrl(rawHash)
+          : undefined;
+      if (cache && rawKey && rawBytes !== undefined) {
+        try {
+          const cachedRaw = await cache.match(rawKey);
+          if (cachedRaw) {
+            options.onStage?.('compile');
+            const compiled = await compileFromRawCache(cachedRaw, rawBytes);
+            if (compiled) {
+              wasmModule = compiled;
+              return;
+            }
+            await cache.delete(rawKey);
+          }
+        } catch {
+          // CacheStorage 异常时回退到正常下载与编译。
+        }
+      }
+
+      const canCacheRaw = Boolean(cache && rawKey && rawBytes !== undefined);
+      const bytes = await download(asset, canCacheRaw);
       options.onStage?.('compile');
+      if (canCacheRaw) {
+        try {
+          await cache!.put(
+            rawKey!,
+            new Response(bytes as unknown as BodyInit, {
+              headers: {
+                'Content-Type': 'application/wasm',
+                'Content-Length': String(bytes.byteLength),
+              },
+            }),
+          );
+          if (typeof WebAssembly.compileStreaming === 'function') {
+            const stored = await cache!.match(rawKey!);
+            if (stored) {
+              try {
+                // 首次冷启即经 CacheStorage 回读走 compileStreaming，为后续热启预热 V8 代码缓存。
+                wasmModule = await WebAssembly.compileStreaming(stored);
+                return;
+              } catch {
+                // 模拟 Cache/Response 不支持流式编译时退回 WebAssembly.compile。
+              }
+            }
+          }
+        } catch {
+          // 配额满或隐私模式写缓存失败时仍正常编译启动。
+        }
+      }
       wasmModule = await WebAssembly.compile(bytes as BufferSource);
       return;
     }

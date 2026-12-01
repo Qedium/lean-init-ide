@@ -793,4 +793,148 @@ describe('loadWasm64Runtime', () => {
     expect(fallback.library['lean-init-64-00.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
     fallback.dispose();
   });
+
+  it('B3：冷启写入 application/wasm 缓存并热启直出 compileStreaming，损坏缓存自动剔除回退', async () => {
+    const glue = new TextEncoder().encode('export default () => ({});');
+    const wasmZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 7]);
+    const wasmRaw = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+    const wasmRawSha = await sha256Hex(wasmRaw);
+    const index = new TextEncoder().encode(JSON.stringify({ chunks: [], files: [] }));
+
+    const manifest: Wasm64Manifest = {
+      cacheKey: 'b3-raw-wasm',
+      leanVersion: '4.36.0',
+      runtime: 'test',
+      assets: [
+        {
+          name: WASM64_GLUE,
+          key: `x/${WASM64_GLUE}`,
+          bytes: glue.byteLength,
+          sha256: await sha256Hex(glue),
+        },
+        {
+          name: WASM64_WASM,
+          key: `x/${WASM64_WASM}`,
+          bytes: wasmZst.byteLength,
+          sha256: await sha256Hex(wasmZst),
+          encoding: 'zstd',
+          uncompressedBytes: wasmRaw.byteLength,
+          uncompressedSha256: wasmRawSha,
+        },
+        {
+          name: WASM64_INDEX,
+          key: `x/${WASM64_INDEX}`,
+          bytes: index.byteLength,
+          sha256: await sha256Hex(index),
+        },
+      ],
+    };
+
+    const entries = new Map<string, { bytes: Uint8Array; headers: Record<string, string> }>();
+    const cache = {
+      entries,
+      match: vi.fn(async (key: string) => {
+        const hit = entries.get(key);
+        return hit
+          ? new Response(hit.bytes as unknown as BodyInit, { headers: hit.headers })
+          : undefined;
+      }),
+      put: vi.fn(async (key: string, response: Response) => {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const headers: Record<string, string> = {};
+        response.headers.forEach((value, name) => {
+          headers[name.toLowerCase()] = value;
+        });
+        entries.set(key, { bytes, headers });
+      }),
+      delete: vi.fn(async (key: string) => entries.delete(key)),
+    };
+    vi.stubGlobal('caches', { open: async () => cache });
+
+    const compileStreamingModule = { streamed: true } as unknown as WebAssembly.Module;
+    const originalCompileStreaming = WebAssembly.compileStreaming;
+    const compileStreamingSpy = vi.fn(async () => compileStreamingModule);
+    Object.defineProperty(WebAssembly, 'compileStreaming', {
+      configurable: true,
+      writable: true,
+      value: compileStreamingSpy,
+    });
+
+    try {
+      let wasmFetches = 0;
+      const fetchImpl = (async (input: unknown) => {
+        const url = String(input);
+        if (url.includes(WASM64_GLUE)) return new Response(glue, { status: 200 });
+        if (url.includes(WASM64_WASM)) {
+          wasmFetches += 1;
+          return new Response(wasmZst, { status: 200 });
+        }
+        if (url.includes(WASM64_INDEX)) return new Response(index, { status: 200 });
+        return new Response('missing', { status: 404 });
+      }) as typeof fetch;
+
+      const decodeSpy = vi.fn(() => wasmRaw);
+      // 首次冷启：下载 zstd -> 解压校验 -> 写入 application/wasm 原包（跳过压缩态双存）。
+      const cold = await loadWasm64Runtime({
+        manifest,
+        fetchImpl,
+        createZstd: async () => ({ decode: decodeSpy }),
+      });
+      expect(wasmFetches).toBe(1);
+      expect(decodeSpy).toHaveBeenCalledTimes(1);
+      expect(cold.wasmModule).toBe(compileStreamingModule);
+      const rawKey = `/wasm-lean4-64/lean-lsp.wasm?h=${wasmRawSha}`;
+      expect(entries.get(rawKey)?.headers['content-type']).toBe('application/wasm');
+      expect(entries.has(wasm64CdnUrl(manifest, manifest.assets[1]!))).toBe(false);
+      cold.dispose();
+
+      // 二次热启：直接命中原包并通过 compileStreaming 编译，零下载零 zstd 解压。
+      wasmFetches = 0;
+      decodeSpy.mockClear();
+      compileStreamingSpy.mockClear();
+      const hot = await loadWasm64Runtime({
+        manifest,
+        fetchImpl,
+        createZstd: async () => ({ decode: decodeSpy }),
+      });
+      expect(wasmFetches).toBe(0);
+      expect(decodeSpy).not.toHaveBeenCalled();
+      expect(compileStreamingSpy).toHaveBeenCalledTimes(1);
+      expect(hot.wasmModule).toBe(compileStreamingModule);
+      hot.dispose();
+
+      // 损坏原包缓存（Content-Length 与预期不符）：自动删掉脏缓存并回退冷启路径。
+      entries.set(rawKey, {
+        bytes: new Uint8Array([1, 2]),
+        headers: { 'content-type': 'application/wasm', 'content-length': '2' },
+      });
+      wasmFetches = 0;
+      const repaired = await loadWasm64Runtime({
+        manifest,
+        fetchImpl,
+        createZstd: async () => ({ decode: decodeSpy }),
+      });
+      expect(cache.delete).toHaveBeenCalledWith(rawKey);
+      expect(wasmFetches).toBe(1);
+      expect(repaired.wasmModule).toBe(compileStreamingModule);
+      repaired.dispose();
+
+      // CacheStorage 写满抛错时静默降级到 WebAssembly.compile，不阻断启动。
+      entries.delete(rawKey);
+      cache.put.mockRejectedValueOnce(new DOMException('Quota exceeded', 'QuotaExceededError'));
+      const quotaFallback = await loadWasm64Runtime({
+        manifest,
+        fetchImpl,
+        createZstd: async () => ({ decode: decodeSpy }),
+      });
+      expect(quotaFallback.wasmModule).toBe(fakeModule);
+      quotaFallback.dispose();
+    } finally {
+      Object.defineProperty(WebAssembly, 'compileStreaming', {
+        configurable: true,
+        writable: true,
+        value: originalCompileStreaming,
+      });
+    }
+  });
 });

@@ -39,9 +39,17 @@ export const decideCrashRecovery = (options: {
   lastCrashAt: number;
   message?: string;
   sameCodeAsLastCrash?: boolean;
+  recoveredSinceLastCrash?: boolean;
 }): CrashRecoveryDecision => {
-  const { variant, now, lastCrashAt, message, sameCodeAsLastCrash = false } = options;
-  if (lastCrashAt > 0 && now - lastCrashAt < CRASH_DEDUP_MS) {
+  const {
+    variant,
+    now,
+    lastCrashAt,
+    message,
+    sameCodeAsLastCrash = false,
+    recoveredSinceLastCrash = false,
+  } = options;
+  if (!recoveredSinceLastCrash && lastCrashAt > 0 && now - lastCrashAt < CRASH_DEDUP_MS) {
     return 'ignore';
   }
   if (variant !== 'full') {

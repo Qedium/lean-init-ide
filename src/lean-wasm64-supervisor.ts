@@ -72,6 +72,10 @@ export type LeanProcessFactory = (
 export type Wasm64SupervisorOptions = {
   /** 终态错误（进程崩溃等）；调用方据此走崩溃恢复。 */
   onError?: (message: string) => void;
+  /** 热启动命中的 initialize 能力缓存；提供时跳过 `--server` bootstrap 进程实例化。 */
+  readonly cachedInitializeResult?: Record<string, unknown>;
+  /** 冷启动从 `--server` 拿到裁剪后 capabilities 时回调，供上层持久化。 */
+  readonly onInitializeResult?: (result: Record<string, unknown>) => void;
   /** 测试注入：重启风暴判定使用的时钟。 */
   now?: () => number;
   /** 时间窗内允许的重启次数；超过即视为无法恢复。 */
@@ -397,8 +401,10 @@ export const createWasm64Supervisor = async (
           const capabilities = { ...message.result.capabilities };
           for (const key of WATCHDOG_CAPABILITIES) delete capabilities[key];
           delete capabilities.experimental;
+          const filteredResult = { ...message.result, capabilities };
           initialized = true;
-          emit({ ...message, result: { ...message.result, capabilities } });
+          options.onInitializeResult?.(filteredResult);
+          emit({ ...message, result: filteredResult });
           bootstrap?.dispose();
           bootstrap = undefined;
         } else {
@@ -413,11 +419,31 @@ export const createWasm64Supervisor = async (
     return process;
   };
 
+  const cachedInitCapabilities = (options.cachedInitializeResult as { capabilities?: unknown })
+    ?.capabilities;
+  const hasCachedInit = Boolean(
+    options.cachedInitializeResult &&
+    typeof options.cachedInitializeResult === 'object' &&
+    cachedInitCapabilities &&
+    typeof cachedInitCapabilities === 'object',
+  );
+
   const handle = async (raw: LspMessage): Promise<void> => {
     const message = canonicalDocumentUri(raw);
     switch (message.method) {
       case 'initialize': {
-        if (!bootstrap || initializeParams) throw new Error('Lean LSP is already initialized.');
+        if (initializeParams) throw new Error('Lean LSP is already initialized.');
+        if (hasCachedInit && !bootstrap) {
+          initializeParams = message.params;
+          initialized = true;
+          emit({
+            jsonrpc: '2.0',
+            ...(message.id !== undefined ? { id: message.id } : {}),
+            result: options.cachedInitializeResult as LspMessage['result'],
+          });
+          return;
+        }
+        if (!bootstrap) throw new Error('Lean LSP is already initialized.');
         initializeParams = message.params;
         initializeId = message.id;
         bootstrap.send(message);
@@ -494,14 +520,16 @@ export const createWasm64Supervisor = async (
     return Promise.resolve();
   };
 
-  bootstrap = startBootstrap();
-  try {
-    await bootstrap.ready;
-  } catch (cause) {
-    dispose();
-    throw cause;
+  if (!hasCachedInit) {
+    bootstrap = startBootstrap();
+    try {
+      await bootstrap.ready;
+    } catch (cause) {
+      dispose();
+      throw cause;
+    }
+    if (disposed) throw new Error(terminalError ?? 'Lean LSP was disposed during startup.');
   }
-  if (disposed) throw new Error(terminalError ?? 'Lean LSP was disposed during startup.');
 
   return {
     transport: {

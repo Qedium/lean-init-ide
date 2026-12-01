@@ -158,9 +158,11 @@ const waitForInitialize = async (page, label) => {
   throw new Error(`wasm64 ${label}超时`);
 };
 
-/** 热启动：OPFS 已命中后重新打开页面，测量从点击启动到 initialize 完成的耗时。 */
+/** 热启动：OPFS 已命中后重新打开页面，测量从点击启动到 initialize 完成及首诊断的耗时。 */
 async function measureWasm64HotStart(context) {
   const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   try {
     await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-role="start"]');
@@ -169,10 +171,53 @@ async function measureWasm64HotStart(context) {
     const startedAt = Date.now();
     await page.click('[data-role="start"]');
     await waitForInitialize(page, '热启动');
+    const hotStartMs = Date.now() - startedAt;
+
+    // B4 验证：跳过 --server bootstrap 后，FileWorker 仍必须正常启动并产出真实 Lean 诊断。
+    const diagStartedAt = Date.now();
+    await page.evaluate(() => {
+      const editor = globalThis.__editor;
+      if (!editor) throw new Error('debug editor handle missing');
+      editor.setValue('theorem w64_hot_demo : 1 + 1 = 2 := by\n  sorry\n');
+    });
+    const diagDeadline = Date.now() + timeoutMs;
+    let hotDiagReady = false;
+    while (Date.now() < diagDeadline) {
+      await page.waitForTimeout(250);
+      const snapshot = await page.evaluate(() => {
+        const runOk = globalThis.document.querySelector('[data-role="run-ok"]');
+        return {
+          state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
+          log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
+          runOkVisible: Boolean(runOk) && !runOk.hidden,
+          diagnostics: [
+            ...globalThis.document.querySelectorAll('[data-role="diagnostics"] li'),
+          ].map((node) => (node.textContent ?? '').trim()),
+        };
+      });
+      if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
+        throw new Error(
+          `wasm64 热启动诊断失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
+        );
+      }
+      if (
+        snapshot.state === 'ready' &&
+        snapshot.diagnostics.some((item) => item.includes('sorry')) &&
+        snapshot.runOkVisible
+      ) {
+        hotDiagReady = true;
+        break;
+      }
+    }
+    if (!hotDiagReady) {
+      throw new Error('wasm64 热启动等待首诊断超时');
+    }
+    const hotDiagMs = Date.now() - diagStartedAt;
     const hotJsHeapPeakBytes =
       process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
     return {
-      hotStartMs: Date.now() - startedAt,
+      hotStartMs,
+      hotDiagMs,
       hotJsHeapPeakBytes,
       hotMemoryBytes: await measureMemoryBytes(page),
       hotOpfs: await readOpfsStats(page),

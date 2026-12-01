@@ -98,4 +98,42 @@ describe('createCrashRecoveryController', () => {
     expect(startMock).toHaveBeenCalledTimes(2);
     controller.dispose();
   });
+
+  it('热启动快速自动恢复（<2s）后再次遇到栈溢出崩溃时立即展示可手动重启提示', async () => {
+    vi.useFakeTimers();
+    const host = buildHost();
+    let code = 'example : True := trivial';
+    const controller = createCrashRecoveryController({
+      host,
+      t,
+      variant: 'full',
+      getCode: () => code,
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      onCrashTeardown: () => {},
+      onStartSession: async () => true,
+      cancelAutoStart: () => {},
+      showLoadFailure: () => {},
+      hideLoadFailure: () => {},
+    });
+
+    controller.handleCrash('Lean worker exited unexpectedly (code 1)');
+    // 800ms 退避定时器 + 400ms 热启动完成（总计 < 2000ms 去重窗口）。
+    await vi.advanceTimersByTimeAsync(1200);
+    controller.onStartSucceeded();
+    expect(host.querySelector<HTMLElement>('[data-role="crash"]')!.hidden).toBe(true);
+
+    // 紧接着新会话立即触发栈溢出崩溃，不能被 2s 去重吞掉。
+    code = 'def loop := loop';
+    controller.handleCrash(
+      'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded',
+    );
+    const crashEl = host.querySelector<HTMLElement>('[data-role="crash"]')!;
+    const restartBtn = host.querySelector<HTMLButtonElement>('[data-role="crash-restart"]')!;
+    expect(crashEl.hidden).toBe(false);
+    expect(restartBtn.disabled).toBe(false);
+    expect(controller.getLastCrashMessage()).toContain('Maximum call stack size exceeded');
+    controller.dispose();
+  });
 });

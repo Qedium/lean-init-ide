@@ -518,4 +518,44 @@ describe('createWasm64Supervisor', () => {
       'Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).',
     );
   });
+
+  it('B4：冷启通过 onInitializeResult 吐出裁剪能力，热启传入 cachedInitializeResult 直接跳过 bootstrap 进程', async () => {
+    const captured: Array<Record<string, unknown>> = [];
+    const cold = await connect({
+      onInitializeResult: (res) => captured.push(res),
+    });
+    expect(cold.processes).toHaveLength(1);
+    expect(cold.processes[0]!.args).toEqual(['-j2', '--server']);
+    await cold.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+    cold.processes[0]!.callbacks.onMessage({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        capabilities: { hoverProvider: true, renameProvider: true, experimental: { x: 1 } },
+      },
+    });
+    expect(captured).toEqual([{ capabilities: { hoverProvider: true } }]);
+    cold.server.dispose();
+
+    const hot = await connect({ cachedInitializeResult: captured[0]! });
+    // 未创建 --server bootstrap 进程，启动后进程列表为空。
+    expect(hot.processes).toHaveLength(0);
+
+    await hot.send({ jsonrpc: '2.0', id: 7, method: 'initialize', params: { rootUri: null } });
+    expect(hot.received).toEqual([
+      { jsonrpc: '2.0', id: 7, result: { capabilities: { hoverProvider: true } } },
+    ]);
+    expect(hot.processes).toHaveLength(0);
+
+    // didOpen 照常拉起唯一 FileWorker，先发送内部 initialize，再发送 didOpen。
+    await hot.send(openMessage());
+    expect(hot.processes).toHaveLength(1);
+    const file = hot.processes[0]!;
+    expect(file.args).toEqual(['-j4', '--worker', URI]);
+    expect(file.sent.map((m) => ({ method: m.method, id: m.id }))).toEqual([
+      { method: 'initialize', id: 'lean-browser:init' },
+      { method: 'textDocument/didOpen', id: undefined },
+    ]);
+    hot.server.dispose();
+  });
 });

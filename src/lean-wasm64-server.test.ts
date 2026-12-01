@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { createWasm64LanguageServer, wasm64Available } from './lean-wasm64-server';
+import {
+  createWasm64LanguageServer,
+  readCachedInitResult,
+  wasm64Available,
+  writeCachedInitResult,
+} from './lean-wasm64-server';
 import type { Wasm64Manifest } from './lean-wasm64-runtime';
 import type { LeanProcess, LeanProcessCallbacks } from './lean-wasm64-supervisor';
 
@@ -159,5 +164,35 @@ describe('createWasm64LanguageServer', () => {
       globalThis.fetch = originalFetch;
       vi.restoreAllMocks();
     }
+  });
+
+  it('readCachedInitResult / writeCachedInitResult 按 cacheId 隔离并容忍异常存储', () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        map.set(key, value);
+      },
+    };
+    const result = { capabilities: { hoverProvider: true } };
+    writeCachedInitResult('ck-a:sha-a', result, storage);
+
+    expect(readCachedInitResult('ck-a:sha-a', storage)).toEqual(result);
+    expect(readCachedInitResult('ck-b:sha-b', storage)).toBeUndefined();
+
+    // 缺少 capabilities 或 JSON 损坏时安全返回 undefined。
+    map.set('lean-lsp-init-caps-v1:wasm64', '{bad-json');
+    expect(readCachedInitResult('ck-a:sha-a', storage)).toBeUndefined();
+
+    const failingStorage = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(() => writeCachedInitResult('ck-a:sha-a', result, failingStorage)).not.toThrow();
+    expect(readCachedInitResult('ck-a:sha-a', failingStorage)).toBeUndefined();
   });
 });
