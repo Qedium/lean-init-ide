@@ -225,4 +225,86 @@ describe('opfs-pack-store', () => {
     expect(await openOpfsPackStore('ns', throwingStorage)).toBeNull();
     await expect(clearOpfsPackRoot(throwingStorage)).resolves.toBeUndefined();
   });
+
+  it('Dedicated Worker 存在 SyncAccessHandle 时优先原地分段同步写，失败清理残片并关闭句柄', async () => {
+    const files = new Map<string, Uint8Array>();
+    const events: string[] = [];
+    let failOnSecondChunk = false;
+
+    const makeSyncStorage = (): OpfsStorageLike => ({
+      getDirectory: async () => ({
+        getDirectoryHandle: async () => ({
+          getDirectoryHandle: async () => ({
+            getDirectoryHandle: async () => {
+              throw new Error('unused');
+            },
+            getFileHandle: async (fileName) => {
+              if (!files.has(fileName)) files.set(fileName, new Uint8Array([99, 99, 99, 99]));
+              return {
+                getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+                createSyncAccessHandle: async () => ({
+                  read: () => 0,
+                  truncate: (size: number) => {
+                    events.push(`truncate:${size}`);
+                    files.set(fileName, new Uint8Array(size));
+                  },
+                  write: (data: BufferSource, opts?: { at?: number }) => {
+                    const view =
+                      data instanceof ArrayBuffer
+                        ? new Uint8Array(data)
+                        : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+                    const at = opts?.at ?? 0;
+                    if (failOnSecondChunk && at > 0) throw new Error('sync disk full');
+                    // 刻意每次只接收 2 字节，覆盖分段 while 循环。
+                    const chunkLen = Math.min(2, view.byteLength);
+                    const prev = files.get(fileName) ?? new Uint8Array(0);
+                    const next = new Uint8Array(Math.max(prev.byteLength, at + chunkLen));
+                    next.set(prev);
+                    next.set(view.subarray(0, chunkLen), at);
+                    files.set(fileName, next);
+                    events.push(`write:${at}+${chunkLen}`);
+                    return chunkLen;
+                  },
+                  flush: () => {
+                    events.push('flush');
+                  },
+                  close: () => {
+                    events.push('close');
+                  },
+                }),
+              };
+            },
+            removeEntry: async (name: string) => {
+              events.push(`remove:${name}`);
+              files.delete(name);
+            },
+          }),
+          getFileHandle: async () => {
+            throw new Error('unused');
+          },
+          removeEntry: async () => {},
+        }),
+        getFileHandle: async () => {
+          throw new Error('unused');
+        },
+        removeEntry: async () => {},
+      }),
+    });
+
+    const store = await openOpfsPackStore('worker-sync', makeSyncStorage());
+    const sha = 'fedcba9876543210'.repeat(4);
+    const ref = await store!.write('lean-init-00.pack', sha, new Uint8Array([1, 2, 3, 4, 5]));
+    expect([...(files.get(ref.fileName) ?? [])]).toEqual([1, 2, 3, 4, 5]);
+    expect(events).toEqual(['truncate:0', 'write:0+2', 'write:2+2', 'write:4+1', 'flush', 'close']);
+
+    events.length = 0;
+    failOnSecondChunk = true;
+    await expect(
+      store!.write('lean-init-01.pack', sha, new Uint8Array([9, 8, 7, 6])),
+    ).rejects.toThrow('sync disk full');
+    const failedFileName = opfsPackFileName('lean-init-01.pack', sha);
+    expect(files.has(failedFileName)).toBe(false);
+    expect(events).toContain('close');
+    expect(events).toContain(`remove:${failedFileName}`);
+  });
 });

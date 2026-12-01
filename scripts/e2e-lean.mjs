@@ -4,7 +4,12 @@
  * 依赖 scripts/local-gateway.mjs 已在 LEAN_GATEWAY_PORT（默认 4174）上服务 dist。
  * 浏览器通道默认 Windows 用系统 Edge、其他平台用 Chrome；可用 LEAN_E2E_CHANNEL 覆盖。
  */
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+
+const WASM64_EXPECTED_PACK_COUNT = JSON.parse(
+  readFileSync(new URL('../config/lean4-wasm64-runtime.json', import.meta.url), 'utf8'),
+).assets.filter((asset) => asset.name.endsWith('.pack.zst.bin')).length;
 
 const port = Number(process.env.LEAN_GATEWAY_PORT ?? 4174);
 const origin = `http://127.0.0.1:${port}`;
@@ -389,10 +394,22 @@ const runWasm64Gate = async (context, stamp) => {
     if (caches.packEntries.length > 0) {
       throw new Error(`CacheStorage 残留 ${caches.packEntries.length} 个压缩大包，OPFS 双份占盘`);
     }
+    const coldFiles = coldOpfs.dirs[0]?.files ?? 0;
+    if (coldFiles < WASM64_EXPECTED_PACK_COUNT) {
+      throw new Error(
+        `wasm64 冷启动 OPFS 只落盘 ${coldFiles}/${WASM64_EXPECTED_PACK_COUNT} 个分片（可能受配额驱逐）`,
+      );
+    }
     const coldLinearMemory = await readLinearMemory(page);
     await page.close();
     const hot = await measureHotStart(context, 'wasm64');
     if (hot.hotOpfs.dirs.length === 0) throw new Error('热启动没有命中 OPFS wasm64 目录');
+    const hotFiles = hot.hotOpfs.dirs[0]?.files ?? 0;
+    if (hotFiles < WASM64_EXPECTED_PACK_COUNT) {
+      throw new Error(
+        `wasm64 热启动 OPFS 只保留 ${hotFiles}/${WASM64_EXPECTED_PACK_COUNT} 个分片（可能受配额驱逐）`,
+      );
+    }
     return {
       coldStartMs,
       coldDiagMs,
@@ -526,6 +543,70 @@ const runWasm64Gate = async (context, stamp) => {
   await page.close();
 };
 
+const createBrowserContext = (browser) =>
+  // 固定海外英文环境：让 Service Worker 走同源 /cdn/ 网关，避免本机中文/中国时区优先命中外部镜像。
+  browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    locale: 'en-US',
+    timezoneId: 'UTC',
+    extraHTTPHeaders: { 'Accept-Language': 'en-US,en;q=0.9' },
+  });
+
+const ensureServiceWorkerReady = async (page) => {
+  await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
+
+  // 慢 runner 上 Service Worker 的注册与激活可能超过 1s；等 ready 再断言，避免固定等待造成偶发失败。
+  const env = await page.evaluate(async () => {
+    const registration =
+      'serviceWorker' in navigator
+        ? await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((resolve) => setTimeout(() => resolve(null), 30_000)),
+          ])
+        : null;
+    const worker = registration?.active ?? null;
+    // ready 之后 active worker 可能还停在 activating，再等一次状态切换。
+    if (worker && worker.state !== 'activated') {
+      await Promise.race([
+        new Promise((resolve) => {
+          worker.addEventListener('statechange', () => {
+            if (worker.state === 'activated') resolve(null);
+          });
+        }),
+        new Promise((resolve) => setTimeout(resolve, 10_000)),
+      ]);
+    }
+    return {
+      crossOriginIsolated: globalThis.crossOriginIsolated,
+      worker: worker?.state ?? null,
+      controlled: Boolean(navigator.serviceWorker.controller),
+    };
+  });
+  if (!env.crossOriginIsolated) throw new Error('page is not cross-origin isolated');
+  if (env.worker !== 'activated') throw new Error(`service worker state: ${env.worker}`);
+
+  // 首次加载时 active 可能已 activated，但页面还没被 controller 接管；
+  // 这时 /wasm-lean4/* 会绕过 SW 直接落到静态资源/SPA 回退，导致假失败。
+  if (!env.controlled) {
+    const controlled = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          if (navigator.serviceWorker.controller) return resolve(true);
+          const timer = setTimeout(() => resolve(false), 10_000);
+          navigator.serviceWorker.addEventListener(
+            'controllerchange',
+            () => {
+              clearTimeout(timer);
+              resolve(true);
+            },
+            { once: true },
+          );
+        }),
+    );
+    if (!controlled) throw new Error('page is not controlled by the service worker');
+  }
+};
+
 const main = async () => {
   await waitForGateway();
   const browser = await chromium.launch({
@@ -535,78 +616,40 @@ const main = async () => {
     args: process.env.LEAN_E2E_MEASURE === '1' ? ['--enable-precise-memory-info'] : [],
   });
   try {
-    // 固定海外英文环境：让 Service Worker 走同源 /cdn/ 网关，避免本机中文/中国时区优先命中外部镜像。
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 1000 },
-      locale: 'en-US',
-      timezoneId: 'UTC',
-      extraHTTPHeaders: { 'Accept-Language': 'en-US,en;q=0.9' },
-    });
-    const page = await context.newPage();
     const startedAt = Date.now();
     const stamp = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
 
-    await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
-
-    // 慢 runner 上 Service Worker 的注册与激活可能超过 1s；等 ready 再断言，避免固定等待造成偶发失败。
-    const env = await page.evaluate(async () => {
-      const registration =
-        'serviceWorker' in navigator
-          ? await Promise.race([
-              navigator.serviceWorker.ready,
-              new Promise((resolve) => setTimeout(() => resolve(null), 30_000)),
-            ])
-          : null;
-      const worker = registration?.active ?? null;
-      // ready 之后 active worker 可能还停在 activating，再等一次状态切换。
-      if (worker && worker.state !== 'activated') {
-        await Promise.race([
-          new Promise((resolve) => {
-            worker.addEventListener('statechange', () => {
-              if (worker.state === 'activated') resolve(null);
-            });
-          }),
-          new Promise((resolve) => setTimeout(resolve, 10_000)),
-        ]);
-      }
-      return {
-        crossOriginIsolated: globalThis.crossOriginIsolated,
-        worker: worker?.state ?? null,
-        controlled: Boolean(navigator.serviceWorker.controller),
-      };
-    });
-    if (!env.crossOriginIsolated) throw new Error('page is not cross-origin isolated');
-    if (env.worker !== 'activated') throw new Error(`service worker state: ${env.worker}`);
-
-    // 首次加载时 active 可能已 activated，但页面还没被 controller 接管；
-    // 这时 /wasm-lean4/* 会绕过 SW 直接落到静态资源/SPA 回退，导致假失败。
-    if (!env.controlled) {
-      const controlled = await page.evaluate(
-        () =>
-          new Promise((resolve) => {
-            if (navigator.serviceWorker.controller) return resolve(true);
-            const timer = setTimeout(() => resolve(false), 10_000);
-            navigator.serviceWorker.addEventListener(
-              'controllerchange',
-              () => {
-                clearTimeout(timer);
-                resolve(true);
-              },
-              { once: true },
-            );
-          }),
-      );
-      if (!controlled) throw new Error('page is not controlled by the service worker');
-    }
-
-    // A/B 性能模式测 wasm32 + wasm64 冷/热启动、首诊断、JS 堆峰值与线性内存，跳过教学与 UI。
+    // A/B 性能模式给 wasm32 / wasm64 各自隔离 BrowserContext，避免共享同一源存储配额导致 OPFS 互相驱逐。
     if (perfOnly) {
-      await page.close();
-      const wasm32 = await measureWasm32(context);
-      const wasm64 = await runWasm64Gate(context, stamp);
+      let wasm32;
+      const context32 = await createBrowserContext(browser);
+      try {
+        const swPage32 = await context32.newPage();
+        await ensureServiceWorkerReady(swPage32);
+        await swPage32.close();
+        wasm32 = await measureWasm32(context32);
+      } finally {
+        await context32.close();
+      }
+
+      let wasm64;
+      const context64 = await createBrowserContext(browser);
+      try {
+        const swPage64 = await context64.newPage();
+        await ensureServiceWorkerReady(swPage64);
+        await swPage64.close();
+        wasm64 = await runWasm64Gate(context64, stamp);
+      } finally {
+        await context64.close();
+      }
+
       console.log(`PERF_MEASURE ${JSON.stringify({ wasm32, wasm64 })}`);
       return;
     }
+
+    const context = await createBrowserContext(browser);
+    const page = await context.newPage();
+    await ensureServiceWorkerReady(page);
 
     // 设置面板里可以直接选有效下载源（自动 / 站点 CDN / 国内镜像），不包含浏览器侧不可用的 GitHub。
     await page.click('#settings-toggle');

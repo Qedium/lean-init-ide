@@ -319,16 +319,29 @@ export const loadExtensionPacks = async (
   }
   const chunkParallel = workerPool ? 2 : 1;
   let reportedRatio = 0;
-  // 并发下载时多条进度流会交替上报，这里保证进度只前进不后退。
+  const inFlightBytes = new Map<string, number>();
+  // 并发下载时多条进度流会交替上报，这里保证进度只前进不后退；
+  // 下载权重占分片的 85%，剩余 15% 在 Worker 解压与 OPFS 落盘完成后结算，避免 100% 后干等。
   const emitProgress = (ratio: number, label: string) => {
     const next = Math.min(1, Math.max(0, ratio));
     if (next < reportedRatio) return;
     reportedRatio = next;
     onProgress?.(next, label);
   };
-  const reportChunkProgress = (label: string, chunkLoaded: number) => {
+  const currentInFlight = (): number => {
+    let sum = 0;
+    for (const value of inFlightBytes.values()) sum += value;
+    return sum;
+  };
+  const reportChunkProgress = (
+    key: string,
+    label: string,
+    chunkLoaded: number,
+    assetBytes: number,
+  ) => {
     if (total === 0) return;
-    emitProgress((loaded + chunkLoaded) / total, label);
+    inFlightBytes.set(key, Math.min(assetBytes, chunkLoaded) * 0.85);
+    emitProgress((loaded + currentInFlight()) / total, label);
   };
   try {
     let degraded = false;
@@ -342,11 +355,13 @@ export const loadExtensionPacks = async (
           indexAsset,
           manifest,
           mirrorFirst,
-          (chunkLoaded) => reportChunkProgress(extension.label, chunkLoaded),
+          (chunkLoaded) =>
+            reportChunkProgress(indexAsset.name, extension.label, chunkLoaded, indexAsset.bytes),
           options?.fetchImpl,
         );
+        inFlightBytes.delete(indexAsset.name);
         loaded += indexAsset.bytes;
-        emitProgress(total === 0 ? 0 : loaded / total, extension.label);
+        emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
         packs[indexAsset.name] = toSharedBuffer(indexBytes);
         return JSON.parse(new TextDecoder().decode(indexBytes)) as PackIndex;
       })();
@@ -369,41 +384,51 @@ export const loadExtensionPacks = async (
           const hit = await opfsStore.has(logicalName, expectedSha256, expectedBytes);
           if (hit) {
             loaded += asset.bytes;
-            emitProgress(total === 0 ? 0 : loaded / total, extension.label);
+            emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
             packs[logicalName] = hit;
             return;
           }
         }
 
-        const compressed = await fetchAsset(
-          asset,
-          manifest,
-          mirrorFirst,
-          (chunkLoaded) => reportChunkProgress(extension.label, chunkLoaded),
-          options?.fetchImpl,
-        );
-        loaded += asset.bytes;
-        emitProgress(total === 0 ? 0 : loaded / total, extension.label);
-
-        const result = workerPool
-          ? await workerPool.decode({
-              compressed: transferableBuffer(compressed),
-              expectedBytes,
-              expectedSha256,
-              logicalName,
-              opfsNamespace: opfsStore?.dir ?? null,
-            })
-          : await decodeCompressedAsset(
-              {
-                compressed,
-                expectedBytes,
-                expectedSha256,
-                logicalName,
-                store: opfsStore,
-              },
-              state.decoder ??
-                (state.decoder = await (options?.createDecoder ?? createZstdDecoder)()),
+        const result = await (async () => {
+          try {
+            const compressed = await fetchAsset(
+              asset,
+              manifest,
+              mirrorFirst,
+              (chunkLoaded) =>
+                reportChunkProgress(chunk.path, extension.label, chunkLoaded, asset.bytes),
+              options?.fetchImpl,
             );
+            inFlightBytes.set(chunk.path, asset.bytes * 0.85);
+            emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+
+            return workerPool
+              ? await workerPool.decode({
+                  compressed: transferableBuffer(compressed),
+                  expectedBytes,
+                  expectedSha256,
+                  logicalName,
+                  opfsNamespace: opfsStore?.dir ?? null,
+                })
+              : await decodeCompressedAsset(
+                  {
+                    compressed,
+                    expectedBytes,
+                    expectedSha256,
+                    logicalName,
+                    store: opfsStore,
+                  },
+                  state.decoder ??
+                    (state.decoder = await (options?.createDecoder ?? createZstdDecoder)()),
+                );
+          } finally {
+            inFlightBytes.delete(chunk.path);
+          }
+        })();
+
+        loaded += asset.bytes;
+        emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
 
         if (result.pack) {
           packs[logicalName] = result.pack;
