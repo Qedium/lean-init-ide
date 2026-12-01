@@ -61,26 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags origin main:refs/remotes/origin/main
-          latest_ci_sha=$(git log -n 1 --format=%H origin/main -- \
-            .github/workflows/ \
-            .github/actions/ \
-            scripts/detect-changes.mjs \
-            scripts/e2e-lean.mjs \
-            scripts/e2e-lessons.mjs \
-            scripts/e2e-ui.mjs \
-            scripts/verify-build.mjs \
-            scripts/verify-manifest.mjs \
-            scripts/verify-docs.mjs \
-            scripts/patch-lsp.mjs \
-            scripts/generate-lsp-patch.mjs \
-            eslint.config.js \
-            vitest.config.ts \
-            src/curriculum-invariants.test.ts \
-            src/architecture-invariants.test.ts)
-          if [ -n "$latest_ci_sha" ] && ! git merge-base --is-ancestor "$latest_ci_sha" "$TARGET_HEAD"; then
-            echo "::error::main 上的 CI/CD 门禁已升级（$latest_ci_sha），当前分支尚未包含最新门禁，请先合并或 rebase origin/main。"
-            exit 1
-          fi
+          node scripts/pr-refresh-policy.mjs --check-freshness --head "$TARGET_HEAD" --base origin/main
       - name: 分类改动
         id: detect
         env:

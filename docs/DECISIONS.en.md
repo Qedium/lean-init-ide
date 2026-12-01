@@ -26,7 +26,7 @@
 
 ## ADR-04: Use automatic refresh + freshness validation instead of GitHub `strict: true` {#adr-04}
 
-- **Decision**: keep `main` branch protection at `strict: false`, but use [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) to automatically merge `main` into all open same-repo PRs and re-run the new CI whenever CI/gates are upgraded, and use the built-in gate-freshness hard check in [ci.yml](../.github/workflows/ci.yml) to block unsynced commits.
+- **Decision**: keep `main` branch protection at `strict: false`, and share [pr-refresh-policy.mjs](../scripts/pr-refresh-policy.mjs) between [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) and [ci.yml](../.github/workflows/ci.yml) so open conflict-free non-draft PRs are auto-synced (via `CI_BOT_TOKEN`) only when an applicable PR gate upgraded on `main`, sparing unrelated PR categories and non-PR workflows.
 - **Reason**: under high-frequency concurrent development, `strict: true` makes unrelated PRs re-run 10-minute E2E suites in a chain; `strict: false` alone cannot prevent an old PR from merging with a stale-gate green light.
 - **Forbidden alternative**: never remove `ci-refresh-open-prs.yml` or the latest-gate-ancestor check inside `changes` while turning off `strict: true`.
 

@@ -12,7 +12,7 @@ Actions 里按职责划分工作流：应用 CI / 性能 A/B / PR 刷新、安�
 | 工作流 | 触发 | 用途 | 产物 / 影响 |
 | --- | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR、手动、`Deploy` 复用 | 先做 3 秒门禁新鲜度硬校验，再由 `changes` 分类：纯文档/工作流/依赖变动走 `static` 内快速条件 step（`verify:docs` / `actionlint` / `pnpm audit`，不装 `node_modules`）；代码改动走完整 `static`（含 `verify:docs` 与 i18n 不变量）/ `test` / `build` 并行；课程/视图走增量/金丝雀 `e2e`，UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显），运行时消费/网关改动走 `e2e-lessons-full` 分片并行 | PR 检查结果，不部署 |
-| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（CI/门禁路径）、手动 | 当 `main` 升级了 CI/门禁配置或脚本时，自动将最新 `main` 合入尚未同步的同仓在途 PR 并触发新版 `CI · 应用`（冲突则评论提醒） | 在途 PR 分支与最新 CI 状态 |
+| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（PR 门禁路径）、手动 | 基于 [pr-refresh-policy.mjs](../scripts/pr-refresh-policy.mjs) 对在途 PR 分类：仅当受影响类别（且无合并冲突、非 Draft）命中了升级后的 PR 门禁且配置 `CI_BOT_TOKEN` 时自动合并 `main` 触发重跑；无关 PR 与非 PR 工作流（`deploy`/`smoke`/`perf` 等）直接跳过 | 受影响的在途 PR 分支 |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR 打 `perf-ab` 标签、手动 | 同一工作流内分别构建 `main` 与当前分支，各采样 2 次；同时覆盖 wasm32 与 wasm64 的冷/热启动、首诊断耗时、主线程 JS 堆峰值、Wasm 线性内存、OPFS 命中与 CacheStorage 残留 | PR 性能结论；任一架构冷/热回退 >15% 或 OPFS / 双份占盘回归直接失败 |
 | [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | 手动（`workflow_dispatch`） | 在标准 `ubuntu-latest` + Chrome 下采样 `main` 的 wasm32 + wasm64 中位数，通过 `scripts/sync-perf-docs.mjs`（`--from-logs`）泵入 `config/perf-baseline.json` 并渲染双语托管文档 | 自动创建/更新基线同步 PR（仅采信 CI 实测） |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
@@ -36,6 +36,7 @@ Actions 里按职责划分工作流：应用 CI / 性能 A/B / PR 刷新、安�
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages 部署（`deploy.yml`） |
 | `CD_ENABLED` | 为 `true` 时 push `main` 的 `Deploy · 应用` 才执行 |
+| `CI_BOT_TOKEN` | 可选 PAT / GitHub App Token：配置后 [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) 才直接向在途 PR 推送合并提交；未配置时仅触发校验并评论，避免机器人提交被审批策略拦截 |
 
 ## 常见操作
 
