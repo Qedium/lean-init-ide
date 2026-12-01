@@ -138,6 +138,29 @@ describe('decideCrashRecovery', () => {
       }),
     ).toBe('manual');
   });
+
+  it('2 秒内已完成一次自动重启恢复时，新会话再崩溃不再被 2 秒去重误吞', () => {
+    const first = 10_000;
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: first + 1200,
+        lastCrashAt: first,
+        message: 'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded',
+        recoveredSinceLastCrash: false,
+      }),
+    ).toBe('ignore');
+
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: first + 1200,
+        lastCrashAt: first,
+        message: 'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded',
+        recoveredSinceLastCrash: true,
+      }),
+    ).toBe('manual');
+  });
 });
 
 describe('shouldShowRunPassed', () => {

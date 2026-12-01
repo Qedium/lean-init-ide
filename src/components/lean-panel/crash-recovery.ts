@@ -72,6 +72,7 @@ export const createCrashRecoveryController = (
   let lastCrashAt = 0;
   let lastCrashMessage = '';
   let lastCrashedCode: string | null = null;
+  let recoveredSinceLastCrash = false;
 
   const cancelAutoRecover = () => {
     window.clearTimeout(autoRecoverTimer);
@@ -83,6 +84,7 @@ export const createCrashRecoveryController = (
     recoveryPending = false;
     recoveryAttempt = 0;
     lastCrashedCode = null;
+    recoveredSinceLastCrash = false;
     if (crashEl) crashEl.hidden = true;
   };
 
@@ -96,6 +98,7 @@ export const createCrashRecoveryController = (
       lastCrashAt,
       message,
       sameCodeAsLastCrash,
+      recoveredSinceLastCrash,
     });
     if (decision === 'ignore') return;
 
@@ -103,6 +106,7 @@ export const createCrashRecoveryController = (
     lastCrashAt = now;
     lastCrashMessage = message;
     lastCrashedCode = currentCode;
+    recoveredSinceLastCrash = false;
     cancelAutoRecover();
     recoveryPending = true;
     recoveryAttempt = 0;
@@ -221,6 +225,7 @@ export const createCrashRecoveryController = (
       if (!recoveryPending) return;
       recoveryPending = false;
       recoveryAttempt = 0;
+      recoveredSinceLastCrash = true;
       if (crashEl) crashEl.hidden = true;
       if (crashRestartEl) crashRestartEl.disabled = false;
       log(t.logRecovered);
@@ -246,6 +251,7 @@ export const createCrashRecoveryController = (
     prepareManualRestart: () => {
       cancelAutoRecover();
       recoveryPending = false;
+      recoveredSinceLastCrash = false;
       if (crashEl) crashEl.hidden = true;
     },
     dispose: () => {
