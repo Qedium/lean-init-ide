@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createLazyStreamOps,
   mountLazyMemfsFile,
+  OPFS_READ_CHUNK_BYTES,
   openOpfsSyncReader,
   readSegments,
   type LazyFsApi,
@@ -239,5 +240,30 @@ describe('lazy-memfs', () => {
     // 无 OPFS 时明确抛错以便上层捕获。
     vi.stubGlobal('navigator', {});
     await expect(openOpfsSyncReader('wasm64', 'a.bin')).rejects.toThrow(/OPFS getDirectory/);
+  });
+
+  it('单段读取超过 64 MiB 时拆成多个底层 read，避免一次性大缓冲', () => {
+    const total = OPFS_READ_CHUNK_BYTES + 1;
+    const data = new Uint8Array(total);
+    data[0] = 1;
+    data[total - 1] = 7;
+    const sizes: number[] = [];
+    const reader: SyncPackReader = {
+      read(buffer, options) {
+        sizes.push(buffer.byteLength);
+        const at = options?.at ?? 0;
+        const count = Math.min(buffer.byteLength, total - at);
+        if (count > 0) buffer.set(data.subarray(at, at + count), 0);
+        return count;
+      },
+      close() {},
+    };
+    const out = new Uint8Array(total);
+    expect(readSegments([{ reader, fileOffset: 0, byteLength: total }], 0, out, 0, total)).toBe(
+      total,
+    );
+    expect(sizes).toEqual([OPFS_READ_CHUNK_BYTES, 1]);
+    expect(out[0]).toBe(1);
+    expect(out[total - 1]).toBe(7);
   });
 });
