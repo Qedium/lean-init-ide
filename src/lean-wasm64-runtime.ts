@@ -17,6 +17,7 @@ import {
   type RuntimeAsset,
   type RuntimeManifest,
 } from './asset-sources.mjs';
+import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { readSourcePreference } from './asset-source';
 import {
   openOpfsPackStore,
@@ -115,6 +116,7 @@ export type LoadWasm64Options = {
   readonly extensions?: readonly string[];
   readonly fetchImpl?: typeof fetch;
   readonly createZstd?: () => Promise<ZstdDecoder>;
+  readonly createAssetLoaderPool?: () => AssetLoaderPool;
   readonly opfsStorage?: OpfsStorageLike;
   readonly onStage?: (stage: string) => void;
   readonly concurrency?: number;
@@ -254,6 +256,11 @@ const share = (bytes: Uint8Array): Uint8Array => {
   return shared;
 };
 
+const transferableBuffer = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? (bytes.buffer as ArrayBuffer)
+    : (bytes.slice().buffer as ArrayBuffer);
+
 export const loadWasm64Runtime = async (
   options: LoadWasm64Options = {},
 ): Promise<LoadedWasm64Runtime> => {
@@ -290,6 +297,19 @@ export const loadWasm64Runtime = async (
   const domestic = await resolveWasm64Domestic();
   let zstdPromise: Promise<ZstdDecoder> | undefined;
   const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (options.createZstd ?? defaultZstd)());
+  // 浏览器默认把 Init 资产的 zstd 解压、SHA-256 与 OPFS 同步写入下沉到 2-Worker 池；
+  // 注入 createZstd / opfsStorage 时保留当前上下文路径，确保测试可控。
+  let workerPool: AssetLoaderPool | null = null;
+  if (
+    options.createAssetLoaderPool ||
+    (!options.createZstd && !options.opfsStorage && typeof Worker === 'function')
+  ) {
+    try {
+      workerPool = (options.createAssetLoaderPool ?? createAssetLoaderPool)();
+    } catch {
+      workerPool = null;
+    }
+  }
 
   const verifyDelivered = async (asset: Wasm64Asset, bytes: Uint8Array): Promise<boolean> =>
     bytes.byteLength === asset.bytes && (await sha256Of(bytes)) === asset.sha256;
@@ -423,7 +443,25 @@ export const loadWasm64Runtime = async (
       }
 
       const canCacheRaw = Boolean(cache && rawKey && rawBytes !== undefined);
-      const bytes = await download(asset, canCacheRaw);
+      let bytes: Uint8Array;
+      if (asset.encoding === 'zstd' && workerPool) {
+        if (rawBytes === undefined || rawHash === undefined) {
+          throw new Error(`wasm64 资产 ${asset.name} 缺少解压回执`);
+        }
+        options.onStage?.(asset.name);
+        const compressed = await fetchVerifiedAsset(asset, canCacheRaw);
+        const decoded = await workerPool.decode({
+          compressed: transferableBuffer(compressed),
+          expectedBytes: rawBytes,
+          expectedSha256: rawHash,
+          logicalName: asset.name,
+          opfsNamespace: null,
+        });
+        if (!decoded.raw) throw new Error(`wasm64 资产 ${asset.name} 解压结果缺失`);
+        bytes = new Uint8Array(decoded.raw);
+      } else {
+        bytes = await download(asset, canCacheRaw);
+      }
       options.onStage?.('compile');
       if (canCacheRaw) {
         try {
@@ -480,6 +518,24 @@ export const loadWasm64Runtime = async (
           return;
         }
       }
+      if (asset.encoding === 'zstd' && workerPool && hasReceipt) {
+        options.onStage?.(asset.name);
+        const compressed = await fetchVerifiedAsset(asset, Boolean(opfsStore));
+        const decoded = await workerPool.decode({
+          compressed: transferableBuffer(compressed),
+          expectedBytes: asset.uncompressedBytes!,
+          expectedSha256: asset.uncompressedSha256!,
+          logicalName,
+          opfsNamespace: opfsStore?.dir ?? null,
+        });
+        if (decoded.pack) {
+          opfsPacks[logicalName] = decoded.pack;
+          return;
+        }
+        if (!decoded.raw) throw new Error(`wasm64 资产 ${asset.name} 解压结果缺失`);
+        library[logicalName] = share(new Uint8Array(decoded.raw));
+        return;
+      }
       const bytes = await download(asset, Boolean(opfsStore && hasReceipt));
       if (opfsStore && asset.uncompressedSha256 !== undefined) {
         try {
@@ -520,6 +576,7 @@ export const loadWasm64Runtime = async (
     for (const key of Object.keys(library)) delete library[key];
     throw error;
   } finally {
+    workerPool?.dispose();
     zstdPromise = undefined;
   }
 

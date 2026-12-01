@@ -12,6 +12,12 @@ export type SyncPackReader = {
   close: () => void;
 };
 
+export type SyncPackAccessHandle = SyncPackReader & {
+  truncate?: (size: number) => void;
+  write?: (data: BufferSource, options?: { at?: number }) => number;
+  flush?: () => void;
+};
+
 export type OpfsPackRef = {
   readonly __opfsPack: true;
   readonly dir: string;
@@ -30,7 +36,7 @@ export type OpfsFileHandle = {
   createWritable?: () => Promise<OpfsWritable>;
   createSyncAccessHandle?: (options?: {
     mode?: 'read-only' | 'readwrite';
-  }) => Promise<SyncPackReader>;
+  }) => Promise<SyncPackAccessHandle>;
 };
 
 export type OpfsDirectoryHandle = {
@@ -91,7 +97,9 @@ export const openOpfsPackStore = async (
   if (
     storage === undefined &&
     (typeof FileSystemFileHandle === 'undefined' ||
-      typeof FileSystemFileHandle.prototype?.createWritable !== 'function')
+      (typeof FileSystemFileHandle.prototype?.createWritable !== 'function' &&
+        typeof (FileSystemFileHandle.prototype as unknown as { createSyncAccessHandle?: unknown })
+          ?.createSyncAccessHandle !== 'function'))
   ) {
     return null;
   }
@@ -124,15 +132,43 @@ export const openOpfsPackStore = async (
     async write(logicalName, sha256, bytes) {
       const fileName = opfsPackFileName(logicalName, sha256);
       const handle = await dirHandle.getFileHandle(fileName, { create: true });
+      // Dedicated Worker 与 WritableStream 均拒绝 SharedArrayBuffer 视图；若是共享视图先做一次隔离拷贝。
+      const payload = (
+        typeof SharedArrayBuffer === 'function' && bytes.buffer instanceof SharedArrayBuffer
+          ? new Uint8Array(bytes)
+          : bytes
+      ) as Uint8Array<ArrayBuffer>;
+
+      // Dedicated Worker 优先使用 SyncAccessHandle 原地同步写，绕开 Chrome createWritable 的临时 swap 拷贝。
+      if (typeof handle.createSyncAccessHandle === 'function') {
+        const sync = await handle.createSyncAccessHandle();
+        if (typeof sync.write === 'function' && typeof sync.truncate === 'function') {
+          try {
+            sync.truncate(0);
+            let offset = 0;
+            while (offset < payload.byteLength) {
+              const written = sync.write(payload.subarray(offset), { at: offset });
+              if (written <= 0) {
+                throw new Error('OPFS sync write returned 0 bytes.');
+              }
+              offset += written;
+            }
+            sync.flush?.();
+          } catch (error) {
+            sync.close();
+            await dirHandle.removeEntry(fileName).catch(() => undefined);
+            throw error;
+          }
+          sync.close();
+          return { __opfsPack: true, dir: namespace, fileName, bytes: bytes.byteLength };
+        }
+        sync.close();
+      }
+
       if (typeof handle.createWritable !== 'function') {
         throw new Error('OPFS createWritable is unavailable.');
       }
       const writable = await handle.createWritable();
-      // WritableStream.write 拒绝 SharedArrayBuffer 视图；若是共享视图先做一次隔离拷贝。
-      const payload =
-        typeof SharedArrayBuffer === 'function' && bytes.buffer instanceof SharedArrayBuffer
-          ? new Uint8Array(bytes)
-          : bytes;
       try {
         await writable.write(payload as unknown as BufferSource);
         await writable.close();

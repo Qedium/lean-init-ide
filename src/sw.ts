@@ -89,9 +89,15 @@ const MAX_SPLIT_DEPTH = 2;
 
 /**
  * 跨源 Range 能力按 origin 缓存：魔搭入口统一 302 到同一组 LFS CDN，
- * 一次 1 字节探测即可判断是否能用并发分片。失败不缓存，下次换源/重试再探。
+ * 一次 1 字节探测即可判断是否能用并发分片。失败结果缓存 5 分钟（避免其余 6–9 个分片
+ * 重复撞超时/403 预检），仅在 TTL 到期或用户切换下载源时重新探测。
  */
-const crossOriginRanges = new Map<string, Promise<boolean>>();
+const RANGE_PROBE_FAILURE_TTL_MS = 5 * 60_000;
+type RangeProbeEntry = {
+  readonly promise: Promise<boolean>;
+  failedUntil?: number;
+};
+const crossOriginRanges = new Map<string, RangeProbeEntry>();
 
 const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
   let origin: string;
@@ -100,20 +106,26 @@ const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
   } catch {
     return Promise.resolve(false);
   }
-  const cached = crossOriginRanges.get(origin);
-  if (cached) return cached;
-  const pending = probeRangeSupport(url).then(
-    (supported) => {
-      if (!supported) crossOriginRanges.delete(origin);
-      return supported;
-    },
-    () => {
-      crossOriginRanges.delete(origin);
-      return false;
-    },
-  );
-  crossOriginRanges.set(origin, pending);
-  return pending;
+  const existing = crossOriginRanges.get(origin);
+  if (existing) {
+    if (existing.failedUntil === undefined) return existing.promise;
+    if (Date.now() < existing.failedUntil) return existing.promise;
+    crossOriginRanges.delete(origin);
+  }
+  const entry: RangeProbeEntry = {
+    promise: probeRangeSupport(url).then(
+      (supported) => {
+        if (!supported) entry.failedUntil = Date.now() + RANGE_PROBE_FAILURE_TTL_MS;
+        return supported;
+      },
+      () => {
+        entry.failedUntil = Date.now() + RANGE_PROBE_FAILURE_TTL_MS;
+        return false;
+      },
+    ),
+  };
+  crossOriginRanges.set(origin, entry);
+  return entry.promise;
 };
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
@@ -153,6 +165,7 @@ sw.addEventListener('message', (event) => {
   if (data?.type !== 'lean-source-mode') return;
   const next = typeof data.mode === 'string' ? data.mode : null;
   forcedMode = isSourceMode(next) ? next : null;
+  crossOriginRanges.clear();
 });
 
 sw.addEventListener('fetch', (event) => {

@@ -937,4 +937,114 @@ describe('loadWasm64Runtime', () => {
       });
     }
   });
+
+  it('B2：wasm64 Init 的 zstd 解压、SHA-256 与 OPFS 落盘通过 createAssetLoaderPool 下沉并完整释放池', async () => {
+    const glue = new TextEncoder().encode('export default () => ({});');
+    const wasmZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 10]);
+    const wasmRaw = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+    const index = new TextEncoder().encode(JSON.stringify({ chunks: [], files: [] }));
+    const packOpfsZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 11]);
+    const packOpfsRaw = new Uint8Array([1, 2, 3]);
+    const packSabZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 12]);
+    const packSabRaw = new Uint8Array([4, 5, 6, 7]);
+
+    const manifest: Wasm64Manifest = {
+      cacheKey: 'b2-w64-pool',
+      leanVersion: '4.36.0',
+      runtime: 'test',
+      assets: [
+        {
+          name: WASM64_GLUE,
+          key: `x/${WASM64_GLUE}`,
+          bytes: glue.byteLength,
+          sha256: await sha256Hex(glue),
+        },
+        {
+          name: WASM64_WASM,
+          key: `x/${WASM64_WASM}`,
+          bytes: wasmZst.byteLength,
+          sha256: await sha256Hex(wasmZst),
+          encoding: 'zstd',
+          uncompressedBytes: wasmRaw.byteLength,
+          uncompressedSha256: await sha256Hex(wasmRaw),
+        },
+        {
+          name: WASM64_INDEX,
+          key: `x/${WASM64_INDEX}`,
+          bytes: index.byteLength,
+          sha256: await sha256Hex(index),
+        },
+        {
+          name: 'lean-init-64-00.pack.zst.bin',
+          key: 'x/lean-init-64-00.pack.zst.bin',
+          bytes: packOpfsZst.byteLength,
+          sha256: await sha256Hex(packOpfsZst),
+          encoding: 'zstd',
+          uncompressedBytes: packOpfsRaw.byteLength,
+          uncompressedSha256: await sha256Hex(packOpfsRaw),
+        },
+        {
+          name: 'lean-init-64-01.pack.zst.bin',
+          key: 'x/lean-init-64-01.pack.zst.bin',
+          bytes: packSabZst.byteLength,
+          sha256: await sha256Hex(packSabZst),
+          encoding: 'zstd',
+          uncompressedBytes: packSabRaw.byteLength,
+          uncompressedSha256: await sha256Hex(packSabRaw),
+        },
+      ],
+    };
+
+    const jobs: Array<{ logicalName: string; opfsNamespace: string | null }> = [];
+    const poolDispose = vi.fn();
+    const compileSpy = vi.spyOn(WebAssembly, 'compile').mockResolvedValue(fakeModule);
+
+    const runtime = await loadWasm64Runtime({
+      manifest,
+      fetchImpl: (async (input: unknown) => {
+        const name = String(input).split('/').pop()?.split('?')[0] ?? '';
+        if (name === WASM64_GLUE) return new Response(glue, { status: 200 });
+        if (name === WASM64_WASM) return new Response(wasmZst, { status: 200 });
+        if (name === WASM64_INDEX) return new Response(index, { status: 200 });
+        if (name === 'lean-init-64-00.pack.zst.bin')
+          return new Response(packOpfsZst, { status: 200 });
+        if (name === 'lean-init-64-01.pack.zst.bin')
+          return new Response(packSabZst, { status: 200 });
+        return new Response('missing', { status: 404 });
+      }) as typeof fetch,
+      createAssetLoaderPool: () => ({
+        decode: async (job) => {
+          jobs.push({ logicalName: job.logicalName, opfsNamespace: job.opfsNamespace });
+          if (job.logicalName === WASM64_WASM) {
+            return { raw: wasmRaw.slice().buffer };
+          }
+          if (job.logicalName === 'lean-init-64-00.pack') {
+            return {
+              pack: {
+                __opfsPack: true,
+                dir: 'wasm64-b2-w64-pool',
+                fileName: 'lean-init-64-00.pack.bin',
+                bytes: packOpfsRaw.byteLength,
+              },
+            };
+          }
+          return { raw: packSabRaw.slice().buffer, writeError: 'quota exceeded' };
+        },
+        dispose: poolDispose,
+      }),
+    });
+
+    expect(poolDispose).toHaveBeenCalledTimes(1);
+    expect(jobs.map((j) => j.logicalName).sort()).toEqual([
+      'lean-init-64-00.pack',
+      'lean-init-64-01.pack',
+      WASM64_WASM,
+    ]);
+    expect(compileSpy).toHaveBeenCalledTimes(1);
+    expect(runtime.opfsPacks?.['lean-init-64-00.pack']?.bytes).toBe(packOpfsRaw.byteLength);
+    expect(runtime.library['lean-init-64-00.pack']).toBeUndefined();
+    expect(runtime.library['lean-init-64-01.pack']).toEqual(packSabRaw);
+    expect(runtime.library['lean-init-64-01.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
+    runtime.dispose();
+  });
 });
