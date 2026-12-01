@@ -793,4 +793,134 @@ describe('loadWasm64Runtime', () => {
     expect(fallback.library['lean-init-64-00.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
     fallback.dispose();
   });
+
+  const makeUncachedStorage = (): OpfsStorageLike => {
+    const dirHandle = {
+      getDirectoryHandle: async () => {
+        throw new Error('unused');
+      },
+      getFileHandle: async () => {
+        throw new DOMException('Not found', 'NotFoundError');
+      },
+      removeEntry: async () => {},
+    };
+    const packRoot = {
+      getDirectoryHandle: async () => dirHandle,
+      getFileHandle: async () => {
+        throw new DOMException('Not found', 'NotFoundError');
+      },
+      removeEntry: async () => {},
+    };
+    const root = {
+      getDirectoryHandle: async () => packRoot,
+      getFileHandle: async () => {
+        throw new DOMException('Not found', 'NotFoundError');
+      },
+      removeEntry: async () => {},
+    };
+    return { getDirectory: async () => root };
+  };
+
+  const prefetchManifest = async () => {
+    const glue = new TextEncoder().encode('export default () => ({});');
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d]);
+    const index = new TextEncoder().encode(JSON.stringify({ chunks: [], files: [] }));
+    const packZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 7]);
+    const packRaw = new Uint8Array([10, 20, 30, 40]);
+    const prefix = 'wasm-lean4/4.36.0-rc2-wasm64';
+    const manifest: Wasm64Manifest = {
+      cacheKey: 'prefetch-test',
+      leanVersion: '4.36.0',
+      runtime: 'test',
+      assets: [
+        {
+          name: WASM64_GLUE,
+          key: `${prefix}/${WASM64_GLUE}`,
+          bytes: glue.byteLength,
+          sha256: await sha256Hex(glue),
+        },
+        {
+          name: WASM64_WASM,
+          key: `${prefix}/${WASM64_WASM}`,
+          bytes: wasm.byteLength,
+          sha256: await sha256Hex(wasm),
+        },
+        {
+          name: WASM64_INDEX,
+          key: `${prefix}/${WASM64_INDEX}`,
+          bytes: index.byteLength,
+          sha256: await sha256Hex(index),
+        },
+        {
+          name: 'lean-init-64-00.pack.zst.bin',
+          key: `${prefix}/lean-init-64-00.pack.zst.bin`,
+          bytes: packZst.byteLength,
+          sha256: await sha256Hex(packZst),
+          encoding: 'zstd',
+          uncompressedBytes: packRaw.byteLength,
+          uncompressedSha256: await sha256Hex(packRaw),
+        },
+      ],
+    };
+    const requests: string[] = [];
+    const fetchImpl = (async (input: unknown) => {
+      const url = String(input);
+      requests.push(url);
+      const name = url.split('/').pop()?.split('?')[0] ?? '';
+      if (name === WASM64_GLUE) return new Response(glue, { status: 200 });
+      if (name === WASM64_WASM) return new Response(wasm, { status: 200 });
+      if (name === WASM64_INDEX) return new Response(index, { status: 200 });
+      if (name === 'lean-init-64-00.pack.zst.bin') return new Response(packZst, { status: 200 });
+      return new Response('missing', { status: 404 });
+    }) as typeof fetch;
+    return { manifest, requests, fetchImpl, packZst, packRaw };
+  };
+
+  it('OPFS 未命中时交给短生命周期预取 Worker，主线程不再重复下载大包', async () => {
+    const { manifest, requests, fetchImpl, packRaw } = await prefetchManifest();
+    const calls: Array<readonly { logicalName: string }[]> = [];
+    const ref = {
+      __opfsPack: true as const,
+      dir: 'wasm64-prefetch-test',
+      fileName: 'pack.bin',
+      bytes: packRaw.byteLength,
+    };
+
+    const runtime = await loadWasm64Runtime({
+      manifest,
+      fetchImpl,
+      opfsStorage: makeUncachedStorage(),
+      prefetch: async (packs) => {
+        calls.push(packs);
+        return { refs: { 'lean-init-64-00.pack': ref }, failed: {} };
+      },
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]?.logicalName).toBe('lean-init-64-00.pack');
+    expect(runtime.opfsPacks?.['lean-init-64-00.pack']).toEqual(ref);
+    expect(runtime.library['lean-init-64-00.pack']).toBeUndefined();
+    // 大包完全由预取 Worker 负责，主线程不应再请求它。
+    expect(requests.some((url) => url.includes('lean-init-64-00.pack'))).toBe(false);
+    runtime.dispose();
+  });
+
+  it('预取 Worker 失败时回退主线程下载；OPFS 写入不可用时退回 SAB 且不阻断启动', async () => {
+    const { manifest, requests, fetchImpl, packRaw } = await prefetchManifest();
+    const runtime = await loadWasm64Runtime({
+      manifest,
+      fetchImpl,
+      opfsStorage: makeUncachedStorage(),
+      prefetch: async () => {
+        throw new Error('prefetch worker crashed');
+      },
+      createZstd: async () => ({ decode: () => packRaw }),
+    });
+
+    expect(requests.some((url) => url.includes('lean-init-64-00.pack'))).toBe(true);
+    expect(runtime.opfsPacks).toBeUndefined();
+    expect(runtime.library['lean-init-64-00.pack']).toEqual(packRaw);
+    expect(runtime.library['lean-init-64-00.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
+    runtime.dispose();
+  });
 });

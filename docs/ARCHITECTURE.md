@@ -89,6 +89,8 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 - wasm64 默认加载 Init，支持按需挂载 `Std / Lean` 与 `Mathlib` 教学子集扩展（实际模块与缺口见 [Mathlib 教学子集支持表](MATHLIB-SUBSET.md)）；需要 `Batteries` 的课程（wasm64 暂未提供 Batteries 包）会自动回退 wasm32。
 - wasm64 使用独立的内存护栏档位：Std + Mathlib 基线约 1.9 GiB，因此软/硬阈值提高到 90% / 97%，且空闲后延迟 30s 才软回收，避免刚停手就重建 Worker、重新解压挂载。
 - wasm64 扩展包优先落 OPFS 供 Worker 懒读；遇到无痕模式 / 存储配额不足（QuotaExceededError）时停止预落盘，由 Worker 纯内存流式挂载，不再阻断加载。
+- `src/wasm64-prefetch-worker.ts` 是短生命周期预取 Worker：只负责 wasm64 大包「下载分片 → 校验 SHA-256 → 解压 → 写 `<name>.partial` → 读回校验 → 原子重命名」，完成后主线程立即 `terminate()` 释放解压临时堆；主 Worker 通过 `SyncAccessHandle` 按 64 MiB 分片懒读 OPFS。宿主不支持 Worker / SyncAccessHandle 或配额预检不足时，自动回退原有主线程加载路径。
+- OPFS 已接管的大包不再读写 `wasm-idle-assets-v1:wasm64:*` 缓存，Service Worker 也只组装网络响应、不写 CacheStorage，避免同一份数百 MB 资产双份占盘。
 
 ## 目录结构
 

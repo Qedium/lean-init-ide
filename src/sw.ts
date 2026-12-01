@@ -65,6 +65,13 @@ const RANGE_ASSETS = buildRangeAssets(manifest);
 const WASM64_PREFIX = '/wasm-lean4-64/';
 const RANGE_ASSETS_64 = buildRangeAssets(wasm64Manifest);
 
+/**
+ * 缓存策略（防止与 OPFS 双重占盘）：Service Worker 只负责把远程分片组装成
+ * 同源响应，绝不把任何运行时资产写入 CacheStorage。wasm64 大包由页面侧解压后
+ * 单独持久化到 OPFS（`lean-packs-v1/wasm64-*`），页面在 OPFS 命中时也不再请求
+ * `/wasm-lean4-64/`，因此同一份数百 MB 资产只落一份盘。
+ */
+
 const sumBytes = (assets: Map<string, RangeAsset>): number =>
   [...assets.values()].reduce((sum, asset) => sum + asset.bytes, 0);
 

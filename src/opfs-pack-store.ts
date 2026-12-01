@@ -12,6 +12,12 @@ export type SyncPackReader = {
   close: () => void;
 };
 
+/** 预取 Worker 的同步读写句柄：写入 `.partial` 后再读回校验，最后原子重命名。 */
+export type SyncPackWriter = SyncPackReader & {
+  write: (buffer: Uint8Array, options?: { at?: number }) => number;
+  flush?: () => void;
+};
+
 export type OpfsPackRef = {
   readonly __opfsPack: true;
   readonly dir: string;
@@ -31,6 +37,8 @@ export type OpfsFileHandle = {
   createSyncAccessHandle?: (options?: {
     mode?: 'read-only' | 'readwrite';
   }) => Promise<SyncPackReader>;
+  /** OPFS 原子重命名（Chrome 支持）；缺失时预取 Worker 走「复制后删除」降级。 */
+  move?: (name: string) => Promise<void>;
 };
 
 export type OpfsDirectoryHandle = {
@@ -45,6 +53,8 @@ export type OpfsDirectoryHandle = {
 
 export type OpfsStorageLike = {
   getDirectory?: () => Promise<OpfsDirectoryHandle>;
+  /** 写入前做配额预检；缺失时跳过预检，直接尝试写入。 */
+  estimate?: () => Promise<{ quota?: number; usage?: number } | undefined>;
 };
 
 export type OpfsPackStore = {

@@ -49,6 +49,11 @@ export type LazyFsApi = {
 
 const EMPTY_BYTES = new Uint8Array(0);
 const SCRATCH_CHUNK_BYTES = 256 * 1024;
+/**
+ * 主 Worker 按固定 64 MiB 分片从 OPFS 读取：即便上层请求整段 `.olean`，
+ * 单次 `SyncAccessHandle.read` 也不会一次申请超大 JS 中间缓冲。
+ */
+export const OPFS_READ_CHUNK_BYTES = 64 * 1024 * 1024;
 const RETRY_DELAYS_MS = [20, 40, 80, 160, 320] as const;
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -83,7 +88,8 @@ const readExactFromSegment = (
 
   let done = 0;
   while (done < byteLength) {
-    const read = reader.read(dest.subarray(destOffset + done, destOffset + byteLength), {
+    const chunkLength = Math.min(byteLength - done, OPFS_READ_CHUNK_BYTES);
+    const read = reader.read(dest.subarray(destOffset + done, destOffset + done + chunkLength), {
       at: fileAt + done,
     });
     if (read <= 0) break;
@@ -155,8 +161,10 @@ export const createLazyStreamOps = (baseOps: LazyMemfsStreamOps): LazyMemfsStrea
             const available = Math.max(0, stream.node.usedBytes - position);
             const actual = Math.min(available, length);
             const temp = new Uint8Array(actual);
-            if (actual > 0) {
-              readSegments(segments, position, temp, 0, actual);
+            // 按 64 MiB 分片读取，限制单次底层 read 的中间缓冲大小。
+            for (let offset = 0; offset < actual; offset += OPFS_READ_CHUNK_BYTES) {
+              const chunkLength = Math.min(OPFS_READ_CHUNK_BYTES, actual - offset);
+              readSegments(segments, position + offset, temp, offset, chunkLength);
             }
             stream.node.contents = temp;
             try {

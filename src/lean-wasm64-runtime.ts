@@ -19,6 +19,8 @@ import {
 } from './asset-sources.mjs';
 import { readSourcePreference } from './asset-source';
 import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
+import type { PrefetchPack } from './wasm64-prefetch-core';
+import { createWasm64PrefetchRunner, type PrefetchRunner } from './wasm64-prefetch';
 
 export type Wasm64Asset = {
   readonly name: string;
@@ -111,6 +113,11 @@ export type LoadWasm64Options = {
   readonly fetchImpl?: typeof fetch;
   readonly createZstd?: () => Promise<ZstdDecoder>;
   readonly opfsStorage?: OpfsStorageLike;
+  /**
+   * 测试注入：替换短生命周期预取 Worker；`null` 强制关闭预取、走原有主线程路径。
+   * 未提供时按宿主能力自动创建（无 Worker / 无 OPFS 时自动关闭）。
+   */
+  readonly prefetch?: PrefetchRunner | null;
   readonly onStage?: (stage: string) => void;
   readonly concurrency?: number;
   /** 单个资产单个源的下载预算；超时后中止并尝试下一个源。 */
@@ -250,6 +257,12 @@ export const loadWasm64Runtime = async (
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(manifest.cacheKey);
   const opfsStore = await openOpfsPackStore(`wasm64-${manifest.cacheKey}`, options.opfsStorage);
+  const prefetch =
+    options.prefetch !== undefined
+      ? options.prefetch
+      : opfsStore
+        ? createWasm64PrefetchRunner(opfsStore.dir)
+        : null;
   const domestic = await resolveWasm64Domestic();
   let zstdPromise: Promise<ZstdDecoder> | undefined;
   const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (options.createZstd ?? defaultZstd)());
@@ -262,7 +275,9 @@ export const loadWasm64Runtime = async (
     skipCachePut: boolean,
   ): Promise<Uint8Array> => {
     const cdnUrl = wasm64CdnUrl(manifest, asset);
-    if (cache) {
+    // OPFS 已接管的大包不再读写 CacheStorage：同一份数百 MB 资产只落一份盘。
+    const useRuntimeCache = Boolean(cache) && !skipCachePut;
+    if (cache && useRuntimeCache) {
       try {
         const hit = await cache.match(cdnUrl);
         if (hit) {
@@ -305,7 +320,7 @@ export const loadWasm64Runtime = async (
           continue;
         }
         // 已确定会解压写入 OPFS 的 pack 不再重复写入 CacheStorage，避免双倍磁盘配额消耗。
-        if (cache && !skipCachePut) {
+        if (cache && useRuntimeCache) {
           try {
             await cache.put(
               cdnUrl,
@@ -360,6 +375,47 @@ export const loadWasm64Runtime = async (
   const library: Record<string, Uint8Array> = {};
   const opfsPacks: Record<string, OpfsPackRef> = {};
 
+  /**
+   * 与主下载队列并行：短生命周期 Worker 只负责大包（下载 → 解压 → 写 `.partial` → 校验 → 重命名），
+   * wasm / glue / index 仍在主线程处理。Worker 不可用、超时或配额不足时静默保持未命中，
+   * 由 `processAsset` 逐包回退到原有内存路径。
+   */
+  const prefetchPromise: Promise<void> = (async () => {
+    if (!opfsStore) return;
+    const pending: PrefetchPack[] = [];
+    for (const asset of allAssets) {
+      if (!asset.name.endsWith('.pack.zst.bin')) continue;
+      if (asset.uncompressedBytes === undefined || asset.uncompressedSha256 === undefined) continue;
+      const logicalName = asset.name.replace(/\.zst\.bin$/, '');
+      const hit = await opfsStore.has(
+        logicalName,
+        asset.uncompressedSha256,
+        asset.uncompressedBytes,
+      );
+      if (hit) {
+        opfsPacks[logicalName] = hit;
+        continue;
+      }
+      if (!prefetch) continue;
+      pending.push({
+        name: asset.name,
+        logicalName,
+        urls: wasm64CandidateUrls(manifest, asset, domestic),
+        bytes: asset.bytes,
+        sha256: asset.sha256,
+        uncompressedBytes: asset.uncompressedBytes,
+        uncompressedSha256: asset.uncompressedSha256,
+      });
+    }
+    if (pending.length === 0 || !prefetch) return;
+    try {
+      const outcome = await prefetch(pending);
+      Object.assign(opfsPacks, outcome.refs);
+    } catch {
+      // 预取 Worker 失败不阻断启动：未命中的包走 processAsset 的主线程回退路径。
+    }
+  })();
+
   const processAsset = async (asset: Wasm64Asset): Promise<void> => {
     if (asset.name === WASM64_WASM) {
       const bytes = await download(asset, false);
@@ -381,14 +437,11 @@ export const loadWasm64Runtime = async (
       const hasReceipt =
         asset.uncompressedBytes !== undefined && asset.uncompressedSha256 !== undefined;
       if (opfsStore && hasReceipt) {
-        const hit = await opfsStore.has(
-          logicalName,
-          asset.uncompressedSha256!,
-          asset.uncompressedBytes!,
-        );
-        if (hit) {
+        await prefetchPromise;
+        if (opfsPacks[logicalName]) {
           options.onStage?.(asset.name);
-          opfsPacks[logicalName] = hit;
+          // OPFS 已接管该大包：删除历史遗留的 CacheStorage 压缩副本，避免双份占盘。
+          void cache?.delete(wasm64CdnUrl(manifest, asset)).catch(() => undefined);
           return;
         }
       }

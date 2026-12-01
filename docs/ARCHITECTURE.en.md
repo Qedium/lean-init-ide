@@ -118,6 +118,14 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 - wasm64 extension packs prefer OPFS so Workers can lazily read them; on incognito mode / exhausted
   storage quota (`QuotaExceededError`) the pre-write stops and Workers mount them purely in memory
   instead of failing the load.
+- `src/wasm64-prefetch-worker.ts` is a short-lived prefetch Worker for large wasm64 packs: it downloads
+  shards, verifies SHA-256, decompresses, writes `<name>.partial`, reads back for verification, then
+  atomically renames. The main thread calls `terminate()` immediately afterwards to release the decode
+  heap; the main Worker lazily reads OPFS through `SyncAccessHandle` in 64 MiB slices. If the host lacks
+  Worker / SyncAccessHandle or fails the quota pre-check, loading falls back to the original main-thread path.
+- Packs already owned by OPFS no longer read or write the `wasm-idle-assets-v1:wasm64:*` cache, and the
+  Service Worker only assembles network responses without writing CacheStorage, so the same hundreds of
+  MiB are never stored twice.
 
 ## Directory layout
 
