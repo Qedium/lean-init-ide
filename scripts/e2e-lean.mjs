@@ -31,6 +31,126 @@ const waitForGateway = async () => {
 const badLogPattern =
   /分片回退|Failed to fetch|运行时错误|Runtime error|RuntimeError|pthread failed|InvalidStateError|access handle was already closed/i;
 
+const measureMemoryBytes = async (page) => {
+  try {
+    return await page.evaluate(async () => {
+      if (typeof performance.measureUserAgentSpecificMemory !== 'function') return null;
+      const result = await performance.measureUserAgentSpecificMemory();
+      return result.bytes;
+    });
+  } catch {
+    return null;
+  }
+};
+
+/** 汇总 OPFS 中 wasm64 包的落盘体积，用于确认「只落一份盘」。 */
+const readOpfsStats = async (page) =>
+  page.evaluate(async () => {
+    try {
+      const root = await navigator.storage.getDirectory();
+      const packs = await root.getDirectoryHandle('lean-packs-v1');
+      const dirs = [];
+      for await (const [name, handle] of packs.entries()) {
+        if (handle.kind !== 'directory' || !name.startsWith('wasm64')) continue;
+        let files = 0;
+        let bytes = 0;
+        let partials = 0;
+        for await (const [fileName, fileHandle] of handle.entries()) {
+          if (fileHandle.kind !== 'file') continue;
+          files += 1;
+          if (fileName.endsWith('.partial')) partials += 1;
+          bytes += (await fileHandle.getFile()).size;
+        }
+        dirs.push({ name, files, bytes, partials });
+      }
+      const estimate = await navigator.storage.estimate?.();
+      return { dirs, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null };
+    } catch (error) {
+      return { dirs: [], error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+/** 统计 CacheStorage 中残留的压缩大包数量，防止与 OPFS 双份占盘。 */
+const readCacheStats = async (page) =>
+  page.evaluate(async () => {
+    const names = await globalThis.caches.keys();
+    const packEntries = [];
+    for (const name of names) {
+      const cache = await globalThis.caches.open(name);
+      for (const request of await cache.keys()) {
+        if (!/\.pack\.zst\.bin$/.test(new URL(request.url).pathname)) continue;
+        const response = await cache.match(request);
+        packEntries.push({
+          cache: name,
+          url: new URL(request.url).pathname,
+          bytes: Number(response?.headers.get('content-length') ?? 0),
+        });
+      }
+    }
+    return { names, packEntries };
+  });
+
+const switchToWasm64 = async (page) => {
+  // 面板水合前点击会丢失（监听器尚未挂上），因此反复尝试直到架构真的切换成功。
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const outcome = await page.evaluate(() => {
+      const button = globalThis.document.querySelector('[data-runtime-arch="wasm64"]');
+      if (!button) return 'missing';
+      if (button.getAttribute('aria-checked') === 'true') return 'active';
+      if (button.disabled) return 'disabled';
+      button.click();
+      return 'clicked';
+    });
+    if (outcome === 'active') return;
+    await page.waitForTimeout(500);
+  }
+  throw new Error('wasm64 架构切换失败：按钮缺失/不可用（未发布或浏览器不支持）或点击无响应');
+};
+
+const waitForInitialize = async (page, label) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(500);
+    const snapshot = await page.evaluate(() => ({
+      state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
+      status: globalThis.document.querySelector('[data-role="status"]')?.textContent ?? '',
+      log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
+    }));
+    if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
+      throw new Error(
+        `wasm64 ${label}失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
+      );
+    }
+    if (snapshot.state === 'ready' && snapshot.log.includes('initialize 完成')) {
+      return snapshot.status;
+    }
+  }
+  throw new Error(`wasm64 ${label}超时`);
+};
+
+/** 热启动：OPFS 已命中后重新打开页面，测量从点击启动到 initialize 完成的耗时。 */
+async function measureWasm64HotStart(context) {
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-role="start"]');
+    await switchToWasm64(page);
+    const startedAt = Date.now();
+    await page.click('[data-role="start"]');
+    await waitForInitialize(page, '热启动');
+    return {
+      hotStartMs: Date.now() - startedAt,
+      hotMemoryBytes: await measureMemoryBytes(page),
+      hotOpfs: await readOpfsStats(page),
+    };
+  } finally {
+    await page.close();
+  }
+}
+
 /**
  * wasm64 + OPFS 门禁：切换架构 -> initialize -> 真实 .olean 经 OPFS 同步句柄读取并出诊断，
  * 且 initialize 之后进程必须持续存活（不得崩溃重启循环）。
@@ -57,25 +177,9 @@ const runWasm64Gate = async (context, stamp) => {
     throw new Error(`wasm64 门禁要求 Memory64 与 OPFS，浏览器能力：${JSON.stringify(support)}`);
   }
 
-  // 面板水合前点击会丢失（监听器尚未挂上），因此反复尝试直到架构真的切换成功。
-  const switchDeadline = Date.now() + 30_000;
-  let switched = false;
-  while (Date.now() < switchDeadline && !switched) {
-    const outcome = await page.evaluate(() => {
-      const button = globalThis.document.querySelector('[data-runtime-arch="wasm64"]');
-      if (!button) return 'missing';
-      if (button.getAttribute('aria-checked') === 'true') return 'active';
-      if (button.disabled) return 'disabled';
-      button.click();
-      return 'clicked';
-    });
-    if (outcome === 'active') switched = true;
-    else await page.waitForTimeout(500);
-  }
-  if (!switched) {
-    throw new Error('wasm64 架构切换失败：按钮缺失/不可用（未发布或浏览器不支持）或点击无响应');
-  }
+  await switchToWasm64(page);
   console.log(`[${stamp()}] wasm64: 已切换架构`);
+  const coldStartedAt = Date.now();
   await page.click('[data-role="start"]');
 
   const read = () =>
@@ -120,6 +224,7 @@ const runWasm64Gate = async (context, stamp) => {
     }
   }
   if (!initialized) throw new Error(`wasm64 等待 initialize 超时：${(await read()).status}`);
+  const coldStartMs = Date.now() - coldStartedAt;
 
   // 编辑器会恢复上一阶段留下的本地草稿，这里固定源码，保证必须经 OPFS 读取 Init .olean 才能出诊断。
   await setSource('theorem w64_demo : 1 + 1 = 2 := by\n  sorry\n\n#check Classical.choice\n');
@@ -188,6 +293,25 @@ const runWasm64Gate = async (context, stamp) => {
   });
   if (!opfsPacks) throw new Error('OPFS 中没有 lean-packs-v1，懒挂载路径未被实际走到');
   console.log(`[${stamp()}] wasm64: OPFS 同步句柄读取、二次编译与存活检查通过`);
+
+  if (process.env.LEAN_E2E_MEASURE === '1') {
+    const coldMemoryBytes = await measureMemoryBytes(page);
+    const coldOpfs = await readOpfsStats(page);
+    const caches = await readCacheStats(page);
+    await page.close();
+    const hot = await measureWasm64HotStart(context);
+    // 单行 JSON 便于 CI 日志直接 grep：冷/热启动耗时、内存、OPFS 体积与 CacheStorage 残留。
+    console.log(
+      `WASM64_MEASURE ${JSON.stringify({
+        coldStartMs,
+        coldMemoryBytes,
+        coldOpfs,
+        caches,
+        ...hot,
+      })}`,
+    );
+    return;
+  }
   await page.close();
 };
 
