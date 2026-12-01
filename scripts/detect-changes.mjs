@@ -70,6 +70,7 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/verify-docs.mjs',
   'scripts/verify-manifest.mjs',
   'scripts/detect-changes.mjs',
+  'scripts/pr-refresh-policy.mjs',
   'scripts/probe-sources.mjs',
   'scripts/smoke.mjs',
   'scripts/e2e-ui.mjs',

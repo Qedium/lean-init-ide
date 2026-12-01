@@ -14,7 +14,7 @@ action so similar runs do not get mixed up.
 | Workflow | Trigger | Purpose | Output / impact |
 | --- | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only/workflow/dependency changes run lightweight conditional steps inside `static` (`verify:docs` / `actionlint` / `pnpm audit` without installing `node_modules`); code changes run full `static` (including `verify:docs` and i18n invariants) / `test` / `build` in parallel; lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), and runtime-consumption/gateway changes run sharded parallel `e2e-lessons-full` | PR check results; no deployment |
-| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (CI/gate paths), manual | When `main` upgrades CI/gate configuration or scripts, automatically merges the latest `main` into open same-repo PRs that are not yet synced and triggers the new `CI · 应用` (comments on conflicts) | In-flight PR branches and latest CI status |
+| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (PR gate paths), manual | Uses [pr-refresh-policy.mjs](../scripts/pr-refresh-policy.mjs) to classify open same-repo PRs: auto-merges `main` via `CI_BOT_TOKEN` only when a conflict-free, non-draft PR falls under the upgraded PR gate scope (skipping unrelated PRs and non-PR workflows such as `deploy`/`smoke`/`perf`) | Affected in-flight PR branches |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR label `perf-ab`, manual | Builds `main` and the current branch in the same workflow, samples twice per branch; covers wasm32 and wasm64 cold/hot startup, first-diagnostic latency, main-thread JS heap peaks, Wasm linear memory, OPFS hits and CacheStorage leftovers | PR performance verdict; fails when either architecture regresses cold/hot by >15% or OPFS / double-storage regresses |
 | [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | manual (`workflow_dispatch`) | Samples `main` wasm32 + wasm64 medians on standard `ubuntu-latest` + Chrome, updates `config/perf-baseline.json` via `scripts/sync-perf-docs.mjs` (`--from-logs`) and renders bilingual managed doc tables | Opens/updates a baseline sync PR (CI-only ground truth) |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`, manual | First decides the source and `deployable`: skips non-deployable changes; PR merges build, deploy and smoke directly; direct pushes reuse `CI · 应用` first, then deploy | Production site |
@@ -48,6 +48,7 @@ action so similar runs do not get mixed up.
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages deployment (`deploy.yml`) |
 | `CD_ENABLED` | When `true`, `Deploy · 应用` runs on pushes to `main` |
+| `CI_BOT_TOKEN` | Optional PAT / GitHub App token so [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) can merge `main` into open PRs without hitting the bot approval gate |
 
 ## Common operations
 

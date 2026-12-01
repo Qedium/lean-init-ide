@@ -41,7 +41,7 @@
 ## 4. PR 协作与 CI/CD 铁律
 
 - **永远从最新 `origin/main` 拉 clean 分支开 PR**：一件事一个 PR，提交规范 `<type>(<scope>): 一句话结论`，不直接 push 到 `main`（也不擅自代用户 merge PR）。
-- **重型门禁交给 `CI · 应用`**：本地只跑轻量检查（`verify:docs` / `format:check` / `lint` / `typecheck` / 目标单测）；`CI · 应用` 会通过 `scripts/detect-changes.mjs` 自动按档裁剪，纯文档改动 5 秒完结，门禁升级时 [ci-refresh-open-prs.yml](.github/workflows/ci-refresh-open-prs.yml) 会自动刷新在途 PR。
+- **重型门禁交给 `CI · 应用`**：本地只跑轻量检查（`verify:docs` / `format:check` / `lint` / `typecheck` / 目标单测）；`CI · 应用` 会通过 `scripts/detect-changes.mjs` 自动按档裁剪，纯文档改动 5 秒完结，CI/CD 门禁升级时 [ci-refresh-open-prs.yml](.github/workflows/ci-refresh-open-prs.yml) 仅按 [pr-refresh-policy.mjs](scripts/pr-refresh-policy.mjs) 对受影响且无冲突的在途 PR 选择性同步。
 - **性能结论必须有 A/B**：凡声称“启动 / 加载性能优化”的 PR，必须附 [perf-ab.yml](.github/workflows/perf-ab.yml) 相对 `main` 的 wasm32 + wasm64 冷/热启动中位数（`perf-ab` 标签或手动触发），不得用单分支“冷 vs 热”代替。
 - **严禁手工填报性能/内存基线数据**：禁止 Agent 用本机测试或估算结果直接改写 `config/perf-baseline.json` 或 `docs/OPERATIONS.md` / `docs/OPERATIONS.en.md` 中 `<!-- PERF-FACTS:START -->` 托管区块内的数字；公开文档中的实测基线只能由 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 在标准 `ubuntu-latest` + Chrome 环境下自动泵入并由 `verify:docs` 强制验真。
 - **用户可见文本双语同步**：任何前端文案、课程或挑战必须同步更新 `src/i18n/`（通过 `locale-parity.test.ts` 与 `curriculum-invariants.test.ts`）。

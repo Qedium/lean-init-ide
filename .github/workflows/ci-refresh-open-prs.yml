@@ -5,9 +5,11 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/**'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/codeql.yml'
       - '.github/actions/**'
       - 'scripts/detect-changes.mjs'
+      - 'scripts/pr-refresh-policy.mjs'
       - 'scripts/e2e-*.mjs'
       - 'scripts/verify-*.mjs'
       - 'eslint.config.js'
@@ -25,23 +27,24 @@ concurrency:
 
 jobs:
   refresh-open-prs:
-    name: 同步并重跑在途 PR
+    name: 同步并重跑受影响的在途 PR
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - name: 刷新尚未包含新版门禁的在途 PR
+      - name: 按 PR 分类选择性刷新尚未包含新版门禁的在途 PR
         env:
           GH_TOKEN: ${{ secrets.CI_BOT_TOKEN || github.token }}
           USING_BOT_TOKEN: ${{ secrets.CI_BOT_TOKEN != '' }}
           REPO: ${{ github.repository }}
           TARGET_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           prs_json=$(gh pr list \
@@ -49,14 +52,14 @@ jobs:
             --state open \
             --base main \
             --limit 100 \
-            --json number,headRefName,headRefOid,isCrossRepository)
+            --json number,headRefName,headRefOid,isCrossRepository,isDraft,mergeable)
 
           mapfile -t stale_prs < <(printf '%s' "$prs_json" | node -e "
             const fs = require('node:fs');
             const prs = JSON.parse(fs.readFileSync(0, 'utf8'));
             for (const pr of prs) {
               if (pr.isCrossRepository) continue;
-              console.log([pr.number, pr.headRefName, pr.headRefOid].join('\t'));
+              console.log([pr.number, pr.headRefName, pr.headRefOid, Boolean(pr.isDraft), pr.mergeable || 'UNKNOWN'].join('\t'));
             }
           ")
 
@@ -66,33 +69,69 @@ jobs:
           fi
 
           for row in "${stale_prs[@]}"; do
-            IFS=$'\t' read -r pr_num head_ref head_oid <<< "$row"
+            IFS=$'\t' read -r pr_num head_ref head_oid is_draft mergeable <<< "$row"
             git fetch --no-tags origin "+refs/heads/${head_ref}:refs/remotes/origin/${head_ref}" >/dev/null 2>&1 || true
             if git merge-base --is-ancestor "$TARGET_SHA" "$head_oid" 2>/dev/null; then
               echo "PR #$pr_num ($head_ref) 已包含 $TARGET_SHA，跳过。"
               continue
             fi
 
-            echo "正在将最新 main 合入 PR #$pr_num ($head_ref)..."
-            if out=$(gh api -X PUT "repos/$REPO/pulls/$pr_num/update-branch" \
-              -f expected_head_sha="$head_oid" 2>&1); then
-              echo "PR #$pr_num 分支已更新。"
-              if [ "$USING_BOT_TOKEN" != "true" ]; then
-                # 默认 GITHUB_TOKEN 更新分支不会触发 pull_request 事件，主动在新 HEAD 上补跑新版 CI。
-                gh workflow run ci.yml \
-                  --repo "$REPO" \
-                  --ref "$head_ref" \
-                  -f base=origin/main
-                echo "已用 GITHUB_TOKEN 补触发 PR #$pr_num 的新版 CI · 应用。"
+            draft_flag="false"
+            if [ "$is_draft" = "true" ]; then
+              draft_flag="true"
+            fi
+            decision=$(node scripts/pr-refresh-policy.mjs \
+              --should-refresh \
+              --gate-base "$BEFORE_SHA" \
+              --gate-head "$TARGET_SHA" \
+              --pr-head "$head_oid" \
+              --base-ref "$TARGET_SHA" \
+              --draft "$draft_flag" \
+              --mergeable "$mergeable")
+
+            IFS=$'\t' read -r should_refresh pr_category pr_reason matched_scopes < <(
+              printf '%s' "$decision" | node -e "
+                const fs = require('node:fs');
+                const d = JSON.parse(fs.readFileSync(0, 'utf8'));
+                console.log([d.shouldRefresh ? 'true' : 'false', d.category, d.reason, (d.matchedScopes || []).join(',')].join('\t'));
+              "
+            )
+
+            if [ "$should_refresh" != "true" ]; then
+              echo "跳过 PR #$pr_num ($head_ref) [分类=$pr_category, 原因=$pr_reason]。"
+              continue
+            fi
+
+            marker="gate-refresh:${TARGET_SHA:0:7}"
+            existing_comments=$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[].body' 2>/dev/null || true)
+
+            if [ "$USING_BOT_TOKEN" = "true" ]; then
+              echo "PR #$pr_num ($head_ref) [分类=$pr_category, 命中=${matched_scopes:-all}]：使用 CI_BOT_TOKEN 合入最新 main..."
+              if out=$(gh api -X PUT "repos/$REPO/pulls/$pr_num/update-branch" \
+                -f expected_head_sha="$head_oid" 2>&1); then
+                echo "PR #$pr_num 分支已更新（CI_BOT_TOKEN 将自动触发新版 CI）。"
+                continue
               fi
-            else
               echo "::warning::PR #$pr_num 自动合入 main 失败：$out"
-              existing_comments=$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[].body' 2>/dev/null || true)
-              marker="gate-refresh:${TARGET_SHA:0:7}"
+              gh workflow run ci.yml \
+                --repo "$REPO" \
+                --ref "$head_ref" \
+                -f base=origin/main || true
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 上的 CI/CD 门禁已升级（\`${TARGET_SHA:0:7}\`），自动将最新 \`main\` 合入本分支失败（可能存在合并冲突）。请手动执行 \`git fetch origin && git merge origin/main\` 并推送，以重跑新版 CI。"
+                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（\`${pr_category}\`）的 CI/CD 门禁（\`${matched_scopes:-all}\`）已升级（\`${TARGET_SHA:0:7}\`），自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
+              fi
+            else
+              echo "PR #$pr_num ($head_ref) [分类=$pr_category, 命中=${matched_scopes:-all}]：未配置 CI_BOT_TOKEN，改为失效原 PR 检查并评论提醒..."
+              gh workflow run ci.yml \
+                --repo "$REPO" \
+                --ref "$head_ref" \
+                -f base=origin/main
+              if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
+                gh pr comment "$pr_num" \
+                  --repo "$REPO" \
+                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（\`${pr_category}\`）的 CI/CD 门禁（\`${matched_scopes:-all}\`）已升级（\`${TARGET_SHA:0:7}\`）。为避免默认 \`GITHUB_TOKEN\` 推送的机器人合并提交触发 GitHub 审批拦截，请在 PR 页面点击 **Update branch** 或本地执行 \`git fetch origin && git merge origin/main && git push\`。"
               fi
             fi
           done
