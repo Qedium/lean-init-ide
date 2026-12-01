@@ -559,14 +559,27 @@ applyPatch(
 \t\t\t\t\t\tthrow new Error(\`Lean library chunk \${chunk.path} is missing.\`);
 \t\t\t\t\t}
 \t\t\t\t}
-\t\t\t\tfor (const file of index.files) {
+\t\t\t\tchunks.sort((a, b) => a.offset - b.offset);
+\t\t\t\tlet orderedFiles = index.files;
+\t\t\t\tfor (let cursor = 1; cursor < orderedFiles.length; cursor++) {
+\t\t\t\t\tif (orderedFiles[cursor - 1].offset > orderedFiles[cursor].offset) {
+\t\t\t\t\t\torderedFiles = [...orderedFiles].sort((a, b) => a.offset - b.offset);
+\t\t\t\t\t\tbreak;
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t\tlet chunkCursor = 0;
+\t\t\t\tfor (const file of orderedFiles) {
 \t\t\t\t\tif (!/^(Init|Std|Batteries)(\\/[A-Za-z0-9_.-]+)*\\.(olean(\\.server|\\.private)?|ilean|ir(\\.sig)?)$/.test(file.path))
 \t\t\t\t\t\tthrow new Error(\`Lean library entry \${file.path} is invalid.\`);
 \t\t\t\t\tconst overlaps = [];
 \t\t\t\t\tlet covered = 0;
-\t\t\t\t\tfor (const chunk of chunks) {
+\t\t\t\t\tconst fileEnd = file.offset + file.bytes;
+\t\t\t\t\twhile (chunkCursor < chunks.length && chunks[chunkCursor].offset + chunks[chunkCursor].uncompressedBytes <= file.offset) chunkCursor++;
+\t\t\t\t\tfor (let cursor = chunkCursor; cursor < chunks.length; cursor++) {
+\t\t\t\t\t\tconst chunk = chunks[cursor];
+\t\t\t\t\t\tif (chunk.offset >= fileEnd) break;
 \t\t\t\t\t\tconst start = Math.max(file.offset, chunk.offset);
-\t\t\t\t\t\tconst end = Math.min(file.offset + file.bytes, chunk.offset + chunk.uncompressedBytes);
+\t\t\t\t\t\tconst end = Math.min(fileEnd, chunk.offset + chunk.uncompressedBytes);
 \t\t\t\t\t\tif (start < end) { overlaps.push({ chunk, ls: start - chunk.offset, le: end - chunk.offset }); covered += end - start; }
 \t\t\t\t\t}
 \t\t\t\t\tif (covered !== file.bytes) throw new Error(\`Lean library entry \${file.path} is truncated.\`);
@@ -580,7 +593,7 @@ applyPatch(
 \t\t\t\t\t\tlet lazyOps = opsCache.get(node.stream_ops);
 \t\t\t\t\t\tif (!lazyOps) {
 \t\t\t\t\t\t\tconst baseOps = node.stream_ops;
-\t\t\t\t\t\t\tconst scratch = new Uint8Array(256 * 1024);
+\t\t\t\t\t\t\tconst scratch = new Uint8Array(1024 * 1024);
 \t\t\t\t\t\t\tlazyOps = {
 \t\t\t\t\t\t\t\t...baseOps,
 \t\t\t\t\t\t\t\tread(stream, buf, off, len, pos) {
@@ -593,10 +606,20 @@ applyPatch(
 \t\t\t\t\t\t\t\t\tconst s = stream.node.__lazySegments;
 \t\t\t\t\t\t\t\t\tif (!s || !baseOps.mmap) return baseOps.mmap?.(stream, len, pos, prot, flags);
 \t\t\t\t\t\t\t\t\tconst actual = Math.min(Math.max(0, stream.node.usedBytes - pos), len);
-\t\t\t\t\t\t\t\t\tconst temp = new Uint8Array(actual);
-\t\t\t\t\t\t\t\t\tif (actual > 0) readSegs(s, pos, temp, 0, actual, scratch);
-\t\t\t\t\t\t\t\t\tstream.node.contents = temp;
-\t\t\t\t\t\t\t\t\ttry { return baseOps.mmap(stream, len, 0, prot, flags); } finally { stream.node.contents = null; }
+\t\t\t\t\t\t\t\t\t// contents 指向非堆空数组：原生 mmap 会在 Wasm 堆分配并零初始化目标区间，
+\t\t\t\t\t\t\t\t\t// 随后把 OPFS 分片直接读进这段线性内存，避免整文件 JS temp 的双份峰值。
+\t\t\t\t\t\t\t\t\tstream.node.contents = empty;
+\t\t\t\t\t\t\t\t\ttry {
+\t\t\t\t\t\t\t\t\t\tconst mapped = baseOps.mmap(stream, len, pos, prot, flags);
+\t\t\t\t\t\t\t\t\t\tconst ptr = mapped && typeof mapped === 'object' ? mapped.ptr : mapped;
+\t\t\t\t\t\t\t\t\t\tif (actual > 0) {
+\t\t\t\t\t\t\t\t\t\t\tconst heap = new Uint8Array(wasmMemory.buffer);
+\t\t\t\t\t\t\t\t\t\t\tif (typeof ptr !== 'number' || ptr < 0 || ptr + actual > heap.byteLength)
+\t\t\t\t\t\t\t\t\t\t\t\tthrow new Error('lazy mmap pointer is outside the wasm heap');
+\t\t\t\t\t\t\t\t\t\t\treadSegs(s, pos, heap, ptr, actual, scratch);
+\t\t\t\t\t\t\t\t\t\t}
+\t\t\t\t\t\t\t\t\t\treturn mapped;
+\t\t\t\t\t\t\t\t\t} finally { stream.node.contents = null; }
 \t\t\t\t\t\t\t\t},
 \t\t\t\t\t\t\t};
 \t\t\t\t\t\t\topsCache.set(baseOps, lazyOps);

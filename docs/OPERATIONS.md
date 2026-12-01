@@ -224,7 +224,7 @@ beacon（Pages 项目注入 + zone 注入），建议在面板只保留一个，
 代码侧提供两个诊断工具，不改 DNS 也能判断问题在哪一段：
 
 ```bash
-pnpm run probe:sources        # 对魔搭 / 同源网关各取 64KiB，输出 TTFB 与速率
+pnpm run probe:sources        # 对魔搭 / 同源网关各取 64KiB，输出 TTFB、速率、Accept-Ranges 与 Range CORS 预检
 LEAN_ASSET_ORIGIN=https://lean-init-ide.pages.dev pnpm run probe:sources
 ```
 

@@ -1,9 +1,11 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
   createDownloadLimiter,
   downloadRanges,
   downloadStream,
   parseRetryAfter,
+  probeRangeSupport,
   type DownloadOptions,
 } from './sw-download';
 
@@ -613,5 +615,50 @@ describe('downloadStream', () => {
         fetchImpl: vi.fn(async () => new Response(new Uint8Array([1, 2]), { status: 200 })),
       }),
     ).rejects.toThrow('returned 2 bytes');
+  });
+});
+
+describe('probeRangeSupport', () => {
+  it('只有 206 + Content-Range 才判定跨源支持分片，并取消探测响应体', async () => {
+    const cancel = vi.fn();
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array([0]));
+            controller.close();
+          },
+          cancel,
+        }),
+        { status: 206, headers: { 'Content-Range': 'bytes 0-0/10' } },
+      );
+    });
+
+    await expect(
+      probeRangeSupport('https://modelscope.cn/demo.bin', {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      }),
+    ).resolves.toBe(true);
+    expect(new Headers(fetchImpl.mock.calls[0]![1]?.headers).get('Range')).toBe('bytes=0-0');
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('200 全量响应、网络异常或 CORS 失败都退回单流下载', async () => {
+    await expect(
+      probeRangeSupport('https://mirror.test/a.bin', {
+        fetchImpl: vi.fn(
+          async () => new Response(new Uint8Array([1]), { status: 200 }),
+        ) as unknown as typeof fetch,
+      }),
+    ).resolves.toBe(false);
+    await expect(
+      probeRangeSupport('https://mirror.test/a.bin', {
+        fetchImpl: vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }) as unknown as typeof fetch,
+      }),
+    ).resolves.toBe(false);
   });
 });

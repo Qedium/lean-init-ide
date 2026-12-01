@@ -372,6 +372,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     isActive: () => session.isReady || startingRuntime,
     isReadyOrStarting: () => session.isReady || session.state === 'starting',
     whenReady: () => session.whenReady(),
+    getMemorySnapshot: () => memoryGuard.getSnapshot(),
     request: <T>(method: string, params: unknown) => session.request<T>(method, params),
     setProcessing: (active: boolean) => memoryGuard.setProcessing(active),
     setArchCeiling: (arch: LeanRuntimeArch) =>

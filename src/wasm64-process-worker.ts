@@ -20,6 +20,7 @@ import {
   readSegments,
   type LazyFileSegment,
   type LazyFsApi,
+  type LazyHeapView,
   type LazyMemfsStreamOps,
   type SyncPackReader,
 } from './lazy-memfs';
@@ -188,6 +189,7 @@ export const mountLibraries = async (
   library: Readonly<Record<string, Uint8Array>>,
   opfsPacks?: Readonly<Record<string, OpfsPackRef>>,
   openReader: OpenOpfsReader = (dir, file) => openOpfsSyncReader(dir, file),
+  heapView?: LazyHeapView,
 ): Promise<SyncPackReader[]> => {
   const indexes = parseSortedIndexes(library);
   const createdDirs = new Set<string>();
@@ -242,10 +244,29 @@ export const mountLibraries = async (
       }
       chunks.sort((left, right) => left.offset - right.offset);
 
-      for (const file of index.files) {
+      // index.files 与 chunks 都按 offset 升序：用双指针顺序推进，把每个 index 的
+      // 重叠扫描从 O(F × C) 降到 O(F + C)，为全量 Mathlib（6 万+ 文件）铺路。
+      // 正常产物已排序；遇到手工/旧版乱序索引时只做一次 O(F log F) 兜底排序。
+      let orderedFiles = index.files;
+      for (let cursor = 1; cursor < orderedFiles.length; cursor += 1) {
+        if (orderedFiles[cursor - 1]!.offset > orderedFiles[cursor]!.offset) {
+          orderedFiles = [...orderedFiles].sort((left, right) => left.offset - right.offset);
+          break;
+        }
+      }
+      let chunkCursor = 0;
+      for (const file of orderedFiles) {
         if (!LIBRARY_PATH.test(file.path)) throw new Error(`wasm64 库条目非法: ${file.path}`);
         if (seenPaths.has(file.path)) throw new Error(`wasm64 库条目重复: ${file.path}`);
         seenPaths.add(file.path);
+
+        const fileEnd = file.offset + file.bytes;
+        while (
+          chunkCursor < chunks.length &&
+          chunks[chunkCursor]!.offset + chunks[chunkCursor]!.uncompressedBytes <= file.offset
+        ) {
+          chunkCursor += 1;
+        }
 
         const overlaps: Array<{
           chunk: ResolvedChunk;
@@ -253,9 +274,11 @@ export const mountLibraries = async (
           localEnd: number;
         }> = [];
         let covered = 0;
-        for (const chunk of chunks) {
+        for (let cursor = chunkCursor; cursor < chunks.length; cursor += 1) {
+          const chunk = chunks[cursor]!;
+          if (chunk.offset >= fileEnd) break;
           const start = Math.max(file.offset, chunk.offset);
-          const end = Math.min(file.offset + file.bytes, chunk.offset + chunk.uncompressedBytes);
+          const end = Math.min(fileEnd, chunk.offset + chunk.uncompressedBytes);
           if (start >= end) continue;
           overlaps.push({
             chunk,
@@ -275,7 +298,7 @@ export const mountLibraries = async (
             fileOffset: item.localStart,
             byteLength: item.localEnd - item.localStart,
           }));
-          mountLazyMemfsFile(fs, target, file.bytes, segments, opsCache);
+          mountLazyMemfsFile(fs, target, file.bytes, segments, opsCache, heapView);
         } else if (overlaps.length === 1 && overlaps[0]!.chunk.kind === 'sab') {
           const only = overlaps[0]!;
           fs.writeFile(
@@ -389,7 +412,15 @@ const start = async (data: StartMessage): Promise<void> => {
     // --server 引导进程只做 LSP initialize 握手，跳过数千个 .olean 的挂载。
     const isServerBootstrap = Array.isArray(data.args) && data.args.includes('--server');
     if (!isServerBootstrap) {
-      openedReaders = await mountLibraries(lean.FS, data.library, data.opfsPacks);
+      // 每次 mmap 都重新取视图：Wasm 内存可能在挂载/编译期间扩容。
+      const heapView = lean.wasmMemory ? () => new Uint8Array(lean.wasmMemory!.buffer) : undefined;
+      openedReaders = await mountLibraries(
+        lean.FS,
+        data.library,
+        data.opfsPacks,
+        undefined,
+        heapView,
+      );
     }
     // 挂载完成后立刻断开包映射引用，避免 callMain 同步阻塞期间闭锁 SAB/引用对象。
     (data as { library: unknown }).library = null;

@@ -118,6 +118,14 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 - wasm64 extension packs prefer OPFS so Workers can lazily read them; on incognito mode / exhausted
   storage quota (`QuotaExceededError`) the pre-write stops and Workers mount them purely in memory
   instead of failing the load.
+- In browsers, extension-pack zstd decode, SHA-256 and OPFS writes move off the main thread into
+  `src/asset-loader-worker.ts` (2 Workers scheduled by `src/asset-loader-pool.ts`); the main thread only
+  downloads and reports progress, falling back to the shared `src/asset-loader-core.ts` path without Workers.
+- The Service Worker probes cross-origin mirrors (ModelScope) with a 1-byte Range + CORS preflight
+  (`probeRangeSupport`), using concurrent ranges when supported and a single stream otherwise; the
+  assembled body is returned as a `ReadableStream` so no extra large Blob is copied inside the SW.
+- wasm64 lazy `mmap` lets native MEMFS allocate in the Wasm heap first, then reads OPFS segments directly
+  into linear memory; `mountLibraries` uses two pointers to bring file/chunk overlap scanning down to O(F+C).
 
 ## Directory layout
 

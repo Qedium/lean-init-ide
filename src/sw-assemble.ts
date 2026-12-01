@@ -28,17 +28,17 @@ export type AssembleOptions = {
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** @wasm-idle/lsp 会校验 response.url === request.url，合成响应需要固定回同源地址。 */
-export const assembleResponse = async (
+const finalizeResponse = async (
   request: Request,
-  body: Blob,
+  body: BodyInit,
+  size: number,
   fallbackFetch: (request: Request) => Promise<Response>,
 ): Promise<Response> => {
   const response = new Response(body, {
     status: 200,
     headers: {
       'Content-Type': 'application/octet-stream',
-      'Content-Length': String(body.size),
+      'Content-Length': String(size),
       'Accept-Ranges': 'bytes',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
@@ -52,6 +52,32 @@ export const assembleResponse = async (
   } catch {
     return fallbackFetch(request);
   }
+};
+
+/** @wasm-idle/lsp 会校验 response.url === request.url，合成响应需要固定回同源地址。 */
+export const assembleResponse = (
+  request: Request,
+  body: Blob,
+  fallbackFetch: (request: Request) => Promise<Response>,
+): Promise<Response> => finalizeResponse(request, body, body.size, fallbackFetch);
+
+/**
+ * 分片直接以 `ReadableStream` 交还页面，而不是先拼成一个大 `Blob`：
+ * Blob 组装会在 SW 内再复制一份百 MB 级数据，流式响应只保留分片引用本身。
+ */
+export const assemblePartsResponse = (
+  request: Request,
+  parts: readonly ArrayBuffer[],
+  size: number,
+  fallbackFetch: (request: Request) => Promise<Response>,
+): Promise<Response> => {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const part of parts) controller.enqueue(new Uint8Array(part));
+      controller.close();
+    },
+  });
+  return finalizeResponse(request, stream, size, fallbackFetch);
 };
 
 export const loadRangedAsset = async (options: AssembleOptions): Promise<Response> => {
@@ -69,11 +95,16 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
         options.request.signal,
         (loaded, total) => options.onProgress?.(loaded, total, source),
       );
-      const body = new Blob(parts, { type: 'application/octet-stream' });
-      if (body.size !== options.bytes) {
-        throw new Error(`assembled ${body.size} bytes, expected ${options.bytes}`);
+      const assembled = parts.reduce((sum, part) => sum + part.byteLength, 0);
+      if (assembled !== options.bytes) {
+        throw new Error(`assembled ${assembled} bytes, expected ${options.bytes}`);
       }
-      return await assembleResponse(options.request, body, options.fallbackFetch);
+      return await assemblePartsResponse(
+        options.request,
+        parts,
+        options.bytes,
+        options.fallbackFetch,
+      );
     } catch (error) {
       if (options.request.signal.aborted) throw error;
       lastError = error;

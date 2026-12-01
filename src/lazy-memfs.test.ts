@@ -133,6 +133,30 @@ describe('lazy-memfs', () => {
     expect(lazyNode.contents).toBeNull();
   });
 
+  it('提供 heapView 时 mmap 直接把 OPFS 分片读进 Wasm 堆，不再分配整文件临时数组', () => {
+    const heap = new Uint8Array(4096);
+    const captured: { contents: Uint8Array | null } = { contents: null };
+    const baseMmap = vi.fn((stream: { node: LazyMemfsNode }, _length: number, position: number) => {
+      captured.contents = stream.node.contents;
+      return { ptr: 64, allocated: true, position };
+    });
+    const lazyOps = createLazyStreamOps({ read: () => 0, mmap: baseMmap }, () => heap);
+    const reader = makeMemoryReader(new Uint8Array([10, 11, 12, 13, 14]));
+    const node: LazyMemfsNode = {
+      usedBytes: 5,
+      contents: null,
+      stream_ops: lazyOps,
+      __lazySegments: [{ reader, fileOffset: 0, byteLength: 5 }],
+    };
+
+    const mapped = lazyOps.mmap?.({ node }, 4096, 2, 1, 1) as { ptr: number; allocated: boolean };
+    expect(mapped).toEqual({ ptr: 64, allocated: true, position: 2 });
+    // 原生 mmap 只看到空 contents（负责在堆里分配 + 零初始化），整文件 temp 不再存在。
+    expect(captured.contents?.byteLength).toBe(0);
+    expect([...heap.subarray(64, 67)]).toEqual([12, 13, 14]);
+    expect(node.contents).toBeNull();
+  });
+
   it('mountLazyMemfsFile 共享包装后的 stream_ops 并将节点 size 设为真实字节数', () => {
     const baseOps: LazyMemfsStreamOps = {
       read: () => 0,

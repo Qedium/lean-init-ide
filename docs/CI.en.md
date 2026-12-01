@@ -15,7 +15,7 @@ action so similar runs do not get mixed up.
 | --- | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only/workflow/dependency changes run lightweight conditional steps inside `static` (`verify:docs` / `actionlint` / `pnpm audit` without installing `node_modules`); code changes run full `static` (including `verify:docs` and i18n invariants) / `test` / `build` in parallel; lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), and runtime-consumption/gateway changes run sharded parallel `e2e-lessons-full` | PR check results; no deployment |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (CI/gate paths), manual | When `main` upgrades CI/gate configuration or scripts, automatically merges the latest `main` into open same-repo PRs that are not yet synced and triggers the new `CI · 应用` (comments on conflicts) | In-flight PR branches and latest CI status |
-| [perf-ab-wasm64.yml](../.github/workflows/perf-ab-wasm64.yml) `Perf · wasm64 A/B` | PR label `perf-ab`, manual | Builds `main` and the current branch in the same workflow, samples cold/hot startup twice per branch and uses medians; compares deltas, main-thread JS heap peaks, OPFS hits and CacheStorage leftovers | PR performance verdict; fails when cold/hot regress by >15% or OPFS / double-storage regresses |
+| [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR label `perf-ab`, manual | Builds `main` and the current branch in the same workflow, samples twice per branch; covers wasm32 and wasm64 cold/hot startup, first-diagnostic latency, main-thread JS heap peaks, Wasm linear memory, OPFS hits and CacheStorage leftovers | PR performance verdict; fails when either architecture regresses cold/hot by >15% or OPFS / double-storage regresses |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`, manual | First decides the source and `deployable`: skips non-deployable changes; PR merges build, deploy and smoke directly; direct pushes reuse `CI · 应用` first, then deploy | Production site |
 | [pr-cleanup.yml](../.github/workflows/pr-cleanup.yml) `Cleanup · 自动删除已合并 PR 分支` | `pull_request` (`closed`) | Automatically cleans up temporary source branches after same-repo PR merges (skips `main`, `release/*`, `spike/*`), a second safeguard alongside `delete_branch_on_merge` | Clean branch list |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | daily 01:00 UTC, manual | Inspects the home page, COOP/COEP, `sw.js`, `/cdn/` Range, and allow-list 404s | Read-only |
@@ -57,8 +57,8 @@ gh workflow run deploy.yml
 # Production inspection (defaults to pages.dev; datacenter IPs are not blocked by custom-domain bot rules)
 gh workflow run smoke.yml
 
-# wasm64 performance A/B (manual branch; you can also add the perf-ab label to a PR)
-gh workflow run perf-ab-wasm64.yml --ref <branch>
+# wasm32 + wasm64 performance A/B (manual branch; you can also add the perf-ab label to a PR)
+gh workflow run perf-ab.yml --ref <branch>
 ```
 
 - Old runs can be filtered by workflow on the Actions page; do not delete historical releases, to keep

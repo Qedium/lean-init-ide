@@ -89,6 +89,9 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 - wasm64 默认加载 Init，支持按需挂载 `Std / Lean` 与 `Mathlib` 教学子集扩展（实际模块与缺口见 [Mathlib 教学子集支持表](MATHLIB-SUBSET.md)）；需要 `Batteries` 的课程（wasm64 暂未提供 Batteries 包）会自动回退 wasm32。
 - wasm64 使用独立的内存护栏档位：Std + Mathlib 基线约 1.9 GiB，因此软/硬阈值提高到 90% / 97%，且空闲后延迟 30s 才软回收，避免刚停手就重建 Worker、重新解压挂载。
 - wasm64 扩展包优先落 OPFS 供 Worker 懒读；遇到无痕模式 / 存储配额不足（QuotaExceededError）时停止预落盘，由 Worker 纯内存流式挂载，不再阻断加载。
+- 扩展包分片的 zstd 解压、SHA-256 与 OPFS 落盘在浏览器里下沉到 `src/asset-loader-worker.ts`（由 `src/asset-loader-pool.ts` 调度 2 个 Worker），主线程只负责下载与进度；无 Worker 时回退到共享的 `src/asset-loader-core.ts` 主线程路径。
+- Service Worker 先对魔搭等跨源源做 1 字节 Range + CORS 预检探测（`probeRangeSupport`），支持时并发分片，否则回退单流；组装结果以 `ReadableStream` 交还页面，避免在 SW 内再复制一个大 Blob。
+- wasm64 懒读 `mmap` 让原生 MEMFS 先在 Wasm 堆分配目标区间，再把 OPFS 分片直接读进线性内存；`mountLibraries` 用双指针把文件与分片的重叠扫描降到 O(F+C)。
 
 ## 目录结构
 

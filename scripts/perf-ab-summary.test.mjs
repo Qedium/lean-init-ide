@@ -1,0 +1,73 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { buildSummary, parseMeasureLine } from './perf-ab-summary.mjs';
+
+const archSample = (cold, hot) => ({
+  coldStartMs: cold,
+  hotStartMs: hot,
+  coldDiagMs: cold + 100,
+  hotDiagMs: hot + 80,
+  coldJsHeapPeakBytes: 100 * 1024 * 1024,
+  hotJsHeapPeakBytes: 60 * 1024 * 1024,
+  coldLinearMemory: { peakBytes: 256 * 1024 * 1024 },
+  hotLinearMemory: { peakBytes: 256 * 1024 * 1024 },
+  coldOpfs: { dirs: [{ name: 'wasm64-test', files: 6, bytes: 1 }] },
+  caches: { packEntries: [] },
+});
+
+const sample = (cold, hot) => ({ wasm32: archSample(cold, hot), wasm64: archSample(cold, hot) });
+
+describe('perf-ab-summary', () => {
+  it('解析 PERF_MEASURE 单行 JSON，并按 wasm32 / wasm64 分别对比冷热启动', () => {
+    expect(parseMeasureLine(`prefix PERF_MEASURE ${JSON.stringify(sample(1000, 500))}`)).toEqual(
+      sample(1000, 500),
+    );
+
+    const { text, failed } = buildSummary({
+      baseSamples: [sample(1000, 500), sample(1020, 510)],
+      headSamples: [sample(1100, 520), sample(1080, 505)],
+      threshold: 0.15,
+      runs: 2,
+    });
+
+    expect(failed).toBe(false);
+    expect(text).toContain('### wasm32');
+    expect(text).toContain('### wasm64');
+    expect(text).toContain('冷启动首诊断');
+    expect(text).toContain('Wasm 线性内存峰值');
+    expect(text).toContain('✅ 通过');
+  });
+
+  it('任一架构冷/热启动回退超过阈值、双份占盘或缺采样都会判定失败', () => {
+    const regress = buildSummary({
+      baseSamples: [sample(1000, 500)],
+      headSamples: [sample(1300, 510)],
+      threshold: 0.15,
+      runs: 1,
+    });
+    expect(regress.failed).toBe(true);
+    expect(regress.text).toContain('❌ 未通过');
+
+    const doubleStored = buildSummary({
+      baseSamples: [sample(1000, 500)],
+      headSamples: [
+        {
+          ...sample(1000, 500),
+          wasm64: { ...archSample(1000, 500), caches: { packEntries: [{ bytes: 1 }] } },
+        },
+      ],
+      threshold: 0.15,
+      runs: 1,
+    });
+    expect(doubleStored.failed).toBe(true);
+
+    expect(() =>
+      buildSummary({
+        baseSamples: [sample(1000, 500)],
+        headSamples: [{ wasm32: archSample(1000, 500) }],
+        threshold: 0.15,
+        runs: 1,
+      }),
+    ).toThrow(/缺少 wasm64/);
+  });
+});
