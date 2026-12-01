@@ -349,9 +349,43 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
   return parts;
 };
 
+export type RangeProbeOptions = {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+};
+
 /**
- * 跨域简单 GET 流式下载：不附带 Range 等非简单请求头，避免魔搭 LFS（cdn-lfs）
- * 在 OPTIONS 预检返回 403 导致浏览器整段失败并回退慢速通道。
+ * 探测跨域源是否支持带 Range 的并发分片下载。
+ *
+ * 先发一个 `bytes=0-0` 的 1 字节 Range 请求：浏览器会先走 CORS 预检，只有
+ * 预检与 206 都成功才返回 true。魔搭 LFS 当前返回 `Access-Control-Allow-Origin: *`
+ * 且允许 `Range` 预检；探测失败时静默回退到单流 `downloadStream`，不影响旧行为。
+ */
+export const probeRangeSupport = async (
+  url: string,
+  options: RangeProbeOptions = {},
+): Promise<boolean> => {
+  const { signal, timeoutMs = 8_000, fetchImpl = fetch } = options;
+  const timeout = AbortSignal.timeout(Math.max(1, timeoutMs));
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  try {
+    const response = await fetchImpl(url, {
+      headers: { Range: 'bytes=0-0' },
+      signal: combined,
+      cache: 'no-store',
+    });
+    const ok = response.status === 206 && Boolean(response.headers.get('content-range')?.trim());
+    if (response.body) await response.body.cancel().catch(() => {});
+    return ok;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * 跨域简单 GET 流式下载：不附带 Range 等非简单请求头，作为跨源 Range 探测
+ * 失败时的兼容回退；单流吞吐低于并发分片，但能保证旧环境可用。
  */
 export const downloadStream = async (options: StreamDownloadOptions): Promise<ArrayBuffer[]> => {
   const {

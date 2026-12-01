@@ -1,5 +1,12 @@
 import runtimeManifest from '../config/lean4-runtime.json';
 import wasm64RuntimeManifest from '../config/lean4-wasm64-runtime.json';
+import {
+  createZstdDecoder,
+  decodeCompressedAsset,
+  sha256Hex,
+  type ZstdDecoder,
+} from './asset-loader-core';
+import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { readSourcePreference, type AssetSourcePreference } from './asset-source';
 import { assetSources, resolveSourceGroup } from './asset-sources.mjs';
 import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
@@ -97,35 +104,44 @@ export const resolveExtensionIds = (
   return [...resolved];
 };
 
-const sha256Hex = async (bytes: BufferSource) => {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-};
-
-type ZstdDecoder = {
-  init: () => Promise<void>;
-  decode: (data: Uint8Array, size: number) => Uint8Array;
-};
-
-/**
- * 每次 loadExtensionPacks 独立创建解码器：zstddec 解压时内部 Wasm 线性内存会
- * 撑到几十 MB，解压结束即可随引用消失被 GC 回收，不再作为模块级单例永久驻留。
- */
-const createDecoder = async (): Promise<ZstdDecoder> => {
-  const url = new URL('/vendor/zstddec.mjs', self.location.origin).href;
-  const { ZSTDDecoder } = (await import(/* @vite-ignore */ url)) as {
-    ZSTDDecoder: new () => ZstdDecoder;
-  };
-  const decoder = new ZSTDDecoder();
-  await decoder.init();
-  return decoder;
-};
-
 const toSharedBuffer = (bytes: Uint8Array): SharedArrayBuffer => {
   const shared = new Uint8Array(new SharedArrayBuffer(bytes.byteLength));
   shared.set(bytes);
   return shared.buffer;
 };
+
+/** 小并发执行器：先启动 limit 个 worker，任一失败后等待其余任务收尾再抛出首个错误。 */
+const runWithConcurrency = async <T>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<void>,
+): Promise<void> => {
+  if (items.length === 0) return;
+  let next = 0;
+  let failure: unknown;
+  const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+    for (;;) {
+      if (failure !== undefined) return;
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      try {
+        await task(items[index]!);
+      } catch (error) {
+        failure = error;
+        return;
+      }
+    }
+  });
+  await Promise.all(workers);
+  if (failure !== undefined) throw failure;
+};
+
+/** 转移给 Worker 前确保拿到独立 ArrayBuffer；zstd 下载结果通常是整块缓冲。 */
+const transferableBuffer = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? (bytes.buffer as ArrayBuffer)
+    : (bytes.slice().buffer as ArrayBuffer);
 
 const RANGE_THRESHOLD_BYTES = 2 * 1024 * 1024;
 const EXTENSION_CHUNK_BYTES = 2 * 1024 * 1024;
@@ -245,6 +261,8 @@ export type LoadExtensionOptions = {
   readonly opfsStorage?: OpfsStorageLike;
   readonly fetchImpl?: typeof fetch;
   readonly createDecoder?: () => Promise<ZstdDecoder>;
+  /** 测试注入；缺省在浏览器里创建 2 个 Asset Loader Worker。 */
+  readonly createAssetLoaderPool?: () => AssetLoaderPool;
   /**
    * 是否在主线程保留 SAB 回退。wasm32 的 Worker 直接消费这些 pack，必须保留；
    * wasm64 由运行时在 Worker 内自行从 OPFS 或内存加载，传 `false`：
@@ -290,15 +308,33 @@ export const loadExtensionPacks = async (
   const packs: ExtensionPacks = {};
   let loaded = 0;
   const state: { decoder?: ZstdDecoder } = {};
+  // 浏览器默认把解压/SHA-256/OPFS 写入下沉到 Worker；注入 createDecoder 或 Node 环境走主线程。
+  let workerPool: AssetLoaderPool | null = null;
+  if (!options?.createDecoder && (options?.createAssetLoaderPool || typeof Worker === 'function')) {
+    try {
+      workerPool = (options?.createAssetLoaderPool ?? createAssetLoaderPool)();
+    } catch {
+      workerPool = null;
+    }
+  }
+  const chunkParallel = workerPool ? 2 : 1;
+  let reportedRatio = 0;
+  // 并发下载时多条进度流会交替上报，这里保证进度只前进不后退。
+  const emitProgress = (ratio: number, label: string) => {
+    const next = Math.min(1, Math.max(0, ratio));
+    if (next < reportedRatio) return;
+    reportedRatio = next;
+    onProgress?.(next, label);
+  };
   const reportChunkProgress = (label: string, chunkLoaded: number) => {
     if (total === 0) return;
-    onProgress?.(Math.min(1, (loaded + chunkLoaded) / total), label);
+    emitProgress((loaded + chunkLoaded) / total, label);
   };
   try {
     let degraded = false;
     for (const extension of selected) {
       if (degraded) break;
-      onProgress?.(total === 0 ? 0 : loaded / total, extension.label);
+      emitProgress(total === 0 ? 0 : loaded / total, extension.label);
       const indexAsset = extension.assets.find((asset) => asset.name.endsWith('.index.json'));
       if (!indexAsset) throw new Error(`${extension.label} 缺少索引资产`);
       const index = await (async () => {
@@ -310,13 +346,13 @@ export const loadExtensionPacks = async (
           options?.fetchImpl,
         );
         loaded += indexAsset.bytes;
-        onProgress?.(total === 0 ? 0 : loaded / total, extension.label);
+        emitProgress(total === 0 ? 0 : loaded / total, extension.label);
         packs[indexAsset.name] = toSharedBuffer(indexBytes);
         return JSON.parse(new TextDecoder().decode(indexBytes)) as PackIndex;
       })();
 
-      for (const chunk of index.chunks) {
-        if (degraded) break;
+      const processChunk = async (chunk: PackIndex['chunks'][number]): Promise<void> => {
+        if (degraded) return;
         // wasm64 索引里的 path 为 `*.pack.zst`，而 CDN/OPFS 清单资产名为 `*.pack.zst.bin`，两种都匹配。
         const asset = extension.assets.find(
           (item) => item.name === chunk.path || item.name === `${chunk.path}.bin`,
@@ -333,60 +369,62 @@ export const loadExtensionPacks = async (
           const hit = await opfsStore.has(logicalName, expectedSha256, expectedBytes);
           if (hit) {
             loaded += asset.bytes;
-            onProgress?.(total === 0 ? 0 : loaded / total, extension.label);
+            emitProgress(total === 0 ? 0 : loaded / total, extension.label);
             packs[logicalName] = hit;
-            continue;
+            return;
           }
         }
 
-        const decoder =
-          state.decoder ?? (state.decoder = await (options?.createDecoder ?? createDecoder)());
-        // 独立异步块确保解压完成立刻释放 compressed，计算 SHA-256 与落盘期不再双重占内存。
-        const raw = await (async () => {
-          const compressed = await fetchAsset(
-            asset,
-            manifest,
-            mirrorFirst,
-            (chunkLoaded) => reportChunkProgress(extension.label, chunkLoaded),
-            options?.fetchImpl,
-          );
-          loaded += asset.bytes;
-          onProgress?.(total === 0 ? 0 : loaded / total, extension.label);
-          return decoder.decode(compressed, expectedBytes);
-        })();
-        if (raw.byteLength !== expectedBytes) {
-          throw new Error(`${chunk.path} 解压后 ${raw.byteLength} 字节，期望 ${expectedBytes}`);
-        }
-        // 只对视图切片做 SHA-256，防止 zstddec 返回内部堆 subarray 时 hash 到整块底层 buffer。
-        const hashInput =
-          raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
-            ? raw
-            : new Uint8Array(raw);
-        if ((await sha256Hex(hashInput as BufferSource)) !== expectedSha256) {
-          throw new Error(`${chunk.path} 解压后 SHA-256 不一致`);
-        }
+        const compressed = await fetchAsset(
+          asset,
+          manifest,
+          mirrorFirst,
+          (chunkLoaded) => reportChunkProgress(extension.label, chunkLoaded),
+          options?.fetchImpl,
+        );
+        loaded += asset.bytes;
+        emitProgress(total === 0 ? 0 : loaded / total, extension.label);
 
-        if (opfsStore) {
-          try {
-            packs[logicalName] = await opfsStore.write(logicalName, expectedSha256, raw);
-            continue;
-          } catch {
-            // wasm64（retainInMemory=false）：无痕模式/配额不足时停止预热，
-            // 已成功落盘的分片仍可在运行时命中 OPFS，剩余分片由 Worker 纯内存加载。
-            if (!retainInMemory) {
-              degraded = true;
-              break;
-            }
-            // wasm32 允许退回 SharedArrayBuffer。
-          }
+        const result = workerPool
+          ? await workerPool.decode({
+              compressed: transferableBuffer(compressed),
+              expectedBytes,
+              expectedSha256,
+              logicalName,
+              opfsNamespace: opfsStore?.dir ?? null,
+            })
+          : await decodeCompressedAsset(
+              {
+                compressed,
+                expectedBytes,
+                expectedSha256,
+                logicalName,
+                store: opfsStore,
+              },
+              state.decoder ??
+                (state.decoder = await (options?.createDecoder ?? createZstdDecoder)()),
+            );
+
+        if (result.pack) {
+          packs[logicalName] = result.pack;
+          return;
         }
-        packs[logicalName] = toSharedBuffer(raw);
-      }
+        // wasm64（retainInMemory=false）：无痕模式/配额不足时停止预热，
+        // 已成功落盘的分片仍可在运行时命中 OPFS，剩余分片由 Worker 纯内存加载。
+        if (result.writeError !== undefined && !retainInMemory) {
+          degraded = true;
+          return;
+        }
+        if (!result.raw) throw new Error(`${chunk.path} 解压结果缺失`);
+        packs[logicalName] = toSharedBuffer(new Uint8Array(result.raw));
+      };
+      await runWithConcurrency(index.chunks, chunkParallel, processChunk);
     }
   } finally {
-    // 解压结束（无论成功或抛错）立刻放掉解码器引用，让主线程 zstddec 的 Wasm 堆可被回收。
+    // 解压结束（无论成功或抛错）立刻回收 Worker 与主线程解码器，释放 zstddec 的 Wasm 堆。
+    workerPool?.dispose();
     state.decoder = undefined;
   }
-  onProgress?.(1, '');
+  emitProgress(1, '');
   return packs;
 };

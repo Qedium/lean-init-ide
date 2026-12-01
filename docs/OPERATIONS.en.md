@@ -280,7 +280,7 @@ means users re-download roughly 102 MiB.
 The code provides two diagnostic tools that can locate the failing segment without changing DNS:
 
 ```bash
-pnpm run probe:sources        # fetch 64 KiB from ModelScope and the same-origin gateway, print TTFB and throughput
+pnpm run probe:sources        # fetch 64 KiB from each source, printing TTFB, throughput, Accept-Ranges and the Range CORS preflight
 LEAN_ASSET_ORIGIN=https://lean-init-ide.pages.dev pnpm run probe:sources
 ```
 

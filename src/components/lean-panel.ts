@@ -262,6 +262,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     Object.assign(window as unknown as Record<string, unknown>, {
       __monaco: editorBindings.monacoApi,
       __editor: editorBindings.editor,
+      __leanMemorySnapshot: sessionCtrl.getMemorySnapshot,
       __leanCrash: crashRecovery.handleCrash,
       __renderDiagnostics: diagnosticsView.renderDiagnostics,
       __showLoadFailure: diagnosticsView.showLoadFailure,

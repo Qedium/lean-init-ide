@@ -135,7 +135,7 @@ const switchToWasm64 = async (page) => {
   throw new Error('wasm64 架构切换失败：按钮缺失/不可用（未发布或浏览器不支持）或点击无响应');
 };
 
-const waitForInitialize = async (page, label) => {
+const waitForInitialize = async (page, label, archLabel = 'wasm64') => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const deadline = Date.now() + timeoutMs;
@@ -148,71 +148,85 @@ const waitForInitialize = async (page, label) => {
     }));
     if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
       throw new Error(
-        `wasm64 ${label}失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
+        `${archLabel} ${label}失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
       );
     }
     if (snapshot.state === 'ready' && snapshot.log.includes('initialize 完成')) {
       return snapshot.status;
     }
   }
-  throw new Error(`wasm64 ${label}超时`);
+  throw new Error(`${archLabel} ${label}超时`);
 };
 
-/** 热启动：OPFS 已命中后重新打开页面，测量从点击启动到 initialize 完成及首诊断的耗时。 */
-async function measureWasm64HotStart(context) {
-  const page = await context.newPage();
+/** 通过 debug 钩子读取 Wasm 线性内存水位（事件驱动记录的峰值与当前值）。 */
+const readLinearMemory = (page) =>
+  page.evaluate(() => {
+    const snapshot = globalThis.__leanMemorySnapshot?.();
+    return snapshot ? { peakBytes: snapshot.peakBytes, lastBytes: snapshot.lastBytes } : null;
+  });
+
+/** 写入一段必然产生真实诊断的代码，并等到诊断渲染完成。 */
+const measureFirstDiagnostic = async (page, source, archLabel) => {
+  const startedAt = Date.now();
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.evaluate((code) => {
+    const editor = globalThis.__editor;
+    if (!editor) throw new Error('debug editor handle missing');
+    editor.setValue(code);
+  }, source);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(250);
+    const snapshot = await page.evaluate(() => {
+      const runOk = globalThis.document.querySelector('[data-role="run-ok"]');
+      return {
+        state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
+        log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
+        runOkVisible: Boolean(runOk) && !runOk.hidden,
+        diagnostics: [...globalThis.document.querySelectorAll('[data-role="diagnostics"] li')].map(
+          (node) => (node.textContent ?? '').trim(),
+        ),
+      };
+    });
+    if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
+      throw new Error(
+        `${archLabel} 首诊断失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
+      );
+    }
+    if (
+      snapshot.state === 'ready' &&
+      snapshot.diagnostics.some((item) => item.includes('sorry')) &&
+      snapshot.runOkVisible
+    ) {
+      return Date.now() - startedAt;
+    }
+  }
+  throw new Error(`${archLabel} 等待首诊断超时`);
+};
+
+const FIRST_DIAGNOSTIC_SOURCE = 'theorem perf_first_diag : 1 + 1 = 2 := by\n  sorry\n';
+
+/** 热启动：OPFS 已命中后重新打开页面，测量从点击启动到 initialize 完成及首诊断的耗时。 */
+async function measureHotStart(context, arch) {
+  const archLabel = arch === 'wasm64' ? 'wasm64' : 'wasm32';
+  const page = await context.newPage();
   try {
     await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-role="start"]');
-    await switchToWasm64(page);
+    if (arch === 'wasm64') await switchToWasm64(page);
     if (process.env.LEAN_E2E_MEASURE === '1') await startHeapSampler(page);
     const startedAt = Date.now();
     await page.click('[data-role="start"]');
-    await waitForInitialize(page, '热启动');
+    await waitForInitialize(page, '热启动', archLabel);
     const hotStartMs = Date.now() - startedAt;
 
     // B4 验证：跳过 --server bootstrap 后，FileWorker 仍必须正常启动并产出真实 Lean 诊断。
-    const diagStartedAt = Date.now();
-    await page.evaluate(() => {
-      const editor = globalThis.__editor;
-      if (!editor) throw new Error('debug editor handle missing');
-      editor.setValue('theorem w64_hot_demo : 1 + 1 = 2 := by\n  sorry\n');
-    });
-    const diagDeadline = Date.now() + timeoutMs;
-    let hotDiagReady = false;
-    while (Date.now() < diagDeadline) {
-      await page.waitForTimeout(250);
-      const snapshot = await page.evaluate(() => {
-        const runOk = globalThis.document.querySelector('[data-role="run-ok"]');
-        return {
-          state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
-          log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
-          runOkVisible: Boolean(runOk) && !runOk.hidden,
-          diagnostics: [
-            ...globalThis.document.querySelectorAll('[data-role="diagnostics"] li'),
-          ].map((node) => (node.textContent ?? '').trim()),
-        };
-      });
-      if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
-        throw new Error(
-          `wasm64 热启动诊断失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
-        );
-      }
-      if (
-        snapshot.state === 'ready' &&
-        snapshot.diagnostics.some((item) => item.includes('sorry')) &&
-        snapshot.runOkVisible
-      ) {
-        hotDiagReady = true;
-        break;
-      }
-    }
-    if (!hotDiagReady) {
-      throw new Error('wasm64 热启动等待首诊断超时');
-    }
-    const hotDiagMs = Date.now() - diagStartedAt;
+    const hotDiagMs = await measureFirstDiagnostic(
+      page,
+      FIRST_DIAGNOSTIC_SOURCE,
+      `${archLabel} 热启动`,
+    );
     const hotJsHeapPeakBytes =
       process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
     return {
@@ -220,11 +234,52 @@ async function measureWasm64HotStart(context) {
       hotDiagMs,
       hotJsHeapPeakBytes,
       hotMemoryBytes: await measureMemoryBytes(page),
-      hotOpfs: await readOpfsStats(page),
+      hotLinearMemory: await readLinearMemory(page),
+      ...(arch === 'wasm64' ? { hotOpfs: await readOpfsStats(page) } : {}),
     };
   } finally {
     await page.close();
   }
+}
+
+/**
+ * wasm32 冷/热启动采样：默认架构直接启动，冷启动记录 initialize 与首诊断耗时，
+ * 再用同一个浏览器上下文重开页面（OPFS 已命中）测热启动。
+ */
+async function measureWasm32(context) {
+  const page = await context.newPage();
+  let cold;
+  try {
+    await page.goto(`${origin}/zh/playground?debug`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-role="start"]');
+    if (process.env.LEAN_E2E_MEASURE === '1') await startHeapSampler(page);
+    const startedAt = Date.now();
+    await page.click('[data-role="start"]');
+    await waitForInitialize(page, '冷启动', 'wasm32');
+    const coldStartMs = Date.now() - startedAt;
+
+    const coldDiagMs = await measureFirstDiagnostic(page, FIRST_DIAGNOSTIC_SOURCE, 'wasm32 冷启动');
+    const coldJsHeapPeakBytes =
+      process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
+    cold = {
+      coldStartMs,
+      coldDiagMs,
+      coldJsHeapPeakBytes,
+      coldMemoryBytes: await measureMemoryBytes(page),
+      coldLinearMemory: await readLinearMemory(page),
+    };
+  } finally {
+    await page.close();
+  }
+  const hot = await measureHotStart(context, 'wasm32');
+  return {
+    coldStartMs: cold.coldStartMs,
+    coldDiagMs: cold.coldDiagMs,
+    coldJsHeapPeakBytes: cold.coldJsHeapPeakBytes,
+    coldMemoryBytes: cold.coldMemoryBytes,
+    coldLinearMemory: cold.coldLinearMemory,
+    ...hot,
+  };
 }
 
 /**
@@ -321,28 +376,32 @@ const runWasm64Gate = async (context, stamp) => {
   }
   if (!initialized) throw new Error(`wasm64 等待 initialize 超时：${(await read()).status}`);
   const coldStartMs = Date.now() - coldStartedAt;
-  const coldJsHeapPeakBytes =
-    process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
+  let coldJsHeapPeakBytes = null;
+  if (!perfOnly && process.env.LEAN_E2E_MEASURE === '1') {
+    coldJsHeapPeakBytes = await stopHeapSampler(page);
+  }
 
   if (perfOnly) {
+    const coldDiagMs = await measureFirstDiagnostic(page, FIRST_DIAGNOSTIC_SOURCE, 'wasm64 冷启动');
+    coldJsHeapPeakBytes = process.env.LEAN_E2E_MEASURE === '1' ? await stopHeapSampler(page) : null;
     const coldOpfs = await readOpfsStats(page);
     const caches = await readCacheStats(page);
     if (caches.packEntries.length > 0) {
       throw new Error(`CacheStorage 残留 ${caches.packEntries.length} 个压缩大包，OPFS 双份占盘`);
     }
+    const coldLinearMemory = await readLinearMemory(page);
     await page.close();
-    const hot = await measureWasm64HotStart(context);
+    const hot = await measureHotStart(context, 'wasm64');
     if (hot.hotOpfs.dirs.length === 0) throw new Error('热启动没有命中 OPFS wasm64 目录');
-    console.log(
-      `WASM64_MEASURE ${JSON.stringify({
-        coldStartMs,
-        coldJsHeapPeakBytes,
-        coldOpfs,
-        caches,
-        ...hot,
-      })}`,
-    );
-    return;
+    return {
+      coldStartMs,
+      coldDiagMs,
+      coldJsHeapPeakBytes,
+      coldLinearMemory,
+      coldOpfs,
+      caches,
+      ...hot,
+    };
   }
 
   if (seededStale) {
@@ -443,19 +502,23 @@ const runWasm64Gate = async (context, stamp) => {
 
   if (process.env.LEAN_E2E_MEASURE === '1') {
     const coldMemoryBytes = await measureMemoryBytes(page);
+    const coldLinearMemory = await readLinearMemory(page);
     const coldOpfs = await readOpfsStats(page);
     const caches = await readCacheStats(page);
     await page.close();
-    const hot = await measureWasm64HotStart(context);
-    // 单行 JSON 便于 CI 日志直接 grep：冷/热启动耗时、JS 堆峰值、OPFS 体积与缓存残留。
+    const hot = await measureHotStart(context, 'wasm64');
+    // 单行 JSON 便于 CI 日志直接 grep：冷/热启动耗时、JS 堆峰值、线性内存与 OPFS 体积。
     console.log(
-      `WASM64_MEASURE ${JSON.stringify({
-        coldStartMs,
-        coldJsHeapPeakBytes,
-        coldMemoryBytes,
-        coldOpfs,
-        caches,
-        ...hot,
+      `PERF_MEASURE ${JSON.stringify({
+        wasm64: {
+          coldStartMs,
+          coldJsHeapPeakBytes,
+          coldMemoryBytes,
+          coldLinearMemory,
+          coldOpfs,
+          caches,
+          ...hot,
+        },
       })}`,
     );
     return;
@@ -536,10 +599,12 @@ const main = async () => {
       if (!controlled) throw new Error('page is not controlled by the service worker');
     }
 
-    // A/B 性能模式只测 wasm64 冷/热启动，跳过其余教学与 UI 阶段。
+    // A/B 性能模式测 wasm32 + wasm64 冷/热启动、首诊断、JS 堆峰值与线性内存，跳过教学与 UI。
     if (perfOnly) {
       await page.close();
-      await runWasm64Gate(context, stamp);
+      const wasm32 = await measureWasm32(context);
+      const wasm64 = await runWasm64Gate(context, stamp);
+      console.log(`PERF_MEASURE ${JSON.stringify({ wasm32, wasm64 })}`);
       return;
     }
 

@@ -26,7 +26,7 @@ import {
   type RuntimeManifest,
   type SourceMode,
 } from './asset-sources.mjs';
-import { downloadRanges, downloadStream } from './sw-download';
+import { downloadRanges, downloadStream, probeRangeSupport } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
@@ -86,6 +86,35 @@ const RETRIES = 3;
 const CHUNK_TIMEOUT_MS = 120_000;
 const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
 const MAX_SPLIT_DEPTH = 2;
+
+/**
+ * 跨源 Range 能力按 origin 缓存：魔搭入口统一 302 到同一组 LFS CDN，
+ * 一次 1 字节探测即可判断是否能用并发分片。失败不缓存，下次换源/重试再探。
+ */
+const crossOriginRanges = new Map<string, Promise<boolean>>();
+
+const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return Promise.resolve(false);
+  }
+  const cached = crossOriginRanges.get(origin);
+  if (cached) return cached;
+  const pending = probeRangeSupport(url).then(
+    (supported) => {
+      if (!supported) crossOriginRanges.delete(origin);
+      return supported;
+    },
+    () => {
+      crossOriginRanges.delete(origin);
+      return false;
+    },
+  );
+  crossOriginRanges.set(origin, pending);
+  return pending;
+};
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
@@ -166,17 +195,37 @@ sw.addEventListener('fetch', (event) => {
         bytes: asset.bytes,
         sources,
         origin: sw.location.origin,
-        download: (url, total, signal, onProgress) => {
+        download: async (url, total, signal, onProgress) => {
           const sameOrigin = new URL(url, sw.location.origin).origin === sw.location.origin;
           if (!sameOrigin) {
-            return downloadStream({
-              url,
-              total,
-              timeoutMs: Math.max(CHUNK_TIMEOUT_MS * 4, 120_000),
-              retries: RETRIES,
-              signal,
-              onProgress: ({ loaded }) => onProgress(loaded, total),
-            });
+            const streamFallback = () =>
+              downloadStream({
+                url,
+                total,
+                timeoutMs: Math.max(CHUNK_TIMEOUT_MS * 4, 120_000),
+                retries: RETRIES,
+                signal,
+                onProgress: ({ loaded }) => onProgress(loaded, total),
+              });
+            if (!(await supportsCrossOriginRanges(url))) return streamFallback();
+            try {
+              // 跨源分片仍受全局 6 条在途请求池约束，单资产 2 路即可跑满常见镜像带宽。
+              return await downloadRanges({
+                url,
+                total,
+                chunkBytes: CHUNK_BYTES,
+                parallel: 2,
+                timeoutMs: CHUNK_TIMEOUT_MS,
+                retries: RETRIES,
+                minSplitBytes: MIN_SPLIT_BYTES,
+                maxSplitDepth: MAX_SPLIT_DEPTH,
+                signal,
+                onProgress: ({ loaded }) => onProgress(loaded, total),
+              });
+            } catch {
+              if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
+              return streamFallback();
+            }
           }
           return downloadRanges({
             url,

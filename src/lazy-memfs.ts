@@ -48,7 +48,12 @@ export type LazyFsApi = {
 };
 
 const EMPTY_BYTES = new Uint8Array(0);
-const SCRATCH_CHUNK_BYTES = 256 * 1024;
+/**
+ * 极小型中转缓冲只用于「共享内存目标」：FileSystemSyncAccessHandle 拒绝
+ * SharedArrayBuffer 视图，所以要先读进非共享 scratch 再拷贝进 Wasm 堆。
+ * 1 MiB 在减少同步读调用次数与控制常驻内存之间取平衡。
+ */
+const SCRATCH_CHUNK_BYTES = 1024 * 1024;
 /**
  * 主 Worker 按固定 64 MiB 分片从 OPFS 读取：即便上层请求整段 `.olean`，
  * 单次 `SyncAccessHandle.read` 也不会一次申请超大 JS 中间缓冲。
@@ -134,8 +139,28 @@ export const readSegments = (
   return totalRead;
 };
 
-/** 包装 MEMFS 原生 `stream_ops`：`read` / `mmap` 仅对带 `__lazySegments` 的节点按需走 OPFS。 */
-export const createLazyStreamOps = (baseOps: LazyMemfsStreamOps): LazyMemfsStreamOps => {
+export type LazyHeapView = () => Uint8Array;
+
+type MmapResult = number | { readonly ptr?: unknown; readonly allocated?: unknown };
+
+const mmapPointer = (result: MmapResult): number | null => {
+  const raw = typeof result === 'number' ? result : result?.ptr;
+  if (typeof raw === 'number' && Number.isSafeInteger(raw)) return raw;
+  if (typeof raw === 'bigint' && raw <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(raw);
+  return null;
+};
+
+/**
+ * 包装 MEMFS 原生 `stream_ops`：`read` / `mmap` 仅对带 `__lazySegments` 的节点按需走 OPFS。
+ *
+ * `heapView` 给出当前 Wasm 线性内存视图（每次调用都重新取，兼容内存扩容）。提供时，
+ * `mmap` 先让原生 MEMFS 在 Wasm 堆里分配并零初始化目标区间，再把 OPFS 分片直接读进
+ * 这段线性内存，避免「整文件 JS 临时数组 → 再拷贝进 Wasm 堆」的双份峰值。
+ */
+export const createLazyStreamOps = (
+  baseOps: LazyMemfsStreamOps,
+  heapView?: LazyHeapView,
+): LazyMemfsStreamOps => {
   const scratch = new Uint8Array(SCRATCH_CHUNK_BYTES);
   const baseMmap = baseOps.mmap;
 
@@ -160,6 +185,27 @@ export const createLazyStreamOps = (baseOps: LazyMemfsStreamOps): LazyMemfsStrea
             }
             const available = Math.max(0, stream.node.usedBytes - position);
             const actual = Math.min(available, length);
+
+            if (heapView) {
+              // contents 指向非堆空数组：原生 mmap 走 mmapAlloc(length) 分配并零初始化，
+              // 返回的 ptr 可直接作为 OPFS 读取目标，不再需要整文件 temp。
+              stream.node.contents = EMPTY_BYTES;
+              try {
+                const mapped = baseMmap(stream, length, position, prot, flags) as MmapResult;
+                const ptr = mmapPointer(mapped);
+                if (actual > 0) {
+                  const heap = heapView();
+                  if (ptr === null || ptr < 0 || ptr + actual > heap.byteLength) {
+                    throw new Error('lazy mmap pointer is outside the wasm heap');
+                  }
+                  readSegments(segments, position, heap, ptr, actual, scratch);
+                }
+                return mapped;
+              } finally {
+                stream.node.contents = null;
+              }
+            }
+
             const temp = new Uint8Array(actual);
             // 按 64 MiB 分片读取，限制单次底层 read 的中间缓冲大小。
             for (let offset = 0; offset < actual; offset += OPFS_READ_CHUNK_BYTES) {
@@ -237,12 +283,13 @@ export const mountLazyMemfsFile = (
   byteLength: number,
   segments: readonly LazyFileSegment[],
   opsCache: WeakMap<LazyMemfsStreamOps, LazyMemfsStreamOps>,
+  heapView?: LazyHeapView,
 ): void => {
   fs.writeFile(target, EMPTY_BYTES);
   const node = fs.lookupPath!(target).node;
   let lazyOps = opsCache.get(node.stream_ops);
   if (!lazyOps) {
-    lazyOps = createLazyStreamOps(node.stream_ops);
+    lazyOps = createLazyStreamOps(node.stream_ops, heapView);
     opsCache.set(node.stream_ops, lazyOps);
   }
   node.usedBytes = byteLength;

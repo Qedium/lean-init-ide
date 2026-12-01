@@ -267,7 +267,7 @@ index 8c0413a..c0100db 100644
                  assetTimeoutMs: host?.assetTimeoutMs,
                  maxAssetBytes: host?.maxAssetBytes
 diff --git a/dist/lean4/runtime-worker.js b/dist/lean4/runtime-worker.js
-index cd8db8b..f4ed856 100644
+index cd8db8b..42579b7 100644
 --- a/dist/lean4/runtime-worker.js
 +++ b/dist/lean4/runtime-worker.js
 @@ -20,38 +20,45 @@ globalThis.Worker = class {
@@ -401,7 +401,7 @@ index cd8db8b..f4ed856 100644
  					if (length)
  						self.postMessage(
  							fd === 1
-@@ -135,17 +160,161 @@ self.onmessage = async ({ data }) => {
+@@ -135,17 +160,184 @@ self.onmessage = async ({ data }) => {
  				0, 0, 0, 0, 0, 0, 85, 84, 67, 0, 10, 85, 84, 67, 48, 10
  			])
  		);
@@ -488,14 +488,27 @@ index cd8db8b..f4ed856 100644
 +						throw new Error(`Lean library chunk ${chunk.path} is missing.`);
 +					}
 +				}
-+				for (const file of index.files) {
++				chunks.sort((a, b) => a.offset - b.offset);
++				let orderedFiles = index.files;
++				for (let cursor = 1; cursor < orderedFiles.length; cursor++) {
++					if (orderedFiles[cursor - 1].offset > orderedFiles[cursor].offset) {
++						orderedFiles = [...orderedFiles].sort((a, b) => a.offset - b.offset);
++						break;
++					}
++				}
++				let chunkCursor = 0;
++				for (const file of orderedFiles) {
 +					if (!/^(Init|Std|Batteries)(\/[A-Za-z0-9_.-]+)*\.(olean(\.server|\.private)?|ilean|ir(\.sig)?)$/.test(file.path))
 +						throw new Error(`Lean library entry ${file.path} is invalid.`);
 +					const overlaps = [];
 +					let covered = 0;
-+					for (const chunk of chunks) {
++					const fileEnd = file.offset + file.bytes;
++					while (chunkCursor < chunks.length && chunks[chunkCursor].offset + chunks[chunkCursor].uncompressedBytes <= file.offset) chunkCursor++;
++					for (let cursor = chunkCursor; cursor < chunks.length; cursor++) {
++						const chunk = chunks[cursor];
++						if (chunk.offset >= fileEnd) break;
 +						const start = Math.max(file.offset, chunk.offset);
-+						const end = Math.min(file.offset + file.bytes, chunk.offset + chunk.uncompressedBytes);
++						const end = Math.min(fileEnd, chunk.offset + chunk.uncompressedBytes);
 +						if (start < end) { overlaps.push({ chunk, ls: start - chunk.offset, le: end - chunk.offset }); covered += end - start; }
 +					}
 +					if (covered !== file.bytes) throw new Error(`Lean library entry ${file.path} is truncated.`);
@@ -509,7 +522,7 @@ index cd8db8b..f4ed856 100644
 +						let lazyOps = opsCache.get(node.stream_ops);
 +						if (!lazyOps) {
 +							const baseOps = node.stream_ops;
-+							const scratch = new Uint8Array(256 * 1024);
++							const scratch = new Uint8Array(1024 * 1024);
 +							lazyOps = {
 +								...baseOps,
 +								read(stream, buf, off, len, pos) {
@@ -522,10 +535,20 @@ index cd8db8b..f4ed856 100644
 +									const s = stream.node.__lazySegments;
 +									if (!s || !baseOps.mmap) return baseOps.mmap?.(stream, len, pos, prot, flags);
 +									const actual = Math.min(Math.max(0, stream.node.usedBytes - pos), len);
-+									const temp = new Uint8Array(actual);
-+									if (actual > 0) readSegs(s, pos, temp, 0, actual, scratch);
-+									stream.node.contents = temp;
-+									try { return baseOps.mmap(stream, len, 0, prot, flags); } finally { stream.node.contents = null; }
++									// contents 指向非堆空数组：原生 mmap 会在 Wasm 堆分配并零初始化目标区间，
++									// 随后把 OPFS 分片直接读进这段线性内存，避免整文件 JS temp 的双份峰值。
++									stream.node.contents = empty;
++									try {
++										const mapped = baseOps.mmap(stream, len, pos, prot, flags);
++										const ptr = mapped && typeof mapped === 'object' ? mapped.ptr : mapped;
++										if (actual > 0) {
++											const heap = new Uint8Array(wasmMemory.buffer);
++											if (typeof ptr !== 'number' || ptr < 0 || ptr + actual > heap.byteLength)
++												throw new Error('lazy mmap pointer is outside the wasm heap');
++											readSegs(s, pos, heap, ptr, actual, scratch);
++										}
++										return mapped;
++									} finally { stream.node.contents = null; }
 +								},
 +							};
 +							opsCache.set(baseOps, lazyOps);
