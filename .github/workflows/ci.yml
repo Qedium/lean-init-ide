@@ -94,62 +94,67 @@ jobs:
             node scripts/detect-changes.mjs --base "$BASE"
           fi
 
-  docs-check:
-    name: 文档不变量检查
-    needs: changes
-    if: needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-      - name: 文档不变量校验
-        run: node scripts/verify-docs.mjs
-
   static:
     name: 静态检查
     needs: changes
-    if: needs.changes.outputs.static == 'true'
+    if: >-
+      needs.changes.outputs.static == 'true' ||
+      needs.changes.outputs.docs_only == 'true' ||
+      needs.changes.outputs.workflows == 'true' ||
+      needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: 主机参数
         uses: ./.github/actions/host-info
+      - name: Actions 工作流静态检查
+        if: needs.changes.outputs.workflows == 'true'
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: needs.changes.outputs.static != 'true' && (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true')
+        with:
+          node-version: 24
+      - name: 文档不变量校验（纯文档 / 工作流快速路径）
+        if: needs.changes.outputs.static != 'true' && (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true')
+        run: node scripts/verify-docs.mjs
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: needs.changes.outputs.static == 'true' || needs.changes.outputs.deps == 'true'
         with:
           version: 12.18.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: needs.changes.outputs.deps == 'true' && needs.changes.outputs.static != 'true'
+        with:
+          node-version: 24
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: needs.changes.outputs.static == 'true'
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - name: 生产依赖高危漏洞
+        if: needs.changes.outputs.deps == 'true'
+        run: pnpm audit --prod --audit-level high
+      - name: 安装依赖
+        if: needs.changes.outputs.static == 'true'
+        run: pnpm install --frozen-lockfile --prefer-offline
       - name: 代码格式
+        if: needs.changes.outputs.static == 'true'
         run: pnpm run format:check
       - name: ESLint
+        if: needs.changes.outputs.static == 'true'
         run: pnpm run lint
       - name: 类型检查（应用 / Service Worker / Pages Functions）
+        if: needs.changes.outputs.static == 'true'
         run: pnpm run typecheck
       - name: 资产清单结构
+        if: needs.changes.outputs.static == 'true'
         run: pnpm run verify:manifest
       - name: 文档不变量校验
+        if: needs.changes.outputs.static == 'true'
         run: pnpm run verify:docs
       - name: i18n 不变量（键对齐 / 链接 / 代码块）
+        if: needs.changes.outputs.static == 'true'
         run: pnpm exec vitest run src/i18n/i18n-invariants.test.ts
-
-  actionlint:
-    name: Actions 工作流静态检查
-    needs: changes
-    if: needs.changes.outputs.workflows == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # 固定版本，避免 latest 变更导致流水线突然变红。
-      - name: actionlint
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
 
   test:
     name: 单元测试
@@ -387,25 +392,3 @@ jobs:
             *failure*|*cancelled*) echo "E2E 未通过"; exit 1 ;;
           esac
           echo "E2E 通过（未触发的档位为 skipped）"
-
-  audit:
-    name: 依赖审计
-    needs: changes
-    # 只有依赖清单（package.json / pnpm-lock.yaml / pnpm-workspace.yaml）变更才重跑审计。
-    if: needs.changes.outputs.deps == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: 主机参数
-        uses: ./.github/actions/host-info
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        with:
-          version: 12.18.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-      # pnpm audit 只读锁文件，不需要安装依赖，省掉一次 store 还原与 install。
-      # 只审生产依赖：开发工具链的告警不阻塞发布，但会在日志里可见。
-      - name: 生产依赖高危漏洞
-        run: pnpm audit --prod --audit-level high

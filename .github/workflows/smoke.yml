@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: smoke-${{ inputs.origin || 'pages.dev' }}
+  cancel-in-progress: true
+
 jobs:
   smoke:
     name: 线上冒烟

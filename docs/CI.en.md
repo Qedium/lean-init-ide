@@ -13,7 +13,7 @@ action so similar runs do not get mixed up.
 
 | Workflow | Trigger | Purpose | Output / impact |
 | --- | --- | --- | --- |
-| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only runs the 5-second `docs-check`, workflows run `actionlint`, lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), runtime-consumption/gateway changes run the full suite; plus `static` (including `verify:docs` and i18n invariants) / `test` / `build` / `audit` | PR check results; no deployment |
+| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only/workflow/dependency changes run lightweight conditional steps inside `static` (`verify:docs` / `actionlint` / `pnpm audit` without installing `node_modules`); code changes run full `static` (including `verify:docs` and i18n invariants) / `test` / `build` in parallel; lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), and runtime-consumption/gateway changes run sharded parallel `e2e-lessons-full` | PR check results; no deployment |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (CI/gate paths), manual | When `main` upgrades CI/gate configuration or scripts, automatically merges the latest `main` into open same-repo PRs that are not yet synced and triggers the new `CI · 应用` (comments on conflicts) | In-flight PR branches and latest CI status |
 | [perf-ab-wasm64.yml](../.github/workflows/perf-ab-wasm64.yml) `Perf · wasm64 A/B` | PR label `perf-ab`, manual | Builds `main` and the current branch in the same workflow, samples cold/hot startup twice per branch and uses medians; compares deltas, main-thread JS heap peaks, OPFS hits and CacheStorage leftovers | PR performance verdict; fails when cold/hot regress by >15% or OPFS / double-storage regresses |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`, manual | First decides the source and `deployable`: skips non-deployable changes; PR merges build, deploy and smoke directly; direct pushes reuse `CI · 应用` first, then deploy | Production site |
@@ -22,10 +22,10 @@ action so similar runs do not get mixed up.
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`, every Monday 03:17 UTC, manual | `javascript-typescript` SAST static security analysis and SARIF upload | GitHub Security alerts |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | branch-protection changes, push `main`, every Monday 04:23 UTC, manual | OpenSSF supply-chain security scoring, result publication and SARIF upload | OpenSSF Scorecard / SARIF |
 
-> The externally required checks of `CI · 应用` are fixed as: `static` / `test` / `build` /
-> `浏览器端到端` / `audit` (plus `changes` / `docs-check` / `actionlint`). Docs-only changes run `changes` +
-> the 5-second `docs-check` (without `pnpm install`); `浏览器端到端` aggregates `e2e-ui`, `e2e-smoke`,
-> `e2e-lessons-full` and `e2e-lessons-changed`. Internal job changes do not affect branch protection.
+> The externally required checks of `CI · 应用` are fixed as: `静态检查` / `单元测试` / `构建产物` /
+> `浏览器端到端` (the lightweight `docs-check`, `actionlint`, and `audit` checks are folded as conditional steps
+> inside `静态检查` to save runner concurrency slots). Docs-only changes skip `pnpm install`; `浏览器端到端`
+> aggregates parallel `e2e-ui`, `e2e-smoke`, sharded `e2e-lessons-full`, and `e2e-lessons-changed`.
 
 ## Naming and trigger conventions
 
