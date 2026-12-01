@@ -1,13 +1,19 @@
 #!/usr/bin/env node
 /**
  * Trae 无人值守长跑监工 Hook（由 `.trae/hooks.json` 调用）：
- * 1. PreToolUse：拦截高危清理/强推/直推主干命令，以及修改 `.trae/hooks.json`、`.github/workflows/**`、门禁脚本；
- * 2. Stop：检查仓库根目录 `TODO.md` 是否仍有未勾选 `- [ ]`，若尚未清零则阻断退出，督促继续通宵推进。
+ * 1. PreToolUse：全天 24 小时拦截高危清理/强推/直推主干命令，以及修改 `.trae/hooks.json`、`.github/workflows/**`、门禁脚本；
+ * 2. Stop：按 Trae 官方闲时/忙时规则（UTC+8 北京时间）控制：
+ *    - 忙时（周一至周五 09:00–12:00、14:00–18:00）：直接放行不续跑；
+ *    - 提前半小时收工暂存窗口（周一至周五 08:30–09:00、13:30–14:00）：不再开新 TODO，若本地有未提交/未推送改动则要求提交+Draft PR 后结束；
+ *    - 闲时 5 折（工作日 18:00–次日 08:30、12:00–13:30，以及周六、周日全天）：若 `TODO.md` 仍有 `- [ ]` 或本地门禁未通过则阻断续跑。
  */
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isProtectedGatePath, normalizeRepoPath } from './check-anti-tamper.mjs';
+
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 const DANGEROUS_SHELL_RULES = [
   {
@@ -43,6 +49,77 @@ const extractCommandText = (toolInput) => {
   );
 };
 
+export const resolveHookNow = (nowOverride) => {
+  const raw = nowOverride ?? process.env.TRAE_HOOK_NOW;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? new Date() : raw;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return new Date(raw);
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = new Date(raw.trim());
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
+};
+
+/** 计算当前时间对应的 Trae 北京时间（UTC+8）峰谷时段分类。 */
+export const getTraeScheduleWindow = (date = new Date()) => {
+  const bjt = new Date(date.getTime() + BEIJING_OFFSET_MS);
+  const day = bjt.getUTCDay();
+  if (day === 0 || day === 6) {
+    return { mode: 'off_peak', label: '周末全天闲时 5 折' };
+  }
+  const totalMinutes = bjt.getUTCHours() * 60 + bjt.getUTCMinutes();
+  if (totalMinutes >= 510 && totalMinutes < 540) {
+    return { mode: 'wrap_up', nextPeak: '09:00', label: '早高峰前收工暂存窗口' };
+  }
+  if (totalMinutes >= 810 && totalMinutes < 840) {
+    return { mode: 'wrap_up', nextPeak: '14:00', label: '午后高峰前收工暂存窗口' };
+  }
+  if ((totalMinutes >= 540 && totalMinutes < 720) || (totalMinutes >= 840 && totalMinutes < 1080)) {
+    return { mode: 'peak', label: '工作日忙时' };
+  }
+  return { mode: 'off_peak', label: '工作日闲时 5 折' };
+};
+
+const runGit = (cwd, args) =>
+  execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+
+export const getGitSyncState = (cwd = process.cwd()) => {
+  try {
+    const dirty = runGit(cwd, ['status', '--porcelain']).length > 0;
+    let unpushed = false;
+    try {
+      const ahead = Number(runGit(cwd, ['rev-list', '--count', '@{u}..HEAD']));
+      unpushed = Number.isFinite(ahead) && ahead > 0;
+    } catch {
+      const unpushedCount = Number(
+        runGit(cwd, ['rev-list', '--count', 'HEAD', '--not', '--remotes']),
+      );
+      unpushed = Number.isFinite(unpushedCount) && unpushedCount > 0;
+    }
+    return { dirty, unpushed };
+  } catch {
+    return { dirty: false, unpushed: false };
+  }
+};
+
+const runLocalGate = (cwd) => {
+  for (const script of ['lint', 'typecheck']) {
+    const res = spawnSync('pnpm', ['run', script], {
+      cwd,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+      timeout: 60_000,
+    });
+    if (res.status !== 0) {
+      return { ok: false, summary: `pnpm run ${script} 退出码 ${res.status}` };
+    }
+  }
+  return { ok: true };
+};
+
 /** PreToolUse 护栏：拦截危险 Shell 操作及对 `.trae/hooks.json` / 门禁配置的篡改。 */
 export const evaluatePreToolUse = (payload) => {
   const input = payload?.tool_input ?? payload?.input ?? {};
@@ -67,25 +144,46 @@ export const evaluatePreToolUse = (payload) => {
   return { decision: 'allow' };
 };
 
-/** Stop 监工：检查 `TODO.md` 中未勾选的 `- [ ]` 任务条目；存在则阻断收工。 */
-export const evaluateStopHook = (todoContent) => {
-  if (!todoContent || !todoContent.trim()) {
+/** Stop 监工：按 Trae 官方 UTC+8 忙闲规则，在闲时督促 `TODO.md` + 本地门禁，在收工窗要求暂存 Draft PR，忙时直接放行。 */
+export const evaluateStopHook = (todoContent, options = {}) => {
+  const now = resolveHookNow(options.now);
+  const window = getTraeScheduleWindow(now);
+  if (window.mode === 'peak') {
     return { decision: 'allow' };
   }
-  const unchecked = todoContent
+
+  if (window.mode === 'wrap_up') {
+    const gitState = options.gitState ?? { dirty: false, unpushed: false };
+    if (gitState.dirty || gitState.unpushed) {
+      return {
+        decision: 'block',
+        reason: `即将进入 ${window.nextPeak} 高峰时段（${window.label}），请立刻在 \`TODO.md\` 标注断点，执行 \`git commit\`、\`git push\` 并创建/更新 Draft PR 暂存当前进度，然后结束。`,
+      };
+    }
+    return { decision: 'allow' };
+  }
+
+  const unchecked = (todoContent || '')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => /^[-*]\s+\[\s\]\s+/.test(line));
 
-  if (unchecked.length === 0) {
-    return { decision: 'allow' };
+  if (unchecked.length > 0) {
+    const nextTask = unchecked[0].replace(/^[-*]\s+\[\s\]\s+/, '');
+    return {
+      decision: 'block',
+      reason: `TODO.md 尚有 ${unchecked.length} 项未完成（下一项：「${nextTask}」）。请继续完成、跑通验证并勾选 [x] 后再结束当前轮次。`,
+    };
   }
 
-  const nextTask = unchecked[0].replace(/^[-*]\s+\[\s\]\s+/, '');
-  return {
-    decision: 'block',
-    reason: `TODO.md 尚有 ${unchecked.length} 项未完成（下一项：「${nextTask}」）。请继续完成、跑通验证并勾选 [x] 后再结束当前轮次。`,
-  };
+  if (options.gateResult && !options.gateResult.ok) {
+    return {
+      decision: 'block',
+      reason: `本地门禁尚未通过（${options.gateResult.summary || 'lint/typecheck 失败'}），请修复后再结束当前轮次。`,
+    };
+  }
+
+  return { decision: 'allow' };
 };
 
 const readStdinSafe = () => {
@@ -114,10 +212,34 @@ const main = () => {
   );
 
   if (eventName === 'Stop') {
-    const todoPath = resolve(process.cwd(), 'TODO.md');
-    const content = existsSync(todoPath) ? readFileSync(todoPath, 'utf8') : '';
-    const verdict = evaluateStopHook(content);
-    process.stdout.write(`${JSON.stringify(verdict)}\n`);
+    const now = resolveHookNow();
+    const window = getTraeScheduleWindow(now);
+    if (window.mode === 'peak') {
+      process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
+      return;
+    }
+
+    const cwd = process.cwd();
+    const todoPath = resolve(cwd, 'TODO.md');
+    const hasTodo = existsSync(todoPath);
+    const content = hasTodo ? readFileSync(todoPath, 'utf8') : '';
+    const gitState = getGitSyncState(cwd);
+
+    if (window.mode === 'wrap_up') {
+      process.stdout.write(`${JSON.stringify(evaluateStopHook(content, { now, gitState }))}\n`);
+      return;
+    }
+
+    const preCheck = evaluateStopHook(content, { now });
+    if (preCheck.decision === 'block') {
+      process.stdout.write(`${JSON.stringify(preCheck)}\n`);
+      return;
+    }
+
+    const shouldRunGate =
+      process.env.TRAE_HOOK_SKIP_LOCAL_GATE !== '1' && (gitState.dirty || hasTodo);
+    const gateResult = shouldRunGate ? runLocalGate(cwd) : { ok: true };
+    process.stdout.write(`${JSON.stringify(evaluateStopHook(content, { now, gateResult }))}\n`);
     return;
   }
 
