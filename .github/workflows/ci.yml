@@ -4,6 +4,7 @@ run-name: CI · ${{ github.ref_name }} · ${{ github.event_name }}
 # PR 走本工作流；deploy.yml 在 direct push 时复用本工作流，PR 合并则直接部署。
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
     inputs:
       base:
@@ -62,6 +63,12 @@ jobs:
           set -euo pipefail
           git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags origin main:refs/remotes/origin/main
           node scripts/pr-refresh-policy.mjs --check-freshness --head "$TARGET_HEAD" --base origin/main
+      - name: 防篡改门禁（Anti-Tamper）
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node scripts/check-anti-tamper.mjs --base "$BASE"
       - name: 分类改动
         id: detect
         env:
