@@ -271,7 +271,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
         <article class="rounded-2xl border border-line bg-panel p-4">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)}</h2>
+            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)} <span data-role="nng-theorem-tab" class="ml-1 rounded border border-line px-1 font-mono text-[10px] text-accent">${escapeHtml(level.theoremTab)}</span></h2>
             ${
               supportsReverse
                 ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
