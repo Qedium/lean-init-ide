@@ -11,7 +11,7 @@ Actions 里按职责划分工作流：应用 CI / 性能 A/B / PR 刷新、安�
 
 | 工作流 | 触发 | 用途 | 产物 / 影响 |
 | --- | --- | --- | --- |
-| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR、手动、`Deploy` 复用 | 先做 3 秒门禁新鲜度硬校验，再由 `changes` 分类：纯文档跑 5 秒 `docs-check`、工作流跑 `actionlint`、课程/视图走增量/金丝雀 `e2e`、UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显）、运行时消费/网关改动走全量；另有 `static`（含 `verify:docs` 与 i18n 不变量） / `test` / `build` / `audit` | PR 检查结果，不部署 |
+| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR、手动、`Deploy` 复用 | 先做 3 秒门禁新鲜度硬校验，再由 `changes` 分类：纯文档/工作流/依赖变动走 `static` 内快速条件 step（`verify:docs` / `actionlint` / `pnpm audit`，不装 `node_modules`）；代码改动走完整 `static`（含 `verify:docs` 与 i18n 不变量）/ `test` / `build` 并行；课程/视图走增量/金丝雀 `e2e`，UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显），运行时消费/网关改动走 `e2e-lessons-full` 分片并行 | PR 检查结果，不部署 |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（CI/门禁路径）、手动 | 当 `main` 升级了 CI/门禁配置或脚本时，自动将最新 `main` 合入尚未同步的同仓在途 PR 并触发新版 `CI · 应用`（冲突则评论提醒） | 在途 PR 分支与最新 CI 状态 |
 | [perf-ab-wasm64.yml](../.github/workflows/perf-ab-wasm64.yml) `Perf · wasm64 A/B` | PR 打 `perf-ab` 标签、手动 | 同一工作流内分别构建 `main` 与当前分支，各采样 2 次冷/热启动并取中位数；对比差值、主线程 JS 堆峰值、OPFS 命中与 CacheStorage 残留 | PR 性能结论；冷/热回退 >15% 或 OPFS / 双份占盘回归直接失败 |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
@@ -20,7 +20,7 @@ Actions 里按职责划分工作流：应用 CI / 性能 A/B / PR 刷新、安�
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | 分支保护变更、push `main`、每周一 04:23 UTC、手动 | OpenSSF 供应链安全评分、发布结果并上传 SARIF | OpenSSF Scorecard / SARIF |
 
-> `CI · 应用` 对外的 required check 固定为：`static` / `test` / `build` / `浏览器端到端` / `audit`（另有 `changes` / `docs-check` / `actionlint`）。纯文档改动走 `changes` + 5 秒 `docs-check`（无 `pnpm install`）；`浏览器端到端` 聚合 `e2e-ui`、`e2e-smoke`、`e2e-lessons-full`、`e2e-lessons-changed`。内部 job 调整不影响分支保护。
+> `CI · 应用` 对外的 required check 固定为：`静态检查` / `单元测试` / `构建产物` / `浏览器端到端`（内部已将轻量 `docs-check`、`actionlint`、`audit` 收敛为 `静态检查` 内的按需 step，减少并发槽位占用）。纯文档改动不运行 `pnpm install`；`浏览器端到端` 聚合 `e2e-ui`、`e2e-smoke`、`e2e-lessons-full`（分片并行）、`e2e-lessons-changed`，保留重型测试并发提速。
 
 ## 命名与触发约定
 

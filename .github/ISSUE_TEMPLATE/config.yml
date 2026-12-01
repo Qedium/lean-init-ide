@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: 路线图与公开待办 / Roadmap & Public TODO
-    url: https://github.com/Qedium/lean-init-ide/discussions/74
-    about: 先看这里：P0 / P1 排期、版本节点、当前阻塞项与可认领任务
+    url: https://github.com/Qedium
+    about: 先看这里：Qedium 组织路线图、Help Wanted 任务与跨仓入口
   - name: 提问与想法 / Questions & ideas
     url: https://github.com/Qedium/lean-init-ide/discussions/categories/ideas
     about: 用法疑问、方案讨论，以及不确定算不算 Bug 的情况
