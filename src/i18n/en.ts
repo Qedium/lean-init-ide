@@ -3,11 +3,12 @@ import type { Messages } from './types';
 export const en: Messages = {
   nav: {
     home: 'Home',
+    game: 'Number Game',
     lesson: 'First lesson',
     playground: 'Playground',
     github: 'GitHub',
     reference: 'Reference',
-    challenges: 'Challenges',
+    challenges: 'In Dev',
   },
   theme: {
     label: 'Theme',
@@ -50,8 +51,8 @@ export const en: Messages = {
     continueCta: (lessonNumber) => `Continue Lesson ${lessonNumber}`,
     ctaSecondary: 'Open Playground',
     ctaSecondarySub: 'for Lean veterans',
-    ctaArcade: '🎮 Play Proof Arcade',
-    ctaArcadeSub: '0 MB instant · 1-min start',
+    ctaArcade: '🎮 Play Number Game',
+    ctaArcadeSub: 'NNG edition · prove from 2+2 to (a+b)^2',
     featuresTitle: 'Under the hood',
     featuresLead: 'Lean 4.36.0 · Init + Std + Batteries · LSP in the browser · zero backend',
     features: [
@@ -81,10 +82,14 @@ export const en: Messages = {
     courseCta: 'Start learning',
     pathsTitle: 'Three learning paths',
     pathMeta: (count) => `${count} lessons`,
-    challengesTitle: 'Proof Arcade',
+    gameTitle: 'Natural Number Game (NNG Edition)',
+    gameBody:
+      'Adapted from Kevin Buzzard’s classic Natural Number Game and powered locally by Lean 4.36 Init: unlock rfl, rw, and induction step by step from 2 + 2 = 4 to the binomial square!',
+    gameCta: 'Play Number Game',
+    challengesTitle: 'In Development · Experimental Prototypes',
     challengesBody:
-      'The Proof Arcade: classic puzzles explained for non-programmers, plus truth courts, contract repairs and open-conjecture bounties. No setup: open one and prove it in the browser. It sits beside the courses and shares the same Lean runtime.',
-    challengesCta: 'Take a challenge',
+      'Houses the early Proof Tower prototype and 11 free-form challenges preserved during active redesign.',
+    challengesCta: 'Open prototypes',
     demo: {
       title: 'Five seconds first: a proof makes the goal shrink, line by line',
       body: 'No 102 MB runtime download. This is a real goal; press Next to see what Lean does to ⊢ at each step.',
@@ -108,9 +113,15 @@ export const en: Messages = {
     },
   },
   challenges: {
-    eyebrow: 'Proof Arcade · Tower Ladder',
-    title: 'Proof Tower: Climb from 1-Tap rfl to Formal Contracts',
-    lead: 'A plain-language Lean arcade: climb the 6-floor Proof Tower with real tactics (0 MB instant), or crack 11 full-editor math puzzles.',
+    eyebrow: 'In Development · Experimental Archive',
+    title: 'Proof Tower & Classic Challenges (In Development)',
+    lead: 'The early Proof Tower prototype and 11 open-editor challenges are preserved here under active redesign. Visit Number Game for the main interactive progression.',
+    devBanner: {
+      badge: 'In Development · Experimental Prototype',
+      title: 'Moved into the secondary “In Dev” section',
+      body: 'This page keeps the early Proof Tower prototype and classic challenges intact for reference. Play the new NNG-adapted Natural Number Game for the main browser experience.',
+      gameCta: 'Go to Number Game →',
+    },
     cardCta: 'Start the challenge',
     tower: {
       eyebrow: 'PROOF TOWER · 6-FLOOR CORE LADDER',
@@ -890,5 +901,70 @@ end
     title: 'Page not found',
     body: 'That link may have expired. Head back to the home page.',
     cta: 'Back home',
+  },
+  game: {
+    eyebrow: 'Natural Number Game · Browser NNG Edition',
+    title: 'The Natural Number Game: Build Arithmetic from Zero',
+    lead: 'Zero install, zero backend. Starting from bare zero and succ, prove addition, multiplication, and power laws step by step on the real Lean 4.36.0 compiler.',
+    seoTitle: 'Natural Number Game in Lean 4: Prove Arithmetic in Your Browser',
+    seoDescription:
+      'Browser adaptation of The Natural Number Game powered by Lean 4.36.0 Init WebAssembly across Tutorial, Addition, Multiplication, and Power Worlds (23 levels).',
+    totalProgress: (cleared, total) => `Cleared ${cleared} / ${total}`,
+    continueLevel: (levelTitle) => `Continue · ${levelTitle} →`,
+    startFirstLevel: 'Start Level 1 · 10-sec onboarding →',
+    resetProgress: 'Reset progress',
+    worldProgress: (cleared, total) => `${cleared} / ${total} levels`,
+    clearedBadge: '✓ Cleared',
+    recommendedBadge: 'Up Next',
+    devSectionTitle: 'In Development · Experimental Prototypes',
+    devSectionBody:
+      'The earlier Proof Tower prototype and 11 classic challenges remain preserved under the secondary “In Dev” route.',
+    devSectionCta: 'View In-Dev prototypes →',
+    attribution:
+      'Adapted from The Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) and rebuilt with a pure Init Lean 4.36 browser prelude.',
+    backToMap: '← Back to World Map',
+    prevLevel: '← Previous',
+    nextLevel: 'Next level →',
+    sfxOn: '🔊 SFX on',
+    sfxOff: '🔇 SFX off',
+    runtimePrompt: {
+      badge: 'First-time runtime notice',
+      title: 'Download local Lean 4.36 runtime (~102 MB)',
+      body: 'Runs inside a browser Web Worker to type-check every tactic live and update ⊢ goals in milliseconds. Cached on your device after the first download for sub-second warm starts.',
+      acceptButton: 'Download & Start Lean',
+      dismissButton: 'Ignore (Browse first)',
+      dismissedHint:
+        'Auto-download dismissed: browse levels freely and click Start Lean whenever you are ready to run live checks.',
+      reopenButton: '⚡ Download & Start Lean now',
+    },
+    storyLabel: 'Level Objective',
+    goalPreviewLabel: 'Initial Goal (Target)',
+    chipsTitle: 'One-Tap Tactic & Lemma Chips',
+    chipsHint:
+      'Click any chip to replace `sorry` or insert at your cursor—or type directly (`\\l ` for `←`).',
+    lemmasTitle: 'Unlocked Lemmas',
+    tacticsTitle: 'Allowed Tactics',
+    hintsTitle: (count) => `Need a hint? (${count} available)`,
+    showSolution: 'Show reference proof',
+    hideSolution: 'Hide reference proof',
+    editorHeading: 'Proof Arena (Live Lean 4.36)',
+    statusWaiting: 'Ready for your proof: replace sorry with real tactics',
+    statusGoalRemaining: (count) => `${count} goal${count === 1 ? '' : 's'} remaining`,
+    statusCleared: 'Goals accomplished · Level cleared!',
+    statusForbidden: (tactic) =>
+      `Rule check: “${tactic}” is disabled here so you can prove it step by step.`,
+    statusLocked: (tactic) => `Rule check: “${tactic}” is not unlocked yet on this level.`,
+    victory: {
+      badge: 'LEVEL CLEARED · 0 GOALS LEFT',
+      title: '🎉 Goal accomplished! Level cleared.',
+      unlockedTactic: (name, code) => `🔓 Unlocked tactic: ${name} (\`${code}\`)`,
+      unlockedLemma: (name) => `📜 Added theorem to library: \`${name}\``,
+      nextButton: 'Next level →',
+      allClearTitle: '🏆 All 4 Worlds (23 Levels) Cleared!',
+      allClearBody:
+        'You rebuilt natural number arithmetic from zero and succ all the way to (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2!',
+      posterButton: '🖼️ Generate Victory Poster',
+      downloadPoster: 'Download PNG Poster',
+    },
   },
 };

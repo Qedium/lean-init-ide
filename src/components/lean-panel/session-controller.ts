@@ -7,6 +7,11 @@ import type { MessageConnection } from 'vscode-jsonrpc/browser';
 import { resolveRuntimeMemoryProfile, type LeanRuntimeArch, type MemoryTier } from '../../device';
 import type { Messages } from '../../i18n/types';
 import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../lean-memory-guard';
+import {
+  normalizePrefix,
+  prependHiddenPrefix,
+  shiftDiagnosticsFromPrefix,
+} from '../../lean-prefix';
 import { supportsLeanRuntime } from '../../lean-recovery';
 import { createLeanRuntime, type LeanRuntimeHandle } from '../../lean-runtime-adapter';
 import {
@@ -50,6 +55,8 @@ export type SessionControllerOptions = {
   readonly onScheduleGoal: (delayMs?: number) => void;
   readonly onUpdateStatement: () => void;
   readonly onReleaseMemory?: () => void;
+  /** 可选隐藏前导代码：只发给 LSP 检查，不显示在编辑器内，并自动对齐诊断行号。 */
+  readonly hiddenPrefix?: string;
   readonly createRuntime?: typeof createLeanRuntime;
   readonly createConnection: (server: LeanSessionServer) => MessageConnection;
 };
@@ -59,6 +66,8 @@ const formatMb = (bytes: number): string => Math.round(bytes / (1024 * 1024)).to
 export const createSessionController = (options: SessionControllerOptions) => {
   const { t, memoryTier, startEl, statementEl, swBridge, diagnosticsView } = options;
   const createRuntime = options.createRuntime ?? createLeanRuntime;
+  const hiddenPrefix = normalizePrefix(options.hiddenPrefix);
+  const toSessionCode = (userCode: string): string => prependHiddenPrefix(hiddenPrefix, userCode);
 
   let activeRuntime: LeanRuntimeHandle | null = null;
   let lastEditAt = 0;
@@ -167,7 +176,11 @@ export const createSessionController = (options: SessionControllerOptions) => {
       return handle.server;
     },
     createConnection: options.createConnection,
-    onDiagnostics: diagnosticsView.renderDiagnostics,
+    onDiagnostics: (params) =>
+      diagnosticsView.renderDiagnostics({
+        uri: params.uri,
+        diagnostics: shiftDiagnosticsFromPrefix(params.diagnostics, hiddenPrefix.lineCount),
+      }),
     onFileProgress: diagnosticsView.handleFileProgress,
     onLog: options.log,
     diagnosticSettleMs: 300,
@@ -176,7 +189,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
   const syncEditorChange = () => {
     if (!session.isReady) return;
     changePending = false;
-    const nextCode = options.getCode();
+    const nextCode = toSessionCode(options.getCode());
     const nextImports = extractImportLines(nextCode);
     if (nextImports !== lastSyncedImports) {
       lastSyncedImports = nextImports;
@@ -255,7 +268,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
         options.log(t.logCacheCleared);
       }
       if (token !== startToken) return false;
-      const startCode = options.getCode();
+      const startCode = toSessionCode(options.getCode());
       lastSyncedImports = extractImportLines(startCode);
       await session.start(startCode);
       // 启动期间可能被 stop()/内存回收打断；陈旧的启动结果不得再改 UI。
@@ -349,19 +362,20 @@ export const createSessionController = (options: SessionControllerOptions) => {
     }
     if (lastStartError) return Promise.reject(new Error(lastStartError));
     const crashAt = recovery.getLastCrashAt();
+    const sessionCode = toSessionCode(nextCode);
     return session
-      .run(nextCode, () => {
+      .run(sessionCode, () => {
         if (runStartedAt === 0) runStartedAt = performance.now();
         suppressSync = true;
         options.setCodeSilently(nextCode);
         suppressSync = false;
-        lastSyncedImports = extractImportLines(nextCode);
+        lastSyncedImports = extractImportLines(sessionCode);
       })
       .then((list) => {
         if (recovery.getLastCrashAt() !== crashAt) {
           throw new Error(recovery.getLastCrashMessage() || 'Lean process crashed');
         }
-        return list;
+        return shiftDiagnosticsFromPrefix(list, hiddenPrefix.lineCount);
       });
   };
 

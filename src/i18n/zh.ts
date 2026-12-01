@@ -3,11 +3,12 @@ import type { Messages } from './types';
 export const zh: Messages = {
   nav: {
     home: '首页',
+    game: '自然数游戏',
     lesson: '入门课',
     playground: '编辑器',
     github: 'GitHub',
     reference: '速查表',
-    challenges: '趣味挑战',
+    challenges: '开发中',
   },
   theme: {
     label: '主题',
@@ -48,8 +49,8 @@ export const zh: Messages = {
     continueCta: (lessonNumber) => `继续第 ${lessonNumber} 课`,
     ctaSecondary: '直接打开编辑器',
     ctaSecondarySub: '老手专用',
-    ctaArcade: '🎮 趣味数学闯关',
-    ctaArcadeSub: '0 MB 秒玩 · 1 分钟上手',
+    ctaArcade: '🎮 自然数游戏',
+    ctaArcadeSub: 'NNG 改编 · 从 2+2 证到完全平方',
     featuresTitle: '底层架构拆解',
     featuresLead: 'Lean 4.36.0 · Init + Std + Batteries · 浏览器内 LSP · 客户端零后端',
     features: [
@@ -79,10 +80,14 @@ export const zh: Messages = {
     courseCta: '开始学习',
     pathsTitle: '三条学习路径',
     pathMeta: (count) => `${count} 节课`,
-    challengesTitle: '证明游乐场',
+    gameTitle: '自然数游戏（NNG 改编版）',
+    gameBody:
+      '基于经典 Natural Number Game 改编，直接跑在浏览器本地 Lean 4.36 Init 引擎上：从零解锁 rfl、rw 与 induction，一路证明 2 + 2 = 4 到二项式平方公式！',
+    gameCta: '进入自然数游戏',
+    challengesTitle: '开发中 · 实验原型与经典挑战',
     challengesBody:
-      '证明游乐场：非程序员也能看懂的经典数学题，还能挑战真假审判、契约修复与未解猜想悬赏。不用装环境，点开就能在浏览器里亲手证明。与系统课程并列，共用同一套 Lean 运行时。',
-    challengesCta: '去挑战',
+      '这里完整保留早期自制「证明爬塔」原型与 11 道经典趣味挑战，处于持续重构迭代中。',
+    challengesCta: '打开开发中原型',
     demo: {
       title: '先看 5 秒：证明就是让目标一行行消失',
       body: '不用下载 102MB 运行时。下面是一个真实目标，点「下一步」看 Lean 每走一步把 ⊢ 变成什么。',
@@ -106,9 +111,15 @@ export const zh: Messages = {
     },
   },
   challenges: {
-    eyebrow: '证明游乐场 · 爬塔天梯',
-    title: '证明爬塔天梯：从 rfl 一刀秒怪到钱包零漏洞',
-    lead: '参考《自然数游戏》设计的 6 层递进天梯：每层只用 1~4 张真实 Lean 战术牌破盾秒怪（0 MB 秒玩），随时一键呼出浏览器内真 Lean 4.36 内核零错误终审。',
+    eyebrow: '开发中 · 实验原型存档',
+    title: '证明爬塔天梯与经典挑战（开发中）',
+    lead: '这里保留早期自制「证明爬塔」实验原型与 11 道自由编辑挑战题，供对照体验与持续迭代。正式游戏主线已迁移至「自然数游戏」。',
+    devBanner: {
+      badge: '实验中 · 实验原型',
+      title: '本页已收归至「开发中」二级入口',
+      body: '早期自制爬塔原型与经典趣味挑战均完整保留于此，持续重构中；体验最新 NNG 改编版教学关卡，请前往新版自然数游戏。',
+      gameCta: '前往自然数游戏 →',
+    },
     cardCta: '开始挑战',
     tower: {
       eyebrow: 'PROOF TOWER · 6 层核心天梯',
@@ -852,5 +863,70 @@ end
     title: '页面不存在',
     body: '链接可能已经失效，回到首页重新开始吧。',
     cta: '回到首页',
+  },
+  game: {
+    eyebrow: '自然数游戏 · NNG 浏览器改编版',
+    title: '自然数游戏：从零亲手造出整个自然数算术',
+    lead: '不用装任何环境、零后端服务器。从仅有的 0 和 succ 出发，用真实 Lean 4.36.0 编译器一关关证明加法、乘法与乘方定律！',
+    seoTitle: '自然数游戏（NNG 改编版）：在浏览器里用 Lean 4 从零证明算术',
+    seoDescription:
+      '改编自经典 Natural Number Game，纯浏览器 WebAssembly 运行 Lean 4.36.0 Init 引擎，涵盖入门、加法、乘法与乘方 4 大世界 23 道互动证明关卡。',
+    totalProgress: (cleared, total) => `总进度 ${cleared} / ${total} 关`,
+    continueLevel: (levelTitle) => `继续挑战 · ${levelTitle} →`,
+    startFirstLevel: '从第 1 关开始 · 10 秒上手 →',
+    resetProgress: '重置游戏进度',
+    worldProgress: (cleared, total) => `${cleared} / ${total} 关`,
+    clearedBadge: '✓ 已通关',
+    recommendedBadge: '推荐下一关',
+    devSectionTitle: '开发中 · 实验原型',
+    devSectionBody:
+      '早期自制「证明爬塔」原型与 11 道经典挑战已完整保留并迁入「开发中」二级入口，当前页面聚焦新版自然数游戏。',
+    devSectionCta: '查看开发中原型 →',
+    attribution:
+      '本模式改编自经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议），并针对浏览器纯前端 Lean 4.36 Init WebAssembly 运行时重构全部关卡前导与交互体验。',
+    backToMap: '← 返回世界地图',
+    prevLevel: '← 上一关',
+    nextLevel: '下一关 →',
+    sfxOn: '🔊 音效开',
+    sfxOff: '🔇 音效关',
+    runtimePrompt: {
+      badge: '首次启动提示',
+      title: '需要下载本地 Lean 4.36 运行时（约 102 MB）',
+      body: '实时验证你敲下的每一行策略、毫秒刷新右侧 ⊢ 目标状态。所有运算完全在你的浏览器 Web Worker 内本地完成，首次下载后缓存在本机，之后热启动通常不到 1 秒。',
+      acceptButton: '下载并启动 Lean',
+      dismissButton: '忽略（先浏览关卡）',
+      dismissedHint:
+        '你已忽略自动下载：当前可自由浏览题面或切换关卡，随时点击右侧面板「启动 Lean」或下方按钮即可拉起实时检查。',
+      reopenButton: '⚡ 立即下载并启动 Lean',
+    },
+    storyLabel: '关卡使命',
+    goalPreviewLabel: '初始待证目标（Target）',
+    chipsTitle: '一键出招 / 插入策略',
+    chipsHint:
+      '点击下方卡片即可自动替换 `sorry` 或插入光标处，也可以直接在右侧编辑器手敲并按 `\\l` 输入 `←`。',
+    lemmasTitle: '本关已解锁定理',
+    tacticsTitle: '本关允许战术',
+    hintsTitle: (count) => `需要一点灵感？查看提示（共 ${count} 条）`,
+    showSolution: '查看参考写法',
+    hideSolution: '收起参考写法',
+    editorHeading: '证明舞台（Lean 4.36 实时校验）',
+    statusWaiting: '等待编写证明：把编辑器里的 sorry 替换为对应战术',
+    statusGoalRemaining: (count) => `剩余 ${count} 个目标待消`,
+    statusCleared: 'Goal 清零 · 恭喜通关本关！',
+    statusForbidden: (tactic) => `规则提示：本关要求亲手推导，禁用自动化跳转指令「${tactic}」。`,
+    statusLocked: (tactic) =>
+      `规则提示：策略「${tactic}」在本关尚未解锁，请使用上方允许的战术列表。`,
+    victory: {
+      badge: 'LEVEL CLEARED · GOAL 清零',
+      title: '🎉 本关证明通过，目标已全部清零！',
+      unlockedTactic: (name, code) => `🔓 解锁新战术：${name}（\`${code}\`）`,
+      unlockedLemma: (name) => `📜 新定理写入定理库：\`${name}\``,
+      nextButton: '挑战下一关 →',
+      allClearTitle: '🏆 恭喜通关首期全部 4 大世界（23 关）！',
+      allClearBody:
+        '你已经用纯公理从 0 和 succ 一路证出了完全平方公式 (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2！',
+      posterButton: '🖼️ 生成通关战报海报',
+      downloadPoster: '下载 PNG 海报',
+    },
   },
 };

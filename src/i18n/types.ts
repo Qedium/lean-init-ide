@@ -45,12 +45,14 @@ export type LessonPage = {
 export type Messages = {
   nav: {
     home: string;
+    /** 自然数游戏（NNG 改编版）主入口。 */
+    game: string;
     lesson: string;
     playground: string;
     github: string;
     /** 策略与符号速查页。 */
     reference: string;
-    /** 面向大众数学爱好者的趣味挑战区。 */
+    /** 开发中 / 实验原型与经典挑战存档入口。 */
     challenges: string;
   };
   theme: {
@@ -109,7 +111,11 @@ export type Messages = {
     /** 两条学习路径的标题。 */
     pathsTitle: string;
     pathMeta: (count: number) => string;
-    /** 首页与系统课程并列的趣味挑战入口。 */
+    /** 首页并列的自然数游戏主入口卡片。 */
+    gameTitle: string;
+    gameBody: string;
+    gameCta: string;
+    /** 首页通往「开发中 / 实验原型」的二级入口文案。 */
     challengesTitle: string;
     challengesBody: string;
     challengesCta: string;
@@ -127,6 +133,12 @@ export type Messages = {
     eyebrow: string;
     title: string;
     lead: string;
+    devBanner: {
+      badge: string;
+      title: string;
+      body: string;
+      gameCta: string;
+    };
     cardCta: string;
     /** 证明爬塔天梯（6 层递进核心游乐场）。 */
     tower: {
@@ -603,5 +615,63 @@ export type Messages = {
     title: string;
     body: string;
     cta: string;
+  };
+  game: {
+    eyebrow: string;
+    title: string;
+    lead: string;
+    seoTitle: string;
+    seoDescription: string;
+    totalProgress: (cleared: number, total: number) => string;
+    continueLevel: (levelTitle: string) => string;
+    startFirstLevel: string;
+    resetProgress: string;
+    worldProgress: (cleared: number, total: number) => string;
+    clearedBadge: string;
+    recommendedBadge: string;
+    devSectionTitle: string;
+    devSectionBody: string;
+    devSectionCta: string;
+    attribution: string;
+    backToMap: string;
+    prevLevel: string;
+    nextLevel: string;
+    sfxOn: string;
+    sfxOff: string;
+    runtimePrompt: {
+      badge: string;
+      title: string;
+      body: string;
+      acceptButton: string;
+      dismissButton: string;
+      dismissedHint: string;
+      reopenButton: string;
+    };
+    storyLabel: string;
+    goalPreviewLabel: string;
+    chipsTitle: string;
+    chipsHint: string;
+    lemmasTitle: string;
+    tacticsTitle: string;
+    hintsTitle: (count: number) => string;
+    showSolution: string;
+    hideSolution: string;
+    editorHeading: string;
+    statusWaiting: string;
+    statusGoalRemaining: (count: number) => string;
+    statusCleared: string;
+    statusForbidden: (tactic: string) => string;
+    statusLocked: (tactic: string) => string;
+    victory: {
+      badge: string;
+      title: string;
+      unlockedTactic: (name: string, code: string) => string;
+      unlockedLemma: (name: string) => string;
+      nextButton: string;
+      allClearTitle: string;
+      allClearBody: string;
+      posterButton: string;
+      downloadPoster: string;
+    };
   };
 };

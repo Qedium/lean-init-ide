@@ -8,11 +8,11 @@ describe('首页渲染', () => {
     expect(renderHome('en')).toContain('href="/en/learn/what-is-lean"');
   });
 
-  it('次要行动按钮指向 playground，并列呈现趣味数学闯关入口', () => {
+  it('次要行动按钮指向 playground，并列呈现自然数游戏主入口', () => {
     expect(renderHome('zh')).toContain('href="/zh/playground"');
     expect(renderHome('en')).toContain('href="/en/playground"');
-    expect(renderHome('zh')).toContain('data-home-cta="hero-challenges" href="/zh/challenges"');
-    expect(renderHome('en')).toContain('data-home-cta="hero-challenges" href="/en/challenges"');
+    expect(renderHome('zh')).toContain('data-home-cta="hero-game" href="/zh/game"');
+    expect(renderHome('en')).toContain('data-home-cta="hero-game" href="/en/game"');
   });
 
   it('有完成进度时继续学习精确显示下一节未完成课号', () => {
@@ -31,13 +31,16 @@ describe('首页渲染', () => {
     for (const locale of ['zh', 'en'] as const) {
       const html = renderHome(locale);
       const expected = messagesFor(locale).home.features.length;
-      expect(html.match(/<article/g)?.length, locale).toBe(expected + 5);
+      expect(html.match(/<article/g)?.length, locale).toBe(expected + 6);
     }
   });
 
-  it('趣味数学挑战入口与系统课程并列分流', () => {
+  it('自然数游戏与开发中原型入口与系统课程并列分流', () => {
     for (const locale of ['zh', 'en'] as const) {
       const html = renderHome(locale);
+      expect(html).toContain(`href="/${locale}/game"`);
+      expect(html).toContain(messagesFor(locale).home.gameTitle);
+      expect(html).toContain(messagesFor(locale).home.gameCta);
       expect(html).toContain(`href="/${locale}/challenges"`);
       expect(html).toContain(messagesFor(locale).home.challengesTitle);
       expect(html).toContain(messagesFor(locale).home.challengesCta);

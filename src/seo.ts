@@ -8,6 +8,7 @@ import { CHALLENGES } from './challenges';
 import { REPO_URL } from './feedback';
 import { lessonsFor, messagesFor } from './i18n';
 import { SITE_ORIGIN } from './meta';
+import { NNG_LEVELS } from './nng-levels';
 import { FIRST_LESSON_SLUG, type Route } from './router';
 
 export type SitemapEntry = {
@@ -71,6 +72,11 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
       (challenge) =>
         `- [${challenge.title[locale]}](${origin}/${locale}/challenges/${challenge.slug}): ${challenge.summary[locale]}`,
     );
+  const gameLines = (locale: 'en' | 'zh') =>
+    NNG_LEVELS.map(
+      (level) =>
+        `- [${level.title[locale]}](${origin}/${locale}/game/${level.slug}): ${level.story[locale]}`,
+    );
 
   return [
     '# Lean Init IDE',
@@ -86,6 +92,7 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
     '## Core Pages (English)',
     '',
     `- [${en.nav.home}](${origin}/): ${en.home.title}`,
+    `- [${en.nav.game}](${origin}/en/game): ${en.game.lead}`,
     `- [${en.nav.lesson}](${origin}/en/learn/${FIRST_LESSON_SLUG}): ${en.home.courseBody}`,
     `- [${en.nav.challenges}](${origin}/en/challenges): ${en.challenges.lead}`,
     `- [${en.nav.playground}](${origin}/en/playground): ${en.playground.hint}`,
@@ -95,6 +102,7 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
     '## 核心页面 (中文)',
     '',
     `- [${zh.nav.home}](${origin}/zh/): ${zh.home.title}`,
+    `- [${zh.nav.game}](${origin}/zh/game): ${zh.game.lead}`,
     `- [${zh.nav.lesson}](${origin}/zh/learn/${FIRST_LESSON_SLUG}): ${zh.home.courseBody}`,
     `- [${zh.nav.challenges}](${origin}/zh/challenges): ${zh.challenges.lead}`,
     `- [${zh.nav.playground}](${origin}/zh/playground): ${zh.playground.hint}`,
@@ -116,6 +124,14 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
     '## 趣味数学挑战 (中文)',
     '',
     ...challengeLines('zh'),
+    '',
+    '## Natural Number Game (English)',
+    '',
+    ...gameLines('en'),
+    '',
+    '## 自然数游戏关卡 (中文)',
+    '',
+    ...gameLines('zh'),
     '',
   ].join('\n');
 };
@@ -140,6 +156,8 @@ export const buildAiCatalogJson = (origin: string = SITE_ORIGIN): string => {
 
 const VIEW_SOURCE: Record<Route['page'], string | null> = {
   home: 'src/views/home.ts',
+  game: 'src/views/nng.ts',
+  gameLevel: 'src/views/nng.ts',
   lesson: 'src/views/lesson.ts',
   playground: 'src/views/playground.ts',
   reference: 'src/views/reference.ts',
@@ -161,5 +179,6 @@ export const routeSourceFiles = (route: Route): string[] => {
   if (view) files.push(view);
   if (route.page === 'lesson') files.push(`src/i18n/lessons-${route.locale}.ts`);
   if (route.page === 'challenge') files.push('src/challenges.ts');
+  if (route.page === 'game' || route.page === 'gameLevel') files.push('src/nng-levels.ts');
   return files;
 };

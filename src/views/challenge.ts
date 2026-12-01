@@ -182,13 +182,27 @@ export const renderChallenges = (locale: Locale): string => {
   }).join('');
 
   return `
+    <aside
+      data-role="dev-prototype-banner"
+      class="mb-6 rounded-2xl border border-warn/45 bg-warn/10 p-4"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0 max-w-[680px]">
+          <p class="m-0 mb-1 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-warn">${escapeHtml(t.devBanner.badge)}</p>
+          <h2 class="m-0 mb-1 text-base font-bold text-fg">${escapeHtml(t.devBanner.title)}</h2>
+          <p class="m-0 text-sm leading-relaxed text-muted">${escapeHtml(t.devBanner.body)}</p>
+        </div>
+        <a href="/${locale}/game" class="${buttonClass} shrink-0">${escapeHtml(t.devBanner.gameCta)}</a>
+      </div>
+    </aside>
+
     <section class="max-w-[760px]">
       <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${t.eyebrow}</p>
       <h1 class="mt-0 mb-4 text-[clamp(28px,4.4vw,42px)] tracking-[-0.02em]">${t.title}</h1>
       <p class="mt-0 mb-0 max-w-[640px] text-[clamp(15px,1.6vw,18px)] leading-relaxed text-muted">${t.lead}</p>
     </section>
 
-    ${renderProofTower(locale)}
+    <section data-role="dev-prototype-section">${renderProofTower(locale)}</section>
 
     <section class="mt-[clamp(32px,5vw,52px)]">
       <div class="max-w-[760px]">

@@ -23,6 +23,9 @@ const VIEWPORTS = [
 const ROUTES = [
   '/',
   '/zh/',
+  '/zh/game',
+  '/en/game',
+  '/zh/game/tutorial-1',
   '/zh/learn/what-is-lean',
   '/zh/challenges',
   '/zh/playground',
@@ -31,6 +34,7 @@ const ROUTES = [
 ];
 
 const SSG_CHECK_PATHS = [
+  '/zh/game',
   '/zh/learn/what-is-lean',
   '/zh/playground',
   '/en/learn/what-is-lean',

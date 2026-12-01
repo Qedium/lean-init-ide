@@ -15,7 +15,15 @@ import type { ThemePreference } from '../theme';
 import { escapeHtml } from './html';
 
 export type ActivePage =
-  'home' | 'lesson' | 'playground' | 'privacy' | 'reference' | 'challenges' | 'challenge';
+  | 'home'
+  | 'game'
+  | 'gameLevel'
+  | 'lesson'
+  | 'playground'
+  | 'privacy'
+  | 'reference'
+  | 'challenges'
+  | 'challenge';
 
 const iconAttrs =
   'width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -64,10 +72,11 @@ export const renderLayout = (
 
   const navItems: Array<{ page: ActivePage; href: string; label: string }> = [
     { page: 'home', href: homeHref, label: t.nav.home },
+    { page: 'game', href: `/${locale}/game`, label: t.nav.game },
     { page: 'lesson', href: `/${locale}/learn/${FIRST_LESSON_SLUG}`, label: t.nav.lesson },
-    { page: 'challenges', href: `/${locale}/challenges`, label: t.nav.challenges },
     { page: 'playground', href: `/${locale}/playground`, label: t.nav.playground },
     { page: 'reference', href: `/${locale}/reference`, label: t.nav.reference },
+    { page: 'challenges', href: `/${locale}/challenges`, label: t.nav.challenges },
   ];
 
   const navLink = (isActive: boolean) =>
@@ -79,9 +88,11 @@ export const renderLayout = (
     .map(
       (item) =>
         `<a class="${navLink(
-          item.page === 'challenges'
-            ? active === 'challenges' || active === 'challenge'
-            : item.page === active,
+          item.page === 'game'
+            ? active === 'game' || active === 'gameLevel'
+            : item.page === 'challenges'
+              ? active === 'challenges' || active === 'challenge'
+              : item.page === active,
         )}" href="${item.href}">${item.label}</a>`,
     )
     .join('');

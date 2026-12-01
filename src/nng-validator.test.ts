@@ -1,0 +1,58 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { nngLevelBySlug } from './nng-levels';
+import { validateNngProof } from './nng-validator';
+
+describe('NNG 战术白名单校验', () => {
+  const level1 = nngLevelBySlug('tutorial-1')!;
+  const level2 = nngLevelBySlug('tutorial-2')!;
+  const add1 = nngLevelBySlug('add-1')!;
+
+  it('含 sorry、编译错误或篡改定理头时不予通关', () => {
+    expect(validateNngProof(level1, level1.starter.zh, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'not-solved',
+    });
+    expect(
+      validateNngProof(level1, level1.solution.zh, [{ severity: 1, message: 'err' }], 'zh'),
+    ).toEqual({
+      ok: false,
+      reason: 'not-solved',
+    });
+  });
+
+  it('拦截 simp / omega / decide / ring 等跳步自动化或作弊指令', () => {
+    const withSimp = 'theorem tutorial_1 (x q : MyNat) : 37 * x + q = 37 * x + q := by\n  simp\n';
+    expect(validateNngProof(level1, withSimp, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'forbidden-tactic',
+      token: 'simp',
+    });
+  });
+
+  it('拦截本关尚未解锁的战术（例如 tutorial-1 用 rw、tutorial-2 用 induction）', () => {
+    const rwInLevel1 =
+      'theorem tutorial_1 (x q : MyNat) : 37 * x + q = 37 * x + q := by\n  rw []\n';
+    expect(validateNngProof(level1, rwInLevel1, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'rw',
+    });
+
+    const indInLevel2 =
+      'theorem tutorial_2 (x y : MyNat) (h : y = x + 7) : 2 * y = 2 * (x + 7) := by\n  induction x with | zero => rw [h] | succ _ _ => rw [h]\n';
+    expect(validateNngProof(level2, indInLevel2, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'induction',
+    });
+  });
+
+  it('注释里的禁用词不误报，合法手写证明返回紧凑字符数', () => {
+    const withComment =
+      'theorem zero_add (n : MyNat) : 0 + n = n := by\n  -- 不用 simp\n  induction n with\n  | zero => rw [add_zero]\n  | succ d hd => rw [add_succ, hd]\n';
+    const result = validateNngProof(add1, withComment, [], 'zh');
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.codeChars).toBeGreaterThan(20);
+  });
+});

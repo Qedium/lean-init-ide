@@ -7,6 +7,7 @@ import type { Messages } from '../../i18n/types';
 import { findDeclaration } from '../../lean-declaration';
 import { isGoalMethodNotFound, isTransientGoalError, stripGoalFence } from '../../lean-goal';
 import { LEAN_LANGUAGE_ID } from '../../lean-language';
+import { shiftLocationFromPrefix } from '../../lean-prefix';
 import { toMonacoCompletions, type LspCompletionResult } from '../../lsp-completion';
 
 type HoverResult = {
@@ -35,6 +36,8 @@ export type LspProvidersOptions = {
   readonly flushChange: () => void;
   readonly sessionRequest: <T>(method: string, params: unknown) => Promise<T | null>;
   readonly log: (message: string) => void;
+  /** 隐藏前导代码占用的行数；LSP 请求会自动加偏移，跳转响应会扣回偏移。 */
+  readonly lineOffset?: number;
 };
 
 export type LspProvidersController = {
@@ -65,6 +68,7 @@ export const createLspProvidersController = (
     flushChange,
     sessionRequest,
     log,
+    lineOffset = 0,
   } = options;
 
   const disposables: monaco.IDisposable[] = [];
@@ -80,7 +84,7 @@ export const createLspProvidersController = (
 
   const positionParams = (position: monaco.IPosition) => ({
     textDocument: { uri },
-    position: { line: position.lineNumber - 1, character: position.column - 1 },
+    position: { line: position.lineNumber - 1 + lineOffset, character: position.column - 1 },
   });
 
   disposables.push(
@@ -139,6 +143,8 @@ export const createLspProvidersController = (
         const locations = Array.isArray(result) ? result : [result];
         return locations
           .filter((location) => location.uri.toLowerCase() === uri.toLowerCase())
+          .map((location) => shiftLocationFromPrefix(location, lineOffset))
+          .filter((location): location is LocationResult => location !== null)
           .map((location) => ({
             uri: monacoApi.Uri.parse(location.uri),
             range: new monacoApi.Range(
