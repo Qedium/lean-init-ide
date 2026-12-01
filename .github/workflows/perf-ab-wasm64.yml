@@ -141,7 +141,7 @@ jobs:
         env:
           PERF_AB_THRESHOLD: '0.15'
           PERF_AB_RUNS: '2'
-        run: node scripts/perf-ab-summary.mjs /tmp
+        run: node head/scripts/perf-ab-summary.mjs /tmp
       - name: 上传 A/B 日志
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
