@@ -1,0 +1,253 @@
+/**
+ * 自然数游戏 NNG4 风格「单步护航（Typewriter）」状态机与温和报错翻译器：
+ * - 单步提交：只在真实 Lean 4 校验无语法/策略错误（允许纯 `unsolved goals` 推进或通关）时才落盘；
+ * - 任何失败自动回滚到上一步有效代码，并把原始报错转成新手可理解的中英引导；
+ * - 纯函数设计，零 DOM/编辑器耦合，便于单测覆盖。
+ */
+import type { DiagnosticLike } from './exercise';
+import type { Locale } from './i18n';
+import type { NngLevel } from './nng-levels';
+import { validateNngProof } from './nng-validator';
+
+export type TypewriterOutcome =
+  | { readonly kind: 'cleared'; readonly codeChars: number }
+  | { readonly kind: 'progressed'; readonly goalText: string | null }
+  | {
+      readonly kind: 'rejected';
+      readonly reason: 'forbidden-tactic' | 'locked-tactic' | 'tactic-error';
+      readonly message: string;
+    };
+
+const UNSOLVED_GOALS_RE = /^unsolved goals\s*\n?([\s\S]*)$/i;
+const INDENT_STEP_RE = /\n/g;
+
+/** 从关卡 starter 提取定理头（到 `:= by` 为止）。 */
+export const extractTheoremHeader = (starterCode: string): string => {
+  const idx = starterCode.indexOf(':= by');
+  if (idx < 0) return starterCode.trim();
+  return starterCode.slice(0, idx + ':= by'.length).trim();
+};
+
+/** 构造右侧引理卡片对应的正向或反向 `rw` 指令。 */
+export const buildLemmaRewrite = (lemmaName: string, reverse: boolean): string =>
+  reverse ? `rw [← ${lemmaName}]` : `rw [${lemmaName}]`;
+
+/** 把已落盘的证明步骤重新拼装成干净缩进的 Lean 定理文本；空列表时填回 `sorry`。 */
+export const assembleProofFromSteps = (header: string, steps: readonly string[]): string => {
+  const cleanHeader = header.trimEnd();
+  if (steps.length === 0) return `${cleanHeader}\n  sorry\n`;
+  const body = steps
+    .map((step) => {
+      const trimmed = step.trim();
+      const indented = trimmed.replace(INDENT_STEP_RE, '\n  ');
+      return `  ${indented}`;
+    })
+    .join('\n');
+  return `${cleanHeader}\n${body}\n`;
+};
+
+/** 将待验证的一步策略尝试并入现有步骤历史（支持填补 `induction` 分支里的 `sorry` 占位与防重复）。 */
+export const applyCandidateStep = (
+  header: string,
+  steps: readonly string[],
+  candidate: string,
+): { nextSteps: string[]; code: string; duplicate: boolean } => {
+  const trimmed = candidate.trim();
+  if (!trimmed) {
+    return { nextSteps: [...steps], code: assembleProofFromSteps(header, steps), duplicate: true };
+  }
+
+  // 如果已有某一步是 `induction ... sorry` 骨架，优先替换其中第一个未填的 `sorry`。
+  const sorryIndex = steps.findIndex((step) => /\bsorry\b/.test(step));
+  if (sorryIndex >= 0) {
+    const nextSteps = steps.map((step, idx) =>
+      idx === sorryIndex ? step.replace(/\bsorry\b/, trimmed) : step,
+    );
+    return {
+      nextSteps,
+      code: assembleProofFromSteps(header, nextSteps),
+      duplicate: false,
+    };
+  }
+
+  const last = steps.at(-1)?.trim();
+  if (last === 'rfl' && trimmed === 'rfl') {
+    return { nextSteps: [...steps], code: assembleProofFromSteps(header, steps), duplicate: true };
+  }
+
+  const nextSteps = [...steps, trimmed];
+  return {
+    nextSteps,
+    code: assembleProofFromSteps(header, nextSteps),
+    duplicate: false,
+  };
+};
+
+/** 判断一条诊断是否仅仅是 Lean 的「还有剩余目标尚未证完」。 */
+export const isUnsolvedGoalsDiagnostic = (message?: string): boolean =>
+  UNSOLVED_GOALS_RE.test((message ?? '').trim());
+
+/** 从诊断中抽出剩余待证 Goal 文本（用于推进后即时刷新界面目标板）。 */
+export const extractUnsolvedGoal = (diagnostics: readonly DiagnosticLike[]): string | null => {
+  for (const diag of diagnostics) {
+    if ((diag.severity ?? 1) !== 1) continue;
+    const match = UNSOLVED_GOALS_RE.exec((diag.message ?? '').trim());
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  return null;
+};
+
+/** 将单步提交触发的 Lean 报错翻译为通俗、可操作的新手引导文案。 */
+export const explainNngStepError = (
+  diagnostics: readonly DiagnosticLike[],
+  candidate: string,
+  locale: Locale = 'zh',
+): string => {
+  const firstError = diagnostics.find((d) => (d.severity ?? 1) === 1)?.message ?? '';
+  const msg = firstError.trim();
+
+  if (/tactic 'rewrite' failed|did not find instance of the pattern/i.test(msg)) {
+    return locale === 'zh'
+      ? `策略「${candidate}」未在当前目标里找到可替换的模式；可以试试点上方切换「← 反向」方向，或换一条右侧引理。`
+      : `“${candidate}” did not match any term in the current goal. Try flipping Forward/Reverse ← or picking another lemma.`;
+  }
+  if (
+    /tactic 'rfl' failed/i.test(msg) ||
+    (candidate.trim() === 'rfl' && /failed to synthesize|type mismatch/i.test(msg))
+  ) {
+    return locale === 'zh'
+      ? '等号两边化简后还不够一模一样，暂时不能用 `rfl` 直接收尾；请先用 `rw` 化简。'
+      : 'Both sides are not equal yet—keep rewriting with `rw` before closing with `rfl`.';
+  }
+  if (/no goals to be solved/i.test(msg)) {
+    return locale === 'zh'
+      ? '当前目标已经被前面几步证完了，不需要再补这一招！'
+      : 'No remaining goals—the previous step already closed everything!';
+  }
+  if (/unknown identifier|unknown constant/i.test(msg)) {
+    return locale === 'zh'
+      ? `找不到标识符或引理名：建议直接点击右侧「本关可用引理」卡片，避免拼写或大小写误差。`
+      : 'Unknown identifier or lemma—try clicking a lemma card in the Inventory panel to avoid typos.';
+  }
+  if (/expected token|unexpected token|unexpected end of input/i.test(msg)) {
+    return locale === 'zh'
+      ? `语法不完整（检查方括号 \`[...]\` 是否闭合或缩进是否对齐）：「${candidate}」未执行。`
+      : `Incomplete tactic syntax near “${candidate}” (check brackets or indentation); step not applied.`;
+  }
+
+  const singleLine = msg.split(/\r?\n/)[0] ?? '';
+  return locale === 'zh'
+    ? `这一步未能成立${singleLine ? `：${singleLine}` : ''}（已安全撤回，不影响前面步骤）。`
+    : `Step did not apply${singleLine ? `: ${singleLine}` : ''} (safely rolled back).`;
+};
+
+const hasForbiddenOrLocked = (
+  level: NngLevel,
+  candidateCode: string,
+  locale: Locale,
+): { reason: 'forbidden-tactic' | 'locked-tactic'; token?: string } | null => {
+  // 传入空诊断数组复用 nng-validator 的纯文本白名单检查，不依赖目标是否已经全清。
+  const probe = candidateCode.includes('sorry')
+    ? candidateCode.replace(/\bsorry\b/g, 'skip')
+    : candidateCode;
+  const check = validateNngProof(level, probe, [], locale);
+  if (!check.ok && (check.reason === 'forbidden-tactic' || check.reason === 'locked-tactic')) {
+    return { reason: check.reason, token: check.token };
+  }
+  return null;
+};
+
+/** 判定一次单步试探结果：通关、推进中（保留步骤）、或温和拒收并回滚。 */
+export const evaluateTypewriterStep = (
+  level: NngLevel,
+  candidate: string,
+  candidateCode: string,
+  diagnostics: readonly DiagnosticLike[],
+  locale: Locale,
+  forbiddenMessage: (token: string) => string,
+  lockedMessage: (token: string) => string,
+): TypewriterOutcome => {
+  const ruleViolation = hasForbiddenOrLocked(level, candidateCode, locale);
+  if (ruleViolation?.reason === 'forbidden-tactic') {
+    return {
+      kind: 'rejected',
+      reason: 'forbidden-tactic',
+      message: forbiddenMessage(ruleViolation.token ?? ''),
+    };
+  }
+  if (ruleViolation?.reason === 'locked-tactic') {
+    return {
+      kind: 'rejected',
+      reason: 'locked-tactic',
+      message: lockedMessage(ruleViolation.token ?? ''),
+    };
+  }
+
+  const validation = validateNngProof(level, candidateCode, diagnostics, locale);
+  if (validation.ok) {
+    return { kind: 'cleared', codeChars: validation.codeChars };
+  }
+
+  const errors = diagnostics.filter((d) => (d.severity ?? 1) === 1);
+  // 若玩家插入了 `induction ... | succ d hd => sorry` 框架，只要零 syntax/type 错误就允许落盘进入分支填充。
+  if (/\bsorry\b/.test(candidate)) {
+    if (errors.length === 0) {
+      return { kind: 'progressed', goalText: null };
+    }
+    return {
+      kind: 'rejected',
+      reason: 'tactic-error',
+      message: explainNngStepError(errors, candidate, locale),
+    };
+  }
+
+  // 非 sorry 步：只有当全部 Error 均仅为 `unsolved goals`（代表本步策略本身执行成功，只是还有剩余目标）才推进。
+  if (errors.length > 0 && errors.every((d) => isUnsolvedGoalsDiagnostic(d.message))) {
+    return { kind: 'progressed', goalText: extractUnsolvedGoal(errors) };
+  }
+
+  return {
+    kind: 'rejected',
+    reason: 'tactic-error',
+    message: explainNngStepError(errors, candidate, locale),
+  };
+};
+
+/** 自由编辑模式下的防呆片段写入：替换 `sorry` 且拦截连续重复行或 `rfl` 后盲目追加。 */
+export const safeApplyEditorSnippet = (
+  currentCode: string,
+  snippet: string,
+): { code: string; changed: boolean } => {
+  const indentedSnippet = snippet
+    .trim()
+    .split('\n')
+    .map((line, index) => (index === 0 ? line : `  ${line}`))
+    .join('\n');
+  if (!indentedSnippet) return { code: currentCode, changed: false };
+
+  if (/\bsorry\b/.test(currentCode)) {
+    return {
+      code: currentCode.replace(/\bsorry\b/, indentedSnippet),
+      changed: true,
+    };
+  }
+
+  const lines = currentCode.trimEnd().split('\n');
+  const lastNonEmpty =
+    [...lines]
+      .reverse()
+      .find((l) => l.trim().length > 0)
+      ?.trim() ?? '';
+  if (lastNonEmpty === indentedSnippet.trim() && lastNonEmpty === 'rfl') {
+    return { code: currentCode, changed: false };
+  }
+  if (lastNonEmpty === indentedSnippet.trim()) {
+    return { code: currentCode, changed: false };
+  }
+
+  const base = currentCode.replace(/\s+$/, '');
+  return {
+    code: `${base}\n  ${indentedSnippet}\n`,
+    changed: true,
+  };
+};

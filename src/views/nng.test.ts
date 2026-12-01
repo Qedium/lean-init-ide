@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor } from '../i18n';
-import { NNG_LEVELS, NNG_WORLDS } from '../nng-levels';
+import { NNG_LEVELS, NNG_WORLDS, nngLevelBySlug } from '../nng-levels';
 import { readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
@@ -9,8 +9,15 @@ vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 const { applyNngChipSnippet, mountGameHub, mountGameLevel, renderGameHub, renderGameLevel } =
   await import('./nng');
 
-const makeFakePanel = (initial: string) => {
+const makeFakePanel = (
+  initial: string,
+  opts?: {
+    ready?: boolean;
+    onRun?: (code: string) => Promise<Array<{ severity?: number; message?: string }>>;
+  },
+) => {
   let code = initial;
+  const ready = opts?.ready ?? true;
   return {
     setCode: vi.fn((next: string) => {
       code = next;
@@ -18,15 +25,22 @@ const makeFakePanel = (initial: string) => {
     getCode: vi.fn(() => code),
     focus: vi.fn(),
     insert: vi.fn(),
-    run: vi.fn(async () => []),
+    run: vi.fn(async (next: string) => {
+      code = next;
+      return opts?.onRun ? opts.onRun(next) : [];
+    }),
     start: vi.fn(async () => true),
-    isReady: vi.fn(() => true),
+    isReady: vi.fn(() => ready),
     getProgress: vi.fn(() => ({ label: 'ready', kind: 'ready' as const, ratio: 1 })),
     restart: vi.fn(async () => true),
   };
 };
 
-describe('自然数游戏视图渲染与交互挂载', () => {
+const flush = async () => {
+  for (let i = 0; i < 6; i += 1) await Promise.resolve();
+};
+
+describe('自然数游戏视图渲染与防呆交互挂载', () => {
   beforeEach(() => {
     localStorage.clear();
     createLeanPanel.mockReset();
@@ -55,9 +69,9 @@ describe('自然数游戏视图渲染与交互挂载', () => {
     expect(cta?.getAttribute('href')).toBe('/zh/game/tutorial-1');
   });
 
-  it('首次进入关卡时显性弹出运行时下载提示且不自动下载，点击忽略后持久化忽略态', async () => {
+  it('首次进入关卡显性弹窗且未确认前点招式提示先下载 Lean、不破坏代码', async () => {
     const level = NNG_LEVELS[0]!;
-    const panel = makeFakePanel(level.starter.zh);
+    const panel = makeFakePanel(level.starter.zh, { ready: false });
     createLeanPanel.mockReturnValue(panel);
 
     document.body.innerHTML = renderGameLevel('zh', level.slug);
@@ -75,41 +89,136 @@ describe('自然数游戏视图渲染与交互挂载', () => {
     expect(readNngRuntimeAck()).toBe('dismissed');
     expect(prompt?.hidden).toBe(true);
     expect(dismissedBar?.hidden).toBe(false);
-    expect(panel.start).not.toHaveBeenCalled();
+
+    // 运行时未就绪时点击策略芯片：弹出下载引导并温柔提示，不往编辑器里乱写代码
+    document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')?.click();
+    expect(panel.run).not.toHaveBeenCalled();
+    expect(prompt?.hidden).toBe(false);
+    const feedback = document.body.querySelector<HTMLElement>('[data-role="nng-step-feedback"]');
+    expect(feedback?.hidden).toBe(false);
+    expect(feedback?.textContent).toContain('下载并启动 Lean');
 
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-reopen"]')?.click();
     expect(readNngRuntimeAck()).toBe('accepted');
     expect(panel.start).toHaveBeenCalledTimes(1);
   });
 
-  it('已确认下载的用户进入关卡时自动启动 Lean 并在零报错且无 sorry 时触发 Goal 清零胜利卡片', async () => {
+  it('单步护航模式：错误步自动回滚并出中文引导，正确步推进 Goal、支持撤销/重置与通关', async () => {
     setNngRuntimeAck('accepted');
-    const level = NNG_LEVELS[0]!;
-    const panel = makeFakePanel(level.starter.zh);
-    let capturedOpts: {
-      hiddenPrefix?: string;
-      onDiagnostics?: (d: unknown[]) => void;
-    } = {};
-    createLeanPanel.mockImplementation((_host, opts) => {
-      capturedOpts = opts;
-      return panel;
+    const level = nngLevelBySlug('pow-5')!;
+    const panel = makeFakePanel(level.starter.zh, {
+      onRun: async (code) => {
+        if (code.includes('rw [add_comm]')) {
+          return [{ severity: 1, message: "tactic 'rewrite' failed, did not find pattern" }];
+        }
+        if (code.includes('rw [pow_two, pow_two, pow_two]') && !code.includes('add_assoc')) {
+          return [
+            {
+              severity: 1,
+              message:
+                'unsolved goals\na b : MyNat\n⊢ (a + b) * (a + b) = a * a + 2 * a * b + b * b',
+            },
+          ];
+        }
+        return [];
+      },
     });
+    createLeanPanel.mockReturnValue(panel);
 
     document.body.innerHTML = renderGameLevel('zh', level.slug);
     await mountGameLevel(document.body, 'zh', level.slug);
 
-    expect(panel.start).toHaveBeenCalledTimes(1);
-    expect(capturedOpts.hiddenPrefix).toContain('inductive MyNat');
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const form = document.body.querySelector<HTMLFormElement>('[data-role="nng-step-form"]')!;
+    const feedback = document.body.querySelector<HTMLElement>('[data-role="nng-step-feedback"]')!;
+    const liveGoal = document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')!;
+    const undoBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-undo"]')!;
+    const resetBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-reset"]')!;
 
+    // 1. 错误策略：被安全拦截、步骤保持 0、弹出温柔提示
+    input.value = 'rw [add_comm]';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(feedback.hidden).toBe(false);
+    expect(feedback.textContent).toContain('未在当前目标里找到');
+    expect(undoBtn.disabled).toBe(true);
+
+    // 2. 合法推进步：落盘、Goal 面板更新、Undo 激活
     document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')?.click();
-    expect(panel.setCode).toHaveBeenCalledWith(level.solution.zh, { focus: true });
+    await flush();
+    expect(liveGoal.textContent).toContain('(a + b) * (a + b)');
+    expect(undoBtn.disabled).toBe(false);
+    expect(resetBtn.disabled).toBe(false);
 
-    capturedOpts.onDiagnostics?.([]);
-    const victory = document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]');
-    expect(victory?.hidden).toBe(false);
+    // 3. 撤销恢复初始 Goal，重置恢复默认代码
+    undoBtn.click();
+    await flush();
+    expect(undoBtn.disabled).toBe(true);
+    expect(liveGoal.textContent).toContain('(a + b) ^ 2');
+
+    resetBtn.click();
+    await flush();
+    expect(panel.setCode).toHaveBeenLastCalledWith(level.starter.zh);
   });
 
-  it('applyNngChipSnippet 优先替换 sorry，否则追加在证明末尾', () => {
+  it('右侧引理图鉴支持正/反向 ← 切换点击；连点耗时校验期间自动防呆节流', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('tutorial-3')!;
+    let resolvePending!: (v: Array<{ severity?: number; message?: string }>) => void;
+    const panel = makeFakePanel(level.starter.zh, {
+      onRun: () =>
+        new Promise((resolve) => {
+          resolvePending = resolve;
+        }),
+    });
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    const dirBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-rw-dir"]')!;
+    const lemmaBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-lemma="h"]')!;
+    dirBtn.click();
+    expect(dirBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // 快速连续点两次引理按钮，在校验完成前第二次点击被忽略
+    lemmaBtn.click();
+    lemmaBtn.click();
+    expect(panel.run).toHaveBeenCalledTimes(1);
+    expect(panel.run.mock.calls[0]?.[0]).toContain('rw [← h]');
+
+    resolvePending([]);
+    await flush();
+    expect(document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]')?.hidden).toBe(
+      false,
+    );
+  });
+
+  it('渐进提示分步解锁，切换到自由编辑模式后 chip 防呆不重复写入 rfl', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('tutorial-1')!;
+    const panel = makeFakePanel(level.starter.zh);
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    // 渐进提示：默认展示 1 条，点击后展开第 2 条
+    const hint1 = document.body.querySelector<HTMLElement>('[data-nng-hint-item="1"]');
+    expect(hint1?.hidden).toBe(true);
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-next-hint"]')?.click();
+    expect(hint1?.hidden).toBe(false);
+
+    // 切换自由编辑模式，连续点两下 rfl 芯片只改一次代码
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
+    const chip0 = document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')!;
+    chip0.click();
+    chip0.click();
+    expect(panel.setCode).toHaveBeenCalledTimes(1);
+    expect(panel.setCode).toHaveBeenCalledWith(level.solution.zh, { focus: true });
+  });
+
+  it('applyNngChipSnippet 优先替换 sorry，否则安全防重追加', () => {
     expect(applyNngChipSnippet('theorem t : True := by\n  sorry\n', 'rfl')).toBe(
       'theorem t : True := by\n  rfl\n',
     );
