@@ -60,7 +60,12 @@ describe('createSessionController', () => {
 
   const makeHarness = (
     crossOriginIsolated = true,
-    opts?: { deferRestore?: boolean; deferRuntime?: boolean; drainError?: boolean },
+    opts?: {
+      deferRestore?: boolean;
+      deferRuntime?: boolean;
+      drainError?: boolean;
+      hiddenPrefix?: string;
+    },
   ) => {
     Object.defineProperty(globalThis, 'crossOriginIsolated', {
       value: crossOriginIsolated,
@@ -119,6 +124,8 @@ describe('createSessionController', () => {
     const onReleaseMemory = vi.fn();
     const onScheduleGoal = vi.fn();
     const events: string[] = [];
+    const sentNotifications: Array<{ method: string; params: unknown }> = [];
+    const notifyHandlers = new Map<string, (params: unknown) => void>();
     let resolveRestore!: () => void;
     const controller = createSessionController({
       t,
@@ -161,12 +168,17 @@ describe('createSessionController', () => {
       onScheduleGoal,
       onUpdateStatement: vi.fn(),
       onReleaseMemory,
+      hiddenPrefix: opts?.hiddenPrefix,
       createConnection: () =>
         ({
           listen: vi.fn(),
-          onNotification: vi.fn(),
+          onNotification: (method: string, cb: (params: unknown) => void) => {
+            notifyHandlers.set(method, cb);
+          },
           onRequest: vi.fn(),
-          sendNotification: vi.fn(),
+          sendNotification: vi.fn((method: string, params: unknown) => {
+            sentNotifications.push({ method, params });
+          }),
           sendRequest: vi.fn(async () => ({})),
           dispose: vi.fn(),
         }) as never,
@@ -193,6 +205,10 @@ describe('createSessionController', () => {
       controller,
       crashRecovery,
       diagnosticsView,
+      transport,
+      sentNotifications,
+      emitDiagnostics: (uri: string, diagnostics: unknown[]) =>
+        notifyHandlers.get('textDocument/publishDiagnostics')?.({ uri, diagnostics }),
       startEl,
       resolveRestore: () => resolveRestore?.(),
       resolveRuntime: () => resolveRuntime?.(),
@@ -339,6 +355,34 @@ describe('createSessionController', () => {
 
     h.emitMemory(Math.ceil(3072 * 0.81) * 1024 * 1024);
     expect(h.logs.some((m) => m.includes('预警水位'))).toBe(true);
+    h.controller.dispose();
+  });
+
+  it('启用 hiddenPrefix 时把隐藏前导拼接发给 LSP，回映诊断行号且不污染用户源码', async () => {
+    const h = makeHarness(true, {
+      hiddenPrefix: 'def hiddenOne : Nat := 1\ndef hiddenTwo : Nat := 2',
+    });
+    expect(await h.controller.start()).toBe(true);
+    const didOpen = h.sentNotifications.find((n) => n.method === 'textDocument/didOpen');
+    expect((didOpen?.params as { textDocument: { text: string } }).textDocument.text).toBe(
+      'def hiddenOne : Nat := 1\ndef hiddenTwo : Nat := 2\nexample : True := trivial',
+    );
+    h.emitDiagnostics('file:///workspace/Main.lean', [
+      {
+        severity: 1,
+        message: 'err in user line',
+        range: { start: { line: 2, character: 0 }, end: { line: 2, character: 7 } },
+      },
+    ]);
+    expect(h.diagnosticsView.renderDiagnostics).toHaveBeenCalledWith({
+      uri: 'file:///workspace/Main.lean',
+      diagnostics: [
+        expect.objectContaining({
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 7 } },
+        }),
+      ],
+    });
+    await h.controller.run('theorem t : True := trivial');
     h.controller.dispose();
   });
 });

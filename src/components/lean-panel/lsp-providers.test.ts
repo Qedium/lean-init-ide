@@ -203,4 +203,61 @@ describe('createLspProvidersController', () => {
 
     controller.dispose();
   });
+
+  it('带隐藏前导行偏移时，发送请求加偏移并将同文件 Definition 行号扣回用户坐标系', async () => {
+    const statementEl = document.createElement('div');
+    const env = setup(['theorem demo : True := by', '  trivial']);
+    const sessionRequest = vi.fn(async (method: string) => {
+      if (method === '$/lean/plainGoal') return { rendered: '```lean\n⊢ True\n```' };
+      if (method === 'textDocument/definition') {
+        return [
+          // 落在前导内的定义应被过滤，不暴露隐藏前缀
+          { uri: URI, range: { start: { line: 2, character: 0 }, end: { line: 2, character: 4 } } },
+          // 落在用户代码第 1 行（真实 LSP 第 11 行）的定义应扣回为 Monaco 第 2 行
+          {
+            uri: URI,
+            range: { start: { line: 11, character: 2 }, end: { line: 11, character: 6 } },
+          },
+        ];
+      }
+      return null;
+    });
+
+    const controller = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: env.monacoApi,
+      model: env.model,
+      editor: env.editor,
+      statementEl,
+      setGoalText: () => {},
+      isSessionReady: () => true,
+      whenSessionReady: async () => true,
+      flushChange: () => {},
+      sessionRequest: sessionRequest as never,
+      log: () => {},
+      lineOffset: 10,
+    });
+
+    env.setLine(2);
+    await controller.requestGoal();
+    expect(sessionRequest).toHaveBeenCalledWith('$/lean/plainGoal', {
+      textDocument: { uri: URI },
+      position: { line: 11, character: 2 },
+    });
+
+    const defs = await env.registered.definition?.provideDefinition(
+      env.model,
+      { lineNumber: 2, column: 3 } as never,
+      {} as never,
+    );
+    expect(defs).toEqual([
+      {
+        uri: URI,
+        range: expect.objectContaining({ startLineNumber: 2, endLineNumber: 2 }),
+      },
+    ]);
+
+    controller.dispose();
+  });
 });

@@ -85,6 +85,16 @@ const boot = async (route: Route, root: HTMLElement) => {
         mountChallenges(root, route.locale);
         break;
       }
+      case 'game': {
+        const { mountGameHub } = await import('./views/nng');
+        mountGameHub(root, route.locale);
+        break;
+      }
+      case 'gameLevel': {
+        const { mountGameLevel } = await import('./views/nng');
+        await mountGameLevel(root, route.locale, route.slug);
+        break;
+      }
       default:
         break;
     }
@@ -125,6 +135,18 @@ const boot = async (route: Route, root: HTMLElement) => {
       const { renderChallenge, mountChallenge } = await import('./views/challenge');
       content = renderChallenge(route.locale, route.slug);
       mount = () => mountChallenge(root, route.locale, route.slug);
+      break;
+    }
+    case 'game': {
+      const { renderGameHub, mountGameHub } = await import('./views/nng');
+      content = renderGameHub(route.locale);
+      mount = () => mountGameHub(root, route.locale);
+      break;
+    }
+    case 'gameLevel': {
+      const { renderGameLevel, mountGameLevel } = await import('./views/nng');
+      content = renderGameLevel(route.locale, route.slug);
+      mount = () => mountGameLevel(root, route.locale, route.slug);
       break;
     }
     case 'notFound':

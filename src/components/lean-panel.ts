@@ -5,6 +5,7 @@
 import { createMessageConnection } from 'vscode-jsonrpc/browser';
 import { currentMemoryTier } from '../device';
 import { messagesFor, type Locale } from '../i18n';
+import { normalizePrefix } from '../lean-prefix';
 import type { LspDiagnostic } from '../lean-session';
 import type { RuntimeExtensionId } from '../runtime-extensions';
 import { renderLeanMarkup, type LeanPanelVariant } from './lean-markup';
@@ -44,6 +45,7 @@ export type LeanPanelOptions = {
   onGoal?: (goalText: string) => void;
   onDiagnostics?: (diagnostics: LspDiagnostic[]) => void;
   requiredExtensions?: RuntimeExtensionId[];
+  hiddenPrefix?: string;
 };
 
 export type LeanPanel = {
@@ -52,6 +54,8 @@ export type LeanPanel = {
   focus: () => void;
   insert: (text: string) => void;
   run: (code: string) => Promise<LspDiagnostic[]>;
+  start: () => Promise<boolean>;
+  isReady: () => boolean;
   getProgress: () => LeanPanelProgress;
   restart: () => Promise<boolean>;
 };
@@ -73,7 +77,9 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onGoal,
     onDiagnostics,
     requiredExtensions = [],
+    hiddenPrefix,
   } = options;
+  const hiddenLineOffset = normalizePrefix(hiddenPrefix).lineCount;
 
   const t = messagesFor(locale).playground;
   const memoryTier = currentMemoryTier();
@@ -212,6 +218,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onScheduleGoal: (delayMs) => lspProviders.scheduleGoal(delayMs),
     onUpdateStatement: () => lspProviders.updateStatement(),
     onReleaseMemory: extensions.clearPackCache,
+    hiddenPrefix,
     createConnection: (server) =>
       createMessageConnection(server.transport.reader, server.transport.writer),
   });
@@ -229,6 +236,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     flushChange: sessionCtrl.flushChange,
     sessionRequest: sessionCtrl.request,
     log,
+    lineOffset: hiddenLineOffset,
   });
   onModelContentChange = sessionCtrl.onContentChange;
 
@@ -294,6 +302,8 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     focus: editorBindings.focus,
     insert: editorBindings.insert,
     run: sessionCtrl.run,
+    start: sessionCtrl.start,
+    isReady: sessionCtrl.isReady,
     getProgress: () => ({ label: progressLabel, kind: progressKind, ratio: progressRatio }),
     restart: sessionCtrl.restart,
   };

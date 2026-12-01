@@ -1,8 +1,11 @@
 import { CHALLENGES } from './challenges';
 import { isLocale, type Locale } from './i18n';
+import { NNG_LEVELS } from './nng-levels';
 
 export type Page =
   | 'home'
+  | 'game'
+  | 'gameLevel'
   | 'lesson'
   | 'playground'
   | 'privacy'
@@ -55,6 +58,10 @@ export const resolveRoute = (pathname: string, fallbackLocale: Locale): RouteRes
   if (rest[0] === 'reference')
     return { kind: 'route', route: { page: 'reference', locale: first } };
   if (rest[0] === 'privacy') return { kind: 'route', route: { page: 'privacy', locale: first } };
+  if (rest[0] === 'game') {
+    if (!rest[1]) return { kind: 'route', route: { page: 'game', locale: first } };
+    return { kind: 'route', route: { page: 'gameLevel', locale: first, slug: rest[1] } };
+  }
   if (rest[0] === 'challenges') {
     // 挑战区是课程之外的第二条入口，索引页与单题页共用 /challenges 前缀。
     if (!rest[1]) return { kind: 'route', route: { page: 'challenges', locale: first } };
@@ -78,6 +85,10 @@ export const canonicalRoutePath = (route: Route): string => {
       return `/${route.locale}/reference`;
     case 'privacy':
       return `/${route.locale}/privacy`;
+    case 'game':
+      return `/${route.locale}/game`;
+    case 'gameLevel':
+      return `/${route.locale}/game/${route.slug ?? NNG_LEVELS[0]!.slug}`;
     case 'challenges':
       return `/${route.locale}/challenges`;
     case 'challenge':

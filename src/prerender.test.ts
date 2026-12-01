@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHALLENGES } from './challenges';
 import { LESSON_CATALOG, lessonsFor, messagesFor } from './i18n';
+import { NNG_LEVELS } from './nng-levels';
 import {
   allStaticRoutes,
   injectPrerenderedHtml,
@@ -33,9 +34,13 @@ describe('SSG 预渲染', () => {
   it('覆盖中英文全部公开静态路由并映射正确的输出路径', () => {
     const routes = allStaticRoutes(['zh', 'en']);
     const expectedLessons = LESSON_CATALOG.length;
-    expect(routes.length).toBe(2 * (5 + expectedLessons + CHALLENGES.length));
+    expect(routes.length).toBe(2 * (6 + expectedLessons + CHALLENGES.length + NNG_LEVELS.length));
     expect(outputRelPath({ page: 'home', locale: 'en' })).toBe('index.html');
     expect(outputRelPath({ page: 'home', locale: 'zh' })).toBe('zh/index.html');
+    expect(outputRelPath({ page: 'game', locale: 'zh' })).toBe('zh/game.html');
+    expect(outputRelPath({ page: 'gameLevel', locale: 'en', slug: 'pow-5' })).toBe(
+      'en/game/pow-5.html',
+    );
     expect(outputRelPath({ page: 'playground', locale: 'en' })).toBe('en/playground.html');
     expect(outputRelPath({ page: 'lesson', locale: 'zh', slug: 'what-is-lean' })).toBe(
       'zh/learn/what-is-lean.html',

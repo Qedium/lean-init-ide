@@ -2,6 +2,7 @@ import { CHALLENGES } from './challenges';
 import { REPO_URL } from './feedback';
 import { LESSON_CATALOG, type Locale } from './i18n';
 import { SITE_ORIGIN, swapLocalePath } from './meta';
+import { NNG_LEVELS } from './nng-levels';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 import { renderChallenge, renderChallenges } from './views/challenge';
@@ -9,6 +10,7 @@ import { renderHome } from './views/home';
 import { escapeHtml } from './views/html';
 import { renderLayout } from './views/layout';
 import { renderLesson } from './views/lesson';
+import { renderGameHub, renderGameLevel } from './views/nng';
 import { renderPlayground } from './views/playground';
 import { renderPrivacy } from './views/privacy';
 import { renderReference } from './views/reference';
@@ -84,6 +86,12 @@ export const renderStaticApp = (route: Route): string => {
     case 'challenge':
       content = renderChallenge(route.locale, route.slug);
       break;
+    case 'game':
+      content = renderGameHub(route.locale);
+      break;
+    case 'gameLevel':
+      content = renderGameLevel(route.locale, route.slug);
+      break;
     case 'notFound':
       content = renderNotFound(route.locale);
       break;
@@ -104,8 +112,12 @@ export const allStaticRoutes = (locales: readonly Locale[] = ['zh', 'en']): Rout
     routes.push({ page: 'reference', locale });
     routes.push({ page: 'privacy', locale });
     routes.push({ page: 'challenges', locale });
+    routes.push({ page: 'game', locale });
     for (const lesson of LESSON_CATALOG) {
       routes.push({ page: 'lesson', locale, slug: lesson.slug });
+    }
+    for (const level of NNG_LEVELS) {
+      routes.push({ page: 'gameLevel', locale, slug: level.slug });
     }
     for (const challenge of CHALLENGES) {
       routes.push({ page: 'challenge', locale, slug: challenge.slug });
@@ -132,6 +144,10 @@ export const outputRelPath = (route: Route): string => {
       return `${route.locale}/challenges.html`;
     case 'challenge':
       return `${route.locale}/challenges/${route.slug ?? CHALLENGES[0]!.slug}.html`;
+    case 'game':
+      return `${route.locale}/game.html`;
+    case 'gameLevel':
+      return `${route.locale}/game/${route.slug ?? NNG_LEVELS[0]!.slug}.html`;
     default:
       return 'index.html';
   }

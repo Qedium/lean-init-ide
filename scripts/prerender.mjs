@@ -22,6 +22,7 @@ const preloadsFor = (manifest, route) => {
   else if (route.page === 'reference') keys.push('src/views/reference.ts');
   else if (route.page === 'challenges' || route.page === 'challenge')
     keys.push('src/views/challenge.ts');
+  else if (route.page === 'game' || route.page === 'gameLevel') keys.push('src/views/nng.ts');
 
   const files = new Set();
   for (const key of keys) {

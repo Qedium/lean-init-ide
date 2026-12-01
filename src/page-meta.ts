@@ -1,6 +1,7 @@
 import { buttonClass } from './components/ui';
 import { challengeBySlug, CHALLENGES } from './challenges';
 import { lessonsFor, messagesFor, type Locale } from './i18n';
+import { NNG_LEVELS, nngLevelBySlug } from './nng-levels';
 import { localeHomePath, type Route } from './router';
 
 const BRAND = 'Lean Init IDE';
@@ -124,6 +125,12 @@ const baseTitle = (route: Route): string => {
     switch (route.page) {
       case 'home':
         return '在浏览器里在线运行 Lean 4 定理证明器：内置 Init、Std 与 Batteries';
+      case 'game':
+        return t.game.seoTitle;
+      case 'gameLevel': {
+        const level = nngLevelBySlug(route.slug) ?? NNG_LEVELS[0]!;
+        return `${level.title.zh} · 自然数游戏`;
+      }
       case 'playground':
         return 'Lean 4 在线 Playground：浏览器内的实时定理证明编辑器';
       case 'reference':
@@ -151,6 +158,12 @@ const baseTitle = (route: Route): string => {
   switch (route.page) {
     case 'home':
       return 'Lean Init IDE · Run Lean 4 in your browser';
+    case 'game':
+      return t.game.seoTitle;
+    case 'gameLevel': {
+      const level = nngLevelBySlug(route.slug) ?? NNG_LEVELS[0]!;
+      return `${level.title.en} · Natural Number Game · ${BRAND}`;
+    }
     case 'playground':
       return 'Lean 4 Playground · WebAssembly in your browser';
     case 'reference':
@@ -179,6 +192,12 @@ const baseDescription = (route: Route): string => {
   switch (route.page) {
     case 'home':
       return t.home.seoDescription;
+    case 'game':
+      return t.game.seoDescription;
+    case 'gameLevel': {
+      const level = nngLevelBySlug(route.slug) ?? NNG_LEVELS[0]!;
+      return level.story[route.locale];
+    }
     case 'playground':
       return t.playground.seoDescription;
     case 'lesson': {

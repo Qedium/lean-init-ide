@@ -134,7 +134,7 @@ export const renderHome = (
         <a class="inline-flex min-h-7 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
       </p>
       <div class="flex flex-wrap gap-3">
-        <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-challenges" href="/${locale}/challenges">
+        <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-game" href="/${locale}/game">
           <span>${escapeHtml(t.ctaArcade)}</span>
           <span class="text-[11px] font-normal opacity-85">${escapeHtml(t.ctaArcadeSub)}</span>
         </a>
@@ -161,11 +161,18 @@ export const renderHome = (
     </section>
 
     <section class="mt-[clamp(40px,6vw,72px)]">
-      <article class="rounded-2xl border border-line bg-panel p-6">
-        <h2 class="mt-0 mb-2.5 text-[17px] font-bold">${t.challengesTitle}</h2>
-        <p class="mt-0 mb-4 text-sm text-muted">${t.challengesBody}</p>
-        <a class="${buttonClass}" data-home-cta="challenges" href="/${locale}/challenges">${t.challengesCta}</a>
-      </article>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">
+        <article class="rounded-2xl border border-accent/45 bg-panel p-6">
+          <h2 class="mt-0 mb-2.5 text-[17px] font-bold">${escapeHtml(t.gameTitle)}</h2>
+          <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.gameBody)}</p>
+          <a class="${buttonClass}" data-home-cta="game" href="/${locale}/game">${escapeHtml(t.gameCta)}</a>
+        </article>
+        <article class="rounded-2xl border border-line bg-panel p-6">
+          <h2 class="mt-0 mb-2.5 text-[17px] font-bold">${escapeHtml(t.challengesTitle)}</h2>
+          <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.challengesBody)}</p>
+          <a class="${ghostButtonLgClass}" data-home-cta="challenges" href="/${locale}/challenges">${escapeHtml(t.challengesCta)}</a>
+        </article>
+      </div>
     </section>
 
     <section class="mt-[clamp(40px,6vw,72px)]">

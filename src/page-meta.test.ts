@@ -33,10 +33,17 @@ describe('page-meta', () => {
 
     expect(pageTitle({ page: 'challenges', locale: 'zh' })).toContain('挑战');
     const challengesDesc = pageDescription({ page: 'challenges', locale: 'en' });
-    expect(challengesDesc).toContain('plain-language');
+    expect(challengesDesc).toContain('Proof Tower');
     expect(challengesDesc.length).toBeLessThanOrEqual(155);
     expect(pageTitle({ page: 'challenge', locale: 'zh', slug: 'add-comm' })).toBeTruthy();
     expect(pageDescription({ page: 'challenge', locale: 'en', slug: 'unknown' })).toBeTruthy();
+
+    expect(pageTitle({ page: 'game', locale: 'zh' })).toContain('自然数游戏');
+    expect(pageTitle({ page: 'game', locale: 'en' })).toContain('Natural Number Game');
+    expect(pageTitle({ page: 'gameLevel', locale: 'zh', slug: 'pow-5' })).toContain('完全平方公式');
+    expect(
+      pageDescription({ page: 'gameLevel', locale: 'en', slug: 'pow-5' }).length,
+    ).toBeGreaterThanOrEqual(110);
 
     // 覆盖中文描述超过 85 汉字时的截断逻辑（truncateHan）。
     for (const lesson of lessonsFor('zh')) {
