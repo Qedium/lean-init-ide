@@ -58,4 +58,8 @@
 - **凭据最小化**：若执行环境只有分支 push 权限（集成 Token 无法创建 PR），不要换账号或反复重试；先推分支，把 compare 链接与建议标题/描述交给有权限的人。
 - **分支约定**：自动化产出统一使用 `agent/*` 前缀分支，不直接改 `main`，不代用户合入。
 - **验收自证**：交付前粘贴实际跑过的本地门禁命令与结果；无法运行时说明具体阻塞原因。
+- **Windows PowerShell 5.1 编码与转义避坑**：
+  1. 严禁用 PowerShell 重定向（`>` / `Out-File` / `Set-Content`）写入含中文或 UTF-8 的文档/脚本（默认 CP936/BOM 极易乱码），一律使用文件编辑工具或 `node` 显式 `utf8` 写入；
+  2. 输出含中文前先切换 UTF-8：`[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`；
+  3. 复杂引号、多行字符串或 JSON 解析（如 `gh api --jq`、JSON 传参）避免硬拼 Bash 风格引号，改用 `ConvertFrom-Json`、单引号 here-string（`@'...'@`）或独立 `.mjs` 脚本执行。
 - **其他协作规则**（分支、提交、门禁、双语、文档）以上文第 4 节为准，不因执行环境不同而放宽。
