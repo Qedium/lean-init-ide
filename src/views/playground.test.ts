@@ -68,7 +68,7 @@ describe('playground 页面', () => {
     expect(notice.textContent).toContain(messagesFor('en').playground.lessonNoticeTitle);
     expect(notice.textContent).toContain('even_plus_odd');
     expect(notice.querySelector('details summary')?.textContent).toBe(
-      messagesFor('en').playground.lessonNoticeHint,
+      messagesFor('en').lesson.hintStepLabel(1, 3),
     );
   });
 

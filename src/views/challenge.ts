@@ -232,7 +232,7 @@ export const renderChallenges = (locale: Locale): string => {
   `;
 };
 
-/** 浏览器挂载列表页：先激活 6 层爬塔天梯，再读取 11 道经典挑战战绩与备份绑定。 */
+/** 浏览器挂载列表页：先激活 12 层爬塔天梯，再读取 11 道经典挑战战绩与备份绑定。 */
 export const mountChallenges = (root: HTMLElement, locale: Locale): void => {
   mountProofTower(root, locale);
 

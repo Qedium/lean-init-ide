@@ -5,6 +5,11 @@ import { messagesFor } from '../i18n';
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 
+const { renderVictoryPosterDataUrl } = vi.hoisted(() => ({
+  renderVictoryPosterDataUrl: vi.fn((): string | null => 'data:image/png;base64,dG93ZXI='),
+}));
+vi.mock('../challenge-poster', () => ({ renderVictoryPosterDataUrl }));
+
 const { mountProofTower, renderProofTower } = await import('./proof-tower-ui');
 
 const makePanel = () => ({
@@ -19,9 +24,11 @@ describe('证明爬塔天梯视图', () => {
     localStorage.clear();
     createLeanPanel.mockReset();
     createLeanPanel.mockReturnValue(makePanel());
+    renderVictoryPosterDataUrl.mockReset();
+    renderVictoryPosterDataUrl.mockReturnValue('data:image/png;base64,dG93ZXI=');
   });
 
-  it('SSG 静态渲染包含 6 层楼按钮与极简战场，英文版不含任何中文字符', () => {
+  it('SSG 静态渲染包含 12 层楼按钮与极简战场，英文版不含任何中文字符', () => {
     for (const locale of ['zh', 'en'] as const) {
       const html = renderProofTower(locale);
       expect(html).toContain('data-role="proof-tower"');
@@ -186,7 +193,158 @@ describe('证明爬塔天梯视图', () => {
       document.body.querySelector<HTMLElement>('[data-role="tower-all-cleared-banner"]')?.hidden,
     ).toBe(false);
     expect(
-      document.body.querySelector('[data-tower-floor="f6"]')?.getAttribute('aria-pressed'),
+      document.body.querySelector('[data-tower-floor="f12"]')?.getAttribute('aria-pressed'),
     ).toBe('true');
+  });
+
+  it('12 层扩建覆盖存在量词、反证、结构归纳、列表归并、可判定性与塔顶 Boss', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+
+    const clickCard = (id: string) =>
+      document.body.querySelector<HTMLButtonElement>(`[data-tower-card="${id}"]`)!.click();
+    const clearFloor = (floorId: string, cards: string[]) => {
+      document.body.querySelector<HTMLButtonElement>(`[data-tower-floor="${floorId}"]`)!.click();
+      for (const card of cards) clickCard(card);
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="tower-victory"]')?.hidden,
+        floorId,
+      ).toBe(false);
+    };
+
+    clearFloor('f7', ['refine_three', 'rfl']);
+    clearFloor('f8', ['intro_hp', 'intro_hnp', 'exact_hnp_hp']);
+    clearFloor('f9', ['induction_t', 'rfl_leaf', 'simp_node']);
+    clearFloor('f10', ['induction_xs', 'simp_nil', 'simp_cons']);
+    clearFloor('f11', ['by_cases_p', 'or_inl_h', 'or_inr_h']);
+    clearFloor('f12', ['omega_boss']);
+
+    // 结构归纳关卡生成真实 bullet 代码，且最后一层是塔顶总 Boss（无下一层按钮）。
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f9"]')!.click();
+    clickCard('induction_t');
+    clickCard('rfl_leaf');
+    clickCard('simp_node');
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-toggle-code"]')!.click();
+    expect(document.body.querySelector('[data-role="tower-code"]')?.textContent).toContain(
+      '| leaf => rfl',
+    );
+  });
+
+  it('音效开关、重置、通关海报与全通塔顶都能交互且不抛错', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+
+    const sfx = document.body.querySelector<HTMLButtonElement>('[data-role="tower-sfx"]')!;
+    const sfxOff = messagesFor('zh').challenges.detail.sfxOff;
+    const sfxOn = messagesFor('zh').challenges.detail.sfxOn;
+    sfx.click();
+    expect(sfx.textContent).toBe(sfxOff);
+    sfx.click();
+    expect(sfx.textContent).toBe(sfxOn);
+
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f12"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="omega_boss"]')!.click();
+    expect(document.body.querySelector('[data-role="tower-victory-title"]')?.textContent).toBe(
+      messagesFor('zh').challenges.tower.allClearedTitle,
+    );
+    expect(document.body.querySelector<HTMLElement>('[data-role="tower-next"]')?.hidden).toBe(true);
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-poster-btn"]')!.click();
+    expect(renderVictoryPosterDataUrl).toHaveBeenCalledOnce();
+    expect(
+      document.body.querySelector<HTMLImageElement>('[data-role="tower-poster-img"]')?.src,
+    ).toContain('data:image/png');
+    expect(
+      document.body.querySelector<HTMLAnchorElement>('[data-role="tower-poster-dl"]')?.hidden,
+    ).toBe(false);
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-reset"]')!.click();
+    expect(document.body.querySelector('[data-role="tower-played"]')?.textContent).toBe('—');
+    expect(
+      document.body.querySelector<HTMLButtonElement>('[data-role="tower-undo"]')?.disabled,
+    ).toBe(true);
+  });
+
+  it('极简 DOM（缺少可选节点）下仍可安全挂载、出牌、认证与复制', async () => {
+    document.body.innerHTML = '<section data-role="proof-tower"></section>';
+    mountProofTower(document.body, 'zh');
+
+    document.body.innerHTML = `
+      <section data-role="proof-tower">
+        <button data-tower-floor=""></button>
+        <div data-role="tower-deck"></div>
+        <button data-role="tower-undo"></button>
+        <button data-role="tower-reset"></button>
+        <button data-role="tower-toggle-code"></button>
+        <button data-role="tower-verify-btn"></button>
+        <button data-role="tower-copy-text"></button>
+        <button data-role="tower-next"></button>
+        <button data-role="tower-poster-btn"></button>
+        <div data-role="tower-lean-host"></div>
+      </section>`;
+    mountProofTower(document.body, 'zh');
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-toggle-code"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-verify-btn"]')!.click();
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-poster-btn"]')!.click();
+    renderVictoryPosterDataUrl.mockReturnValueOnce(null);
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-poster-btn"]')!.click();
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-verify-btn"]')!.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledOnce());
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+    ];
+    options.onDiagnostics([]);
+    expect(new TowerProgressStore().snapshot().verified).toContain('f1');
+    options.onDiagnostics([{ severity: 1 }]);
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-reset"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-undo"]')!.click();
+
+    const store = new TowerProgressStore();
+    for (const floor of TOWER_FLOORS) store.markCleared(floor.id, floor.parSteps);
+    document.body.innerHTML = `
+      <section data-role="proof-tower">
+        <button data-tower-floor="f12"></button>
+        <button data-role="tower-next"></button>
+      </section>`;
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-next"]')!.click();
+  });
+
+  it('复制战报失败与 Lean 面板加载失败都可恢复', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('[data-role="tower-copy-status"]')?.textContent).toBe(
+        messagesFor('zh').challenges.tower.copyTextFailed,
+      ),
+    );
+
+    createLeanPanel.mockImplementationOnce(() => {
+      throw new Error('chunk error');
+    });
+    document.querySelector<HTMLButtonElement>('[data-role="tower-verify-btn"]')!.click();
+    const retry = await vi.waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>('[data-role="retry-editor"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    retry.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(2));
   });
 });
