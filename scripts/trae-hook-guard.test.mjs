@@ -53,7 +53,7 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     expect(getTraeScheduleWindow(new Date('2026-12-06T16:00:00+08:00')).mode).toBe('off_peak');
   });
 
-  it('忙时直接放行；收工暂存窗要求 Draft PR + gh 同步；闲时监督 Issue/PR 待办与本地门禁', () => {
+  it('忙时直接放行；收工暂存窗要求 commit Check 指令 + push；闲时监督 Issue/PR 待办与本地门禁', () => {
     process.env.TRAE_HOOK_NOW = '2026-12-01T10:30:00+08:00';
     expect(
       evaluateStopHook('- [ ] Phase 2: write STG levels\n', {
@@ -71,7 +71,7 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     expect(wrapBlock.decision).toBe('block');
     expect(wrapBlock.reason).toContain('09:00');
     expect(wrapBlock.reason).toContain('Draft PR');
-    expect(wrapBlock.reason).toContain('gh pr edit');
+    expect(wrapBlock.reason).toContain('Check: #');
     expect(
       evaluateStopHook('- [ ] Next level\n', {
         gitState: { dirty: false, unpushed: false },
