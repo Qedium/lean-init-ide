@@ -739,16 +739,16 @@ theorem verdict_true (a b : Nat) : (a - b) + b = a := by
       ),
       falseStarter: text(
         `-- 填入你认为能让 (a - b) + b = a 翻车的两个自然数：
-abbrev counter_a : Nat := 5
-abbrev counter_b : Nat := 3
+abbrev counter_a : Nat := 0
+abbrev counter_b : Nat := 1
 
 -- 裁判机自动验算你的反例（无需修改下方代码）：
 theorem verdict_false : (counter_a - counter_b) + counter_b ≠ counter_a := by
   decide
 `,
         `-- Fill in two natural numbers that you think break (a - b) + b = a:
-abbrev counter_a : Nat := 5
-abbrev counter_b : Nat := 3
+abbrev counter_a : Nat := 0
+abbrev counter_b : Nat := 1
 
 -- The judge checks your counterexample automatically (do not edit below):
 theorem verdict_false : (counter_a - counter_b) + counter_b ≠ counter_a := by
@@ -830,8 +830,8 @@ theorem verdict_true (a b : Nat) :
 ${IS_EVEN_DEF}
 
 -- 填入你怀疑的两个加数：它们要满足「和是偶数，但至少一个不是偶数」
-abbrev counter_a : Nat := 2
-abbrev counter_b : Nat := 2
+abbrev counter_a : Nat := 1
+abbrev counter_b : Nat := 1
 
 -- 裁判机自动验算你的反例（无需修改下方代码）：
 theorem verdict_false :
@@ -843,8 +843,8 @@ theorem verdict_false :
 ${IS_EVEN_DEF}
 
 -- Fill in two addends that make the sum even while at least one is not even:
-abbrev counter_a : Nat := 2
-abbrev counter_b : Nat := 2
+abbrev counter_a : Nat := 1
+abbrev counter_b : Nat := 1
 
 -- The judge checks your counterexample automatically (do not edit below):
 theorem verdict_false :
