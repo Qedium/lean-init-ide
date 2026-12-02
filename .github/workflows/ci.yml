@@ -400,7 +400,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --prefer-offline
       - name: 缓存官方 Lean v4.36.0 CLI
         id: lean-cache
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386bccae # v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/lean-4.36.0
           key: lean-4.36.0-linux-2b7ab1ed
