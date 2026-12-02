@@ -69,6 +69,7 @@ const RUNTIME_PREFIXES = ['config/', 'functions/', 'patches/', 'public/'];
 const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/verify-docs.mjs',
   'scripts/verify-manifest.mjs',
+  'scripts/verify-nng-lean.mjs',
   'scripts/detect-changes.mjs',
   'scripts/pr-refresh-policy.mjs',
   'scripts/check-anti-tamper.mjs',
@@ -183,9 +184,13 @@ export const classifyFiles = (paths) => {
     deployable: false,
     canaryLesson: false,
     canaryChallenge: false,
+    nng: false,
   };
 
   for (const file of files) {
+    if (file.startsWith('src/nng-') || file === 'scripts/verify-nng-lean.mjs') {
+      flags.nng = true;
+    }
     if (isDocFile(file)) continue;
     if (file === E2E_HARNESS) {
       flags.runtime = true;
@@ -221,6 +226,7 @@ export const classifyFiles = (paths) => {
     flags.smoke = true;
     flags.deps = true;
     flags.deployable = true;
+    flags.nng = true;
   }
 
   const content = flags.lessons || flags.challenges || flags.canaryLesson || flags.canaryChallenge;
@@ -418,6 +424,7 @@ const main = () => {
     lessons: String(result.lessons),
     challenges: String(result.challenges),
     deployable: String(result.deployable),
+    nng: String(result.nng),
     lesson_slugs: fullLessons ? '' : lessonSlugs,
     challenge_slugs: challengeSlugs,
   };
