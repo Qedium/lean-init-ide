@@ -76,6 +76,18 @@ CI 跑下列命令，任一失败即阻断合并（本地仅作按需参考）�
 
 CI 按改动类型自动分档（纯文档、纯工作流、仅单测、增量课程、纯 UI、全量运行时等）与 required checks 说明，统一维护于 [CI](CI.md)。
 
+### 游戏关卡真 Lean 校验
+
+集合论与逻辑游戏的数据模块位于 [`src/games-set-theory.ts`](../src/games-set-theory.ts) 与
+[`src/games-logic.ts`](../src/games-logic.ts)。除常规单测外，用真实 Lean 4.36.0 逐关验证：
+
+```bash
+LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.mjs
+```
+
+脚本分别编译每关 `starter`（允许 `sorry`）与 `solution`（零报错、零警告、零 `sorry`）的中英双语字段；
+`--json=<path>` 输出机读报告，`--game=` 与 `--world=` 可缩小验证范围。
+
 ## 贡献约定
 
 - 改代码前先读 [AGENTS.md](../AGENTS.md) 的硬约束与模块边界；资产清单、源解析、Range 语义各有唯一入口。
