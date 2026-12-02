@@ -5,6 +5,11 @@
  */
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import {
+  computeGameAchievements,
+  type GameAchievement,
+  type GameAchievementId,
+} from '../game-achievements';
+import {
   ALL_GAME_LEVELS,
   GAME_REGISTRY,
   gameAnchorId,
@@ -14,7 +19,7 @@ import {
 } from '../game-registry';
 import { messagesFor, type Locale } from '../i18n';
 import type { GameWorldEntry } from '../nng-level-types';
-import { NngProgressStore } from '../nng-progress';
+import { NngProgressStore, type NngProgressData } from '../nng-progress';
 import { escapeHtml } from './html';
 import { renderGameMarkdown } from './nng-level-markup';
 
@@ -107,6 +112,60 @@ const renderGameTabs = (locale: Locale): string => {
   ).join('');
 };
 
+const ACHIEVEMENT_BADGES: Record<GameAchievementId, string> = {
+  'nng-all-clear': 'NNG',
+  'stg-master': 'STG',
+  'logic-master': 'LOGIC',
+  'all-games': 'ALL',
+};
+
+const EMPTY_PROGRESS: NngProgressData = { version: 1, levels: {} };
+
+const renderAchievementCards = (
+  locale: Locale,
+  achievements: readonly GameAchievement[],
+): string => {
+  const g = messagesFor(locale).game;
+  return achievements
+    .map((achievement) => {
+      const pct =
+        achievement.total > 0 ? Math.round((achievement.cleared / achievement.total) * 100) : 0;
+      return `
+      <article
+        data-nng-achievement="${achievement.id}"
+        class="flex flex-col rounded-2xl border p-4 ${
+          achievement.unlocked ? 'border-ok/50 bg-ok/10' : 'border-line bg-panel-soft'
+        }"
+      >
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <span class="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[10px] font-bold text-accent">${ACHIEVEMENT_BADGES[achievement.id]}</span>
+          <span class="font-mono text-[10px] font-bold ${
+            achievement.unlocked ? 'text-ok' : 'text-muted'
+          }">${
+            achievement.unlocked
+              ? escapeHtml(g.clearedBadge)
+              : escapeHtml(g.multiGame.achievementLocked)
+          }</span>
+        </div>
+        <h3 class="m-0 text-sm font-bold text-fg">${escapeHtml(achievement.title[locale])}</h3>
+        <p class="mt-1 mb-3 text-[11px] leading-relaxed text-muted">${escapeHtml(
+          achievement.description[locale],
+        )}</p>
+        <div class="mt-auto">
+          <div class="h-1.5 w-full overflow-hidden rounded-full bg-panel">
+            <div class="h-full rounded-full ${
+              achievement.unlocked ? 'bg-ok' : 'bg-accent'
+            }" style="width: ${pct}%"></div>
+          </div>
+          <p class="mt-1 mb-0 font-mono text-[10px] text-muted">${escapeHtml(
+            g.multiGame.achievementProgress(achievement.cleared, achievement.total),
+          )}</p>
+        </div>
+      </article>`;
+    })
+    .join('');
+};
+
 export const renderGameHub = (locale: Locale): string => {
   const g = messagesFor(locale).game;
   const firstLevel = ALL_GAME_LEVELS[0]!;
@@ -142,6 +201,14 @@ export const renderGameHub = (locale: Locale): string => {
     <div class="mt-6 flex flex-col gap-8">
       ${renderGameSection(locale)}
     </div>
+
+    <section class="mt-8 rounded-2xl border border-line bg-panel p-5">
+      <h2 class="m-0 mb-1 text-[16px] font-bold">${escapeHtml(g.multiGame.achievementsTitle)}</h2>
+      <p class="mt-0 mb-4 text-sm leading-relaxed text-muted">${escapeHtml(g.multiGame.achievementsLead)}</p>
+      <div data-role="nng-achievements" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        ${renderAchievementCards(locale, computeGameAchievements(EMPTY_PROGRESS))}
+      </div>
+    </section>
 
     <section class="mt-8 rounded-2xl border border-line bg-panel p-5">
       <h2 class="m-0 mb-2 text-[16px] font-bold">${escapeHtml(g.devSectionTitle)}</h2>
@@ -206,6 +273,14 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
           ? g.multiGame.prerequisiteDone
           : g.multiGame.prerequisite(previous.title[locale]);
       }
+    }
+
+    const achievementsEl = root.querySelector<HTMLElement>('[data-role="nng-achievements"]');
+    if (achievementsEl) {
+      achievementsEl.innerHTML = renderAchievementCards(
+        locale,
+        computeGameAchievements(store.read()),
+      );
     }
 
     const recommendedSlug = store.nextRecommendedSlug(ALL_GAME_LEVELS);

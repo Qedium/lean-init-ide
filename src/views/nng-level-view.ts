@@ -15,6 +15,7 @@ import {
 } from '../challenge-fx';
 import { countGoalTargets } from '../challenge-goal';
 import { renderVictoryPosterDataUrl } from '../challenge-poster';
+import { unlockedAchievementTitles, unlockedGameAchievements } from '../game-achievements';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import type { LeanPanel } from '../components/lean-panel';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
@@ -160,6 +161,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <h2 class="m-0 mb-2 text-lg font-bold text-fg">${escapeHtml(next ? g.victory.title : g.victory.allClearTitle)}</h2>
       ${!next ? `<p class="mt-0 mb-2 text-sm text-fg">${escapeHtml(g.victory.allClearBody)}</p>` : ''}
       <div data-role="nng-unlocks" class="mb-3 flex flex-col gap-1 text-sm font-medium text-fg"></div>
+      <div data-role="nng-achievement-badges" hidden class="mb-3 flex flex-wrap gap-1.5"></div>
       ${
         level.conclusion[locale]
           ? `<details class="mb-3 rounded-xl border border-line bg-panel px-3 py-2">
@@ -372,6 +374,7 @@ export const mountGameLevel = async (
   const warningEl = byRole('nng-rule-warning');
   const victoryEl = byRole('nng-victory-card');
   const unlocksEl = byRole('nng-unlocks');
+  const achievementBadgesEl = byRole('nng-achievement-badges');
   const editorHost = byRole('nng-editor-host');
   const sfxToggleEl = byRole<HTMLButtonElement>('nng-sfx-toggle');
   const typewriterPanelEl = byRole('nng-typewriter-panel');
@@ -506,6 +509,18 @@ export const mountGameLevel = async (
           codeChars,
           elapsedMs: Date.now() - startedAt,
         });
+        const achievements = unlockedGameAchievements(store.read());
+        if (achievementBadgesEl) {
+          achievementBadgesEl.innerHTML = achievements
+            .map(
+              (achievement) =>
+                `<span class="rounded-full border border-ok/45 bg-ok/10 px-2 py-0.5 font-mono text-[10px] font-bold text-ok">${escapeHtml(
+                  achievement.title[locale],
+                )}</span>`,
+            )
+            .join('');
+          achievementBadgesEl.hidden = achievements.length === 0;
+        }
         launchConfettiBurst(victoryEl ?? root);
         playArcadeSound('victory');
       }
@@ -881,13 +896,18 @@ export const mountGameLevel = async (
     const posterDl = byRole<HTMLAnchorElement>('nng-poster-dl');
     posterBtn?.addEventListener('click', () => {
       const rec = store.get(level.slug);
+      const achievementBadges = unlockedAchievementTitles(store.read(), locale);
       const url = renderVictoryPosterDataUrl({
         locale,
         mode: 'classic',
         title: level.title[locale],
         rank: 'S',
         badgesText:
-          level.unlocksTheorems[0]?.name ?? level.unlocksDefinitions[0]?.name ?? level.theoremName,
+          achievementBadges.length > 0
+            ? achievementBadges.join(' · ')
+            : (level.unlocksTheorems[0]?.name ??
+              level.unlocksDefinitions[0]?.name ??
+              level.theoremName),
         tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
         bestChars: rec.bestChars ?? 0,
         elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,

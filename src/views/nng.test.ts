@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALL_GAME_LEVELS, ALL_GAME_WORLDS, gameLevelBySlug } from '../game-registry';
 import { messagesFor } from '../i18n';
 import { NNG_LEVELS, NNG_WORLDS, nngLevelBySlug } from '../nng-levels';
-import { readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
+import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
@@ -83,6 +83,10 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
       }
       for (const level of ALL_GAME_LEVELS) {
         expect(html, level.slug).toContain(`href="/${locale}/game/${level.slug}"`);
+      }
+      expect(html).toContain(g.multiGame.achievementsTitle);
+      for (const id of ['nng-all-clear', 'stg-master', 'logic-master', 'all-games']) {
+        expect(html).toContain(`data-nng-achievement="${id}"`);
       }
     }
   });
@@ -398,6 +402,29 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     );
     await flush();
     expect(undoBtn.disabled).toBe(true);
+  });
+
+  it('通关最后一批 NNG 关卡后胜利卡片点亮跨游戏成就徽章', async () => {
+    setNngRuntimeAck('accepted');
+    const store = new NngProgressStore();
+    for (const level of NNG_LEVELS) {
+      if (level.slug !== 'tutorial-1') store.recordClear(level.slug, { codeChars: 1 });
+    }
+
+    const level = nngLevelBySlug('tutorial-1')!;
+    const panel = makeFakePanel(level.starter.zh);
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')?.click();
+    await flush();
+
+    const badges = document.body.querySelector<HTMLElement>(
+      '[data-role="nng-achievement-badges"]',
+    )!;
+    expect(badges.hidden).toBe(false);
+    expect(badges.textContent).toContain('九大世界全清');
   });
 
   it('applyNngChipSnippet 优先替换 sorry，否则安全防重追加', () => {
