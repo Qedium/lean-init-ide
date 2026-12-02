@@ -689,8 +689,8 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
       'theorem mul_right_eq_one (x y : ℕ) (h : x * y = 1) : x = 1 := by\n  sorry\n',
     ),
     solution: nngText(
-      'theorem mul_right_eq_one (x y : ℕ) (h : x * y = 1) : x = 1 := by\n  have h2 : x * y ≠ 0\n  rw [h]\n  exact one_ne_zero\n  have h3 := le_mul_right x y h2\n  rw [h] at h3\n  have h4 := le_one x h3\n  cases h4 with h0 h1\n  · rw [h0] at *\n    rw [zero_mul] at h\n    exact h\n  · exact h1\n',
-      'theorem mul_right_eq_one (x y : ℕ) (h : x * y = 1) : x = 1 := by\n  have h2 : x * y ≠ 0\n  rw [h]\n  exact one_ne_zero\n  have h3 := le_mul_right x y h2\n  rw [h] at h3\n  have h4 := le_one x h3\n  cases h4 with h0 h1\n  · rw [h0] at *\n    rw [zero_mul] at h\n    exact h\n  · exact h1\n',
+      'theorem mul_right_eq_one (x y : ℕ) (h : x * y = 1) : x = 1 := by\n  have h2 : x * y ≠ 0 := by\n    rw [h]\n    exact one_ne_zero\n  have h3 := le_mul_right x y h2\n  rw [h] at h3\n  have h4 := le_one x h3\n  cases h4 with h0 h1\n  · rw [h0] at h ⊢\n    rw [zero_mul] at h\n    exact h\n  · exact h1\n',
+      'theorem mul_right_eq_one (x y : ℕ) (h : x * y = 1) : x = 1 := by\n  have h2 : x * y ≠ 0 := by\n    rw [h]\n    exact one_ne_zero\n  have h3 := le_mul_right x y h2\n  rw [h] at h3\n  have h4 := le_one x h3\n  cases h4 with h0 h1\n  · rw [h0] at h ⊢\n    rw [zero_mul] at h\n    exact h\n  · exact h1\n',
     ),
     conclusion: nngText('', ''),
     allowedTactics: [

@@ -224,8 +224,8 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
       'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  sorry\n',
     ),
     solution: nngText(
-      'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  intro h\n  exact add_right_cancel x 0 y (by rw [h, zero_add])\n',
-      'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  intro h\n  exact add_right_cancel x 0 y (by rw [h, zero_add])\n',
+      'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  intro h\n  exact add_right_cancel x 0 y (by rw [h, zero_add]; rfl)\n',
+      'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  intro h\n  exact add_right_cancel x 0 y (by rw [h, zero_add]; rfl)\n',
     ),
     conclusion: nngText(
       'Did you use induction on `y`?\nHere\'s a two-line proof of `add_left_eq_self` which uses `add_right_cancel`.\nIf you want to inspect it, you can go into "Raw code" mode by clicking `>_` in the top left\nand then just cut and paste the proof and move your cursor around it\nto see the hypotheses and goal at any given point\n(although you\'ll lose your own proof this way). Click `>_` to get\nback to "Typewriter" mode.\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',

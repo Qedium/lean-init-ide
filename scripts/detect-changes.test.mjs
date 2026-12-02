@@ -30,6 +30,7 @@ const flags = (paths) => {
     deployable: result.deployable,
     canaryLesson: result.canaryLesson,
     canaryChallenge: result.canaryChallenge,
+    nng: result.nng,
   };
 };
 
@@ -52,6 +53,13 @@ describe('CI 变更分类', () => {
     expect(result.smoke).toBe(false);
     expect(result.fullLessons).toBe(false);
     expect(result.deployable).toBe(false);
+    expect(result.nng).toBe(false);
+  });
+
+  it('改动 NNG 关卡、单测或真 Lean 校验脚本时触发 nng 门禁', () => {
+    expect(flags(['src/nng-levels-addition.ts']).nng).toBe(true);
+    expect(flags(['src/nng-levels.test.ts']).nng).toBe(true);
+    expect(flags(['scripts/verify-nng-lean.mjs']).nng).toBe(true);
   });
 
   it('改动 docs 校验或分类脚本会触发静态检查与单测，但不触发构建和部署', () => {
