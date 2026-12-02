@@ -74,6 +74,7 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/pr-refresh-policy.mjs',
   'scripts/check-anti-tamper.mjs',
   'scripts/check-pr-body.mjs',
+  'scripts/sync-issue-checklist.mjs',
   'scripts/trae-hook-guard.mjs',
   'scripts/probe-sources.mjs',
   'scripts/smoke.mjs',

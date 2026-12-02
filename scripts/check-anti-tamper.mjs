@@ -27,6 +27,7 @@ export const PROTECTED_GATE_EXACT = new Set([
   'scripts/pr-refresh-policy.mjs',
   'scripts/check-anti-tamper.mjs',
   'scripts/check-pr-body.mjs',
+  'scripts/sync-issue-checklist.mjs',
   'scripts/trae-hook-guard.mjs',
 ]);
 

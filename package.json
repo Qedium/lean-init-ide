@@ -34,6 +34,7 @@
     "verify:nng-lean": "node scripts/verify-nng-lean.mjs",
     "check:anti-tamper": "node scripts/check-anti-tamper.mjs",
     "check:pr-body": "node scripts/check-pr-body.mjs",
+    "sync:issue-checklist": "node scripts/sync-issue-checklist.mjs",
     "sync:perf-docs": "node scripts/sync-perf-docs.mjs",
     "probe:sources": "node scripts/probe-sources.mjs",
     "smoke": "node scripts/smoke.mjs"
