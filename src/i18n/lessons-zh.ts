@@ -1572,7 +1572,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'goal',
-        text: '证明开始：⊢ k ∈ m.insert k v\nrw [HashMap.mem_insert]\n目标变成 k = k ∨ k ∈ m\n左边直接成立',
+        text: '证明开始：⊢ k ∈ m.insert k v\n执行 simp [HashMap.mem_insert]\n目标化简成 k = k ∨ k ∈ m\n左边直接成立',
       },
       {
         kind: 'code',

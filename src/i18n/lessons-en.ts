@@ -1608,7 +1608,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'goal',
-        text: 'Start: ⊢ k ∈ m.insert k v\nrw [HashMap.mem_insert]\nGoal becomes k = k ∨ k ∈ m\nThe left side holds immediately',
+        text: 'Start: ⊢ k ∈ m.insert k v\nRun simp [HashMap.mem_insert]\nGoal reduces to k = k ∨ k ∈ m\nThe left side holds immediately',
       },
       {
         kind: 'code',
