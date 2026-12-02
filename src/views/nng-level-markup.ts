@@ -7,7 +7,7 @@
 import { messagesFor, type Locale } from '../i18n';
 import type { Messages } from '../i18n/types';
 import { getLemmaDoc } from '../nng-lemma-docs';
-import type { NngLevel } from '../nng-levels';
+import type { GameLevelEntry } from '../nng-level-types';
 import { parseGoalCard, type TimelineEntry } from '../nng-typewriter';
 import { escapeHtml } from './html';
 
@@ -152,7 +152,7 @@ export const renderGameMarkdown = (text: string): string => {
   return blocks.join('');
 };
 
-export const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
+export const renderUnlockLines = (locale: Locale, level: GameLevelEntry): string => {
   const g = messagesFor(locale).game;
   const parts: string[] = [];
   for (const tactic of level.unlocksTactics) {
@@ -173,7 +173,7 @@ export const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
   return parts.join('');
 };
 
-export const renderInventoryTactics = (level: NngLevel): string =>
+export const renderInventoryTactics = (level: GameLevelEntry): string =>
   level.allowedTactics
     .map((tac) => {
       const label = tac === 'rw_rev' ? 'rw [← ...]' : tac;
@@ -186,7 +186,7 @@ export const renderInventoryTactics = (level: NngLevel): string =>
     })
     .join('');
 
-export const renderInventoryLemmas = (locale: Locale, level: NngLevel): string => {
+export const renderInventoryLemmas = (locale: Locale, level: GameLevelEntry): string => {
   if (level.unlockedLemmas.length === 0) {
     return '<p class="m-0 text-xs text-muted">—</p>';
   }
@@ -209,7 +209,7 @@ export const renderInventoryLemmas = (locale: Locale, level: NngLevel): string =
 };
 
 /** 右侧「本关新解锁」卡片：战术 / 定理 / 定义的上游 NNG4 文档。 */
-export const renderNewUnlockCards = (locale: Locale, level: NngLevel): string => {
+export const renderNewUnlockCards = (locale: Locale, level: GameLevelEntry): string => {
   const g = messagesFor(locale).game;
   const cards: string[] = [];
   for (const tactic of level.unlocksTactics) {

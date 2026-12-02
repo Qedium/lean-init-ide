@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ALL_GAME_LEVELS, ALL_GAME_WORLDS, gameLevelBySlug } from '../game-registry';
 import { messagesFor } from '../i18n';
 import { NNG_LEVELS, NNG_WORLDS, nngLevelBySlug } from '../nng-levels';
 import { readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
@@ -63,6 +64,36 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
       }
       for (const level of NNG_LEVELS) {
         expect(html, level.slug).toContain(`href="/${locale}/game/${level.slug}"`);
+      }
+    }
+  });
+
+  it('多游戏大厅渲染三个游戏 Tab、全部 16 世界与 121 关入口', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const html = renderGameHub(locale);
+      const g = messagesFor(locale).game;
+      expect(html).toContain(g.multiGame.tabs.nng);
+      expect(html).toContain(g.multiGame.tabs['set-theory']);
+      expect(html).toContain(g.multiGame.tabs.logic);
+      for (const game of ['nng', 'set-theory', 'logic']) {
+        expect(html).toContain(`data-nng-game-section="${game}"`);
+      }
+      for (const world of ALL_GAME_WORLDS) {
+        expect(html, world.id).toContain(`data-nng-world="${world.id}"`);
+      }
+      for (const level of ALL_GAME_LEVELS) {
+        expect(html, level.slug).toContain(`href="/${locale}/game/${level.slug}"`);
+      }
+    }
+  });
+
+  it('集合论与逻辑关卡复用同一单关舞台渲染', () => {
+    for (const slug of ['stg-union-comm', 'logic-forall-imp']) {
+      const level = gameLevelBySlug(slug)!;
+      for (const locale of ['zh', 'en'] as const) {
+        const html = renderGameLevel(locale, slug);
+        expect(html).toContain(level.title[locale]);
+        expect(html).toContain(level.theoremName);
       }
     }
   });

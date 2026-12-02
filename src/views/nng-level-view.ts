@@ -21,15 +21,15 @@ import { draftKeyFor } from '../draft';
 import { messagesFor, type Locale } from '../i18n';
 import type { LspDiagnostic } from '../lean-session';
 import {
-  buildLevelPrelude,
-  gameLevelPath,
-  gamePath,
-  nextNngLevel,
-  nngLevelBySlug,
-  nngWorldById,
-  prevNngLevel,
-  type NngTacticId,
-} from '../nng-levels';
+  buildGamePreludeForLevel,
+  gameAnchorId,
+  gameLevelBySlug,
+  gameWorldById,
+  nextGameLevel,
+  prevGameLevel,
+} from '../game-registry';
+import { gameLevelPath, gamePath } from '../nng-levels';
+import type { NngTacticId } from '../nng-level-types';
 import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
 import {
   applyCandidateStep,
@@ -64,13 +64,13 @@ const CLEARED_STATUS_CLASS =
   'rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-xs font-bold text-ok';
 
 export const renderGameLevel = (locale: Locale, slug?: string): string => {
-  const level = nngLevelBySlug(slug);
+  const level = gameLevelBySlug(slug);
   if (!level) return renderNotFound(locale);
-  const world = nngWorldById(level.world)!;
+  const world = gameWorldById(level.world)!;
   const g = messagesFor(locale).game;
   const tPlay = messagesFor(locale).playground;
-  const prev = prevNngLevel(level.slug);
-  const next = nextNngLevel(level.slug);
+  const prev = prevGameLevel(level.slug);
+  const next = nextGameLevel(level.slug);
   const supportsReverse = level.allowedTactics.includes('rw_rev');
   const theoremSignature = extractTheoremHeader(level.starter[locale]).replace(/\s*:=\s*by$/, '');
 
@@ -100,7 +100,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   return `
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <a href="${gamePath(locale)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.backToMap)}</a>
+        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.backToMap)}</a>
         <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.title[locale])}</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -329,7 +329,7 @@ export const mountGameLevel = async (
   locale: Locale,
   slug?: string,
 ): Promise<void> => {
-  const level = nngLevelBySlug(slug);
+  const level = gameLevelBySlug(slug);
   if (!level) return;
 
   const g = messagesFor(locale).game;
@@ -535,7 +535,7 @@ export const mountGameLevel = async (
       autoStart: false,
       startImmediately: false,
       draftKey: draftKeyFor(`nng-${level.slug}`),
-      hiddenPrefix: buildLevelPrelude(level.slug),
+      hiddenPrefix: buildGamePreludeForLevel(level.slug),
       hideShare: true,
       onGoal: (text) => {
         latestGoalText = text;
@@ -780,7 +780,7 @@ export const mountGameLevel = async (
         rank: 'S',
         badgesText:
           level.unlocksTheorems[0]?.name ?? level.unlocksDefinitions[0]?.name ?? level.theoremName,
-        tiersText: nngWorldById(level.world)?.title[locale] ?? level.world,
+        tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
         bestChars: rec.bestChars ?? 0,
         elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,
         nickname: getArcadeNickname() || 'Learner',

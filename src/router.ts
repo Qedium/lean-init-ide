@@ -1,6 +1,6 @@
 import { CHALLENGES } from './challenges';
+import { ALL_GAME_LEVELS } from './game-registry';
 import { isLocale, type Locale } from './i18n';
-import { NNG_LEVELS } from './nng-levels';
 
 export type Page =
   | 'home'
@@ -88,7 +88,7 @@ export const canonicalRoutePath = (route: Route): string => {
     case 'game':
       return `/${route.locale}/game`;
     case 'gameLevel':
-      return `/${route.locale}/game/${route.slug ?? NNG_LEVELS[0]!.slug}`;
+      return `/${route.locale}/game/${route.slug ?? ALL_GAME_LEVELS[0]!.slug}`;
     case 'challenges':
       return `/${route.locale}/challenges`;
     case 'challenge':

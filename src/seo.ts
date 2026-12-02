@@ -6,9 +6,9 @@
  */
 import { CHALLENGES } from './challenges';
 import { REPO_URL } from './feedback';
+import { ALL_GAME_LEVELS } from './game-registry';
 import { lessonsFor, messagesFor } from './i18n';
 import { SITE_ORIGIN } from './meta';
-import { NNG_LEVELS } from './nng-levels';
 import { FIRST_LESSON_SLUG, type Route } from './router';
 
 export type SitemapEntry = {
@@ -73,7 +73,7 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
         `- [${challenge.title[locale]}](${origin}/${locale}/challenges/${challenge.slug}): ${challenge.summary[locale]}`,
     );
   const gameLines = (locale: 'en' | 'zh') =>
-    NNG_LEVELS.map(
+    ALL_GAME_LEVELS.map(
       (level) =>
         `- [${level.title[locale]}](${origin}/${locale}/game/${level.slug}): ${level.story[locale]}`,
     );
@@ -125,11 +125,11 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
     '',
     ...challengeLines('zh'),
     '',
-    '## Natural Number Game (English)',
+    '## Interactive Proof Games (English)',
     '',
     ...gameLines('en'),
     '',
-    '## 自然数游戏关卡 (中文)',
+    '## 交互式证明游戏关卡 (中文)',
     '',
     ...gameLines('zh'),
     '',
@@ -179,6 +179,8 @@ export const routeSourceFiles = (route: Route): string[] => {
   if (view) files.push(view);
   if (route.page === 'lesson') files.push(`src/i18n/lessons-${route.locale}.ts`);
   if (route.page === 'challenge') files.push('src/challenges.ts');
-  if (route.page === 'game' || route.page === 'gameLevel') files.push('src/nng-levels.ts');
+  if (route.page === 'game' || route.page === 'gameLevel') {
+    files.push('src/game-registry.ts', 'src/nng-levels.ts');
+  }
   return files;
 };
