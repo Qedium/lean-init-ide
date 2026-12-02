@@ -135,6 +135,41 @@ export const collectChallengeCodeTasks = (challenges) => {
   return tasks;
 };
 
+/** 用广度优先搜索找出每一层的通关出牌序列，避免把答案硬编码在门禁里。 */
+export const findWinningRun = (floor, applyCard, createState, maxDepth = 8) => {
+  const deckIds = floor.deck.map((card) => card.id);
+  const queue = [[]];
+  while (queue.length > 0) {
+    const run = queue.shift();
+    let state = createState(floor.id);
+    for (const cardId of run) state = applyCard(state, cardId);
+    if (state.cleared) return run;
+    if (run.length >= maxDepth) continue;
+    for (const cardId of deckIds) queue.push([...run, cardId]);
+  }
+  return null;
+};
+
+/** 收集 12 层爬塔的通关解法，交给真 Lean 编译。 */
+export const collectTowerCodeTasks = ({ floors, applyCard, createState, buildCode }) => {
+  const tasks = [];
+  for (const floor of floors) {
+    const run = findWinningRun(floor, applyCard, createState);
+    if (!run) continue;
+    for (const locale of ['zh', 'en']) {
+      tasks.push({
+        slug: `tower-${floor.id}`,
+        kind: 'towerSolution',
+        label: `tower/${floor.id}/${locale}`,
+        locale,
+        source: buildCode(floor, run, locale, true),
+        allowSorry: false,
+      });
+    }
+  }
+  return tasks;
+};
+
 const compileLeanFile = async (leanBin, filePath) => {
   try {
     const { stdout, stderr } = await execFileAsync(leanBin, [filePath], {
@@ -156,7 +191,7 @@ const main = async () => {
   const repoRoot = resolve(process.cwd());
   const bundled = buildSync({
     stdin: {
-      contents: "export * from './src/challenges.ts';",
+      contents: "export * from './src/challenges.ts'; export * from './src/proof-tower.ts';",
       resolveDir: repoRoot,
       loader: 'ts',
     },
@@ -170,8 +205,22 @@ const main = async () => {
   try {
     const bundlePath = join(tempDir, 'challenges-bundle.mjs');
     writeFileSync(bundlePath, bundled);
-    const { CHALLENGES } = await import(pathToFileURL(bundlePath).href);
-    const tasks = collectChallengeCodeTasks(CHALLENGES);
+    const {
+      CHALLENGES,
+      TOWER_FLOORS,
+      applyTowerCard,
+      createInitialTowerState,
+      buildTowerLeanCode,
+    } = await import(pathToFileURL(bundlePath).href);
+    const tasks = [
+      ...collectChallengeCodeTasks(CHALLENGES),
+      ...collectTowerCodeTasks({
+        floors: TOWER_FLOORS,
+        applyCard: applyTowerCard,
+        createState: createInitialTowerState,
+        buildCode: buildTowerLeanCode,
+      }),
+    ];
 
     const concurrency = Math.max(
       1,
@@ -198,7 +247,7 @@ const main = async () => {
 
     console.log(`Lean 编译器：${leanBin}`);
     console.log(
-      `挑战真 Lean 编译校验（${CHALLENGES.length} 题 / ${tasks.length} 份片段）：` +
+      `挑战与爬塔真 Lean 编译校验（${CHALLENGES.length} 题 / ${TOWER_FLOORS.length} 层 / ${tasks.length} 份片段）：` +
         `失败 ${failures.length} 处`,
     );
     if (failures.length > 0) {

@@ -29,7 +29,7 @@ describe('证明爬塔天梯核心逻辑', () => {
     localStorage.clear();
   });
 
-  it('6 层核心塔覆盖完整 NNG4 递进路径，且每层通关代码严格通过 isExerciseSolved', () => {
+  it('12 层核心塔覆盖完整 NNG4 递进路径，且每层通关代码严格通过 isExerciseSolved', () => {
     const winningRuns: Record<TowerFloorId, TowerTacticId[]> = {
       f1: ['rfl'],
       f2: ['rw_hx', 'rw_hy'],
@@ -37,7 +37,15 @@ describe('证明爬塔天梯核心逻辑', () => {
       f4: ['intro_hp', 'apply_hqr', 'apply_hpq', 'exact_hp'],
       f5: ['constructor', 'exact_hq', 'exact_hp'],
       f6: ['unfold_withdraw', 'omega'],
+      f7: ['refine_three', 'rfl'],
+      f8: ['intro_hp', 'intro_hnp', 'exact_hnp_hp'],
+      f9: ['induction_t', 'rfl_leaf', 'simp_node'],
+      f10: ['induction_xs', 'simp_nil', 'simp_cons'],
+      f11: ['by_cases_p', 'or_inl_h', 'or_inr_h'],
+      f12: ['omega_boss'],
     };
+
+    expect(TOWER_FLOORS).toHaveLength(12);
 
     for (const floor of TOWER_FLOORS) {
       const result = playSequence(floor.id, winningRuns[floor.id]);
@@ -69,6 +77,16 @@ describe('证明爬塔天梯核心逻辑', () => {
       isExerciseSolved(
         towerFloorById('f6').starterCode,
         buildTowerLeanCode(towerFloorById('f6'), f6Alt.played, 'en', true),
+        [],
+      ),
+    ).toBe(true);
+
+    const f12Alt = playSequence('f12', ['simp_boss']);
+    expect(f12Alt.cleared).toBe(true);
+    expect(
+      isExerciseSolved(
+        towerFloorById('f12').starterCode,
+        buildTowerLeanCode(towerFloorById('f12'), f12Alt.played, 'zh', true),
         [],
       ),
     ).toBe(true);
@@ -105,6 +123,46 @@ describe('证明爬塔天梯核心逻辑', () => {
     const s6 = applyTowerCard(createInitialTowerState('f6'), 'omega');
     expect(s6.mistakes).toBe(1);
     expect(s6.cleared).toBe(false);
+
+    // 7F 见证者 2 被真核拒绝
+    const s7 = applyTowerCard(createInitialTowerState('f7'), 'exact_two');
+    expect(s7.mistakes).toBe(1);
+    expect(s7.cleared).toBe(false);
+
+    // 8F 只交 hp 无法闭合 False
+    let s8 = applyTowerCard(createInitialTowerState('f8'), 'intro_hp');
+    s8 = applyTowerCard(s8, 'intro_hnp');
+    s8 = applyTowerCard(s8, 'exact_hp');
+    expect(s8.mistakes).toBe(1);
+    expect(s8.cleared).toBe(false);
+
+    // 9F 未经 induction 不能直接 rfl；node 未解锁前 simp 被挡
+    let s9 = applyTowerCard(createInitialTowerState('f9'), 'rfl_leaf');
+    expect(s9.mistakes).toBe(1);
+    s9 = applyTowerCard(createInitialTowerState('f9'), 'induction_t');
+    s9 = applyTowerCard(s9, 'simp_node');
+    expect(s9.mistakes).toBe(1);
+    s9 = applyTowerCard(s9, 'rfl_leaf');
+    expect(s9.goals.map((goal) => goal.id)).toEqual(['node']);
+
+    // 10F 直接 rfl 与先打 cons 都被挡
+    let s10 = applyTowerCard(createInitialTowerState('f10'), 'rfl');
+    expect(s10.mistakes).toBe(1);
+    s10 = applyTowerCard(createInitialTowerState('f10'), 'induction_xs');
+    s10 = applyTowerCard(s10, 'simp_cons');
+    expect(s10.mistakes).toBe(1);
+
+    // 11F 未分世界线直接 Or.inl 被挡，重复 by_cases 也被挡
+    let s11 = applyTowerCard(createInitialTowerState('f11'), 'or_inl_h');
+    expect(s11.mistakes).toBe(1);
+    s11 = applyTowerCard(createInitialTowerState('f11'), 'by_cases_p');
+    s11 = applyTowerCard(s11, 'by_cases_p');
+    expect(s11.mistakes).toBe(1);
+
+    // 12F rfl 破不了塔顶护甲
+    const s12 = applyTowerCard(createInitialTowerState('f12'), 'rfl');
+    expect(s12.mistakes).toBe(1);
+    expect(s12.cleared).toBe(false);
   });
 
   it('未通关前生成的 Lean 代码保留 sorry 占位，保证语法合法', () => {
@@ -121,7 +179,9 @@ describe('证明爬塔天梯核心逻辑', () => {
     expect(formatElapsedMs(65_000)).toBe('01:05');
 
     expect(towerLadderRank(0, 'zh').nextAt).toBe(1);
-    expect(towerLadderRank(6, 'en')).toEqual({ tier: '👑 Formal Master', nextAt: null });
+    expect(towerLadderRank(1, 'zh')).toEqual({ tier: '🌱 见习学徒', nextAt: 3 });
+    expect(towerLadderRank(6, 'en')).toEqual({ tier: '🥈 Silver Knight', nextAt: 9 });
+    expect(towerLadderRank(12, 'en')).toEqual({ tier: '👑 Formal Master', nextAt: null });
 
     const store = new TowerProgressStore();
     expect(store.firstPendingFloor()).toBe('f1');

@@ -42,6 +42,12 @@ const MONSTER_COLOR: Record<TowerMonsterId, string> = {
   sentinel: 'text-accent',
   hydra: 'text-err',
   king: 'text-warn',
+  wraith: 'text-accent',
+  sphinx: 'text-warn',
+  treant: 'text-ok',
+  chimera: 'text-err',
+  oracle: 'text-accent',
+  titan: 'text-err',
 };
 
 const renderMonsterSvg = (
