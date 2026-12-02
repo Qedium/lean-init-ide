@@ -693,6 +693,31 @@ export type Messages = {
     statusCleared: string;
     statusForbidden: (tactic: string) => string;
     statusLocked: (tactic: string) => string;
+    /** 多游戏大厅、跨游戏统计与单关辅助的共享文案。 */
+    multiGame: {
+      tabs: {
+        nng: string;
+        'set-theory': string;
+        logic: string;
+      };
+      sectionMeta: (worlds: number, levels: number) => string;
+      allGamesProgress: (cleared: number, total: number) => string;
+      prerequisite: (worldTitle: string) => string;
+      prerequisiteDone: string;
+      achievementsTitle: string;
+      achievementsLead: string;
+      achievementProgress: (cleared: number, total: number) => string;
+      achievementLocked: string;
+      exportProgress: string;
+      importProgress: string;
+      importSucceeded: string;
+      importFailed: string;
+      inventorySearchPlaceholder: string;
+      inventoryTagAll: string;
+      inventoryNoMatch: string;
+      symbolBarTitle: string;
+      shortcutsHint: string;
+    };
     victory: {
       badge: string;
       title: string;

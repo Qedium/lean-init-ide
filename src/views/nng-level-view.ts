@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- 单关三栏舞台模板与交互绑定高度内聚，强拆会割裂 NNG4 交互语义。 */
 /**
  * 自然数游戏（NNG 改编版）单关 NNG4 三栏交互舞台与防呆单步护航视图：
  * - 左栏：关卡使命故事（支持内联代码高亮）、定理签名卡片与渐进式提示；
@@ -14,6 +15,7 @@ import {
 } from '../challenge-fx';
 import { countGoalTargets } from '../challenge-goal';
 import { renderVictoryPosterDataUrl } from '../challenge-poster';
+import { unlockedAchievementTitles, unlockedGameAchievements } from '../game-achievements';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import type { LeanPanel } from '../components/lean-panel';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
@@ -21,15 +23,15 @@ import { draftKeyFor } from '../draft';
 import { messagesFor, type Locale } from '../i18n';
 import type { LspDiagnostic } from '../lean-session';
 import {
-  buildLevelPrelude,
-  gameLevelPath,
-  gamePath,
-  nextNngLevel,
-  nngLevelBySlug,
-  nngWorldById,
-  prevNngLevel,
-  type NngTacticId,
-} from '../nng-levels';
+  buildGamePreludeForLevel,
+  gameAnchorId,
+  gameLevelBySlug,
+  gameWorldById,
+  nextGameLevel,
+  prevGameLevel,
+} from '../game-registry';
+import { gameLevelPath, gamePath } from '../nng-levels';
+import type { NngTacticId } from '../nng-level-types';
 import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
 import {
   applyCandidateStep,
@@ -47,6 +49,7 @@ import { escapeHtml } from './html';
 import {
   renderGameMarkdown,
   renderInlineCode,
+  renderInventoryFilter,
   renderInventoryLemmas,
   renderInventoryTactics,
   renderNewUnlockCards,
@@ -63,14 +66,17 @@ const IDLE_STATUS_CLASS =
 const CLEARED_STATUS_CLASS =
   'rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-xs font-bold text-ok';
 
+/** 常用 Lean 符号辅助条：一键插入单步指令框或自由编辑器光标处。 */
+const LEAN_SYMBOLS = ['←', '⊢', '∀', '∃', '∈', '∪', '∩', '⊆'] as const;
+
 export const renderGameLevel = (locale: Locale, slug?: string): string => {
-  const level = nngLevelBySlug(slug);
+  const level = gameLevelBySlug(slug);
   if (!level) return renderNotFound(locale);
-  const world = nngWorldById(level.world)!;
+  const world = gameWorldById(level.world)!;
   const g = messagesFor(locale).game;
   const tPlay = messagesFor(locale).playground;
-  const prev = prevNngLevel(level.slug);
-  const next = nextNngLevel(level.slug);
+  const prev = prevGameLevel(level.slug);
+  const next = nextGameLevel(level.slug);
   const supportsReverse = level.allowedTactics.includes('rw_rev');
   const theoremSignature = extractTheoremHeader(level.starter[locale]).replace(/\s*:=\s*by$/, '');
 
@@ -100,7 +106,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   return `
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <a href="${gamePath(locale)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.backToMap)}</a>
+        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.backToMap)}</a>
         <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.title[locale])}</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -155,6 +161,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <h2 class="m-0 mb-2 text-lg font-bold text-fg">${escapeHtml(next ? g.victory.title : g.victory.allClearTitle)}</h2>
       ${!next ? `<p class="mt-0 mb-2 text-sm text-fg">${escapeHtml(g.victory.allClearBody)}</p>` : ''}
       <div data-role="nng-unlocks" class="mb-3 flex flex-col gap-1 text-sm font-medium text-fg"></div>
+      <div data-role="nng-achievement-badges" hidden class="mb-3 flex flex-wrap gap-1.5"></div>
       ${
         level.conclusion[locale]
           ? `<details class="mb-3 rounded-xl border border-line bg-panel px-3 py-2">
@@ -260,6 +267,20 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             ${renderLeanMarkup(locale, 'compact', tPlay, undefined, { hideShare: true })}
           </div>
         </div>
+
+        <div data-role="nng-symbol-bar" class="mt-3 border-t border-line pt-3">
+          <p class="m-0 mb-2 text-[11px] font-bold text-muted">${escapeHtml(g.multiGame.symbolBarTitle)}</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${LEAN_SYMBOLS.map(
+              (symbol) => `<button
+                type="button"
+                data-nng-symbol="${escapeHtml(symbol)}"
+                class="min-h-8 min-w-8 cursor-pointer rounded-lg border border-line bg-panel-soft px-2 py-1 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft"
+              >${escapeHtml(symbol)}</button>`,
+            ).join('')}
+          </div>
+          <p class="mt-2 mb-0 text-[11px] leading-relaxed text-muted">${escapeHtml(g.multiGame.shortcutsHint)}</p>
+        </div>
       </section>
 
       <aside class="flex min-w-0 flex-col gap-3">
@@ -279,7 +300,9 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             }
           </div>
           <p class="mt-0 mb-2.5 text-xs leading-relaxed text-muted">${escapeHtml(g.inventoryHint)}</p>
-          <div class="flex flex-col gap-2">${renderInventoryLemmas(locale, level)}</div>
+          ${renderInventoryFilter(locale, level)}
+          <div data-role="nng-lemma-list" class="flex flex-col gap-2">${renderInventoryLemmas(locale, level)}</div>
+          <p data-role="nng-lemma-empty" hidden class="mt-2 mb-0 text-xs text-muted">${escapeHtml(g.multiGame.inventoryNoMatch)}</p>
         </article>
 
         ${
@@ -329,7 +352,7 @@ export const mountGameLevel = async (
   locale: Locale,
   slug?: string,
 ): Promise<void> => {
-  const level = nngLevelBySlug(slug);
+  const level = gameLevelBySlug(slug);
   if (!level) return;
 
   const g = messagesFor(locale).game;
@@ -351,6 +374,7 @@ export const mountGameLevel = async (
   const warningEl = byRole('nng-rule-warning');
   const victoryEl = byRole('nng-victory-card');
   const unlocksEl = byRole('nng-unlocks');
+  const achievementBadgesEl = byRole('nng-achievement-badges');
   const editorHost = byRole('nng-editor-host');
   const sfxToggleEl = byRole<HTMLButtonElement>('nng-sfx-toggle');
   const typewriterPanelEl = byRole('nng-typewriter-panel');
@@ -485,6 +509,18 @@ export const mountGameLevel = async (
           codeChars,
           elapsedMs: Date.now() - startedAt,
         });
+        const achievements = unlockedGameAchievements(store.read());
+        if (achievementBadgesEl) {
+          achievementBadgesEl.innerHTML = achievements
+            .map(
+              (achievement) =>
+                `<span class="rounded-full border border-ok/45 bg-ok/10 px-2 py-0.5 font-mono text-[10px] font-bold text-ok">${escapeHtml(
+                  achievement.title[locale],
+                )}</span>`,
+            )
+            .join('');
+          achievementBadgesEl.hidden = achievements.length === 0;
+        }
         launchConfettiBurst(victoryEl ?? root);
         playArcadeSound('victory');
       }
@@ -535,7 +571,7 @@ export const mountGameLevel = async (
       autoStart: false,
       startImmediately: false,
       draftKey: draftKeyFor(`nng-${level.slug}`),
-      hiddenPrefix: buildLevelPrelude(level.slug),
+      hiddenPrefix: buildGamePreludeForLevel(level.slug),
       hideShare: true,
       onGoal: (text) => {
         latestGoalText = text;
@@ -768,19 +804,111 @@ export const mountGameLevel = async (
       });
     }
 
+    // 定理库即时搜索 + 标签过滤：已解锁定理较多时快速锁定候选引理。
+    const TAG_INACTIVE_CLASS =
+      'min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg';
+    const TAG_ACTIVE_CLASS =
+      'min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition';
+    const lemmaCards = Array.from(root.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'));
+    const lemmaSearchEl = byRole<HTMLInputElement>('nng-lemma-search');
+    const lemmaEmptyEl = byRole('nng-lemma-empty');
+    const lemmaTagBtns = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[data-nng-lemma-tag]'),
+    );
+    let activeLemmaTag = 'all';
+    const applyLemmaFilter = () => {
+      const query = lemmaSearchEl?.value.trim().toLowerCase() ?? '';
+      let visible = 0;
+      for (const card of lemmaCards) {
+        const tags = (card.dataset.nngLemmaTags ?? '').split(' ').filter(Boolean);
+        const haystack = card.dataset.nngLemmaSearch ?? '';
+        const matchesTag = activeLemmaTag === 'all' || tags.includes(activeLemmaTag);
+        const matchesQuery = query === '' || haystack.includes(query);
+        const show = matchesTag && matchesQuery;
+        card.hidden = !show;
+        if (show) visible += 1;
+      }
+      if (lemmaEmptyEl) lemmaEmptyEl.hidden = visible > 0 || lemmaCards.length === 0;
+    };
+    lemmaSearchEl?.addEventListener('input', applyLemmaFilter);
+    for (const tagBtn of lemmaTagBtns) {
+      tagBtn.addEventListener('click', () => {
+        activeLemmaTag = tagBtn.dataset.nngLemmaTag ?? 'all';
+        for (const btn of lemmaTagBtns) {
+          const active = btn === tagBtn;
+          btn.setAttribute('aria-pressed', String(active));
+          btn.className = active ? TAG_ACTIVE_CLASS : TAG_INACTIVE_CLASS;
+        }
+        applyLemmaFilter();
+      });
+    }
+
+    // Lean 符号辅助条：单步模式写入指令框，自由编辑模式插入编辑器光标处。
+    const insertLeanSymbol = (symbol: string) => {
+      if (!symbol) return;
+      if (activeMode === 'typewriter' && stepInputEl) {
+        const start = stepInputEl.selectionStart ?? stepInputEl.value.length;
+        const end = stepInputEl.selectionEnd ?? start;
+        stepInputEl.value = `${stepInputEl.value.slice(0, start)}${symbol}${stepInputEl.value.slice(end)}`;
+        const caret = start + symbol.length;
+        stepInputEl.setSelectionRange(caret, caret);
+        stepInputEl.focus();
+        return;
+      }
+      panel.insert(symbol);
+    };
+    for (const symbolBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-symbol]')) {
+      symbolBtn.addEventListener('click', () =>
+        insertLeanSymbol(symbolBtn.dataset.nngSymbol ?? ''),
+      );
+    }
+
+    // Lean4Game 风格快捷键：执行一步 / 撤销 / 返回地图。
+    root.addEventListener('keydown', (event) => {
+      if (event.altKey && event.key === 'ArrowLeft') {
+        event.preventDefault();
+        window.location.href = gamePath(locale);
+        return;
+      }
+      const accel = event.ctrlKey || event.metaKey;
+      if (!accel) return;
+      const key = event.key.toLowerCase();
+      if (key === 'enter') {
+        event.preventDefault();
+        if (activeMode === 'typewriter') {
+          if (stepInputEl) void submitTypewriterStep(stepInputEl.value);
+        } else if (!isBusy && !solvedFired) {
+          void panel.run(panel.getCode()).catch(() => {});
+        }
+        return;
+      }
+      if (key === 'z' && activeMode === 'typewriter') {
+        const target = event.target as HTMLElement | null;
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+        if (timelineEntries.length === 0) return;
+        event.preventDefault();
+        void rewindToLength(timelineEntries.length - 1);
+      }
+    });
+
     const posterBtn = byRole<HTMLButtonElement>('nng-poster-btn');
     const posterImg = byRole<HTMLImageElement>('nng-poster-img');
     const posterDl = byRole<HTMLAnchorElement>('nng-poster-dl');
     posterBtn?.addEventListener('click', () => {
       const rec = store.get(level.slug);
+      const achievementBadges = unlockedAchievementTitles(store.read(), locale);
       const url = renderVictoryPosterDataUrl({
         locale,
         mode: 'classic',
         title: level.title[locale],
         rank: 'S',
         badgesText:
-          level.unlocksTheorems[0]?.name ?? level.unlocksDefinitions[0]?.name ?? level.theoremName,
-        tiersText: nngWorldById(level.world)?.title[locale] ?? level.world,
+          achievementBadges.length > 0
+            ? achievementBadges.join(' · ')
+            : (level.unlocksTheorems[0]?.name ??
+              level.unlocksDefinitions[0]?.name ??
+              level.theoremName),
+        tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
         bestChars: rec.bestChars ?? 0,
         elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,
         nickname: getArcadeNickname() || 'Learner',

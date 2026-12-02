@@ -7,7 +7,7 @@
 import type { DiagnosticLike } from './exercise';
 import type { Locale } from './i18n';
 import type { NngLevel, NngTacticId } from './nng-levels';
-import { validateNngProof } from './nng-validator';
+import { validateNngProof, type ProofLevel } from './nng-validator';
 
 export type TimelineEntry = {
   readonly tactic: string;
@@ -87,7 +87,7 @@ export const parseGoalCard = (goalText: string): ParsedGoalCard => {
 /** 决定右侧 Tactics 图鉴按钮点击后的直接执行、反向切换或预填输入框动作。 */
 export const resolveTacticInventoryAction = (
   tactic: NngTacticId,
-  level: NngLevel,
+  level: Pick<NngLevel, 'quickChips'>,
 ): TacticInventoryAction => {
   if (tactic === 'rw_rev') return { mode: 'toggle-reverse' };
   if (tactic === 'rw') return { mode: 'prefill', value: 'rw []' };
@@ -238,7 +238,7 @@ export const explainNngStepError = (
 };
 
 const hasForbiddenOrLocked = (
-  level: NngLevel,
+  level: ProofLevel,
   candidateCode: string,
   locale: Locale,
 ): { reason: 'forbidden-tactic' | 'locked-tactic'; token?: string } | null => {
@@ -255,7 +255,7 @@ const hasForbiddenOrLocked = (
 
 /** 判定一次单步试探结果：通关、推进中（保留步骤）、或温和拒收并回滚。 */
 export const evaluateTypewriterStep = (
-  level: NngLevel,
+  level: ProofLevel,
   candidate: string,
   candidateCode: string,
   diagnostics: readonly DiagnosticLike[],

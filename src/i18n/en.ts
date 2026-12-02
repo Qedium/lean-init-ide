@@ -987,6 +987,31 @@ end
     statusForbidden: (tactic) =>
       `Rule check: “${tactic}” is disabled here so you can prove it step by step.`,
     statusLocked: (tactic) => `Rule check: “${tactic}” is not unlocked yet on this level.`,
+    multiGame: {
+      tabs: {
+        nng: 'Natural Number Game',
+        'set-theory': 'Set Theory Game',
+        logic: 'Logic Game',
+      },
+      sectionMeta: (worlds, levels) => `${worlds} worlds · ${levels} levels`,
+      allGamesProgress: (cleared, total) => `All-game progress ${cleared} / ${total} levels`,
+      prerequisite: (worldTitle) => `Prerequisite world: ${worldTitle}`,
+      prerequisiteDone: 'Prerequisite world cleared',
+      achievementsTitle: 'Cross-Game Achievement Wall',
+      achievementsLead:
+        'Track progress across every proof game and unlock all badges by clearing the nine worlds, set theory and logic.',
+      achievementProgress: (cleared, total) => `${cleared} / ${total} levels`,
+      achievementLocked: 'Locked',
+      exportProgress: 'Export all-game progress JSON',
+      importProgress: 'Import all-game progress JSON',
+      importSucceeded: 'Progress imported. All game stats refreshed.',
+      importFailed: 'Import failed: the file is not a valid progress backup.',
+      inventorySearchPlaceholder: 'Search lemma name / signature / note…',
+      inventoryTagAll: 'All',
+      inventoryNoMatch: 'No matching lemmas—try another keyword or tag.',
+      symbolBarTitle: 'Lean symbol shortcuts',
+      shortcutsHint: 'Shortcuts: Ctrl/⌘+Enter apply step · Ctrl/⌘+Z undo · Alt+← back to map',
+    },
     victory: {
       badge: 'LEVEL CLEARED · 0 GOALS LEFT',
       title: '🎉 Goal accomplished! Level cleared.',
