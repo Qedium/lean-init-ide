@@ -96,22 +96,22 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          '你可以用 `rw [zero_add] at {h}` 在 `{h}` 处重写，\n  而不是在目标处重写。',
-          'You can use `rw [zero_add] at {h}` to rewrite at `{h}` instead\n  of at the goal.',
+          '你可以用 `rw [zero_add] at h` 在 `h` 处重写，\n  而不是在目标处重写。',
+          'You can use `rw [zero_add] at h` to rewrite at `h` instead\n  of at the goal.',
         ),
         hidden: false,
       },
       {
         text: nngText(
-          '再做一次！\n\n  `rw [zero_add] at {h}` 会尝试补全\n  `zero_add` 的参数（找到 `{x}`），然后替换它找到的\n  所有 `0 + {x}`。因此，它还没有重写 `0 + {y}`。',
-          'Do that again!\n\n  `rw [zero_add] at {h}` tries to fill in\n  the arguments to `zero_add` (finding `{x}`) then it replaces all occurrences of\n  `0 + {x}` it finds. Therefore, it did not rewrite `0 + {y}`, yet.',
+          '再做一次！\n\n  `rw [zero_add] at h` 会尝试补全\n  `zero_add` 的参数（找到 `x`），然后替换它找到的\n  所有 `0 + x`。因此，它还没有重写 `0 + y`。',
+          'Do that again!\n\n  `rw [zero_add] at h` tries to fill in\n  the arguments to `zero_add` (finding `x`) then it replaces all occurrences of\n  `0 + x` it finds. Therefore, it did not rewrite `0 + y`, yet.',
         ),
         hidden: true,
       },
       {
         text: nngText(
-          '现在你可以用 `rw [{h}]` 再接 `rfl` 完成，但 `exact {h}`\n  一行就能做到。',
-          'Now you could finish with `rw [{h}]` then `rfl`, but `exact {h}`\n  does it in one line.',
+          '现在你可以用 `rw [h]` 再接 `rfl` 完成，但 `exact h`\n  一行就能做到。',
+          'Now you could finish with `rw [h]` then `rfl`, but `exact h`\n  does it in one line.',
         ),
         hidden: false,
       },
@@ -390,8 +390,8 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     theoremTab: 'Peano',
     title: nngText('从后向前证明', 'Arguing backwards'),
     story: nngText(
-      '\n  上一关中，我们不断操作假设 `x + 1 = 4`，\n  直到它变成目标 `x = 3`。本关我们要反向操作：\n  不断操作目标，直到它变成我们的假设！换句话说，\n  我们将“倒着推理”。`apply` 策略也能做到这一点。\n  同样，我会带你走一遍（假设你处于\n  “打字机”模式）。\n',
-      '\n  In the last level, we manipulated the hypothesis `x + 1 = 4`\n  until it became the goal `x = 3`. In this level we\'ll manipulate\n  the goal until it becomes our hypothesis! In other words, we\n  will "argue backwards". The `apply` tactic can do this too.\n  Again I will walk you through this one (assuming you\'re in\n  "Typewriter" mode).\n',
+      '\n  上一关中，我们不断操作假设 `x + 1 = 4`，\n  直到它变成目标 `x = 3`。本关我们要反向操作：\n  不断操作目标，直到它变成我们的假设！换句话说，\n  我们将“倒着推理”。`apply` 策略也能做到这一点。\n  同样，我会带你走一遍（假设你处于「单步护航模式」）。\n',
+      '\n  In the last level, we manipulated the hypothesis `x + 1 = 4`\n  until it became the goal `x = 3`. In this level we\'ll manipulate\n  the goal until it becomes our hypothesis! In other words, we\n  will "argue backwards". The `apply` tactic can do this too.\n  Again I will walk you through this one (assuming you\'re in\n  "Step-by-Step Mode").\n',
     ),
     goalPreview: 'x : ℕ\nh : x + 1 = 4\n⊢ x = 3',
     hints: [
@@ -593,8 +593,8 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     theoremTab: '',
     title: nngText('练习 `intro` 策略', 'intro practice'),
     story: nngText(
-      '让我们看看您能否利用我们学到的策略来证明 $x+1=y+1\\implies x=y$。\n如果您需要帮助，请点击 "显示更多帮助！"。',
-      ' Let\'s see if you can use the tactics we\'ve learnt to prove $x+1=y+1\\implies x=y$.\nTry this one by yourself; if you need help then click on "Show more help!".\n',
+      '让我们看看你能否利用已经学到的策略来证明 $x+1=y+1\\implies x=y$。\n如果还需要灵感，可以点击左侧“解锁下一条提示”。',
+      "Let's see if you can use the tactics we've learnt to prove $x+1=y+1\\implies x=y$.\nTry this one by yourself; if you need a hint, click “Reveal next hint” on the left.\n",
     ),
     goalPreview: 'x y : ℕ\n⊢ x + 1 = y + 1 → x = y',
     hints: [
@@ -1003,8 +1003,8 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
       'theorem implication_11 : succ (succ 0) + succ (succ 0) ≠ succ (succ (succ (succ (succ 0)))) := by\n  intro h\n  rw [add_succ, add_succ, add_zero] at h\n  repeat apply succ_inj at h\n  apply zero_ne_succ at h\n  exact h\n',
     ),
     conclusion: nngText(
-      '这是一个证明：\n```\nintro h\nrw [add_succ, add_succ, add_zero] at h\nrepeat apply succ_inj at h\napply zero_ne_succ at h\nexact h\n```\n\n\n尽管 Lean 是一个定理证明器，但很明显我们还没有开发足够的材料使其成为一个合适的计算器。在算法世界，一个更具计算机科学色彩的世界中，我们将开发使这类问题变得更容易的机制（比如快速证明 $20 + 20 \\neq 41$ ）。或者，你也可以在高级加法世界中进行更多数学学习，我们在那里证明了建立不等式理论所需的引理。点击“离开世界”并决定你的路线。',
-      'Here\'s my proof:\n```\nintro h\nrw [add_succ, add_succ, add_zero] at h\nrepeat apply succ_inj at h\napply zero_ne_succ at h\nexact h\n```\n\nEven though Lean is a theorem prover, right now it\'s pretty clear that we have not\ndeveloped enough material to make it an adequate calculator. In Algorithm\nWorld, a more computer-sciency world, we will develop machinery which makes\nquestions like this much easier, and goals like $20 + 20 ≠ 41$ feasible.\nAlternatively you can do more mathematics in Advanced Addition World, where we prove\nthe lemmas needed to get a working theory of inequalities. Click "Home" and\ndecide your route.',
+      '这是一个证明：\n```\nintro h\nrw [add_succ, add_succ, add_zero] at h\nrepeat apply succ_inj at h\napply zero_ne_succ at h\nexact h\n```\n\n\n尽管 Lean 是一个定理证明器，但很明显我们还没有开发足够的材料使其成为一个合适的计算器。在算法世界，一个更具计算机科学色彩的世界中，我们将开发使这类问题变得更容易的机制（比如快速证明 $20 + 20 \\neq 41$ ）。或者，你也可以在高级加法世界中进行更多数学学习，我们在那里证明了建立不等式理论所需的引理。点击「← 返回世界地图」并决定你的路线。',
+      'Here\'s my proof:\n```\nintro h\nrw [add_succ, add_succ, add_zero] at h\nrepeat apply succ_inj at h\napply zero_ne_succ at h\nexact h\n```\n\nEven though Lean is a theorem prover, right now it\'s pretty clear that we have not\ndeveloped enough material to make it an adequate calculator. In Algorithm\nWorld, a more computer-sciency world, we will develop machinery which makes\nquestions like this much easier, and goals like $20 + 20 ≠ 41$ feasible.\nAlternatively you can do more mathematics in Advanced Addition World, where we prove\nthe lemmas needed to get a working theory of inequalities. Click "← Back to World Map" and\ndecide your route.',
     ),
     allowedTactics: [
       'rfl',

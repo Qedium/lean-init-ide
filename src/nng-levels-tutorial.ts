@@ -80,8 +80,8 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       },
       {
         text: nngText(
-          '你能从这里开始吗？如果您需要提示，请点击 "显示更多帮助！"。',
-          'Can you take it from here? Click on "Show more help!" if you need a hint.',
+          '你能从这里开始吗？如果还需要灵感，可以点击下方“解锁下一条提示”。',
+          'Can you take it from here? Click “Reveal next hint” if you need a nudge.',
         ),
         hidden: false,
       },
@@ -140,8 +140,8 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     theoremTab: '012',
     title: nngText('数字', 'Numbers'),
     story: nngText(
-      '\n## 数字的诞生\n\nLean 中的数字由两条规则定义。\n\n* `0` 是数字。\n* 如果 `n` 是数字，那么 `n` 的*后继数* `succ n` 也是数字。\n\n`n` 的后继数就是 `n` 后面的那个数。让我们学习\n数数，并给几个小数字命名。\n\n## 数到四\n\n`0` 是数字，所以 `succ 0` 是数字。我们把这个新数字叫作 `1`。\n类似地，定义 `2 = succ 1`、`3 = succ 2`、`4 = succ 3`。\n这样我们就有了足够多的数字可以使用。\n\n`2 = succ 1` 的*证明*叫作 `two_eq_succ_one`。\n可以在右侧“定理”下的“012”标签页中\n查看它以及其他证明。\n\n让我们证明 $2$ 是零之后再之后的那个数字。\n',
-      '\n## The birth of number.\n\nNumbers in Lean are defined by two rules.\n\n* `0` is a number.\n* If `n` is a number, then the *successor* `succ n` of `n` is a number.\n\nThe successor of `n` means the number after `n`. Let\'s learn to\ncount, and name a few small numbers.\n\n## Counting to four.\n\n`0` is a number, so `succ 0` is a number. Let\'s call this new number `1`.\nSimilarly let\'s define `2 = succ 1`, `3 = succ 2` and `4 = succ 3`.\nThis gives us plenty of numbers to be getting along with.\n\nThe *proof* that `2 = succ 1` is called `two_eq_succ_one`.\nCheck out the "012" tab under "Theorems" on the right\nfor this and other proofs.\n\nLet\'s prove that $2$ is the number after the number after zero.\n',
+      '\n## 数字的诞生\n\nLean 中的数字由两条规则定义。\n\n* `0` 是数字。\n* 如果 `n` 是数字，那么 `n` 的*后继数* `succ n` 也是数字。\n\n`n` 的后继数就是 `n` 后面的那个数。让我们学习\n数数，并给几个小数字命名。\n\n## 数到四\n\n`0` 是数字，所以 `succ 0` 是数字。我们把这个新数字叫作 `1`。\n类似地，定义 `2 = succ 1`、`3 = succ 2`、`4 = succ 3`。\n这样我们就有了足够多的数字可以使用。\n\n`2 = succ 1` 的*证明*叫作 `two_eq_succ_one`。\n可以在右侧“本关已解锁定理”中查看它以及其他证明。\n\n让我们证明 $2$ 是零之后再之后的那个数字。\n',
+      "\n## The birth of number.\n\nNumbers in Lean are defined by two rules.\n\n* `0` is a number.\n* If `n` is a number, then the *successor* `succ n` of `n` is a number.\n\nThe successor of `n` means the number after `n`. Let's learn to\ncount, and name a few small numbers.\n\n## Counting to four.\n\n`0` is a number, so `succ 0` is a number. Let's call this new number `1`.\nSimilarly let's define `2 = succ 1`, `3 = succ 2` and `4 = succ 3`.\nThis gives us plenty of numbers to be getting along with.\n\nThe *proof* that `2 = succ 1` is called `two_eq_succ_one`.\nCheck out \"Unlocked Lemmas\" on the right\nfor this and other proofs.\n\nLet's prove that $2$ is the number after the number after zero.\n",
     ),
     goalPreview: '⊢ 2 = succ (succ 0)',
     hints: [
@@ -155,7 +155,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       { text: nngText('你能从这里接手吗？', 'Can you take it from here?'), hidden: false },
       {
         text: nngText(
-          "接下来用 `rw [one_eq_succ_zero]` 把 `1` 变成 `succ 0'。",
+          '接下来用 `rw [one_eq_succ_zero]` 把 `1` 变成 `succ 0`。',
           'Next turn `1` into `succ 0` with `rw [one_eq_succ_zero]`.',
         ),
         hidden: true,
@@ -542,8 +542,8 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]\n  rfl\n',
     ),
     conclusion: nngText(
-      '\n下面是一个展示多种技巧的 2+2=4 证明示例。\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- 只把第二个 `2` 改成 `succ 1`。\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- 一次完成两次重写\nrw [← three_eq_succ_two] -- 把 `succ 2` 改成 `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\n可选加练：你可以亲自运行这段证明。点击左上角的 `>_` 按钮，把游戏切换到\n“原始代码”模式。现在你可以看到自己的证明被写成多行代码。\n在各行之间移动光标，就能查看任意位置的目标状态。如果你想保存，\n可以把代码剪切粘贴到别处，再粘贴上面的证明。移动光标\n四处查看。完成后，再次使用 `>_` 菜单回到“打字机”模式。\n\n你已经完成了教程世界！\n点击“主页”返回\n主世界，选择加法世界，在那里你将学习\n`induction` 策略。\n',
-      '\nHere is an example proof of 2+2=4 showing off various techniques.\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- only change the second `2` to `succ 1`.\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- two rewrites at once\nrw [← three_eq_succ_two] -- change `succ 2` to `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\nOptional extra: you can run this proof yourself. Switch the game into "Raw code" mode by clicking\non the `>_` button in the top left. You can now see your proof\nwritten as several lines of code. Move your cursor between lines to see\nthe goal state at any point. Now cut and paste your code elsewhere if you\nwant to save it, and paste the above proof in instead. Move your cursor\naround to investigate. When you\'ve finished, use the `>_` menu again to\nmove back into "Typewriter" mode.\n\nYou have finished tutorial world!\nClick "Home" to go back to the\noverworld, and select Addition World, where you will learn\nabout the `induction` tactic.\n',
+      '\n下面是一个展示多种技巧的 2+2=4 证明示例。\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- 只把第二个 `2` 改成 `succ 1`。\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- 一次完成两次重写\nrw [← three_eq_succ_two] -- 把 `succ 2` 改成 `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\n可选加练：你可以亲自运行这段证明。点击中栏顶部的「自由编辑模式」按钮切换到代码编辑器。\n在各行之间移动光标，就能查看任意位置的目标状态。如果你想保存，\n可以把代码剪切粘贴到别处，再粘贴上面的证明。移动光标\n四处查看。完成后，再次点击「单步护航模式」回到分步视图。\n\n你已经完成了教程世界！\n点击顶部「← 返回世界地图」回到世界地图，选择加法世界，在那里你将学习\n`induction` 策略。\n',
+      '\nHere is an example proof of 2+2=4 showing off various techniques.\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- only change the second `2` to `succ 1`.\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- two rewrites at once\nrw [← three_eq_succ_two] -- change `succ 2` to `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\nOptional extra: you can run this proof yourself. Switch the game into "Free Editor Mode" by clicking\nthe button at the top of the center pane. You can now see your proof\nwritten as several lines of code. Move your cursor between lines to see\nthe goal state at any point. Now cut and paste your code elsewhere if you\nwant to save it, and paste the above proof in instead. Move your cursor\naround to investigate. When you\'ve finished, click "Step-by-Step Mode"\nto return.\n\nYou have finished tutorial world!\nClick "← Back to World Map" to go back to the\noverworld, and select Addition World, where you will learn\nabout the `induction` tactic.\n',
     ),
     allowedTactics: ['rfl', 'rw', 'repeat', 'nth_rewrite', 'rw_rev'],
     unlockedLemmas: ['succ_eq_add_one'],

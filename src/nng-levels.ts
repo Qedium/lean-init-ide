@@ -191,7 +191,12 @@ axiom xyzzyAxiom (P : Prop) : P
 
 macro "xyzzy" : tactic => \`(tactic| exact xyzzyAxiom _)`;
 
-export const NNG_LEVELS: readonly NngLevel[] = [
+const DECLARATION_NAME = /\b(?:theorem|axiom|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)/;
+const DECLARATION_NAMES_GLOBAL = /\b(?:theorem|axiom|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)/g;
+
+const declarationName = (code: string): string | undefined => DECLARATION_NAME.exec(code)?.[1];
+
+const RAW_NNG_LEVELS: readonly NngLevel[] = [
   ...NNG_TUTORIAL_LEVELS,
   ...NNG_ADDITION_LEVELS,
   ...NNG_MULTIPLICATION_LEVELS,
@@ -202,6 +207,70 @@ export const NNG_LEVELS: readonly NngLevel[] = [
   ...NNG_ADVMULTIPLICATION_LEVELS,
   ...NNG_ALGORITHM_LEVELS,
 ];
+
+const collectBasePreludeDecls = (): Set<string> => {
+  const seen = new Set<string>();
+  for (const match of NNG_BASE_PRELUDE.matchAll(DECLARATION_NAMES_GLOBAL)) {
+    if (match[1]) seen.add(match[1]);
+  }
+  return seen;
+};
+
+/** 为指定关卡构建纯 Init 隐藏前导代码：严格只注入“该关之前已证明的具名定理”。 */
+export const buildLevelPreludeFrom = (levels: readonly NngLevel[], levelSlug: string): string => {
+  const targetIndex = levels.findIndex((level) => level.slug === levelSlug);
+  const targetName = targetIndex >= 0 ? levels[targetIndex]?.theoremName : undefined;
+  const prior = targetIndex > 0 ? levels.slice(0, targetIndex) : [];
+  const seen = collectBasePreludeDecls();
+  const theoremLines: string[] = [];
+  for (const level of prior) {
+    const lines = [level.preludeTheorem, ...(level.preludeCorollaries ?? [])].filter(
+      (line): line is string => Boolean(line),
+    );
+    for (const line of lines) {
+      const name = declarationName(line);
+      if (name && name === targetName) continue;
+      if (name && seen.has(name)) continue;
+      if (name) seen.add(name);
+      theoremLines.push(line);
+    }
+  }
+  if (theoremLines.length === 0) return NNG_BASE_PRELUDE;
+  return `${NNG_BASE_PRELUDE}\n\n${theoremLines.join('\n')}`;
+};
+
+/** 按上游 NNG4 世界顺序累计继承此前已解锁的基础公理与已证定理，并按当前关隐藏前导可见性过滤。 */
+const hydrateCumulativeUnlockedLemmas = (levels: readonly NngLevel[]): NngLevel[] => {
+  const baseDecls = collectBasePreludeDecls();
+  const priorDecls = new Set<string>(baseDecls);
+  const inherited = new Set<string>();
+
+  return levels.map((level) => {
+    for (const lem of level.unlockedLemmas) {
+      inherited.add(lem);
+    }
+
+    const available = new Set(priorDecls);
+    available.delete(level.theoremName);
+    const hydratedLemmas = [...inherited].filter((name) => available.has(name));
+
+    for (const line of [level.preludeTheorem, ...(level.preludeCorollaries ?? [])]) {
+      if (!line) continue;
+      const decl = declarationName(line);
+      if (decl) priorDecls.add(decl);
+    }
+    for (const thm of level.unlocksTheorems) {
+      inherited.add(thm.name);
+    }
+
+    return {
+      ...level,
+      unlockedLemmas: hydratedLemmas,
+    };
+  });
+};
+
+export const NNG_LEVELS: readonly NngLevel[] = hydrateCumulativeUnlockedLemmas(RAW_NNG_LEVELS);
 
 export const nngWorldById = (id?: string) => NNG_WORLDS.find((world) => world.id === id);
 
@@ -228,34 +297,6 @@ export const gamePath = (locale: Locale): string => `/${locale}/game`;
 export const gameLevelPath = (locale: Locale, slug: string): string =>
   `/${locale}/game/${encodeURIComponent(slug)}`;
 
-const DECLARATION_NAME = /\b(?:theorem|axiom|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)/;
-
-const declarationName = (code: string): string | undefined => DECLARATION_NAME.exec(code)?.[1];
-
 /** 为指定关卡构建纯 Init 隐藏前导代码：严格只注入“该关之前已证明的具名定理”。 */
-export const buildLevelPrelude = (levelSlug: string): string => {
-  const targetIndex = NNG_LEVELS.findIndex((level) => level.slug === levelSlug);
-  const targetName = targetIndex >= 0 ? NNG_LEVELS[targetIndex]?.theoremName : undefined;
-  const prior = targetIndex > 0 ? NNG_LEVELS.slice(0, targetIndex) : [];
-  const seen = new Set<string>();
-  for (const match of NNG_BASE_PRELUDE.matchAll(
-    /\b(?:theorem|axiom|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)/g,
-  )) {
-    if (match[1]) seen.add(match[1]);
-  }
-  const theoremLines: string[] = [];
-  for (const level of prior) {
-    const lines = [level.preludeTheorem, ...(level.preludeCorollaries ?? [])].filter(
-      (line): line is string => Boolean(line),
-    );
-    for (const line of lines) {
-      const name = declarationName(line);
-      if (name && name === targetName) continue;
-      if (name && seen.has(name)) continue;
-      if (name) seen.add(name);
-      theoremLines.push(line);
-    }
-  }
-  if (theoremLines.length === 0) return NNG_BASE_PRELUDE;
-  return `${NNG_BASE_PRELUDE}\n\n${theoremLines.join('\n')}`;
-};
+export const buildLevelPrelude = (levelSlug: string): string =>
+  buildLevelPreludeFrom(NNG_LEVELS, levelSlug);

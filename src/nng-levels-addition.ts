@@ -14,8 +14,8 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     theoremTab: '+',
     title: nngText('零加律', 'zero_add'),
     story: nngText(
-      '\n本关要证明 $0+n=n$，其中 $n$ 是一个未知的自然数。\n\n等等，我们不是已经知道了吗？不！我们已知的是 $n+0=n$，那是 `add_zero`。\n本关是 `zero_add`，两者并不相同。\n\n证明 `0 + n = n` 的难点在于，我们并没有关于 `0 + n` 的通用*公式*；只有先判断\n`n` 是 `0` 还是后继数，才能使用 `add_zero` 与 `add_succ`。`induction` 策略正是\n把情况分成这两种。\n\n基础情形要求我们证明 `0 + 0 = 0`，归纳步骤则要求我们证明：若 `0 + d = d`，\n则 `0 + succ d = succ d`。因为只有 `0` 和后继数能构造自然数，这样就覆盖了所有情况。\n\n看看你能否完成在 Lean 中的第一个归纳证明。\n\n（顺便说一句，如果你还停留在上一世界的“原始代码”模式，可以点击右上角的\n`>_` 按钮切换回“打字机”模式。）\n',
-      '\nIn this level we\'re going to prove that $0+n=n$, where $n$ is a secret natural number.\n\nWait, don\'t we already know that? No! We know that $n+0=n$, but that\'s `add_zero`.\nThis is `zero_add`, which is different.\n\nThe difficulty with proving `0 + n = n` is that we do not have a *formula* for\n`0 + n` in general, we can only use `add_zero` and `add_succ` once\nwe know whether `n` is `0` or a successor. The `induction` tactic splits into these two cases.\n\nThe base case will require us to prove `0 + 0 = 0`, and the inductive step\nwill ask us to show that if `0 + d = d` then `0 + succ d = succ d`. Because\n`0` and successor are the only way to make numbers, this will cover all the cases.\n\nSee if you can do your first induction proof in Lean.\n\n(By the way, if you are still in the "Raw code" mode from the last world, you can swap\nback to "Typewriter" mode by clicking the `>_` button in the top right.)\n',
+      '\n本关要证明 $0+n=n$，其中 $n$ 是一个未知的自然数。\n\n等等，我们不是已经知道了吗？不！我们已知的是 $n+0=n$，那是 `add_zero`。\n本关是 `zero_add`，两者并不相同。\n\n证明 `0 + n = n` 的难点在于，我们并没有关于 `0 + n` 的通用*公式*；只有先判断\n`n` 是 `0` 还是后继数，才能使用 `add_zero` 与 `add_succ`。`induction` 策略正是\n把情况分成这两种。\n\n基础情形要求我们证明 `0 + 0 = 0`，归纳步骤则要求我们证明：若 `0 + d = d`，\n则 `0 + succ d = succ d`。因为只有 `0` 和后继数能构造自然数，这样就覆盖了所有情况。\n\n看看你能否完成在 Lean 中的第一个归纳证明。\n\n（顺便说一句，如果你当前停留在「自由编辑模式」，可以点击中栏顶部的「单步护航模式」切换回分步推导视图。）\n',
+      '\nIn this level we\'re going to prove that $0+n=n$, where $n$ is a secret natural number.\n\nWait, don\'t we already know that? No! We know that $n+0=n$, but that\'s `add_zero`.\nThis is `zero_add`, which is different.\n\nThe difficulty with proving `0 + n = n` is that we do not have a *formula* for\n`0 + n` in general, we can only use `add_zero` and `add_succ` once\nwe know whether `n` is `0` or a successor. The `induction` tactic splits into these two cases.\n\nThe base case will require us to prove `0 + 0 = 0`, and the inductive step\nwill ask us to show that if `0 + d = d` then `0 + succ d = succ d`. Because\n`0` and successor are the only way to make numbers, this will cover all the cases.\n\nSee if you can do your first induction proof in Lean.\n\n(By the way, if you are still in "Free Editor Mode" from the last world, you can swap\nback to "Step-by-Step Mode" using the mode toggle at the top of the center pane.)\n',
     ),
     goalPreview: 'n : ℕ\n⊢ 0 + n = n',
     hints: [
@@ -36,16 +36,16 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       { text: nngText('尝试重写 `add_zero`。', 'try rewriting `add_zero`.'), hidden: true },
       {
         text: nngText(
-          '现在看第二个目标。这里你有归纳假设\n    `{hd} : 0 + {d} = {d}`，需要证明 `0 + succ {d} = succ {d}`。',
-          'Now for the second goal. Here you have the induction hypothesis\n    `{hd} : 0 + {d} = {d}`, and you need to prove that `0 + succ {d} = succ {d}`.',
+          '现在看第二个目标。这里你有归纳假设\n    `hd : 0 + d = d`，需要证明 `0 + succ d = succ d`。',
+          'Now for the second goal. Here you have the induction hypothesis\n    `hd : 0 + d = d`, and you need to prove that `0 + succ d = succ d`.',
         ),
         hidden: false,
       },
       { text: nngText('使用 `add_succ`。', 'Use `add_succ`.'), hidden: true },
       {
         text: nngText(
-          '此时你看到了 `0 + {d}` 这一项，因此可以用\n    `rw [{hd}]` 应用归纳假设。',
-          'At this point you see the term `0 + {d}`, so you can use the\n    induction hypothesis with `rw [{hd}]`.',
+          '此时你看到了 `0 + d` 这一项，因此可以用\n    `rw [hd]` 应用归纳假设。',
+          'At this point you see the term `0 + d`, so you can use the\n    induction hypothesis with `rw [hd]`.',
         ),
         hidden: true,
       },
@@ -114,8 +114,8 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       },
       {
         text: nngText(
-          '注意 `succ a + {d}` 表示 `(succ a) + {d}`。把光标\n  移到目标或假设中的任意 `succ` 上，就能看到它到底作用于什么。',
-          "Note that `succ a + {d}` means `(succ a) + {d}`. Put your cursor\n  on any `succ` in the goal or assumptions to see what exactly it's eating.",
+          '注意 `succ a + d` 表示 `(succ a) + d`。把光标\n  移到目标或假设中的任意 `succ` 上，就能看到它到底作用于什么。',
+          "Note that `succ a + d` means `(succ a) + d`. Put your cursor\n  on any `succ` in the goal or assumptions to see what exactly it's eating.",
         ),
         hidden: false,
       },
@@ -330,8 +330,8 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       'theorem add_right_comm (a b c : ℕ) : a + b + c = a + c + b := by\n  rw [add_assoc]\n  rw [add_comm b, add_assoc]\n  rfl\n',
     ),
     conclusion: nngText(
-      '你现在已经掌握了击败游戏最终 BOSS 所需的所有策略。\n你可以进入乘法世界，开始征服 BOSS 的冒险之旅。\n\n或者，你可以离开常规路线，在蕴涵世界中学习一些新的策略。\n这些策略可以让你证明更多关于加法的事实，例如从 `x + a = x` 推导 `a = 0`。\n\n点击“离开世界”，做出你的选择吧。',
-      '\nYou\'ve now seen all the tactics you need to beat the final boss of the game.\nYou can begin the journey towards this boss by entering Multiplication World.\n\nOr you can go off the beaten track and learn some new tactics in Implication\nWorld. These tactics let you prove more facts about addition, such as\nhow to deduce `a = 0` from `x + a = x`.\n\nClick "Home" and make your choice.\n',
+      '你现在已经掌握了击败游戏最终 BOSS 所需的所有策略。\n你可以进入乘法世界，开始征服 BOSS 的冒险之旅。\n\n或者，你可以离开常规路线，在蕴涵世界中学习一些新的策略。\n这些策略可以让你证明更多关于加法的事实，例如从 `x + a = x` 推导 `a = 0`。\n\n点击「← 返回世界地图」，做出你的选择吧。',
+      '\nYou\'ve now seen all the tactics you need to beat the final boss of the game.\nYou can begin the journey towards this boss by entering Multiplication World.\n\nOr you can go off the beaten track and learn some new tactics in Implication\nWorld. These tactics let you prove more facts about addition, such as\nhow to deduce `a = 0` from `x + a = x`.\n\nClick "← Back to World Map" and make your choice.\n',
     ),
     allowedTactics: ['rfl', 'rw', 'repeat', 'nth_rewrite', 'rw_rev', 'induction'],
     unlockedLemmas: ['succ_eq_add_one', 'zero_add', 'succ_add', 'add_comm', 'add_assoc'],

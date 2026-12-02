@@ -18,7 +18,7 @@ import { renderVictoryPosterDataUrl } from '../challenge-poster';
 import { unlockedAchievementTitles, unlockedGameAchievements } from '../game-achievements';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import type { LeanPanel } from '../components/lean-panel';
-import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
+import { buttonClass, ghostButtonClass } from '../components/ui';
 import { draftKeyFor } from '../draft';
 import { messagesFor, type Locale } from '../i18n';
 import type { LspDiagnostic } from '../lean-session';
@@ -79,17 +79,6 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const next = nextGameLevel(level.slug);
   const supportsReverse = level.allowedTactics.includes('rw_rev');
   const theoremSignature = extractTheoremHeader(level.starter[locale]).replace(/\s*:=\s*by$/, '');
-
-  const quickChipsHtml = level.quickChips
-    .map(
-      (item, index) => `
-      <button
-        type="button"
-        data-nng-chip="${index}"
-        class="${toolbarButtonClass} border-accent/40 bg-panel-soft text-xs hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
-      >${escapeHtml(item.label[locale])}</button>`,
-    )
-    .join('');
 
   const visibleHintCount = level.hints.filter((hint) => !hint.hidden).length;
   const initialHintsShown = Math.max(1, Math.min(visibleHintCount, level.hints.length));
@@ -313,16 +302,6 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
         </article>`
             : ''
         }
-
-        ${
-          level.quickChips.length > 0
-            ? `<article class="rounded-2xl border border-line bg-panel p-4">
-          <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.chipsTitle)}</h2>
-          <p class="m-0 mb-2.5 text-xs leading-relaxed text-muted">${renderInlineCode(g.chipsHint)}</p>
-          <div class="flex flex-wrap gap-2">${quickChipsHtml}</div>
-        </article>`
-            : ''
-        }
       </aside>
     </div>
 
@@ -340,7 +319,7 @@ const syncActionLockState = (
   if (stepFormEl) stepFormEl.hidden = cleared;
   if (clearedBarEl) clearedBarEl.hidden = !cleared;
   const actionButtons = root.querySelectorAll<HTMLButtonElement>(
-    '[data-nng-chip], [data-nng-lemma], [data-nng-tactic]',
+    '[data-nng-lemma], [data-nng-tactic]',
   );
   for (const btn of actionButtons) {
     btn.disabled = disabled;
@@ -784,15 +763,6 @@ export const mountGameLevel = async (
           return;
         }
         handleQuickOrLemmaAction(action.value);
-      });
-    }
-
-    for (const chipBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-chip]')) {
-      chipBtn.addEventListener('click', () => {
-        const index = Number(chipBtn.dataset.nngChip);
-        const item = level.quickChips[index];
-        if (!item) return;
-        handleQuickOrLemmaAction(item.snippet);
       });
     }
 

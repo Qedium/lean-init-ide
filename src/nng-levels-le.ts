@@ -22,8 +22,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          '`{x} ≤ {x}` 成立是因为 `{x} = {x} + 0`。\n  因此这个证明应从 `use 0` 开始。',
-          'The reason `{x} ≤ {x}` is because `{x} = {x} + 0`.\n  So you should start this proof with `use 0`.',
+          '`x ≤ x` 成立是因为 `x = x + 0`。\n  因此这个证明应从 `use 0` 开始。',
+          'The reason `x ≤ x` is because `x = x + 0`.\n  So you should start this proof with `use 0`.',
         ),
         hidden: false,
       },
@@ -322,13 +322,13 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     goalPreview: 'x y z : ℕ\nhxy : x ≤ y\nhyz : y ≤ z\n⊢ x ≤ z',
     hints: [
       {
-        text: nngText('从 `cases {hxy} with a ha` 开始。', 'Start with `cases {hxy} with a ha`.'),
+        text: nngText('从 `cases hxy with a ha` 开始。', 'Start with `cases hxy with a ha`.'),
         hidden: false,
       },
       {
         text: nngText(
-          '现在 `{ha}` 是 `{y} = {x} + {a}` 的证明，而 `hxy` 已经消失。类似地，你可以用\n  `cases {hyz} with b hb` 把 `{hyz}` 拆成两部分。',
-          'Now `{ha}` is a proof that `{y} = {x} + {a}`, and `hxy` has vanished. Similarly, you can destruct\n  `{hyz}` into its parts with `cases {hyz} with b hb`.',
+          '现在 `ha` 是 `y = x + {a}` 的证明，而 `hxy` 已经消失。类似地，你可以用\n  `cases hyz with b hb` 把 `hyz` 拆成两部分。',
+          'Now `ha` is a proof that `y = x + {a}`, and `hxy` has vanished. Similarly, you can destruct\n  `hyz` into its parts with `cases hyz with b hb`.',
         ),
         hidden: false,
       },
@@ -681,8 +681,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          '我们还不知道应该选左边还是右边。因此从 `cases {h} with hx hy` 开始。',
-          "We don't know whether to go left or right yet. So start with `cases {h} with hx hy`.",
+          '我们还不知道应该选左边还是右边。因此从 `cases h with hx hy` 开始。',
+          "We don't know whether to go left or right yet. So start with `cases h with hx hy`.",
         ),
         hidden: false,
       },
@@ -807,30 +807,27 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     theoremTab: '≤',
     title: nngText('x ≤ y 或 y ≤ x', 'x ≤ y or y ≤ x'),
     story: nngText(
-      '我认为这是迄今为止最难的关卡。提示：如果 `a` 是一个数字，那么 `cases a with b` 会分解为 `a = 0` 和 `a = succ b` 两种情况。不要在你的假设不能保证你能证明最终目标之前选择证明左边或右边！\n\n我留下了一些隐藏的提示；如果你需要，请从头开始重试并点击“显示更多帮助”！',
-      '\nThis is I think the toughest level yet. Tips: if `a` is a number\nthen `cases a with b` will split into cases `a = 0` and `a = succ b`.\nAnd don\'t go left or right until your hypotheses guarantee that\nyou can prove the resulting goal!\n\nI\'ve left hidden hints; if you need them, retry from the beginning\nand click on "Show more help!"\n',
+      '我认为这是迄今为止最难的关卡。提示：如果 `a` 是一个数字，那么 `cases a with b` 会分解为 `a = 0` 和 `a = succ b` 两种情况。不要在你的假设不能保证你能证明最终目标之前选择证明左边或右边！\n\n我留下了一些隐藏的提示；如果你需要，请点击左侧“解锁下一条提示”！',
+      "\nThis is I think the toughest level yet. Tips: if `a` is a number\nthen `cases a with b` will split into cases `a = 0` and `a = succ b`.\nAnd don't go left or right until your hypotheses guarantee that\nyou can prove the resulting goal!\n\nI've left hidden hints; if you need them,\nclick “Reveal next hint” on the left.\n",
     ),
     goalPreview: 'x y : ℕ\n⊢ x ≤ y ∨ y ≤ x',
     hints: [
       {
-        text: nngText(
-          '从 `induction {y} with d hd` 开始。',
-          'Start with `induction {y} with d hd`.',
-        ),
+        text: nngText('从 `induction y with d hd` 开始。', 'Start with `induction y with d hd`.'),
         hidden: true,
       },
       {
-        text: nngText('尝试 `cases {hd} with h1 h2`。', 'Try `cases {hd} with h1 h2`.'),
+        text: nngText('尝试 `cases hd with h1 h2`。', 'Try `cases hd with h1 h2`.'),
         hidden: true,
       },
       {
-        text: nngText('现在 `cases {h2} with e he`。', 'Now `cases {h2} with e he`.'),
+        text: nngText('现在 `cases h2 with e he`。', 'Now `cases h2 with e he`.'),
         hidden: true,
       },
       {
         text: nngText(
-          '你仍然不知道该往哪边走，因此执行 `cases {e} with a`。',
-          "You still don't know which way to go, so do `cases {e} with a`.",
+          '你仍然不知道该往哪边走，因此执行 `cases e with a`。',
+          "You still don't know which way to go, so do `cases e with a`.",
         ),
         hidden: true,
       },
@@ -1193,8 +1190,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2 := by\n  cases x with y\n  left\n  rfl\n  cases y with z\n  right\n  left\n  rw [one_eq_succ_zero]\n  rfl\n  rw [two_eq_succ_one, one_eq_succ_zero] at hx ⊢\n  apply le_of_succ_le_succ at hx\n  apply le_of_succ_le_succ at hx\n  apply le_zero at hx\n  rw [hx]\n  right\n  right\n  rfl\n',
     ),
     conclusion: nngText(
-      '很棒！\n\n发展序理论的下一步是发展 `≤` 与乘法之间相互作用的理论。\n如果你已经完成了乘法世界，那么就可以进入高级乘法世界。点击 "离开世界 "进入。',
-      '\nNice!\n\nThe next step in the development of order theory is to develop\nthe theory of the interplay between `≤` and multiplication.\nIf you\'ve already done Multiplication World, you\'re now ready for\nAdvanced Multiplication World. Click on "Home" to access it.\n',
+      '很棒！\n\n发展序理论的下一步是发展 `≤` 与乘法之间相互作用的理论。\n如果你已经完成了乘法世界，那么就可以进入高级乘法世界。点击「← 返回世界地图」进入。',
+      '\nNice!\n\nThe next step in the development of order theory is to develop\nthe theory of the interplay between `≤` and multiplication.\nIf you\'ve already done Multiplication World, you\'re now ready for\nAdvanced Multiplication World. Click "← Back to World Map" to access it.\n',
     ),
     allowedTactics: [
       'rfl',
