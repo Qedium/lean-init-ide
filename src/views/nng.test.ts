@@ -138,7 +138,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(prompt?.hidden).toBe(true);
     expect(dismissedBar?.hidden).toBe(false);
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')?.click();
+    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')?.click();
     await flush();
     expect(panel.run).not.toHaveBeenCalled();
     expect(prompt?.hidden).toBe(false);
@@ -185,7 +185,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(feedback.textContent).toContain('未在当前目标里找到');
     expect(undoBtn.disabled).toBe(true);
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')?.click();
+    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="induction"]')?.click();
     await flush();
     const activeGoal = document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')!;
     expect(activeGoal.textContent).toContain('succ a + b');
@@ -215,7 +215,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     await mountGameLevel(document.body, 'zh', level.slug);
 
     const rflTacticBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')!;
-    const chip0 = document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')!;
+    expect(document.body.querySelector('[data-nng-chip]')).toBeNull();
     rflTacticBtn.click();
     await flush();
 
@@ -223,11 +223,9 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     const clearedBar = document.body.querySelector<HTMLElement>('[data-role="nng-cleared-bar"]');
     expect(clearedBar?.hidden).toBe(false);
     expect(rflTacticBtn.disabled).toBe(true);
-    expect(chip0.disabled).toBe(true);
 
     for (let i = 0; i < 5; i += 1) {
       rflTacticBtn.click();
-      chip0.click();
     }
     await flush();
     expect(panel.run).toHaveBeenCalledTimes(1);
@@ -237,7 +235,6 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     await flush();
     expect(clearedBar?.hidden).toBe(true);
     expect(rflTacticBtn.disabled).toBe(false);
-    expect(chip0.disabled).toBe(false);
   });
 
   it('运行时正在握手启动期间点击战术，会优雅等待 whenReady 完成而不会丢弃点击', async () => {
@@ -330,9 +327,9 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     await mountGameLevel(document.body, 'zh', lvl1.slug);
 
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
-    const chip0 = document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')!;
-    chip0.click();
-    chip0.click();
+    const rflBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')!;
+    rflBtn.click();
+    rflBtn.click();
     expect(panel1.setCode).toHaveBeenCalledTimes(1);
     expect(panel1.setCode).toHaveBeenCalledWith(lvl1.solution.zh, { focus: true });
   });
@@ -360,6 +357,8 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     search.dispatchEvent(new Event('input', { bubbles: true }));
     document.body.querySelector<HTMLButtonElement>('[data-nng-lemma-tag="add"]')?.click();
     expect(cards.filter((card) => !card.hidden).map((card) => card.dataset.nngLemma)).toEqual([
+      'add_zero',
+      'add_succ',
       'add_comm',
     ]);
 
@@ -434,5 +433,53 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(applyNngChipSnippet('theorem t : True := by\n  rw [a]', 'rw [b]')).toBe(
       'theorem t : True := by\n  rw [a]\n  rw [b]\n',
     );
+  });
+
+  it('zero_add 渲染完整可用引理、LaTeX 公式、反引号代码标签并按分支拆分多目标卡片', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('addition-1')!;
+    const panel = makeFakePanel(level.starter.zh, {
+      onRun: async () => [
+        {
+          severity: 1,
+          message:
+            'unsolved goals\ncase zero\n⊢ 0 + 0 = 0\n\ncase succ\nd : ℕ\nhd : 0 + d = d\n⊢ 0 + d.succ = d.succ',
+        },
+      ],
+    });
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    expect(document.body.querySelector('[data-nng-chip]')).toBeNull();
+    expect(document.body.textContent).not.toContain('一键出招');
+    expect(document.body.querySelector('[data-nng-lemma="add_zero"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-nng-lemma="add_succ"]')).not.toBeNull();
+
+    const storyHtml = document.body.querySelector('[data-role="nng-story"]')?.innerHTML ?? '';
+    expect(storyHtml).not.toContain('$0+n=n$');
+    expect(storyHtml).toContain('0+n=n');
+
+    const lemmaList = document.body.querySelector('[data-role="nng-lemma-list"]');
+    expect(lemmaList?.textContent).not.toContain('`');
+    expect(lemmaList?.querySelector('code')?.textContent).toBeTruthy();
+
+    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="induction"]')?.click();
+    await flush();
+
+    const timelineText =
+      document.body.querySelector('[data-role="nng-timeline"]')?.textContent ?? '';
+    const liveGoalText =
+      document.body.querySelector('[data-role="nng-live-goal"]')?.textContent ?? '';
+    const pendingBox = document.body.querySelector('[data-role="nng-pending-subgoals"]');
+
+    expect(timelineText).toContain('当前子目标 1 / 2');
+    expect(liveGoalText).toContain('case zero');
+    expect(liveGoalText).toContain('0 + 0 = 0');
+    expect(liveGoalText).not.toContain('case succ');
+    expect(pendingBox).not.toBeNull();
+    expect(pendingBox?.textContent).toContain('case succ');
+    expect(pendingBox?.textContent).toContain('hd : 0 + d = d');
   });
 });

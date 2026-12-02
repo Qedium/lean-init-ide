@@ -155,4 +155,53 @@ describe('NNG4 1:1 关卡数据与纯 Init 前导不变量', () => {
       `发现 ${violations.length} 处中文字段偷懒/漏翻：\n${violations.slice(0, 30).join('\n')}`,
     ).toEqual([]);
   });
+
+  it('全 79 关 unlockedLemmas 必须累计继承并覆盖各自参考解使用的全部全局引理，且绝无上游错位 UI 指引', () => {
+    const bannedUiRe =
+      /`>_`|原始代码|Raw code|打字机|Typewriter|显示更多帮助|Show more help|点击“主页”|Click "Home"|“012”标签页|"012" tab|\{(?:hd|d|h|h2|x|y|hxy|ha|hyz|e)\}/i;
+
+    const add1 = nngLevelBySlug('addition-1')!;
+    expect(add1.unlockedLemmas).toContain('add_zero');
+    expect(add1.unlockedLemmas).toContain('add_succ');
+    expect(add1.unlockedLemmas).toContain('succ_eq_add_one');
+
+    for (const level of NNG_LEVELS) {
+      const prelude = buildLevelPrelude(level.slug);
+      const preludeDecls = new Set<string>();
+      for (const m of prelude.matchAll(/\b(?:theorem|axiom|lemma)\s+([A-Za-z_][A-Za-z0-9_']*)/g)) {
+        if (m[1]) preludeDecls.add(m[1]);
+      }
+
+      expect(level.unlockedLemmas, level.slug).not.toContain(level.theoremName);
+      for (const lem of level.unlockedLemmas) {
+        expect(preludeDecls.has(lem), `${level.slug}: ${lem} missing in prelude`).toBe(true);
+        expect(NNG_LEMMA_DOCS[lem], `${level.slug}: ${lem} missing doc`).toBeDefined();
+      }
+
+      const unlockedSet = new Set(level.unlockedLemmas);
+      for (const bracket of level.solution.en.matchAll(/\[([^\]]+)\]/g)) {
+        for (const rawPart of (bracket[1] ?? '').split(',')) {
+          const tok = rawPart.replace(/←/g, '').trim().split(/\s+/)[0] ?? '';
+          if (!tok || !tok.includes('_')) continue;
+          if (preludeDecls.has(tok) || tok in NNG_LEMMA_DOCS) {
+            expect(
+              unlockedSet.has(tok),
+              `${level.slug}: solution 使用了全局引理 \`${tok}\`，但未列在 unlockedLemmas`,
+            ).toBe(true);
+          }
+        }
+      }
+
+      const textFields = [
+        level.story.zh,
+        level.story.en,
+        level.conclusion.zh,
+        level.conclusion.en,
+        ...level.hints.flatMap((h) => [h.text.zh, h.text.en]),
+      ];
+      for (const field of textFields) {
+        expect(field, level.slug).not.toMatch(bannedUiRe);
+      }
+    }
+  });
 });

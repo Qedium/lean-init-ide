@@ -136,8 +136,8 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          '我们想将这个问题简化为假设 `b = 0` 和目标 `a * b = 0`，这在逻辑上是等价的，但更容易证明。\n记住，`x ≠ 0` 是 `x = 0 → False` 的符号表示。如果你需要提示，请点击`显示更多帮助！`。',
-          'We want to reduce this to a hypothesis `b = 0` and a goal `a * b = 0`,\n  which is logically equivalent but much easier to prove. Remember that `X ≠ 0`\n  is notation for `X = 0 → False`. Click on "Show more help!" if you need hints.',
+          '我们想将这个问题简化为假设 `b = 0` 和目标 `a * b = 0`，这在逻辑上是等价的，但更容易证明。\n记住，`x ≠ 0` 是 `x = 0 → False` 的符号表示。如果需要下一步启发，请点击左侧「解锁下一条提示」。',
+          'We want to reduce this to a hypothesis `b = 0` and a goal `a * b = 0`,\n  which is logically equivalent but much easier to prove. Remember that `X ≠ 0`\n  is notation for `X = 0 → False`. Click “Reveal next hint” if you need more hints.',
         ),
         hidden: false,
       },
@@ -675,8 +675,8 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
       },
       {
         text: nngText(
-          '现在用 `rw [{h}] at {h2}`，就可以 `apply le_one at {h2}`。',
-          'Now `rw [{h}] at {h2}` so you can `apply le_one at {h2}`.',
+          '现在用 `rw [h] at h2`，就可以 `apply le_one at h2`。',
+          'Now `rw [h] at h2` so you can `apply le_one at h2`.',
         ),
         hidden: true,
       },

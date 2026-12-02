@@ -939,9 +939,6 @@ end
     },
     storyLabel: 'Level Objective',
     goalPreviewLabel: 'Initial Goal (Target)',
-    chipsTitle: 'One-Tap Tactic & Lemma Chips',
-    chipsHint:
-      'Click any chip to replace `sorry` or insert at your cursor—or type directly (`\\l ` for `←`).',
     lemmasTitle: 'Unlocked Lemmas',
     tacticsTitle: 'Allowed Tactics',
     newUnlocksTitle: 'New This Level · Upstream NNG4 Notes',
@@ -958,13 +955,15 @@ end
     modeHint:
       'Step-by-step mode validates every move in real Lean 4 before committing—mashing or wrong moves safely roll back.',
     liveGoalTitle: 'Active Target (Live Goal)',
+    subgoalCounter: (current, total) => `Subgoal ${current} of ${total}`,
+    pendingSubgoalsTitle: (count) => `Pending subgoals (${count} remaining)`,
     stepPlaceholder: 'Type one tactic (e.g. rw [add_zero]) or click a lemma…',
     stepSubmit: 'Apply Step',
     stepChecking: 'Checking with Lean…',
     undoButton: '↩ Undo',
     resetButton: '↺ Reset',
     stepsTitle: 'Accepted Proof Steps',
-    stepsEmpty: 'No committed steps yet—click a tactic chip or an Unlocked Lemma!',
+    stepsEmpty: 'No committed steps yet—click an Allowed Tactic or an Unlocked Lemma!',
     stepAccepted: '✓ Step verified — goal updated!',
     stepDuplicate: 'Already applied cleanly—duplicate click ignored.',
     runtimeNeededToast: 'Click “Download & Start Lean” above first to enable live step validation.',
@@ -981,7 +980,7 @@ end
     tacticsClickHint: 'Click any tactic below to execute or insert into the command bar',
     clearedLockedBanner:
       'Level cleared—controls are locked to protect your proof. Continue to the next level or play again.',
-    statusWaiting: 'Ready: click a tactic chip or lemma card to make your first move',
+    statusWaiting: 'Ready: click an allowed tactic or lemma card to make your first move',
     statusGoalRemaining: (count) => `${count} goal${count === 1 ? '' : 's'} remaining`,
     statusCleared: 'Goals accomplished · Level cleared!',
     statusForbidden: (tactic) =>

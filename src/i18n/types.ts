@@ -649,8 +649,6 @@ export type Messages = {
     };
     storyLabel: string;
     goalPreviewLabel: string;
-    chipsTitle: string;
-    chipsHint: string;
     lemmasTitle: string;
     tacticsTitle: string;
     newUnlocksTitle: string;
@@ -666,6 +664,8 @@ export type Messages = {
     modeEditor: string;
     modeHint: string;
     liveGoalTitle: string;
+    subgoalCounter: (current: number, total: number) => string;
+    pendingSubgoalsTitle: (count: number) => string;
     stepPlaceholder: string;
     stepSubmit: string;
     stepChecking: string;

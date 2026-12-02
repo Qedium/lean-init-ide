@@ -1008,8 +1008,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  decide\n',
     ),
     conclusion: nngText(
-      '你可以通过点击右上角的 `decide` 来了解更多关于 `decide` 策略的信息。',
-      'You can read more about the `decide` tactic by clicking\non it in the top right.',
+      '你可以从左侧「解锁下一条提示」或右侧「本关新解锁」中进一步了解 `decide` 策略。',
+      'You can read more about the `decide` tactic under “New This Level” on the right.',
     ),
     allowedTactics: [
       'rfl',
