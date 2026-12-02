@@ -124,49 +124,68 @@ end MyNat
 
 open MyNat
 
+macro (priority := high) "rw" "[" rs:Lean.Parser.Tactic.rwRule,* "]" : tactic =>
+  \`(tactic| rewrite [$rs,*])
+
+macro (priority := high) "rw" "[" rs:Lean.Parser.Tactic.rwRule,* "]" "at" h:Lean.Parser.Tactic.locationHyp : tactic =>
+  \`(tactic| rewrite [$rs,*] at $h)
+
+macro (priority := high) "rw" "[" rs:Lean.Parser.Tactic.rwRule,* "]" "at" "*" : tactic =>
+  \`(tactic| rewrite [$rs,*] at *)
+
 macro "symm" : tactic =>
   \`(tactic| first | apply Eq.symm | apply Ne.symm | apply Iff.symm)
 
-macro "symm at " h:ident : tactic =>
-  \`(tactic| first | (have $h := Eq.symm $h) | (have $h := Ne.symm $h))
+macro "symm" "at" h:ident : tactic =>
+  \`(tactic| first | (have $h := Eq.symm $h) | (have $h := Ne.symm $h) | (have $h := Iff.symm $h))
 
-macro "use " x:term : tactic => \`(tactic| refine ⟨$x, ?_⟩)
+macro "use" x:term : tactic => \`(tactic| refine ⟨$x, ?_⟩)
 
-macro "nth_rewrite " _n:num " [" h:term "]" : tactic => \`(tactic| rw [$h])
+macro "nth_rewrite" n:num "[" rs:Lean.Parser.Tactic.rwRule,* "]" : tactic =>
+  \`(tactic| rw (occs := .pos [$n]) [$rs,*])
 
-macro "nth_rewrite " _n:num " [" h:term "]" " at " x:ident : tactic =>
-  \`(tactic| rw [$h] at $x)
+macro "nth_rewrite" n:num "[" rs:Lean.Parser.Tactic.rwRule,* "]" "at" h:Lean.Parser.Tactic.locationHyp : tactic =>
+  \`(tactic| rw (occs := .pos [$n]) [$rs,*] at $h)
 
+set_option hygiene false in
 macro "simp_add" : tactic =>
   \`(tactic| simp only [add_assoc, add_left_comm, add_comm])
 
-macro "induction " x:ident " with " d:ident " " hd:ident : tactic =>
-  \`(tactic| induction $x with
-    | zero => skip
-    | succ $d $hd => skip)
+macro "induction" x:Lean.Parser.Tactic.elimTarget "with" d:Lean.binderIdent hd:Lean.binderIdent : tactic =>
+  \`(tactic| (induction $x; rotate_left; rename_i $d $hd; rotate_right))
 
-macro "induction " x:ident " with " d:ident " " hd:ident " generalizing " g:ident : tactic =>
-  \`(tactic| induction $x generalizing $g with
-    | zero => skip
-    | succ $d $hd => skip)
+macro "induction" x:Lean.Parser.Tactic.elimTarget "with" d:Lean.binderIdent hd:Lean.binderIdent "generalizing" g:ident : tactic =>
+  \`(tactic| (induction $x generalizing $g; rotate_left; rename_i $d $hd; rotate_right))
 
-macro "cases " x:ident " with " d:ident : tactic =>
-  \`(tactic| cases $x with
-    | zero => skip
-    | succ $d => skip)
+syntax (name := nngCases1) (priority := high) "cases " Lean.Parser.Tactic.elimTarget " with " Lean.binderIdent : tactic
+syntax (name := nngCases2) "cases " ident " with " colGt Lean.binderIdent colGt Lean.binderIdent : tactic
 
-macro "cases " x:ident " with " a:ident " " b:ident : tactic =>
+macro_rules (kind := nngCases1)
+| \`(tactic| cases $x:elimTarget with $d) =>
+  \`(tactic| (cases $x; try rw [zero_eq_0] at *; rotate_left; rename_i $d; rotate_right))
+
+macro_rules (kind := nngCases2)
+| \`(tactic| cases $x:ident with $a $b) =>
   \`(tactic| first
-    | (cases $x with
-        | inl $a => skip
-        | inr $b => skip)
-    | (cases $x with
-        | intro $a $b => skip))
+    | (have _check : _ ∨ _ := $x; cases _check; rotate_left; rename_i $b; rotate_right; rename_i $a)
+    | (have _check : Exists _ := $x; cases _check; rename_i $a $b)
+    | (have _check : _ ∧ _ := $x; cases _check; rename_i $a $b))
 
-macro "apply " t:term " at " h:ident : tactic =>
-  \`(tactic| have $h := $t $h)
+macro "apply" t:term "at" h:ident : tactic =>
+  \`(tactic| first
+    | (have $h := $t $h)
+    | (have $h := $t _ $h)
+    | (have $h := $t _ _ $h)
+    | (have $h := $t _ _ _ $h))
 
-macro "tauto" : tactic => \`(tactic| first | contradiction | assumption)
+macro "by_contra" h:term : tactic =>
+  \`(tactic| (refine Classical.byContradiction (fun $h => ?_)))
+
+macro "tauto" : tactic =>
+  \`(tactic| first | contradiction | assumption | exact True.intro | (intro _; contradiction))
+
+macro "contrapose" h:ident : tactic =>
+  \`(tactic| (revert $h; apply Classical.byContradiction; intro _hcontra; have $h : _ := fun _ha => _hcontra (_ha); revert $h))
 
 axiom xyzzyAxiom (P : Prop) : P
 

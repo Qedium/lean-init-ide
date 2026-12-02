@@ -530,8 +530,8 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  sorry\n',
     ),
     solution: nngText(
-      'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]\n',
-      'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]\n',
+      'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]\n  rfl\n',
+      'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]\n  rfl\n',
     ),
     conclusion: nngText(
       '\nHere is an example proof of 2+2=4 showing off various techniques.\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- only change the second `2` to `succ 1`.\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- two rewrites at once\nrw [← three_eq_succ_two] -- change `succ 2` to `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\nOptional extra: you can run this proof yourself. Switch the game into "Raw code" mode by clicking\non the `>_` button in the top left. You can now see your proof\nwritten as several lines of code. Move your cursor between lines to see\nthe goal state at any point. Now cut and paste your code elsewhere if you\nwant to save it, and paste the above proof in instead. Move your cursor\naround to investigate. When you\'ve finished, use the `>_` menu again to\nmove back into "Typewriter" mode.\n\nYou have finished tutorial world!\nClick "Home" to go back to the\noverworld, and select Addition World, where you will learn\nabout the `induction` tactic.\n',
