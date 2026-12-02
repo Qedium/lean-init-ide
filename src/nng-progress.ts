@@ -3,8 +3,6 @@
  * - `NngProgressStore`：持久化各关通关状态、最短证明字符数、耗时与已解锁状态；
  * - `readNngRuntimeAck` / `setNngRuntimeAck`：记录用户对约 102 MB 运行时首次下载的确认或忽略选择。
  */
-import type { NngLevel, NngWorldId } from './nng-levels';
-
 export const NNG_PROGRESS_KEY = 'lean-init-ide:nng-progress:v1';
 export const NNG_RUNTIME_ACK_KEY = 'lean-init-ide:nng-runtime-ack:v1';
 
@@ -22,7 +20,64 @@ export type NngProgressData = {
   readonly levels: Record<string, NngLevelRecord>;
 };
 
+/** 进度统计只需要关卡 slug 与世界 id，NNG 与扩展游戏共用同一套存储。 */
+export type ProgressLevelRef = {
+  readonly slug: string;
+  readonly world: string;
+};
+
+export type ProgressImportResult =
+  | { readonly ok: true; readonly data: NngProgressData }
+  | { readonly ok: false; readonly reason: 'invalid-json' | 'invalid-shape' };
+
 const EMPTY_DATA = (): NngProgressData => ({ version: 1, levels: {} });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const optionalNumber = (value: unknown): number | null | undefined => {
+  if (value === null) return null;
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
+  return undefined;
+};
+
+const parseLevelRecord = (value: unknown): NngLevelRecord | null => {
+  if (!isRecord(value) || typeof value.cleared !== 'boolean') return null;
+  const bestChars = optionalNumber(value.bestChars);
+  const bestMs = optionalNumber(value.bestMs);
+  const clearedAt = optionalNumber(value.clearedAt);
+  if (bestChars === undefined || bestMs === undefined || clearedAt === undefined) return null;
+  return {
+    cleared: value.cleared,
+    bestChars: bestChars === null ? null : Math.round(bestChars),
+    bestMs: bestMs === null ? null : Math.round(bestMs),
+    clearedAt,
+  };
+};
+
+/** 对导入或本地读取的 JSON 做严格结构校验，拒绝未知版本与脏记录。 */
+export const sanitizeProgressData = (input: unknown): NngProgressData | null => {
+  if (!isRecord(input) || input.version !== 1 || !isRecord(input.levels)) return null;
+  const levels: Record<string, NngLevelRecord> = {};
+  for (const [slug, rawRecord] of Object.entries(input.levels)) {
+    if (!slug.trim()) return null;
+    const record = parseLevelRecord(rawRecord);
+    if (!record) return null;
+    levels[slug] = record;
+  }
+  return { version: 1, levels };
+};
+
+export const parseNngProgressJson = (raw: string): ProgressImportResult => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: 'invalid-json' };
+  }
+  const data = sanitizeProgressData(parsed);
+  return data ? { ok: true, data } : { ok: false, reason: 'invalid-shape' };
+};
 
 const readStorage = (storage?: Pick<Storage, 'getItem'>): Pick<Storage, 'getItem'> | null => {
   if (storage) return storage;
@@ -77,11 +132,7 @@ export class NngProgressStore {
     try {
       const raw = store.getItem(NNG_PROGRESS_KEY);
       if (!raw) return EMPTY_DATA();
-      const parsed = JSON.parse(raw) as Partial<NngProgressData>;
-      if (parsed?.version !== 1 || typeof parsed.levels !== 'object' || parsed.levels === null) {
-        return EMPTY_DATA();
-      }
-      return { version: 1, levels: { ...parsed.levels } };
+      return sanitizeProgressData(JSON.parse(raw)) ?? EMPTY_DATA();
     } catch {
       return EMPTY_DATA();
     }
@@ -149,14 +200,26 @@ export class NngProgressStore {
     this.save(EMPTY_DATA());
   }
 
-  clearedCount(levels: readonly NngLevel[]): number {
+  /** 导出全游戏进度 JSON（包含版本号，便于跨设备备份与未来迁移）。 */
+  exportProgressJson(): string {
+    return `${JSON.stringify(this.read(), null, 2)}\n`;
+  }
+
+  /** 校验并导入全游戏进度 JSON；只有完整合法的数据才会覆盖本地存档。 */
+  importProgressJson(raw: string): ProgressImportResult {
+    const result = parseNngProgressJson(raw);
+    if (result.ok) this.save(result.data);
+    return result;
+  }
+
+  clearedCount(levels: readonly ProgressLevelRef[]): number {
     const data = this.read();
     return levels.filter((level) => data.levels[level.slug]?.cleared).length;
   }
 
   worldStats(
-    levels: readonly NngLevel[],
-    worldId: NngWorldId,
+    levels: readonly ProgressLevelRef[],
+    worldId: string,
   ): { readonly cleared: number; readonly total: number } {
     const subset = levels.filter((level) => level.world === worldId);
     const data = this.read();
@@ -164,7 +227,7 @@ export class NngProgressStore {
     return { cleared, total: subset.length };
   }
 
-  nextRecommendedSlug(levels: readonly NngLevel[]): string {
+  nextRecommendedSlug(levels: readonly ProgressLevelRef[]): string {
     const data = this.read();
     return (
       levels.find((level) => !data.levels[level.slug]?.cleared)?.slug ??

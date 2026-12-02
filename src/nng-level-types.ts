@@ -46,7 +46,9 @@ export type NngTacticId =
   | 'by_contra'
   | 'rcases'
   | 'ring'
-  | 'xyzzy';
+  | 'xyzzy'
+  | 'funext'
+  | 'propext';
 
 export type NngQuickChip = {
   readonly label: LocalizedText;
@@ -118,6 +120,34 @@ export type NngLevel = {
   /** 本关完成后可追加进后续关卡隐藏前导的辅助推论。 */
   readonly preludeCorollaries?: readonly string[];
   readonly quickChips: readonly NngQuickChip[];
+};
+
+/** 站内统一游戏标识：自然数游戏 + 集合论游戏 + 逻辑游戏。 */
+export type GameId = 'nng' | 'set-theory' | 'logic';
+
+/** 集合论 / 逻辑游戏的扩展世界 id（与 `nng-prelude-extended.ts` 保持一致）。 */
+export type ExtendedWorldId =
+  | 'stg-basics'
+  | 'stg-operations'
+  | 'stg-demorgan'
+  | 'stg-powerset'
+  | 'logic-natural'
+  | 'logic-negation'
+  | 'logic-quantifiers';
+
+export type GameWorldId = NngWorldId | ExtendedWorldId;
+
+/** 统一注册表内的世界条目：NNG 世界补上 `game: 'nng'` 后即可与扩展游戏并排。 */
+export type GameWorldEntry = Omit<NngWorld, 'id'> & {
+  readonly id: GameWorldId;
+  readonly game: GameId;
+};
+
+/** 统一注册表内的关卡条目：字段与 NngLevel 完全兼容，仅放宽世界 id 并补上 game。 */
+export type GameLevelEntry = Omit<NngLevel, 'world' | 'allowedTactics'> & {
+  readonly game: GameId;
+  readonly world: GameWorldId;
+  readonly allowedTactics: readonly NngTacticId[];
 };
 
 export const nngText = (zh: string, en: string): LocalizedText => ({ zh, en });

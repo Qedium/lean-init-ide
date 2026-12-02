@@ -6,6 +6,9 @@
 import { isExerciseSolved, type DiagnosticLike } from './exercise';
 import type { NngLevel, NngTacticId } from './nng-levels';
 
+/** 校验器只依赖 starter 与战术白名单，便于 NNG 与扩展游戏共用同一套规则。 */
+export type ProofLevel = Pick<NngLevel, 'starter' | 'allowedTactics'>;
+
 export type NngValidationResult =
   | { readonly ok: true; readonly codeChars: number }
   | {
@@ -76,7 +79,7 @@ const countCompactChars = (proofBody: string): number => proofBody.replace(/\s+/
 
 /** 对用户提交到编辑器里的自然数游戏证明做白名单与禁用策略校验。 */
 export const validateNngProof = (
-  level: NngLevel,
+  level: ProofLevel,
   userCode: string,
   diagnostics: readonly DiagnosticLike[],
   locale: 'zh' | 'en' = 'zh',
