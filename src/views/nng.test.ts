@@ -51,7 +51,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     createLeanPanel.mockReset();
   });
 
-  it('世界地图中英双语渲染 4 大世界、23 个关卡与 Apache-2.0 致谢及开发中二级入口', () => {
+  it('世界地图中英双语渲染 9 大世界、79 个关卡与 Apache-2.0 致谢及开发中二级入口', () => {
     for (const locale of ['zh', 'en'] as const) {
       const html = renderGameHub(locale);
       const g = messagesFor(locale).game;
@@ -74,13 +74,12 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(cta?.getAttribute('href')).toBe('/zh/game/tutorial-1');
   });
 
-  it('内联反引号转为 <code> 标签，故事与提示不残留原始反引号', () => {
-    const html = renderGameLevel('zh', 'tutorial-1');
+  it('关卡故事经过 Markdown 渲染，内联反引号不残留原始字符', () => {
+    const html = renderGameLevel('zh', 'tutorial-2');
     document.body.innerHTML = html;
-    const storyEl = document.body.querySelector('aside p');
+    const storyEl = document.body.querySelector<HTMLElement>('[data-role="nng-story"]');
     expect(storyEl?.innerHTML).toContain('<code');
-    expect(storyEl?.textContent).not.toContain('`X = X`');
-    expect(storyEl?.textContent).not.toContain('`rfl`');
+    expect(storyEl?.textContent).not.toContain('`');
   });
 
   it('首次进入关卡显性弹窗且未确认前点招式提示先下载 Lean、不破坏代码', async () => {
@@ -104,7 +103,6 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(prompt?.hidden).toBe(true);
     expect(dismissedBar?.hidden).toBe(false);
 
-    // 运行时未就绪时点击策略芯片：弹出下载引导并温柔提示，不往编辑器里乱写代码
     document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')?.click();
     await flush();
     expect(panel.run).not.toHaveBeenCalled();
@@ -120,22 +118,18 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
 
   it('单步护航 Timeline：错误步回滚、正确步生成 Objects/Assumptions 卡片并支持回到某步前', async () => {
     setNngRuntimeAck('accepted');
-    const level = nngLevelBySlug('pow-5')!;
+    const level = nngLevelBySlug('addition-2')!;
     const panel = makeFakePanel(level.starter.zh, {
       onRun: async (code) => {
         if (code.includes('rw [add_comm]')) {
           return [{ severity: 1, message: "tactic 'rewrite' failed, did not find pattern" }];
         }
-        if (code.includes('rw [pow_two, pow_two, pow_two]') && !code.includes('add_assoc')) {
-          return [
-            {
-              severity: 1,
-              message:
-                'unsolved goals\na b : MyNat\n⊢ (a + b) * (a + b) = a * a + 2 * a * b + b * b',
-            },
-          ];
-        }
-        return [];
+        return [
+          {
+            severity: 1,
+            message: 'unsolved goals\na b : ℕ\n⊢ succ a + b = succ (a + b)',
+          },
+        ];
       },
     });
     createLeanPanel.mockReturnValue(panel);
@@ -149,7 +143,6 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     const undoBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-undo"]')!;
     const resetBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-reset"]')!;
 
-    // 1. 错误策略：被安全拦截、步骤保持 0、弹出温柔提示
     input.value = 'rw [add_comm]';
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();
@@ -157,23 +150,20 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(feedback.textContent).toContain('未在当前目标里找到');
     expect(undoBtn.disabled).toBe(true);
 
-    // 2. 合法推进步：Timeline 渲染 Objects & Active Goal、Rewind 按钮出现、Undo 激活
     document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')?.click();
     await flush();
     const activeGoal = document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')!;
-    expect(activeGoal.textContent).toContain('a b : MyNat');
-    expect(activeGoal.textContent).toContain('(a + b) * (a + b)');
+    expect(activeGoal.textContent).toContain('succ a + b');
     expect(undoBtn.disabled).toBe(false);
     expect(resetBtn.disabled).toBe(false);
 
-    // 3. 点击 Timeline 的回到第 0 步按钮：Goal 回到初始目标
     const rewindBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-rewind="0"]')!;
     rewindBtn.click();
     await flush();
     expect(undoBtn.disabled).toBe(true);
     expect(
       document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')?.textContent,
-    ).toContain('(a + b) ^ 2');
+    ).toContain('succ a + b');
 
     resetBtn.click();
     await flush();
@@ -200,7 +190,6 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(rflTacticBtn.disabled).toBe(true);
     expect(chip0.disabled).toBe(true);
 
-    // 狂点 5 次均无效，不会产生多余 rfl
     for (let i = 0; i < 5; i += 1) {
       rflTacticBtn.click();
       chip0.click();
@@ -209,7 +198,6 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(panel.run).toHaveBeenCalledTimes(1);
     expect(panel.setCode).not.toHaveBeenCalled();
 
-    // 点击「再玩一次」恢复初始状态与按钮
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-replay-btn"]')?.click();
     await flush();
     expect(clearedBar?.hidden).toBe(true);
@@ -250,7 +238,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
 
   it('右侧引理图鉴支持正/反向 ← 切换点击；连点耗时校验期间自动防呆节流', async () => {
     setNngRuntimeAck('accepted');
-    const level = nngLevelBySlug('tutorial-3')!;
+    const level = nngLevelBySlug('addition-2')!;
     let resolvePending!: (v: Array<{ severity?: number; message?: string }>) => void;
     const panel = makeFakePanel(level.starter.zh, {
       onRun: () =>
@@ -264,15 +252,14 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     await mountGameLevel(document.body, 'zh', level.slug);
 
     const dirBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-rw-dir"]')!;
-    const lemmaBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-lemma="h"]')!;
+    const lemmaBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-lemma="zero_add"]')!;
     dirBtn.click();
     expect(dirBtn.getAttribute('aria-pressed')).toBe('true');
 
-    // 快速连续点两次引理按钮，在校验完成前第二次点击被忽略
     lemmaBtn.click();
     lemmaBtn.click();
     expect(panel.run).toHaveBeenCalledTimes(1);
-    expect(panel.run.mock.calls[0]?.[0]).toContain('rw [← h]');
+    expect(panel.run.mock.calls[0]?.[0]).toContain('rw [← zero_add]');
 
     resolvePending([]);
     await flush();
@@ -296,17 +283,16 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     )!;
     expect(stepInput.value).toBe('rw []');
 
-    // 切换自由编辑模式，连续点两下 rfl 芯片只改一次代码
+    const hiddenHint = document.body.querySelector<HTMLElement>('[data-nng-hint-item="2"]');
+    expect(hiddenHint?.hidden).toBe(true);
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-next-hint"]')?.click();
+    expect(hiddenHint?.hidden).toBe(false);
+
     const lvl1 = nngLevelBySlug('tutorial-1')!;
     const panel1 = makeFakePanel(lvl1.starter.zh);
     createLeanPanel.mockReturnValue(panel1);
     document.body.innerHTML = renderGameLevel('zh', lvl1.slug);
     await mountGameLevel(document.body, 'zh', lvl1.slug);
-
-    const hint1 = document.body.querySelector<HTMLElement>('[data-nng-hint-item="1"]');
-    expect(hint1?.hidden).toBe(true);
-    document.body.querySelector<HTMLButtonElement>('[data-role="nng-next-hint"]')?.click();
-    expect(hint1?.hidden).toBe(false);
 
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
     const chip0 = document.body.querySelector<HTMLButtonElement>('[data-nng-chip="0"]')!;

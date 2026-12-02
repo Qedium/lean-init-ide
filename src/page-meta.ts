@@ -86,7 +86,9 @@ const fitEnglishTitle = (base: string): string => {
 const fitChineseTitle = (base: string): string => {
   let title = clean(base);
   // 短标题补一层中文语义，保证至少 15 个汉字；品牌后缀不计入汉字数。
-  if (hanCount(title) < ZH_TITLE_MIN) title = `${title} · Lean 4 浏览器定理证明实践`;
+  if (hanCount(title) < ZH_TITLE_MIN) {
+    title = `${title} · Lean 4 浏览器定理证明实践与自然数游戏入门`;
+  }
   if (hanCount(title) > ZH_TITLE_MAX) title = truncateHan(title, ZH_TITLE_MAX);
   return title.includes(BRAND) ? title : `${title} · ${BRAND}`;
 };

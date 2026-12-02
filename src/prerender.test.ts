@@ -38,8 +38,8 @@ describe('SSG 预渲染', () => {
     expect(outputRelPath({ page: 'home', locale: 'en' })).toBe('index.html');
     expect(outputRelPath({ page: 'home', locale: 'zh' })).toBe('zh/index.html');
     expect(outputRelPath({ page: 'game', locale: 'zh' })).toBe('zh/game.html');
-    expect(outputRelPath({ page: 'gameLevel', locale: 'en', slug: 'pow-5' })).toBe(
-      'en/game/pow-5.html',
+    expect(outputRelPath({ page: 'gameLevel', locale: 'en', slug: 'power-10' })).toBe(
+      'en/game/power-10.html',
     );
     expect(outputRelPath({ page: 'playground', locale: 'en' })).toBe('en/playground.html');
     expect(outputRelPath({ page: 'lesson', locale: 'zh', slug: 'what-is-lean' })).toBe(

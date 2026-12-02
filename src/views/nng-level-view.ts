@@ -45,9 +45,11 @@ import { validateNngProof } from '../nng-validator';
 import { renderNotFound } from '../page-meta';
 import { escapeHtml } from './html';
 import {
+  renderGameMarkdown,
   renderInlineCode,
   renderInventoryLemmas,
   renderInventoryTactics,
+  renderNewUnlockCards,
   renderProofTimeline,
   renderUnlockLines,
 } from './nng-level-markup';
@@ -83,14 +85,17 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
     )
     .join('');
 
+  const visibleHintCount = level.hints.filter((hint) => !hint.hidden).length;
+  const initialHintsShown = Math.max(1, Math.min(visibleHintCount, level.hints.length));
+
   const hintsHtml = level.hints
     .map(
       (hint, idx) =>
-        `<li data-nng-hint-item="${idx}"${idx > 0 ? ' hidden' : ''} class="rounded-lg border border-line bg-panel-soft px-3 py-2 text-xs leading-relaxed text-fg">${idx + 1}. ${renderInlineCode(hint[locale])}</li>`,
+        `<li data-nng-hint-item="${idx}"${idx >= initialHintsShown ? ' hidden' : ''} class="rounded-lg border border-line bg-panel-soft px-3 py-2 text-xs leading-relaxed text-fg">${idx + 1}. ${renderInlineCode(hint.text[locale])}</li>`,
     )
     .join('');
 
-  const initialHintsShown = Math.min(1, level.hints.length);
+  const newUnlockCards = renderNewUnlockCards(locale, level);
 
   return `
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -150,6 +155,14 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <h2 class="m-0 mb-2 text-lg font-bold text-fg">${escapeHtml(next ? g.victory.title : g.victory.allClearTitle)}</h2>
       ${!next ? `<p class="mt-0 mb-2 text-sm text-fg">${escapeHtml(g.victory.allClearBody)}</p>` : ''}
       <div data-role="nng-unlocks" class="mb-3 flex flex-col gap-1 text-sm font-medium text-fg"></div>
+      ${
+        level.conclusion[locale]
+          ? `<details class="mb-3 rounded-xl border border-line bg-panel px-3 py-2">
+              <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.conclusionTitle)}</summary>
+              <div class="mt-2">${renderGameMarkdown(level.conclusion[locale])}</div>
+            </details>`
+          : ''
+      }
       <div class="flex flex-wrap items-center gap-2">
         ${next ? `<a data-role="nng-next-cta" href="${gameLevelPath(locale, next.slug)}" class="${buttonClass}">${escapeHtml(g.victory.nextButton)}</a>` : ''}
         <button type="button" data-role="nng-poster-btn" class="${ghostButtonClass}">${escapeHtml(g.victory.posterButton)}</button>
@@ -162,7 +175,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <aside class="flex min-w-0 flex-col gap-3">
         <article class="rounded-2xl border border-line bg-panel p-4">
           <h2 class="m-0 mb-2 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.storyLabel)}</h2>
-          <p class="m-0 mb-3 text-sm leading-relaxed text-fg">${renderInlineCode(level.story[locale])}</p>
+          <div data-role="nng-story" class="m-0 mb-3 text-sm leading-relaxed text-fg">${renderGameMarkdown(level.story[locale])}</div>
           <div class="rounded-xl border border-line bg-panel-soft p-2.5">
             <pre class="m-0 whitespace-pre-wrap font-mono text-xs leading-relaxed text-accent">${escapeHtml(theoremSignature)}</pre>
           </div>
@@ -258,7 +271,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
         <article class="rounded-2xl border border-line bg-panel p-4">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)}</h2>
+            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)} <span data-role="nng-theorem-tab" class="ml-1 rounded border border-line px-1 font-mono text-[10px] text-accent">${escapeHtml(level.theoremTab)}</span></h2>
             ${
               supportsReverse
                 ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
@@ -269,11 +282,24 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
           <div class="flex flex-col gap-2">${renderInventoryLemmas(locale, level)}</div>
         </article>
 
-        <article class="rounded-2xl border border-line bg-panel p-4">
+        ${
+          newUnlockCards
+            ? `<article class="rounded-2xl border border-line bg-panel p-4">
+          <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.newUnlocksTitle)}</h2>
+          <div class="flex flex-col gap-2">${newUnlockCards}</div>
+        </article>`
+            : ''
+        }
+
+        ${
+          level.quickChips.length > 0
+            ? `<article class="rounded-2xl border border-line bg-panel p-4">
           <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.chipsTitle)}</h2>
           <p class="m-0 mb-2.5 text-xs leading-relaxed text-muted">${renderInlineCode(g.chipsHint)}</p>
           <div class="flex flex-wrap gap-2">${quickChipsHtml}</div>
-        </article>
+        </article>`
+            : ''
+        }
       </aside>
     </div>
 
@@ -352,7 +378,8 @@ export const mountGameLevel = async (
   });
 
   // 渐进提示抽屉 + 参考写法开关
-  let shownHints = Math.min(1, level.hints.length);
+  const visibleHintCount = level.hints.filter((hint) => !hint.hidden).length;
+  let shownHints = Math.max(1, Math.min(visibleHintCount, level.hints.length));
   const nextHintBtn = byRole<HTMLButtonElement>('nng-next-hint');
   const hintCounterEl = byRole('nng-hint-counter');
   nextHintBtn?.addEventListener('click', () => {
@@ -751,7 +778,8 @@ export const mountGameLevel = async (
         mode: 'classic',
         title: level.title[locale],
         rank: 'S',
-        badgesText: level.unlocksLemma ?? level.theoremName,
+        badgesText:
+          level.unlocksTheorems[0]?.name ?? level.unlocksDefinitions[0]?.name ?? level.theoremName,
         tiersText: nngWorldById(level.world)?.title[locale] ?? level.world,
         bestChars: rec.bestChars ?? 0,
         elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,

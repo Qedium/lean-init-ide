@@ -40,9 +40,11 @@ describe('page-meta', () => {
 
     expect(pageTitle({ page: 'game', locale: 'zh' })).toContain('自然数游戏');
     expect(pageTitle({ page: 'game', locale: 'en' })).toContain('Natural Number Game');
-    expect(pageTitle({ page: 'gameLevel', locale: 'zh', slug: 'pow-5' })).toContain('完全平方公式');
+    expect(pageTitle({ page: 'gameLevel', locale: 'zh', slug: 'power-10' })).toContain(
+      '费马大定理',
+    );
     expect(
-      pageDescription({ page: 'gameLevel', locale: 'en', slug: 'pow-5' }).length,
+      pageDescription({ page: 'gameLevel', locale: 'en', slug: 'power-10' }).length,
     ).toBeGreaterThanOrEqual(110);
 
     // 覆盖中文描述超过 85 汉字时的截断逻辑（truncateHan）。

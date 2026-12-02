@@ -3,6 +3,7 @@
  * 提供每条已解锁引理/假设的数学签名与一句话双语解释，供玩家一键点击生成 `rw [lemma]` / `rw [← lemma]`。
  */
 import type { LocalizedText } from './challenges';
+import { NNG_GENERATED_LEMMA_DOCS } from './nng-lemma-docs-data';
 
 export type NngLemmaDoc = {
   readonly name: string;
@@ -17,6 +18,12 @@ const d = (name: string, sig: string, zh: string, en: string): NngLemmaDoc => ({
 });
 
 export const NNG_LEMMA_DOCS: Readonly<Record<string, NngLemmaDoc>> = {
+  ...Object.fromEntries(
+    Object.entries(NNG_GENERATED_LEMMA_DOCS).map(([name, doc]) => [
+      name,
+      { name: doc.name, sig: doc.sig, note: { zh: doc.zh || doc.sig, en: doc.en || doc.sig } },
+    ]),
+  ),
   h: d(
     'h',
     'y = x + 7',

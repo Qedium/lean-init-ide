@@ -24,7 +24,7 @@ describe('NNG 进度与首次运行时确认存储', () => {
     expect(rec.cleared).toBe(true);
     expect(rec.bestChars).toBe(3);
     expect(rec.bestMs).toBe(1800);
-    expect(store.worldStats(NNG_LEVELS, 'tutorial')).toEqual({ cleared: 1, total: 6 });
+    expect(store.worldStats(NNG_LEVELS, 'tutorial')).toEqual({ cleared: 1, total: 8 });
     expect(store.nextRecommendedSlug(NNG_LEVELS)).toBe('tutorial-2');
 
     const stored = JSON.parse(localStorage.getItem(NNG_PROGRESS_KEY) ?? '{}');

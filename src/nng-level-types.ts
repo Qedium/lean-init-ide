@@ -1,16 +1,85 @@
 /**
- * 自然数游戏（NNG 改编版）核心类型与双语构造辅助。
+ * 自然数游戏（NNG4 1:1 移植版）核心类型与双语构造辅助。
  */
 import type { LocalizedText } from './challenges';
 
-export type NngWorldId = 'tutorial' | 'addition' | 'multiplication' | 'power';
+export type NngWorldId =
+  | 'tutorial'
+  | 'addition'
+  | 'multiplication'
+  | 'power'
+  | 'implication'
+  | 'advaddition'
+  | 'le'
+  | 'advmultiplication'
+  | 'algorithm';
 
-export type NngTacticId = 'rfl' | 'rw' | 'rw_rev' | 'induction' | 'symm';
+/** 上游 NNG4 在各关解锁的战术集合；`rw_rev` 是本站双向前缀的 UI 扩展。 */
+export type NngTacticId =
+  | 'rfl'
+  | 'rw'
+  | 'rw_rev'
+  | 'repeat'
+  | 'nth_rewrite'
+  | 'induction'
+  | 'exact'
+  | 'apply'
+  | 'intro'
+  | 'symm'
+  | 'cases'
+  | 'use'
+  | 'left'
+  | 'right'
+  | 'constructor'
+  | 'have'
+  | 'simp'
+  | 'simp_add'
+  | 'decide'
+  | 'trivial'
+  | 'contrapose'
+  | 'tauto'
+  | 'change'
+  | 'revert'
+  | 'exfalso'
+  | 'assumption'
+  | 'contradiction'
+  | 'by_contra'
+  | 'rcases'
+  | 'ring'
+  | 'xyzzy';
 
 export type NngQuickChip = {
   readonly label: LocalizedText;
   readonly snippet: string;
   readonly kind: 'tactic' | 'lemma';
+};
+
+export type NngHint = {
+  readonly text: LocalizedText;
+  /** 上游 `Hint (hidden := true)`：默认折叠，点击「显示更多帮助」后才展示。 */
+  readonly hidden: boolean;
+  /** 上游 `Hint (strict := true)`：提示中直接给出关键一步。 */
+  readonly strict?: boolean;
+};
+
+export type NngTacticUnlock = {
+  readonly id: NngTacticId;
+  readonly code: string;
+  readonly name: LocalizedText;
+  readonly doc: LocalizedText;
+  /** 上游 `NewHiddenTactic`：已解锁但默认不在图鉴中高亮。 */
+  readonly hidden?: boolean;
+};
+
+export type NngTheoremUnlock = {
+  readonly name: string;
+  readonly doc: LocalizedText;
+};
+
+export type NngDefinitionUnlock = {
+  readonly name: string;
+  readonly notation: LocalizedText;
+  readonly doc: LocalizedText;
 };
 
 export type NngWorld = {
@@ -26,23 +95,27 @@ export type NngLevel = {
   readonly slug: string;
   readonly world: NngWorldId;
   readonly order: number;
+  readonly number: number;
   readonly theoremName: string;
+  /** 上游 TheoremTab：右侧定理按 `012` / `+` / `*` / `≤` / `Peano` 分栏。 */
+  readonly theoremTab: string;
   readonly title: LocalizedText;
   readonly story: LocalizedText;
   readonly goalPreview: string;
-  readonly hints: readonly LocalizedText[];
+  readonly hints: readonly NngHint[];
+  /** 显示给玩家的定理头（不含 `:= by`）。 */
+  readonly statement: LocalizedText;
   readonly starter: LocalizedText;
   readonly solution: LocalizedText;
+  readonly conclusion: LocalizedText;
   readonly allowedTactics: readonly NngTacticId[];
   readonly unlockedLemmas: readonly string[];
-  readonly unlocksTactic?: {
-    readonly id: NngTacticId;
-    readonly code: string;
-    readonly name: LocalizedText;
-  };
-  readonly unlocksLemma?: string;
-  /** 本关完成后可追加进后续关卡隐藏前导的辅助推论（如 one_mul、add_mul）。 */
-  readonly preludeTheorem: string;
+  readonly unlocksTactics: readonly NngTacticUnlock[];
+  readonly unlocksTheorems: readonly NngTheoremUnlock[];
+  readonly unlocksDefinitions: readonly NngDefinitionUnlock[];
+  /** 纯 Init 隐藏前导中的定理声明（上游未命名关卡为空）。 */
+  readonly preludeTheorem?: string;
+  /** 本关完成后可追加进后续关卡隐藏前导的辅助推论。 */
   readonly preludeCorollaries?: readonly string[];
   readonly quickChips: readonly NngQuickChip[];
 };

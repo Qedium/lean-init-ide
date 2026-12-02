@@ -15,6 +15,7 @@ import {
 } from '../nng-levels';
 import { NngProgressStore } from '../nng-progress';
 import { escapeHtml } from './html';
+import { renderGameMarkdown } from './nng-level-markup';
 
 export { applyNngChipSnippet, mountGameLevel, renderGameLevel } from './nng-level-view';
 
@@ -44,7 +45,10 @@ const renderWorldCard = (locale: Locale, worldId: (typeof NNG_WORLDS)[number]['i
       </div>
       <h2 class="m-0 text-[18px] font-bold">${escapeHtml(world.title[locale])}</h2>
       <p class="mt-1 mb-2 text-xs font-semibold text-accent">${escapeHtml(world.subtitle[locale])}</p>
-      <p class="mt-0 mb-4 text-sm leading-relaxed text-muted">${escapeHtml(world.summary[locale])}</p>
+      <details class="mb-3 rounded-xl border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-muted">
+        <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</summary>
+        <div class="mt-2">${renderGameMarkdown(world.summary[locale])}</div>
+      </details>
       <div class="mt-auto grid grid-cols-1 gap-2 sm:grid-cols-2">${pills}</div>
     </article>`;
 };

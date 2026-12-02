@@ -15,19 +15,42 @@ import {
 } from './nng-levels';
 import { validateNngProof } from './nng-validator';
 
-const FORBIDDEN_MATHLIB = /\b(?:Mathlib|ring|linarith|nlinarith|norm_num|omega|simp)\b/;
+const FORBIDDEN_MATHLIB = /\b(?:Mathlib|linarith|nlinarith|norm_num|omega)\b/;
 
-describe('NNG 关卡数据与纯 Init 前导不变量', () => {
-  it('包含 4 大经典世界与 23 个关卡，slug 与定理名全部唯一', () => {
-    expect(NNG_WORLDS).toHaveLength(4);
-    expect(NNG_LEVELS).toHaveLength(23);
-    expect(new Set(NNG_WORLDS.map((w) => w.id)).size).toBe(4);
-    expect(new Set(NNG_LEVELS.map((l) => l.slug)).size).toBe(23);
-    expect(new Set(NNG_LEVELS.map((l) => l.theoremName)).size).toBe(23);
+describe('NNG4 1:1 关卡数据与纯 Init 前导不变量', () => {
+  it('包含上游九大世界与 79 个关卡，slug 与定理名全部唯一', () => {
+    expect(NNG_WORLDS).toHaveLength(9);
+    expect(NNG_LEVELS).toHaveLength(79);
+    expect(new Set(NNG_WORLDS.map((world) => world.id)).size).toBe(9);
+    expect(new Set(NNG_LEVELS.map((level) => level.slug)).size).toBe(79);
+    expect(new Set(NNG_LEVELS.map((level) => level.theoremName)).size).toBe(79);
   });
 
-  it('基础前导与全部关卡骨架/参考解均不引入 Mathlib 或自动化幽灵战术', () => {
+  it('世界顺序与上游 Game.lean 一致，每关都带故事、定理陈述与结论字段', () => {
+    expect(NNG_WORLDS.map((world) => world.id)).toEqual([
+      'tutorial',
+      'addition',
+      'multiplication',
+      'power',
+      'implication',
+      'advaddition',
+      'le',
+      'advmultiplication',
+      'algorithm',
+    ]);
+    for (const level of NNG_LEVELS) {
+      expect(level.statement.zh, level.slug).toContain(`theorem ${level.theoremName}`);
+      expect(level.starter.zh, level.slug).toContain('sorry');
+      expect(level.story.zh.length + level.story.en.length, level.slug).toBeGreaterThan(0);
+      expect(level.title.zh.length + level.title.en.length, level.slug).toBeGreaterThan(0);
+    }
+  });
+
+  it('基础前导与全部关卡骨架/参考解均不引入 Mathlib 或 Lake', () => {
     expect(NNG_BASE_PRELUDE).toContain('inductive MyNat');
+    expect(NNG_BASE_PRELUDE).toContain(
+      'notation (name := MyNatNotation) (priority := 1000000) "ℕ" => MyNat',
+    );
     expect(NNG_BASE_PRELUDE).not.toMatch(/\bimport\s+Mathlib\b/);
     for (const level of NNG_LEVELS) {
       expect(level.starter.zh).not.toMatch(FORBIDDEN_MATHLIB);
@@ -48,31 +71,35 @@ describe('NNG 关卡数据与纯 Init 前导不变量', () => {
   });
 
   it('隐藏前导随关卡递进单调解锁，且不提前泄露本关或后续关的定理名', () => {
-    const firstPrelude = buildLevelPrelude('tutorial-1');
-    expect(firstPrelude).toBe(NNG_BASE_PRELUDE);
-    expect(firstPrelude).not.toContain('theorem zero_add');
+    expect(buildLevelPrelude('tutorial-1')).toBe(NNG_BASE_PRELUDE);
+    expect(buildLevelPrelude('tutorial-1')).not.toContain('axiom zero_add');
 
-    const mulCommPrelude = buildLevelPrelude('mul-3');
-    expect(mulCommPrelude).toContain('theorem add_comm');
-    expect(mulCommPrelude).toContain('theorem succ_mul');
-    expect(mulCommPrelude).not.toContain('theorem mul_comm');
+    const additionTwo = buildLevelPrelude('addition-2');
+    expect(additionTwo).toContain('axiom zero_add');
+    expect(additionTwo).not.toContain('axiom succ_add');
 
-    const bossPrelude = buildLevelPrelude('pow-5');
-    expect(bossPrelude).toContain('theorem one_mul');
-    expect(bossPrelude).toContain('theorem add_mul');
-    expect(bossPrelude).toContain('theorem pow_two');
-    expect(bossPrelude).not.toContain('theorem add_sq');
+    const powerBoss = buildLevelPrelude('power-9');
+    expect(powerBoss).toContain('axiom pow_add');
+    expect(powerBoss).not.toContain('axiom add_sq');
+
+    // 上游 AdvAddition L05 提前依赖 succ_ne_zero；Algorithm L06 本关要亲手证明它，前导必须剔除同名声明。
+    expect(buildLevelPrelude('advaddition-5')).toContain('axiom succ_ne_zero');
+    expect(buildLevelPrelude('algorithm-6')).not.toContain('axiom succ_ne_zero');
   });
 
   it('世界、关卡索引与邻接导航辅助函数正确', () => {
     expect(nngWorldById('power')?.order).toBe(4);
-    expect(nngLevelBySlug('add-3')?.theoremName).toBe('add_comm');
+    expect(nngWorldById('le')?.order).toBe(7);
+    expect(nngLevelBySlug('addition-3')?.theoremName).toBe('add_comm');
+    expect(nngLevelBySlug('implication-1')?.title.en).toContain('exact');
     expect(nngLevelsInWorld('addition')).toHaveLength(5);
-    expect(nextNngLevel('tutorial-6')?.slug).toBe('add-1');
-    expect(nextNngLevel('pow-5')).toBeUndefined();
+    expect(nngLevelsInWorld('le')).toHaveLength(11);
+    expect(nngLevelsInWorld('algorithm')).toHaveLength(9);
+    expect(nextNngLevel('tutorial-8')?.slug).toBe('addition-1');
+    expect(nextNngLevel('algorithm-9')).toBeUndefined();
     expect(prevNngLevel('tutorial-1')).toBeUndefined();
-    expect(prevNngLevel('add-1')?.slug).toBe('tutorial-6');
+    expect(prevNngLevel('addition-1')?.slug).toBe('tutorial-8');
     expect(gamePath('zh')).toBe('/zh/game');
-    expect(gameLevelPath('en', 'pow-5')).toBe('/en/game/pow-5');
+    expect(gameLevelPath('en', 'power-10')).toBe('/en/game/power-10');
   });
 });
