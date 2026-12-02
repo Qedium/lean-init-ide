@@ -186,6 +186,49 @@ export const renderInventoryTactics = (level: GameLevelEntry): string =>
     })
     .join('');
 
+/** 定理库标签：取定理名前缀（add / mul / pow / succ / le …），用于右侧快速过滤。 */
+export const nngLemmaTags = (lemma: string): string[] => {
+  const prefix = lemma.split('_')[0]?.trim();
+  return prefix ? [prefix] : [];
+};
+
+export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): string => {
+  if (level.unlockedLemmas.length === 0) return '';
+  const g = messagesFor(locale).game;
+  const tags = [...new Set(level.unlockedLemmas.flatMap(nngLemmaTags))].sort();
+  const tagButtons = tags
+    .map(
+      (tag) => `
+      <button
+        type="button"
+        data-nng-lemma-tag="${escapeHtml(tag)}"
+        aria-pressed="false"
+        class="min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg"
+      >${escapeHtml(tag)}</button>`,
+    )
+    .join('');
+  return `
+    <div data-role="nng-lemma-filter" class="mb-2 flex flex-col gap-2">
+      <input
+        type="search"
+        data-role="nng-lemma-search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="${escapeHtml(g.multiGame.inventorySearchPlaceholder)}"
+        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-xs text-fg focus:border-accent focus:outline-none"
+      />
+      <div class="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          data-nng-lemma-tag="all"
+          aria-pressed="true"
+          class="min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition"
+        >${escapeHtml(g.multiGame.inventoryTagAll)}</button>
+        ${tagButtons}
+      </div>
+    </div>`;
+};
+
 export const renderInventoryLemmas = (locale: Locale, level: GameLevelEntry): string => {
   if (level.unlockedLemmas.length === 0) {
     return '<p class="m-0 text-xs text-muted">—</p>';
@@ -193,10 +236,15 @@ export const renderInventoryLemmas = (locale: Locale, level: GameLevelEntry): st
   return level.unlockedLemmas
     .map((lemma) => {
       const doc = getLemmaDoc(lemma);
+      const tags = nngLemmaTags(lemma);
+      const searchText = [lemma, doc.sig, doc.note[locale], ...tags].join(' ').toLowerCase();
       return `
       <button
         type="button"
         data-nng-lemma="${escapeHtml(lemma)}"
+        data-nng-lemma-card
+        data-nng-lemma-tags="${escapeHtml(tags.join(' '))}"
+        data-nng-lemma-search="${escapeHtml(searchText)}"
         title="${escapeHtml(doc.note[locale])}"
         class="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-xl border border-line bg-panel-soft px-3 py-2 text-left transition hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
       >

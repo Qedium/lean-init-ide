@@ -333,6 +333,73 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(panel1.setCode).toHaveBeenCalledWith(lvl1.solution.zh, { focus: true });
   });
 
+  it('定理库即时搜索与标签过滤，并支持符号辅助条写入指令框 / 编辑器', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('addition-4')!;
+    const panel = makeFakePanel(level.starter.zh);
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    const cards = Array.from(document.body.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'));
+    expect(cards).toHaveLength(level.unlockedLemmas.length);
+
+    const search = document.body.querySelector<HTMLInputElement>('[data-role="nng-lemma-search"]')!;
+    search.value = 'zero_add';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(cards.filter((card) => !card.hidden).map((card) => card.dataset.nngLemma)).toEqual([
+      'zero_add',
+    ]);
+
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    document.body.querySelector<HTMLButtonElement>('[data-nng-lemma-tag="add"]')?.click();
+    expect(cards.filter((card) => !card.hidden).map((card) => card.dataset.nngLemma)).toEqual([
+      'add_comm',
+    ]);
+
+    document.body.querySelector<HTMLButtonElement>('[data-nng-symbol="⊢"]')?.click();
+    const stepInput = document.body.querySelector<HTMLInputElement>(
+      '[data-role="nng-step-input"]',
+    )!;
+    expect(stepInput.value).toBe('⊢');
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
+    document.body.querySelector<HTMLButtonElement>('[data-nng-symbol="∀"]')?.click();
+    expect(panel.insert).toHaveBeenCalledWith('∀');
+  });
+
+  it('Ctrl+Enter 执行一步、Ctrl+Z 撤销上一步', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('addition-2')!;
+    const panel = makeFakePanel(level.starter.zh, {
+      onRun: async () => [
+        { severity: 1, message: 'unsolved goals\na b : ℕ\n⊢ succ a + b = succ (a + b)' },
+      ],
+    });
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    input.value = 'induction b with d hd';
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    await flush();
+    expect(panel.run).toHaveBeenCalledTimes(1);
+
+    const undoBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-undo"]')!;
+    expect(undoBtn.disabled).toBe(false);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+    );
+    await flush();
+    expect(undoBtn.disabled).toBe(true);
+  });
+
   it('applyNngChipSnippet 优先替换 sorry，否则安全防重追加', () => {
     expect(applyNngChipSnippet('theorem t : True := by\n  sorry\n', 'rfl')).toBe(
       'theorem t : True := by\n  rfl\n',

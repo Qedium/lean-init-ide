@@ -39,6 +39,40 @@ describe('NNG 进度与首次运行时确认存储', () => {
     expect(store.clearedCount(NNG_LEVELS)).toBe(0);
   });
 
+  it('导出全游进度 JSON 后可回导，并拒绝损坏或非法结构', () => {
+    const store = new NngProgressStore();
+    store.recordClear('stg-union-comm', { codeChars: 18, elapsedMs: 1200 });
+    store.recordClear('logic-and-comm', { codeChars: 10, elapsedMs: 800 });
+
+    const exported = store.exportProgressJson();
+    const parsed = JSON.parse(exported);
+    expect(parsed.version).toBe(1);
+    expect(parsed.levels['stg-union-comm']).toMatchObject({
+      cleared: true,
+      bestChars: 18,
+      bestMs: 1200,
+    });
+
+    store.reset();
+    expect(store.clearedCount([{ slug: 'stg-union-comm', world: 'stg-operations' }])).toBe(0);
+
+    const imported = store.importProgressJson(exported);
+    expect(imported.ok).toBe(true);
+    expect(store.get('logic-and-comm').cleared).toBe(true);
+
+    const badJson = store.importProgressJson('{broken');
+    expect(badJson.ok).toBe(false);
+    if (!badJson.ok) expect(badJson.reason).toBe('invalid-json');
+
+    const badVersion = store.importProgressJson('{"version":2,"levels":{}}');
+    expect(badVersion.ok).toBe(false);
+    if (!badVersion.ok) expect(badVersion.reason).toBe('invalid-shape');
+
+    const badRecord = store.importProgressJson('{"version":1,"levels":{"x":{"cleared":"yes"}}}');
+    expect(badRecord.ok).toBe(false);
+    if (!badRecord.ok) expect(badRecord.reason).toBe('invalid-shape');
+  });
+
   it('记录首次运行时下载确认与忽略状态', () => {
     expect(readNngRuntimeAck()).toBeNull();
     setNngRuntimeAck('dismissed');
