@@ -12,7 +12,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'add_right_cancel',
     theoremTab: '+',
-    title: nngText('add_right_cancel', 'add_right_cancel'),
+    title: nngText('加法右消去律', 'add_right_cancel'),
     story: nngText(
       '在这个世界中，探险将主要由您独自完成。\n\n`add_right_cancel a b n` 是定理 $a+n=b+n\\implies a=b$。',
       'In this world I will mostly leave you on your own.\n\n`add_right_cancel a b n` is the theorem that $a+n=b+n\\implies a=b$.\n',
@@ -89,17 +89,17 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_right_cancel (a b n : ℕ) : a + n = b + n → a = b',
     quickChips: [
       nngChip(
-        nngText('induction n with d hd', 'induction n with d hd'),
+        nngText('归纳 induction n with d hd', 'induction n with d hd'),
         'induction n with d hd',
         'tactic',
       ),
-      nngChip(nngText('intro h', 'intro h'), 'intro h', 'tactic'),
+      nngChip(nngText('引入 intro h', 'intro h'), 'intro h', 'tactic'),
       nngChip(
-        nngText('repeat rw [add_zero] at h', 'repeat rw [add_zero] at h'),
+        nngText('重复 repeat rw [add_zero] at h', 'repeat rw [add_zero] at h'),
         'repeat rw [add_zero] at h',
         'tactic',
       ),
-      nngChip(nngText('exact h', 'exact h'), 'exact h', 'tactic'),
+      nngChip(nngText('精确 exact h', 'exact h'), 'exact h', 'tactic'),
     ],
   },
   {
@@ -109,7 +109,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'add_left_cancel',
     theoremTab: '+',
-    title: nngText('add_left_cancel', 'add_left_cancel'),
+    title: nngText('加法左消去律', 'add_left_cancel'),
     story: nngText(
       '`add_left_cancel a b n` 是定理 $n+a=n+b\\implies a=b$。你可以通过对 `n` 进行归纳来证明它，或者你可以从 `add_right_cancel` 推导出它。',
       '`add_left_cancel a b n` is the theorem that $n+a=n+b\\implies a=b$.\nYou can prove it by induction on `n` or you can deduce it from `add_right_cancel`.\n',
@@ -188,17 +188,17 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_left_cancel (a b n : ℕ) : n + a = n + b → a = b',
     quickChips: [
       nngChip(
-        nngText('repeat rw [add_comm n]', 'repeat rw [add_comm n]'),
+        nngText('重复 repeat rw [add_comm n]', 'repeat rw [add_comm n]'),
         'repeat rw [add_comm n]',
         'tactic',
       ),
-      nngChip(nngText('intro h', 'intro h'), 'intro h', 'tactic'),
+      nngChip(nngText('引入 intro h', 'intro h'), 'intro h', 'tactic'),
       nngChip(
-        nngText('apply add_right_cancel at h', 'apply add_right_cancel at h'),
+        nngText('应用 apply add_right_cancel at h', 'apply add_right_cancel at h'),
         'apply add_right_cancel at h',
         'tactic',
       ),
-      nngChip(nngText('exact h', 'exact h'), 'exact h', 'tactic'),
+      nngChip(nngText('精确 exact h', 'exact h'), 'exact h', 'tactic'),
     ],
   },
   {
@@ -208,7 +208,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     number: 3,
     theoremName: 'add_left_eq_self',
     theoremTab: '+',
-    title: nngText('add_left_eq_self', 'add_left_eq_self'),
+    title: nngText('左加等于自身', 'add_left_eq_self'),
     story: nngText(
       '`add_left_eq_self x y` 是 $x + y = y\\implies x=0$ 的定理名字。',
       '\n`add_left_eq_self x y` is the theorem that $x + y = y\\implies x=0.$\n',
@@ -228,7 +228,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
       'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  intro h\n  exact add_right_cancel x 0 y (by rw [h, zero_add]; rfl)\n',
     ),
     conclusion: nngText(
-      'Did you use induction on `y`?\nHere\'s a two-line proof of `add_left_eq_self` which uses `add_right_cancel`.\nIf you want to inspect it, you can go into "Raw code" mode by clicking `>_` in the top left\nand then just cut and paste the proof and move your cursor around it\nto see the hypotheses and goal at any given point\n(although you\'ll lose your own proof this way). Click `>_` to get\nback to "Typewriter" mode.\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
+      '你对 `y` 使用归纳法了吗？\n下面是用 `add_right_cancel` 证明 `add_left_eq_self` 的两行证明。\n如果你想查看它，可以点击左上角的 `>_` 进入“原始代码”模式，\n然后直接剪切粘贴这段证明并移动光标，\n就能随时查看假设和目标\n（不过这样会丢失你自己的证明）。点击 `>_` 可以\n回到“打字机”模式。\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
       'Did you use induction on `y`?\nHere\'s a two-line proof of `add_left_eq_self` which uses `add_right_cancel`.\nIf you want to inspect it, you can go into "Raw code" mode by clicking `>_` in the top left\nand then just cut and paste the proof and move your cursor around it\nto see the hypotheses and goal at any given point\n(although you\'ll lose your own proof this way). Click `>_` to get\nback to "Typewriter" mode.\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
     ),
     allowedTactics: [
@@ -287,10 +287,10 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom add_left_eq_self (x y : ℕ) : x + y = y → x = 0',
     quickChips: [
-      nngChip(nngText('intro h', 'intro h'), 'intro h', 'tactic'),
+      nngChip(nngText('引入 intro h', 'intro h'), 'intro h', 'tactic'),
       nngChip(
         nngText(
-          'exact add_right_cancel x 0 y (by rw [h, zero_add])',
+          '精确 exact add_right_cancel x 0 y (by rw [h, zero_add])',
           'exact add_right_cancel x 0 y (by rw [h, zero_add])',
         ),
         'exact add_right_cancel x 0 y (by rw [h, zero_add])',
@@ -305,7 +305,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     number: 4,
     theoremName: 'add_right_eq_self',
     theoremTab: '+',
-    title: nngText('add_right_eq_self', 'add_right_eq_self'),
+    title: nngText('右加等于自身', 'add_right_eq_self'),
     story: nngText(
       '`add_right_eq_self x y` 是 $x + y = x\\implies y=0$ 的定理。我想到了两种方法，等你解出来了我再提。',
       "`add_right_eq_self x y` is the theorem that $x + y = x\\implies y=0.$\nTwo ways to do it spring to mind; I'll mention them when you've solved it.\n",
@@ -386,9 +386,9 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_right_eq_self (x y : ℕ) : x + y = x → y = 0',
     preludeCorollaries: ['axiom succ_ne_zero {a : ℕ} : succ a ≠ 0'],
     quickChips: [
-      nngChip(nngText('rw [add_comm]', 'rw [add_comm]'), 'rw [add_comm]', 'tactic'),
+      nngChip(nngText('重写 rw [add_comm]', 'rw [add_comm]'), 'rw [add_comm]', 'tactic'),
       nngChip(
-        nngText('exact add_left_eq_self y x', 'exact add_left_eq_self y x'),
+        nngText('精确 exact add_left_eq_self y x', 'exact add_left_eq_self y x'),
         'exact add_left_eq_self y x',
         'tactic',
       ),
@@ -401,7 +401,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'add_right_eq_zero',
     theoremTab: 'Peano',
-    title: nngText('add_right_eq_zero', 'add_right_eq_zero'),
+    title: nngText('右加为零', 'add_right_eq_zero'),
     story: nngText(
       '在这一关中，让我们证明其中一个事实，而在下一关证明另一个。\n\n## 一种新的策略：`cases`\n\n`cases` 策略会将一个对象或假设分解为可能的创建方式。\n\n例如，有时你想分别处理 `b = 0` 和 `b = succ d` 这两种情况，但不需要与 `induction b with d hd` 一起来的归纳假设 `hd`。在这种情况下，你可以使用 `cases b with d`。制造一个数字有两种方式：它要么是零，要么是后继者。所以你最终会得到两个目标，一个是 `b = 0`，另一个是 `b = succ d`。\n\n另一个例子：如果你有一个假设 `h : False`，那么你就完成证明了，因为从 `False` 可以推出任何证明。这里 `cases h` 将证明目标，因为没有 *任何* 方法可以证明 `False`！所以你最终会没有目标，意味着你已经证明了一切。',
       "The next result we'll need in `≤` World is that if `a + b = 0` then `a = 0` and `b = 0`.\nLet's prove one of these facts in this level, and the other in the next.\n\n## A new tactic: `cases`\n\nThe `cases` tactic will split an object or hypothesis up into the possible ways\nthat it could have been created.\n\nFor example, sometimes you want to deal with the two cases `b = 0` and `b = succ d` separately,\nbut don't need the inductive hypothesis `hd` that comes with `induction b with d hd`.\nIn this situation you can use `cases b with d` instead. There are two ways to make\na number: it's either zero or a successor. So you will end up with two goals, one\nwith `b = 0` and one with `b = succ d`.\n\nAnother example: if you have a hypothesis `h : False` then you are done, because a false statement implies\nany statement. Here `cases h` will close the goal, because there are *no* ways to\nmake a proof of `False`! So you will end up with no goals, meaning you have proved everything.\n\n",
@@ -491,7 +491,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom add_right_eq_zero (a b : ℕ) : a + b = 0 → a = 0',
-    quickChips: [nngChip(nngText('cases', 'cases'), 'cases b with d', 'tactic')],
+    quickChips: [nngChip(nngText('分类讨论 cases', 'cases'), 'cases b with d', 'tactic')],
   },
   {
     slug: 'advaddition-6',
@@ -500,7 +500,7 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     number: 6,
     theoremName: 'add_left_eq_zero',
     theoremTab: '+',
-    title: nngText('add_left_eq_zero', 'add_left_eq_zero'),
+    title: nngText('左加为零', 'add_left_eq_zero'),
     story: nngText(
       '你可以模仿之前的证明来完成这个——或者你可以想出一种方法\n使用之前的证明。',
       'You can just mimic the previous proof to do this one -- or you can figure out a way\nof using it.\n',
@@ -580,9 +580,9 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom add_left_eq_zero (a b : ℕ) : a + b = 0 → b = 0',
     quickChips: [
-      nngChip(nngText('rw [add_comm]', 'rw [add_comm]'), 'rw [add_comm]', 'tactic'),
+      nngChip(nngText('重写 rw [add_comm]', 'rw [add_comm]'), 'rw [add_comm]', 'tactic'),
       nngChip(
-        nngText('exact add_right_eq_zero b a', 'exact add_right_eq_zero b a'),
+        nngText('精确 exact add_right_eq_zero b a', 'exact add_right_eq_zero b a'),
         'exact add_right_eq_zero b a',
         'tactic',
       ),

@@ -12,7 +12,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'mul_one',
     theoremTab: '*',
-    title: nngText('mul_one', 'mul_one'),
+    title: nngText('乘一律', 'mul_one'),
     story: nngText(
       '查看引理区中的新“*”标签，包含 `mul_zero` 和 `mul_succ`。\n目前这些是我们唯一知道的关于乘法的事实。\n让我们再证明九个。\n\n让我们从一个热身开始：这个不需要归纳，\n因为我们知道 `1` 是一个后继数。',
       '\n\nSee the new "*" tab in your lemmas, containing `mul_zero` and `mul_succ`.\nRight now these are the only facts we know about multiplication.\nLet\'s prove nine more.\n\nLet\'s start with a warm-up: no induction needed for this one,\nbecause we know `1` is a successor.\n',
@@ -79,8 +79,8 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     preludeTheorem: 'axiom mul_one (m : ℕ) : m * 1 = m',
     quickChips: [
-      nngChip(nngText('mul_zero', 'mul_zero'), 'rw [mul_zero]', 'lemma'),
-      nngChip(nngText('mul_succ', 'mul_succ'), 'rw [mul_succ]', 'lemma'),
+      nngChip(nngText('引理 mul_zero', 'mul_zero'), 'rw [mul_zero]', 'lemma'),
+      nngChip(nngText('引理 mul_succ', 'mul_succ'), 'rw [mul_succ]', 'lemma'),
     ],
   },
   {
@@ -90,7 +90,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'zero_mul',
     theoremTab: '',
-    title: nngText('zero_mul', 'zero_mul'),
+    title: nngText('零乘律', 'zero_mul'),
     story: nngText(
       '我们的第一个挑战是`mul_comm x y : x * y = y * x`，\n我们想通过归纳法来证明这一点。在证明0的目标下我们需要 `mul_zero` （我们有）和 `zero_mul` （我们没有），所以让我们从这里开始。',
       "\nOur first challenge is `mul_comm x y : x * y = y * x`,\nand we want to prove it by induction. The zero\ncase will need `mul_zero` (which we have)\nand `zero_mul` (which we don't), so let's\nstart with this.\n",
@@ -98,7 +98,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     goalPreview: 'm : ℕ\n⊢ 0 * m = 0',
     hints: [
       {
-        text: nngText('You should start with `induction`.', 'You should start with `induction`.'),
+        text: nngText('你应当从 `induction` 开始。', 'You should start with `induction`.'),
         hidden: true,
       },
     ],
@@ -130,7 +130,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
       {
         name: 'zero_mul',
         doc: nngText(
-          '`zero_mul m` is the proof that `0 * m = 0`.',
+          '`zero_mul m` 是 `0 * m = 0` 的证明。',
           '`zero_mul m` is the proof that `0 * m = 0`.',
         ),
       },
@@ -139,13 +139,13 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom zero_mul (m : ℕ) : 0 * m = 0',
     quickChips: [
       nngChip(
-        nngText('induction m with d hd', 'induction m with d hd'),
+        nngText('归纳 induction m with d hd', 'induction m with d hd'),
         'induction m with d hd',
         'tactic',
       ),
-      nngChip(nngText('· rw [mul_zero]', '· rw [mul_zero]'), '· rw [mul_zero]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
-      nngChip(nngText('· rw [mul_succ]', '· rw [mul_succ]'), '· rw [mul_succ]', 'tactic'),
+      nngChip(nngText('分支：rw [mul_zero]', '· rw [mul_zero]'), '· rw [mul_zero]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分支：rw [mul_succ]', '· rw [mul_succ]'), '· rw [mul_succ]', 'tactic'),
     ],
   },
   {
@@ -155,7 +155,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 3,
     theoremName: 'succ_mul',
     theoremTab: '*',
-    title: nngText('succ_mul', 'succ_mul'),
+    title: nngText('后继乘法律', 'succ_mul'),
     story: nngText(
       '同样，我们有 `mul_succ`，\n但我们需要 `succ_mul`（猜猜它是什么意思 —— 也许你已经掌握了 Lean 的命名范式）。\n\n加法世界中的最后一关会在这个关卡中帮助你。\n如果你忘记了它是什么，你可以通过点击房屋图标回到主界面，然后看一看。\n你不会因此失去任何进度。',
       "\nSimilarly we have `mul_succ`\nbut we're going to need `succ_mul` (guess what it says -- maybe you\nare getting the hang of Lean's naming conventions).\n\nThe last level from addition world might help you in this level.\nIf you can't remember what it is, you can go back to the\nhome screen by clicking the house icon and then taking a look.\nYou won't lose any progress.\n",
@@ -191,7 +191,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
       {
         name: 'succ_mul',
         doc: nngText(
-          '`succ_mul a b` is the proof that `succ a * b = a * b + b`.',
+          '`succ_mul a b` 是 `succ a * b = a * b + b` 的证明。',
           '`succ_mul a b` is the proof that `succ a * b = a * b + b`.',
         ),
       },
@@ -200,13 +200,13 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom succ_mul (a b : ℕ) : succ a * b = a * b + b',
     quickChips: [
       nngChip(
-        nngText('induction b with d hd', 'induction b with d hd'),
+        nngText('归纳 induction b with d hd', 'induction b with d hd'),
         'induction b with d hd',
         'tactic',
       ),
-      nngChip(nngText('· rw [mul_zero]', '· rw [mul_zero]'), '· rw [mul_zero]', 'tactic'),
-      nngChip(nngText('rw [mul_zero]', 'rw [mul_zero]'), 'rw [mul_zero]', 'tactic'),
-      nngChip(nngText('rw [add_zero]', 'rw [add_zero]'), 'rw [add_zero]', 'tactic'),
+      nngChip(nngText('分支：rw [mul_zero]', '· rw [mul_zero]'), '· rw [mul_zero]', 'tactic'),
+      nngChip(nngText('重写 rw [mul_zero]', 'rw [mul_zero]'), 'rw [mul_zero]', 'tactic'),
+      nngChip(nngText('重写 rw [add_zero]', 'rw [add_zero]'), 'rw [add_zero]', 'tactic'),
     ],
   },
   {
@@ -216,7 +216,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 4,
     theoremName: 'mul_comm',
     theoremTab: '*',
-    title: nngText('mul_comm', 'mul_comm'),
+    title: nngText('乘法交换律', 'mul_comm'),
     story: nngText(
       '乘法世界的第一个小 Boss 是 `mul_comm x y : x * y = y * x`。\n\n当你证明了这个定理后，我们将有一些“多余”的证明\n例如 `zero_mul`，它现在可以轻松地从 `mul_zero` 中推导出来。\n但无论如何我们都会保留这些证明，因为\n拥有适合工作的工具会很方便。',
       "\nThe first sub-boss of Multiplication World is `mul_comm x y : x * y = y * x`.\n\nWhen you've proved this theorem we will have \"spare\" proofs\nsuch as `zero_mul`, which is now easily deducible from `mul_zero`.\nBut we'll keep hold of these proofs anyway, because it's convenient\nto have exactly the right tool for a job.\n",
@@ -262,13 +262,13 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_comm (a b : ℕ) : a * b = b * a',
     quickChips: [
       nngChip(
-        nngText('induction b with d hd', 'induction b with d hd'),
+        nngText('归纳 induction b with d hd', 'induction b with d hd'),
         'induction b with d hd',
         'tactic',
       ),
-      nngChip(nngText('· rw [zero_mul]', '· rw [zero_mul]'), '· rw [zero_mul]', 'tactic'),
-      nngChip(nngText('rw [mul_zero]', 'rw [mul_zero]'), 'rw [mul_zero]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分支：rw [zero_mul]', '· rw [zero_mul]'), '· rw [zero_mul]', 'tactic'),
+      nngChip(nngText('重写 rw [mul_zero]', 'rw [mul_zero]'), 'rw [mul_zero]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -278,7 +278,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'one_mul',
     theoremTab: '*',
-    title: nngText('one_mul', 'one_mul'),
+    title: nngText('一乘律', 'one_mul'),
     story: nngText(
       '您可以至少通过三种方式证明 $1\\times m=m$。\n通过归纳法，或使用 `succ_mul`，或\n通过使用交换律。你认为哪个最快？',
       '\nYou can prove $1\\times m=m$ in at least three ways.\nEither by induction, or by using `succ_mul`, or\nby using commutativity. Which do you think is quickest?\n',
@@ -325,11 +325,11 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom one_mul (m : ℕ) : 1 * m = m',
     quickChips: [
       nngChip(
-        nngText('rw [mul_comm, mul_one]', 'rw [mul_comm, mul_one]'),
+        nngText('重写 rw [mul_comm, mul_one]', 'rw [mul_comm, mul_one]'),
         'rw [mul_comm, mul_one]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -339,7 +339,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 6,
     theoremName: 'two_mul',
     theoremTab: '*',
-    title: nngText('two_mul', 'two_mul'),
+    title: nngText('二倍展开', 'two_mul'),
     story: nngText(
       '这个关卡比你想象的更重要；在之后与一个大boss战斗时，它将帮助你。',
       '\nThis level is more important than you think; it plays\na useful role when battling a big boss later on.\n',
@@ -391,13 +391,13 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     quickChips: [
       nngChip(
         nngText(
-          'rw [two_eq_succ_one, succ_mul, one_mul]',
+          '重写 rw [two_eq_succ_one, succ_mul, one_mul]',
           'rw [two_eq_succ_one, succ_mul, one_mul]',
         ),
         'rw [two_eq_succ_one, succ_mul, one_mul]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -407,7 +407,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 7,
     theoremName: 'mul_add',
     theoremTab: '*',
-    title: nngText('mul_add', 'mul_add'),
+    title: nngText('乘法左分配律', 'mul_add'),
     story: nngText(
       '我们的下一个目标是“左右分配律”，意思是 $a(b+c)=ab+ac$ 和 $(b+c)a=ba+ca$。与其用这样稍显浮夸的名字，不如使用 Lean 中的证明名称，它们是描述性的。\n让我们从 `mul_add a b c` 开始，这是 `a * (b + c) = a * b + a * c` 的证明。注意左边包含一个乘法然后是一个加法。',
       '\nOur next goal is "left and right distributivity",\nmeaning $a(b+c)=ab+ac$ and $(b+c)a=ba+ca$. Rather than\nthese slightly pompous names, the name of the proofs\nin Lean are descriptive. Let\'s start with\n`mul_add a b c`, the proof of `a * (b + c) = a * b + a * c`.\nNote that the left hand side contains a multiplication\nand then an addition.\n',
@@ -465,7 +465,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
       {
         name: 'mul_add',
         doc: nngText(
-          'Multiplication distributes\nover addition on the left.',
+          '乘法对加法满足左分配律。',
           'Multiplication distributes\nover addition on the left.',
         ),
       },
@@ -474,19 +474,19 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_add (a b c : ℕ) : a * (b + c) = a * b + a * c',
     quickChips: [
       nngChip(
-        nngText('induction c with d hd', 'induction c with d hd'),
+        nngText('归纳 induction c with d hd', 'induction c with d hd'),
         'induction c with d hd',
         'tactic',
       ),
       nngChip(
-        nngText('rw [add_zero, mul_zero, add_zero]', 'rw [add_zero, mul_zero, add_zero]'),
+        nngText('重写 rw [add_zero, mul_zero, add_zero]', 'rw [add_zero, mul_zero, add_zero]'),
         'rw [add_zero, mul_zero, add_zero]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
         nngText(
-          'rw [add_succ, mul_succ, hd, mul_succ, add_assoc]',
+          '重写 rw [add_succ, mul_succ, hd, mul_succ, add_assoc]',
           'rw [add_succ, mul_succ, hd, mul_succ, add_assoc]',
         ),
         'rw [add_succ, mul_succ, hd, mul_succ, add_assoc]',
@@ -501,7 +501,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 8,
     theoremName: 'add_mul',
     theoremTab: '*',
-    title: nngText('add_mul', 'add_mul'),
+    title: nngText('乘法右分配律', 'add_mul'),
     story: nngText(
       '用归纳法证明 `add_mul` 也很麻烦，但有个小窍门可以避免这个问题。\n可以避免这个问题。你能发现吗？',
       "\n`add_mul` is just as fiddly to prove by induction; but there's a trick\nwhich avoids it. Can you spot it?\n",
@@ -554,16 +554,16 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_mul (a b c : ℕ) : (a + b) * c = a * c + b * c',
     quickChips: [
       nngChip(
-        nngText('rw [mul_comm, mul_add]', 'rw [mul_comm, mul_add]'),
+        nngText('重写 rw [mul_comm, mul_add]', 'rw [mul_comm, mul_add]'),
         'rw [mul_comm, mul_add]',
         'tactic',
       ),
       nngChip(
-        nngText('repeat rw [mul_comm c]', 'repeat rw [mul_comm c]'),
+        nngText('重复 repeat rw [mul_comm c]', 'repeat rw [mul_comm c]'),
         'repeat rw [mul_comm c]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -573,7 +573,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 9,
     theoremName: 'mul_assoc',
     theoremTab: '*',
-    title: nngText('mul_assoc', 'mul_assoc'),
+    title: nngText('乘法结合律', 'mul_assoc'),
     story: nngText(
       '我们现在有足够的工具去证明乘法服从结合律，\n乘法世界的boss关。祝你好运！',
       '\nWe now have enough to prove that multiplication is associative,\nthe boss level of multiplication world. Good luck!\n',
@@ -618,7 +618,7 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
       {
         name: 'mul_assoc',
         doc: nngText(
-          '`mul_assoc a b c` is a proof that `(a * b) * c = a * (b * c)`.',
+          '`mul_assoc a b c` 是 `(a * b) * c = a * (b * c)` 的证明。',
           '`mul_assoc a b c` is a proof that `(a * b) * c = a * (b * c)`.',
         ),
       },
@@ -627,17 +627,17 @@ export const NNG_MULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_assoc (a b c : ℕ) : (a * b) * c = a * (b * c)',
     quickChips: [
       nngChip(
-        nngText('induction c with d hd', 'induction c with d hd'),
+        nngText('归纳 induction c with d hd', 'induction c with d hd'),
         'induction c with d hd',
         'tactic',
       ),
       nngChip(
-        nngText('· rw [mul_zero, mul_zero, mul_zero]', '· rw [mul_zero, mul_zero, mul_zero]'),
+        nngText('分支：rw [mul_zero, mul_zero, mul_zero]', '· rw [mul_zero, mul_zero, mul_zero]'),
         '· rw [mul_zero, mul_zero, mul_zero]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
-      nngChip(nngText('· rw [mul_succ]', '· rw [mul_succ]'), '· rw [mul_succ]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分支：rw [mul_succ]', '· rw [mul_succ]'), '· rw [mul_succ]', 'tactic'),
     ],
   },
 ];

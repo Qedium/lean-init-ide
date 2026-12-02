@@ -22,7 +22,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          'The reason `{x} ≤ {x}` is because `{x} = {x} + 0`.\n  So you should start this proof with `use 0`.',
+          '`{x} ≤ {x}` 成立是因为 `{x} = {x} + 0`。\n  因此这个证明应从 `use 0` 开始。',
           'The reason `{x} ≤ {x}` is because `{x} = {x} + 0`.\n  So you should start this proof with `use 0`.',
         ),
         hidden: false,
@@ -99,7 +99,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [
       {
         name: 'le_refl',
-        doc: nngText('`le_refl x` is a proof of `x ≤ x`.', '`le_refl x` is a proof of `x ≤ x`.'),
+        doc: nngText('`le_refl x` 是 `x ≤ x` 的证明。', '`le_refl x` is a proof of `x ≤ x`.'),
       },
     ],
     unlocksDefinitions: [
@@ -113,7 +113,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       },
     ],
     preludeTheorem: 'axiom le_refl (x : ℕ) : x ≤ x',
-    quickChips: [nngChip(nngText('use', 'use'), 'use 0', 'tactic')],
+    quickChips: [nngChip(nngText('取 use', 'use'), 'use 0', 'tactic')],
   },
   {
     slug: 'le-2',
@@ -122,9 +122,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'zero_le',
     theoremTab: '≤',
-    title: nngText('0 ≤ x', '0 ≤ x'),
+    title: nngText('零小于等于 x', '0 ≤ x'),
     story: nngText(
-      '\nTo solve this level, you need to `use` something such that `x = 0 + _`.\n',
+      '\n要通关本关，你需要 `use` 一个满足 `x = 0 + _` 的值。\n',
       '\nTo solve this level, you need to `use` something such that `x = 0 + _`.\n',
     ),
     goalPreview: 'x : ℕ\n⊢ 0 ≤ x',
@@ -199,9 +199,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom zero_le (x : ℕ) : 0 ≤ x',
     quickChips: [
-      nngChip(nngText('use x', 'use x'), 'use x', 'tactic'),
-      nngChip(nngText('rw [zero_add]', 'rw [zero_add]'), 'rw [zero_add]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('取 use x', 'use x'), 'use x', 'tactic'),
+      nngChip(nngText('重写 rw [zero_add]', 'rw [zero_add]'), 'rw [zero_add]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -211,7 +211,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     number: 3,
     theoremName: 'le_succ_self',
     theoremTab: '+',
-    title: nngText('x ≤ succ x', 'x ≤ succ x'),
+    title: nngText('x 小于等于后继 x', 'x ≤ succ x'),
     story: nngText(
       '如果你使用错误的数字，你将卡在一个无法证明的目标中。\n你将在这里使用哪个数字？',
       "If you `use` the wrong number, you get stuck with a goal you can't prove.\nWhat number will you `use` here?",
@@ -298,13 +298,13 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom le_succ_self (x : ℕ) : x ≤ succ x',
     quickChips: [
-      nngChip(nngText('use 1', 'use 1'), 'use 1', 'tactic'),
+      nngChip(nngText('取 use 1', 'use 1'), 'use 1', 'tactic'),
       nngChip(
-        nngText('rw [succ_eq_add_one]', 'rw [succ_eq_add_one]'),
+        nngText('重写 rw [succ_eq_add_one]', 'rw [succ_eq_add_one]'),
         'rw [succ_eq_add_one]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -322,12 +322,12 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     goalPreview: 'x y z : ℕ\nhxy : x ≤ y\nhyz : y ≤ z\n⊢ x ≤ z',
     hints: [
       {
-        text: nngText('Start with `cases {hxy} with a ha`.', 'Start with `cases {hxy} with a ha`.'),
+        text: nngText('从 `cases {hxy} with a ha` 开始。', 'Start with `cases {hxy} with a ha`.'),
         hidden: false,
       },
       {
         text: nngText(
-          'Now `{ha}` is a proof that `{y} = {x} + {a}`, and `hxy` has vanished. Similarly, you can destruct\n  `{hyz}` into its parts with `cases {hyz} with b hb`.',
+          '现在 `{ha}` 是 `{y} = {x} + {a}` 的证明，而 `hxy` 已经消失。类似地，你可以用\n  `cases {hyz} with b hb` 把 `{hyz}` 拆成两部分。',
           'Now `{ha}` is a proof that `{y} = {x} + {a}`, and `hxy` has vanished. Similarly, you can destruct\n  `{hyz}` into its parts with `cases {hyz} with b hb`.',
         ),
         hidden: false,
@@ -413,7 +413,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       {
         name: 'le_trans',
         doc: nngText(
-          '`le_trans x y z` is a proof that if `x ≤ y` and `y ≤ z` then `x ≤ z`.\nMore precisely, it is a proof that `x ≤ y → (y ≤ z → x ≤ z)`. In words,\nIf $x \\le y$ then (pause) if $y \\le z$ then $x \\le z$.',
+          '`le_trans x y z` 是以下命题的证明：若 `x ≤ y` 且 `y ≤ z`，则 `x ≤ z`。\n更准确地说，它证明了 `x ≤ y → (y ≤ z → x ≤ z)`。用文字表述：\n如果 $x \\le y$，那么（停顿）如果 $y \\le z$，则 $x \\le z$。',
           '`le_trans x y z` is a proof that if `x ≤ y` and `y ≤ z` then `x ≤ z`.\nMore precisely, it is a proof that `x ≤ y → (y ≤ z → x ≤ z)`. In words,\nIf $x \\le y$ then (pause) if $y \\le z$ then $x \\le z$.',
         ),
       },
@@ -422,17 +422,17 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z',
     quickChips: [
       nngChip(
-        nngText('cases hxy with a ha', 'cases hxy with a ha'),
+        nngText('分类讨论 cases hxy with a ha', 'cases hxy with a ha'),
         'cases hxy with a ha',
         'tactic',
       ),
       nngChip(
-        nngText('cases hyz with b hb', 'cases hyz with b hb'),
+        nngText('分类讨论 cases hyz with b hb', 'cases hyz with b hb'),
         'cases hyz with b hb',
         'tactic',
       ),
-      nngChip(nngText('use a + b', 'use a + b'), 'use a + b', 'tactic'),
-      nngChip(nngText('rw [hb, ha]', 'rw [hb, ha]'), 'rw [hb, ha]', 'tactic'),
+      nngChip(nngText('取 use a + b', 'use a + b'), 'use a + b', 'tactic'),
+      nngChip(nngText('重写 rw [hb, ha]', 'rw [hb, ha]'), 'rw [hb, ha]', 'tactic'),
     ],
   },
   {
@@ -442,7 +442,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'le_zero',
     theoremTab: '+',
-    title: nngText('x ≤ 0 → x = 0', 'x ≤ 0 → x = 0'),
+    title: nngText('x 小于等于零则为零', 'x ≤ 0 → x = 0'),
     story: nngText(
       '没有小于零的数，这是 "直觉上显而易见的"、\n但是在高级加法世界要你需要证明这一点。',
       '\nIt\'s "intuitively obvious" that there are no numbers less than zero,\nbut to prove it you will need a result which you showed in advanced\naddition world.\n',
@@ -536,14 +536,18 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom le_zero (x : ℕ) (hx : x ≤ 0) : x = 0',
     quickChips: [
-      nngChip(nngText('cases hx with y hy', 'cases hx with y hy'), 'cases hx with y hy', 'tactic'),
-      nngChip(nngText('symm at hy', 'symm at hy'), 'symm at hy', 'tactic'),
       nngChip(
-        nngText('apply add_right_eq_zero at hy', 'apply add_right_eq_zero at hy'),
+        nngText('分类讨论 cases hx with y hy', 'cases hx with y hy'),
+        'cases hx with y hy',
+        'tactic',
+      ),
+      nngChip(nngText('对称 symm at hy', 'symm at hy'), 'symm at hy', 'tactic'),
+      nngChip(
+        nngText('应用 apply add_right_eq_zero at hy', 'apply add_right_eq_zero at hy'),
         'apply add_right_eq_zero at hy',
         'tactic',
       ),
-      nngChip(nngText('exact hy', 'exact hy'), 'exact hy', 'tactic'),
+      nngChip(nngText('精确 exact hy', 'exact hy'), 'exact hy', 'tactic'),
     ],
   },
   {
@@ -644,18 +648,18 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y',
     quickChips: [
       nngChip(
-        nngText('cases hxy with a ha', 'cases hxy with a ha'),
+        nngText('分类讨论 cases hxy with a ha', 'cases hxy with a ha'),
         'cases hxy with a ha',
         'tactic',
       ),
       nngChip(
-        nngText('cases hyx with b hb', 'cases hyx with b hb'),
+        nngText('分类讨论 cases hyx with b hb', 'cases hyx with b hb'),
         'cases hyx with b hb',
         'tactic',
       ),
-      nngChip(nngText('rw [ha]', 'rw [ha]'), 'rw [ha]', 'tactic'),
+      nngChip(nngText('重写 rw [ha]', 'rw [ha]'), 'rw [ha]', 'tactic'),
       nngChip(
-        nngText('rw [ha, add_assoc] at hb', 'rw [ha, add_assoc] at hb'),
+        nngText('重写 rw [ha, add_assoc] at hb', 'rw [ha, add_assoc] at hb'),
         'rw [ha, add_assoc] at hb',
         'tactic',
       ),
@@ -677,7 +681,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          "We don't know whether to go left or right yet. So start with `cases {h} with hx hy`.",
+          '我们还不知道应该选左边还是右边。因此从 `cases {h} with hx hy` 开始。',
           "We don't know whether to go left or right yet. So start with `cases {h} with hx hy`.",
         ),
         hidden: false,
@@ -790,8 +794,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('left', 'left'), 'left', 'tactic'),
-      nngChip(nngText('right', 'right'), 'right', 'tactic'),
+      nngChip(nngText('取左支 left', 'left'), 'left', 'tactic'),
+      nngChip(nngText('取右支 right', 'right'), 'right', 'tactic'),
     ],
   },
   {
@@ -810,19 +814,22 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          'Start with `induction {y} with d hd`.',
+          '从 `induction {y} with d hd` 开始。',
           'Start with `induction {y} with d hd`.',
         ),
         hidden: true,
       },
       {
-        text: nngText('Try `cases {hd} with h1 h2`.', 'Try `cases {hd} with h1 h2`.'),
+        text: nngText('尝试 `cases {hd} with h1 h2`。', 'Try `cases {hd} with h1 h2`.'),
         hidden: true,
       },
-      { text: nngText('Now `cases {h2} with e he`.', 'Now `cases {h2} with e he`.'), hidden: true },
+      {
+        text: nngText('现在 `cases {h2} with e he`。', 'Now `cases {h2} with e he`.'),
+        hidden: true,
+      },
       {
         text: nngText(
-          "You still don't know which way to go, so do `cases {e} with a`.",
+          '你仍然不知道该往哪边走，因此执行 `cases {e} with a`。',
           "You still don't know which way to go, so do `cases {e} with a`.",
         ),
         hidden: true,
@@ -915,14 +922,14 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom le_total (x y : ℕ) : x ≤ y ∨ y ≤ x',
     quickChips: [
       nngChip(
-        nngText('induction y with d hd', 'induction y with d hd'),
+        nngText('归纳 induction y with d hd', 'induction y with d hd'),
         'induction y with d hd',
         'tactic',
       ),
-      nngChip(nngText('right', 'right'), 'right', 'tactic'),
-      nngChip(nngText('exact zero_le x', 'exact zero_le x'), 'exact zero_le x', 'tactic'),
+      nngChip(nngText('取右支 right', 'right'), 'right', 'tactic'),
+      nngChip(nngText('精确 exact zero_le x', 'exact zero_le x'), 'exact zero_le x', 'tactic'),
       nngChip(
-        nngText('cases hd with h1 h2', 'cases hd with h1 h2'),
+        nngText('分类讨论 cases hd with h1 h2', 'cases hd with h1 h2'),
         'cases hd with h1 h2',
         'tactic',
       ),
@@ -935,7 +942,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     number: 9,
     theoremName: 'le_of_succ_le_succ',
     theoremTab: '≤',
-    title: nngText('succ x ≤ succ y → x ≤ y', 'succ x ≤ succ y → x ≤ y'),
+    title: nngText('后继保持小于等于', 'succ x ≤ succ y → x ≤ y'),
     story: nngText(
       '我们已经证明 `x ≤ 0` 蕴涵 `x = 0`。\n在这个世界的最后两关将证明哪些数字是 `≤ 1` 和 `≤ 2` 的。\n这个引理对证明它们将是有帮助的。',
       "\nWe've proved that `x ≤ 0` implies `x = 0`. The last two levels\nin this world will prove which numbers are `≤ 1` and `≤ 2`.\nThis lemma will be helpful for them.\n",
@@ -1029,15 +1036,19 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y',
     quickChips: [
-      nngChip(nngText('cases hx with d hd', 'cases hx with d hd'), 'cases hx with d hd', 'tactic'),
-      nngChip(nngText('use d', 'use d'), 'use d', 'tactic'),
       nngChip(
-        nngText('rw [succ_add] at hd', 'rw [succ_add] at hd'),
+        nngText('分类讨论 cases hx with d hd', 'cases hx with d hd'),
+        'cases hx with d hd',
+        'tactic',
+      ),
+      nngChip(nngText('取 use d', 'use d'), 'use d', 'tactic'),
+      nngChip(
+        nngText('重写 rw [succ_add] at hd', 'rw [succ_add] at hd'),
         'rw [succ_add] at hd',
         'tactic',
       ),
       nngChip(
-        nngText('apply succ_inj at hd', 'apply succ_inj at hd'),
+        nngText('应用 apply succ_inj at hd', 'apply succ_inj at hd'),
         'apply succ_inj at hd',
         'tactic',
       ),
@@ -1050,7 +1061,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     number: 10,
     theoremName: 'le_one',
     theoremTab: '≤',
-    title: nngText('x≤1', 'x ≤ 1'),
+    title: nngText('x 小于等于 1', 'x ≤ 1'),
     story: nngText(
       '我们已经看到了 `le_zero`，这是如果 `x ≤ 0` 那么 `x = 0` 的证明。\n现在我们将证明如果 `x ≤ 1` 那么 `x = 0` 或 `x = 1`。',
       "\nWe've seen `le_zero`, the proof that if `x ≤ 0` then `x = 0`.\nNow we'll prove that if `x ≤ 1` then `x = 0` or `x = 1`.\n",
@@ -1070,7 +1081,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1 := by\n  cases x with y\n  left\n  rfl\n  rw [one_eq_succ_zero] at hx ⊢\n  apply le_of_succ_le_succ at hx\n  apply le_zero at hx\n  rw [hx]\n  right\n  rfl\n',
     ),
     conclusion: nngText(
-      "\nHere's my proof:\n```\ncases x with y\nleft\nrfl\nrw [one_eq_succ_zero] at hx ⊢\napply le_of_succ_le_succ at hx\napply le_zero at hx\nrw [hx]\nright\nrfl\n```\n\nThe `⊢` in `at hx ⊢` stands for the goal, so that line rewrites\nin `hx` and in the goal at the same time. Type `⊢` with `\\|-`.\n\nIf you solved this level then you should be fine with the next level!\n",
+      '\n这是我的证明：\n```\ncases x with y\nleft\nrfl\nrw [one_eq_succ_zero] at hx ⊢\napply le_of_succ_le_succ at hx\napply le_zero at hx\nrw [hx]\nright\nrfl\n```\n\n`at hx ⊢` 中的 `⊢` 表示目标，因此这一行会同时\n改写 `hx` 和目标。用 `\\|-` 输入 `⊢`。\n\n如果你通过了本关，那么下一关也应该没问题！\n',
       "\nHere's my proof:\n```\ncases x with y\nleft\nrfl\nrw [one_eq_succ_zero] at hx ⊢\napply le_of_succ_le_succ at hx\napply le_zero at hx\nrw [hx]\nright\nrfl\n```\n\nThe `⊢` in `at hx ⊢` stands for the goal, so that line rewrites\nin `hx` and in the goal at the same time. Type `⊢` with `\\|-`.\n\nIf you solved this level then you should be fine with the next level!\n",
     ),
     allowedTactics: [
@@ -1145,11 +1156,11 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1',
     quickChips: [
-      nngChip(nngText('cases x with y', 'cases x with y'), 'cases x with y', 'tactic'),
-      nngChip(nngText('left', 'left'), 'left', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分类讨论 cases x with y', 'cases x with y'), 'cases x with y', 'tactic'),
+      nngChip(nngText('取左支 left', 'left'), 'left', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
-        nngText('rw [one_eq_succ_zero] at hx ⊢', 'rw [one_eq_succ_zero] at hx ⊢'),
+        nngText('重写 rw [one_eq_succ_zero] at hx ⊢', 'rw [one_eq_succ_zero] at hx ⊢'),
         'rw [one_eq_succ_zero] at hx ⊢',
         'tactic',
       ),
@@ -1162,7 +1173,7 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     number: 11,
     theoremName: 'le_two',
     theoremTab: '012',
-    title: nngText('le_two', 'le_two'),
+    title: nngText('小于等于二', 'le_two'),
     story: nngText(
       '我们需要这个引理来证明二是质数！\n\n你需要知道 `∨` 是右结合的。这意味着 `x = 0 ∨ x = 1 ∨ x = 2` 实际上意味着 `x = 0 ∨ (x = 1 ∨ x = 2)`。这会影响 `left` 和 `right` 的工作方式。',
       "\nWe'll need this lemma to prove that two is prime!\n\nYou'll need to know that `∨` is right associative. This means that\n`x = 0 ∨ x = 1 ∨ x = 2` actually means `x = 0 ∨ (x = 1 ∨ x = 2)`.\nThis affects how `left` and `right` work.\n",
@@ -1258,10 +1269,10 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2',
     quickChips: [
-      nngChip(nngText('cases x with y', 'cases x with y'), 'cases x with y', 'tactic'),
-      nngChip(nngText('left', 'left'), 'left', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
-      nngChip(nngText('cases y with z', 'cases y with z'), 'cases y with z', 'tactic'),
+      nngChip(nngText('分类讨论 cases x with y', 'cases x with y'), 'cases x with y', 'tactic'),
+      nngChip(nngText('取左支 left', 'left'), 'left', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分类讨论 cases y with z', 'cases y with z'), 'cases y with z', 'tactic'),
     ],
   },
 ];

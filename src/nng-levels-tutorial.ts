@@ -14,7 +14,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     theoremTab: '012',
     title: nngText('rfl策略', 'The rfl tactic'),
     story: nngText(
-      '\n# Read this first\n\nEach level in this game involves proving a mathematical theorem (the "Goal").\nThe goal will be a statement about *numbers*. Some numbers in this game have known values.\nThose numbers have names like $37$. Other numbers will be secret. They\'re called things\nlike $x$ and $q$. We know $x$ is a number, we just don\'t know which one.\n\nIn this first level we\'re going to prove the theorem that $37x + q = 37x + q$.\nYou can see `x q : ℕ` in the *Objects* below, which means that `x` and `q`\nare numbers.\n\nWe solve goals in Lean using *Tactics*, and the first tactic we\'re\ngoing to learn is called `rfl`, which proves all theorems of the form $X = X$.\nThe name is short for "reflexivity".\n\nProve that $37x+q=37x+q$ by executing the `rfl` tactic.\n',
+      '\n# 先读这里\n\n本游戏的每一关都要证明一个数学定理（即“目标”）。\n目标会是关于*数字*的陈述。游戏中的一些数字有已知的值，\n它们有像 $37$ 这样的名字。另一些数字则是未知的，\n叫作 $x$、$q$ 之类。我们知道 $x$ 是数字，但不知道具体是哪一个。\n\n在第一关，我们要证明定理 $37x + q = 37x + q$。\n你可以在下方的*对象*中看到 `x q : ℕ`，这表示 `x` 与 `q`\n都是数字。\n\n在 Lean 中，我们用*策略*（tactic）来解目标，第一个要学的策略\n叫 `rfl`，它能证明所有形如 $X = X$ 的定理。\n这个名字是“reflexivity”（自反性）的缩写。\n\n请执行 `rfl` 策略，证明 $37x+q=37x+q$。\n',
       '\n# Read this first\n\nEach level in this game involves proving a mathematical theorem (the "Goal").\nThe goal will be a statement about *numbers*. Some numbers in this game have known values.\nThose numbers have names like $37$. Other numbers will be secret. They\'re called things\nlike $x$ and $q$. We know $x$ is a number, we just don\'t know which one.\n\nIn this first level we\'re going to prove the theorem that $37x + q = 37x + q$.\nYou can see `x q : ℕ` in the *Objects* below, which means that `x` and `q`\nare numbers.\n\nWe solve goals in Lean using *Tactics*, and the first tactic we\'re\ngoing to learn is called `rfl`, which proves all theorems of the form $X = X$.\nThe name is short for "reflexivity".\n\nProve that $37x+q=37x+q$ by executing the `rfl` tactic.\n',
     ),
     goalPreview: 'x q : ℕ\n⊢ 37 * x + q = 37 * x + q',
@@ -55,7 +55,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic')],
+    quickChips: [nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic')],
   },
   {
     slug: 'tutorial-2',
@@ -66,7 +66,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     theoremTab: '012',
     title: nngText('rw 策略', 'the rw tactic'),
     story: nngText(
-      '\nIn this level the *goal* is $2y=2(x+7)$ but to help us we\nhave an *assumption* `h` saying that $y = x + 7$. Check that you can see `h` in\nyour list of assumptions. Lean thinks of `h` as being a secret proof of the\nassumption, rather like `x` is a secret number.\n\nBefore we can use `rfl`, we have to "substitute in for $y$".\nWe do this in Lean by *rewriting* the goal with `h`,\nusing the `rw` tactic. The name is short for "rewrite".\n',
+      '\n本关的*目标*是 $2y=2(x+7)$，但为了帮助我们，\n有一个*假设* `h` 说明 $y = x + 7$。确认你能在假设列表中看到 `h`。\nLean 把 `h` 看作该假设的一个秘密证明，就像 `x` 是一个秘密数字一样。\n\n在使用 `rfl` 之前，我们必须“把 $y$ 代换进去”。\n在 Lean 中，我们通过用 `h` *重写*目标来做到这一点，\n使用的就是 `rw` 策略。这个名字是“rewrite”（重写）的缩写。\n',
       '\nIn this level the *goal* is $2y=2(x+7)$ but to help us we\nhave an *assumption* `h` saying that $y = x + 7$. Check that you can see `h` in\nyour list of assumptions. Lean thinks of `h` as being a secret proof of the\nassumption, rather like `x` is a secret number.\n\nBefore we can use `rfl`, we have to "substitute in for $y$".\nWe do this in Lean by *rewriting* the goal with `h`,\nusing the `rw` tactic. The name is short for "rewrite".\n',
     ),
     goalPreview: 'x y : ℕ\nh : y = x + 7\n⊢ 2 * y = 2 * (x + 7)',
@@ -129,7 +129,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('rw', 'rw'), 'rw [h]', 'tactic')],
+    quickChips: [nngChip(nngText('重写 rw', 'rw'), 'rw [h]', 'tactic')],
   },
   {
     slug: 'tutorial-3',
@@ -140,7 +140,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     theoremTab: '012',
     title: nngText('数字', 'Numbers'),
     story: nngText(
-      '\n## The birth of number.\n\nNumbers in Lean are defined by two rules.\n\n* `0` is a number.\n* If `n` is a number, then the *successor* `succ n` of `n` is a number.\n\nThe successor of `n` means the number after `n`. Let\'s learn to\ncount, and name a few small numbers.\n\n## Counting to four.\n\n`0` is a number, so `succ 0` is a number. Let\'s call this new number `1`.\nSimilarly let\'s define `2 = succ 1`, `3 = succ 2` and `4 = succ 3`.\nThis gives us plenty of numbers to be getting along with.\n\nThe *proof* that `2 = succ 1` is called `two_eq_succ_one`.\nCheck out the "012" tab under "Theorems" on the right\nfor this and other proofs.\n\nLet\'s prove that $2$ is the number after the number after zero.\n',
+      '\n## 数字的诞生\n\nLean 中的数字由两条规则定义。\n\n* `0` 是数字。\n* 如果 `n` 是数字，那么 `n` 的*后继数* `succ n` 也是数字。\n\n`n` 的后继数就是 `n` 后面的那个数。让我们学习\n数数，并给几个小数字命名。\n\n## 数到四\n\n`0` 是数字，所以 `succ 0` 是数字。我们把这个新数字叫作 `1`。\n类似地，定义 `2 = succ 1`、`3 = succ 2`、`4 = succ 3`。\n这样我们就有了足够多的数字可以使用。\n\n`2 = succ 1` 的*证明*叫作 `two_eq_succ_one`。\n可以在右侧“定理”下的“012”标签页中\n查看它以及其他证明。\n\n让我们证明 $2$ 是零之后再之后的那个数字。\n',
       '\n## The birth of number.\n\nNumbers in Lean are defined by two rules.\n\n* `0` is a number.\n* If `n` is a number, then the *successor* `succ n` of `n` is a number.\n\nThe successor of `n` means the number after `n`. Let\'s learn to\ncount, and name a few small numbers.\n\n## Counting to four.\n\n`0` is a number, so `succ 0` is a number. Let\'s call this new number `1`.\nSimilarly let\'s define `2 = succ 1`, `3 = succ 2` and `4 = succ 3`.\nThis gives us plenty of numbers to be getting along with.\n\nThe *proof* that `2 = succ 1` is called `two_eq_succ_one`.\nCheck out the "012" tab under "Theorems" on the right\nfor this and other proofs.\n\nLet\'s prove that $2$ is the number after the number after zero.\n',
     ),
     goalPreview: '⊢ 2 = succ (succ 0)',
@@ -227,11 +227,19 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       },
     ],
     quickChips: [
-      nngChip(nngText('one_eq_succ_zero', 'one_eq_succ_zero'), 'rw [one_eq_succ_zero]', 'lemma'),
-      nngChip(nngText('two_eq_succ_one', 'two_eq_succ_one'), 'rw [two_eq_succ_one]', 'lemma'),
-      nngChip(nngText('three_eq_succ_two', 'three_eq_succ_two'), 'rw [three_eq_succ_two]', 'lemma'),
       nngChip(
-        nngText('four_eq_succ_three', 'four_eq_succ_three'),
+        nngText('引理 one_eq_succ_zero', 'one_eq_succ_zero'),
+        'rw [one_eq_succ_zero]',
+        'lemma',
+      ),
+      nngChip(nngText('引理 two_eq_succ_one', 'two_eq_succ_one'), 'rw [two_eq_succ_one]', 'lemma'),
+      nngChip(
+        nngText('引理 three_eq_succ_two', 'three_eq_succ_two'),
+        'rw [three_eq_succ_two]',
+        'lemma',
+      ),
+      nngChip(
+        nngText('引理 four_eq_succ_three', 'four_eq_succ_three'),
         'rw [four_eq_succ_three]',
         'lemma',
       ),
@@ -296,16 +304,16 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     quickChips: [
       nngChip(
-        nngText('rw [← one_eq_succ_zero]', 'rw [← one_eq_succ_zero]'),
+        nngText('重写 rw [← one_eq_succ_zero]', 'rw [← one_eq_succ_zero]'),
         'rw [← one_eq_succ_zero]',
         'tactic',
       ),
       nngChip(
-        nngText('rw [← two_eq_succ_one]', 'rw [← two_eq_succ_one]'),
+        nngText('重写 rw [← two_eq_succ_one]', 'rw [← two_eq_succ_one]'),
         'rw [← two_eq_succ_one]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -360,7 +368,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       {
         name: 'add_zero',
         doc: nngText(
-          '`add_zero a` is a proof that `a + 0 = a`.',
+          '`add_zero a` 是 `a + 0 = a` 的证明。',
           '`add_zero a` is a proof that `a + 0 = a`.',
         ),
       },
@@ -375,7 +383,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
         ),
       },
     ],
-    quickChips: [nngChip(nngText('add_zero', 'add_zero'), 'rw [add_zero]', 'lemma')],
+    quickChips: [nngChip(nngText('引理 add_zero', 'add_zero'), 'rw [add_zero]', 'lemma')],
   },
   {
     slug: 'tutorial-6',
@@ -422,9 +430,9 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('rw [add_zero c]', 'rw [add_zero c]'), 'rw [add_zero c]', 'tactic'),
-      nngChip(nngText('rw [add_zero]', 'rw [add_zero]'), 'rw [add_zero]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('重写 rw [add_zero c]', 'rw [add_zero c]'), 'rw [add_zero c]', 'tactic'),
+      nngChip(nngText('重写 rw [add_zero]', 'rw [add_zero]'), 'rw [add_zero]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -434,7 +442,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     number: 7,
     theoremName: 'succ_eq_add_one',
     theoremTab: '012',
-    title: nngText('add_succ', 'add_succ'),
+    title: nngText('后继加法', 'add_succ'),
     story: nngText(
       'Lean 中的每个数字要么是 $0$ 要么是后继数。我们已经知道如何加 $0$，\n我们还需要弄清楚如何添加后继数。假设我们已经知道\n`37 + d = q`。 `37 + succ d` 的答案应该是什么？\n`succ d` 比 `d` 大1，因此 `37 + succ d` 应该是 `succ q`，\n也就是比 `q` 大1。更一般地说，`x + succ d` 应该\n为 `succ (x + d)`。让我们将其添加为定理。\n\n* `add_succ x d : x + succ d = succ (x + d)`\n\n如果您在证明目标中看到 `... + succ ...`，那么用 `rw [add_succ]` 改写\n通常是个好主意。\n\n现在让我们证明 `succ n = n + 1`。弄清楚如何引入 `+ succ` \n，然后再 `rw [add_succ]`。在右侧“定理”下的 `+`（加法）和\n `012`（数字）选项卡里\n看看你可以用哪些证明重写目标。\n\n在 Lean 中，每个数字要么是 $0$，要么是某个数字的后继数。我们已经掌握了如何加上 $0$，下一步需要明白如何加上后继数。设想我们已经知道 `37 + d = q`。那么 `37 + succ d` 应该是什么呢？由于 `succ d` 比 `d` 多 $1$，所以 `37 + succ d` 应该等于 `succ q`，也就是 `q` 加 $1$。更一般地，`x + succ d` 应等于 `succ (x + d)`。我们把这个规则加为一个引理：\n\n- `add_succ x d : x + succ d = succ (x + d)`\n\n当你在证明目标中遇到 `... + succ ...` 形式时，使用 `rw [add_succ]` 来重写通常是一个好策略。\n\n现在，让我们来证明 `succ n = n + 1`。思考如何先引入 `+ succ` 形式，然后再应用 `rw [add_succ]` 策略。请在右侧“定理”部分的 `+`（代表加法）和 `012`（代表数字）标签页中查找可以用来重写目标的定理。',
       "\nEvery number in Lean is either $0$ or a successor. We know how to add $0$,\nbut we need to figure out how to add successors. Let's say we already know\nthat `37 + d = q`. What should the answer to `37 + succ d` be? Well,\n`succ d` is one bigger than `d`, so `37 + succ d` should be `succ q`,\nthe number one bigger than `q`. More generally `x + succ d` should\nbe `succ (x + d)`. Let's add this as a lemma.\n\n* `add_succ x d : x + succ d = succ (x + d)`\n\nIf you ever see `... + succ ...` in your goal, `rw [add_succ]` is\nnormally a good idea.\n\nLet's now prove that `succ n = n + 1`. Figure out how to get `+ succ` into\nthe picture, and then `rw [add_succ]`. Switch between the `+` (addition) and\n`012` (numerals) tabs under \"Theorems\" on the right to\nsee which proofs you can rewrite.\n",
@@ -493,7 +501,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom succ_eq_add_one (n : ℕ) : succ n = n + 1',
-    quickChips: [nngChip(nngText('add_succ', 'add_succ'), 'rw [add_succ]', 'lemma')],
+    quickChips: [nngChip(nngText('引理 add_succ', 'add_succ'), 'rw [add_succ]', 'lemma')],
   },
   {
     slug: 'tutorial-8',
@@ -502,7 +510,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     number: 8,
     theoremName: 'tutorial_8',
     theoremTab: '012',
-    title: nngText('2+2=4', '2+2=4'),
+    title: nngText('二加二等于四', '2+2=4'),
     story: nngText(
       '祝你好运！\n\n最后一个提示。如果 `h : X = Y`，那么 `rw [h]` 会将 *所有* 的 `X` 替换为 `Y`。如果你只想替换其中一个，比如第 3 个，那么请使用 `nth_rewrite 3 [h]`。',
       ' Good luck!\n\n  One last hint. If `h : X = Y` then `rw [h]` will change *all* `X`s into `Y`s.\n  If you only want to change one of them, say the 3rd one, then use\n  `nth_rewrite 3 [h]`.\n',
@@ -534,7 +542,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
       'theorem tutorial_8 : (2 : ℕ) + 2 = 4 := by\n  rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]\n  rfl\n',
     ),
     conclusion: nngText(
-      '\nHere is an example proof of 2+2=4 showing off various techniques.\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- only change the second `2` to `succ 1`.\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- two rewrites at once\nrw [← three_eq_succ_two] -- change `succ 2` to `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\nOptional extra: you can run this proof yourself. Switch the game into "Raw code" mode by clicking\non the `>_` button in the top left. You can now see your proof\nwritten as several lines of code. Move your cursor between lines to see\nthe goal state at any point. Now cut and paste your code elsewhere if you\nwant to save it, and paste the above proof in instead. Move your cursor\naround to investigate. When you\'ve finished, use the `>_` menu again to\nmove back into "Typewriter" mode.\n\nYou have finished tutorial world!\nClick "Home" to go back to the\noverworld, and select Addition World, where you will learn\nabout the `induction` tactic.\n',
+      '\n下面是一个展示多种技巧的 2+2=4 证明示例。\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- 只把第二个 `2` 改成 `succ 1`。\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- 一次完成两次重写\nrw [← three_eq_succ_two] -- 把 `succ 2` 改成 `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\n可选加练：你可以亲自运行这段证明。点击左上角的 `>_` 按钮，把游戏切换到\n“原始代码”模式。现在你可以看到自己的证明被写成多行代码。\n在各行之间移动光标，就能查看任意位置的目标状态。如果你想保存，\n可以把代码剪切粘贴到别处，再粘贴上面的证明。移动光标\n四处查看。完成后，再次使用 `>_` 菜单回到“打字机”模式。\n\n你已经完成了教程世界！\n点击“主页”返回\n主世界，选择加法世界，在那里你将学习\n`induction` 策略。\n',
       '\nHere is an example proof of 2+2=4 showing off various techniques.\n\n```lean\nnth_rewrite 2 [two_eq_succ_one] -- only change the second `2` to `succ 1`.\nrw [add_succ]\nrw [one_eq_succ_zero]\nrw [add_succ, add_zero] -- two rewrites at once\nrw [← three_eq_succ_two] -- change `succ 2` to `3`\nrw [← four_eq_succ_three]\nrfl\n```\n\nOptional extra: you can run this proof yourself. Switch the game into "Raw code" mode by clicking\non the `>_` button in the top left. You can now see your proof\nwritten as several lines of code. Move your cursor between lines to see\nthe goal state at any point. Now cut and paste your code elsewhere if you\nwant to save it, and paste the above proof in instead. Move your cursor\naround to investigate. When you\'ve finished, use the `>_` menu again to\nmove back into "Typewriter" mode.\n\nYou have finished tutorial world!\nClick "Home" to go back to the\noverworld, and select Addition World, where you will learn\nabout the `induction` tactic.\n',
     ),
     allowedTactics: ['rfl', 'rw', 'repeat', 'nth_rewrite', 'rw_rev'],
@@ -545,7 +553,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     quickChips: [
       nngChip(
         nngText(
-          'rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]',
+          '重写 rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]',
           'rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]',
         ),
         'rw [four_eq_succ_three, three_eq_succ_two, two_eq_succ_one, one_eq_succ_zero, add_succ, add_succ, add_zero]',
