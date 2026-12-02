@@ -92,6 +92,21 @@ breaks the wasm loading chain, so it is treated as a critical path.
 CI automatically classifies changes (docs-only, workflow-only, unit-test-only, incremental lessons,
 UI-only, full runtime, etc.) and documents the required checks in [CI](CI.en.md).
 
+### Game level Lean verification
+
+The Set Theory and Logic game data modules live in
+[`src/games-set-theory.ts`](../src/games-set-theory.ts) and
+[`src/games-logic.ts`](../src/games-logic.ts). In addition to the regular unit tests, verify every
+level with the real Lean 4.36.0 kernel:
+
+```bash
+LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.mjs
+```
+
+The script compiles both Chinese and English variants of each level's `starter` (allowing `sorry`)
+and `solution` (no errors, warnings or `sorry`). Use `--json=<path>` for a machine-readable report,
+and `--game=` / `--world=` to narrow the scope.
+
 ## Contribution conventions
 
 - Read the hard constraints and module boundaries in [AGENTS.md](../AGENTS.md) before changing code; asset
