@@ -13,7 +13,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'mul_le_mul_right',
     theoremTab: '*',
-    title: nngText('mul_le_mul_right', 'mul_le_mul_right'),
+    title: nngText('乘法保持不等式（右）', 'mul_le_mul_right'),
     story: nngText(
       '让我们用一个简单的问题来热热身，即使 `t = 0` 也可以。',
       "Let's warm up with an easy one, which works even if `t = 0`.",
@@ -110,10 +110,14 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom mul_le_mul_right (a b t : ℕ) (h : a ≤ b) : a * t ≤ b * t',
     quickChips: [
-      nngChip(nngText('cases h with d hd', 'cases h with d hd'), 'cases h with d hd', 'tactic'),
-      nngChip(nngText('use d * t', 'use d * t'), 'use d * t', 'tactic'),
-      nngChip(nngText('rw [hd, add_mul]', 'rw [hd, add_mul]'), 'rw [hd, add_mul]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(
+        nngText('分类讨论 cases h with d hd', 'cases h with d hd'),
+        'cases h with d hd',
+        'tactic',
+      ),
+      nngChip(nngText('取 use d * t', 'use d * t'), 'use d * t', 'tactic'),
+      nngChip(nngText('重写 rw [hd, add_mul]', 'rw [hd, add_mul]'), 'rw [hd, add_mul]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -123,7 +127,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'mul_left_ne_zero',
     theoremTab: '*',
-    title: nngText('mul_left_ne_zero', 'mul_left_ne_zero'),
+    title: nngText('左因子非零', 'mul_left_ne_zero'),
     story: nngText(
       '如果你已经完成了算法世界，那么你可以在这里使用 `contrapose` 策略。\n如果没有，那么我会指导你使用一种手动方法。',
       "If you have completed Algorithm World then you can use the `contrapose` tactic\nhere. If not then I'll talk you through a manual approach.",
@@ -234,10 +238,14 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom mul_left_ne_zero (a b : ℕ) (h : a * b ≠ 0) : b ≠ 0',
     quickChips: [
-      nngChip(nngText('intro hb', 'intro hb'), 'intro hb', 'tactic'),
-      nngChip(nngText('apply h', 'apply h'), 'apply h', 'tactic'),
-      nngChip(nngText('rw [hb, mul_zero]', 'rw [hb, mul_zero]'), 'rw [hb, mul_zero]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('引入 intro hb', 'intro hb'), 'intro hb', 'tactic'),
+      nngChip(nngText('应用 apply h', 'apply h'), 'apply h', 'tactic'),
+      nngChip(
+        nngText('重写 rw [hb, mul_zero]', 'rw [hb, mul_zero]'),
+        'rw [hb, mul_zero]',
+        'tactic',
+      ),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -247,9 +255,9 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 3,
     theoremName: 'eq_succ_of_ne_zero',
     theoremTab: '≤',
-    title: nngText('eq_succ_of_ne_zero', 'eq_succ_of_ne_zero'),
+    title: nngText('非零即为后继', 'eq_succ_of_ne_zero'),
     story: nngText(
-      'Multiplication usually makes a number bigger, but multiplication by zero can make\nit smaller. Thus many lemmas about inequalities and multiplication need the\nhypothesis `a ≠ 0`. Here is a key lemma that enables us to use this hypothesis.\nTo help us with the proof, we can use the `tauto` tactic. The name is short for\n"tautology". Click on the tactic\'s name on the right to see what it does.\n',
+      '乘法通常会让数变大，但乘以零可能让数变小。因此许多关于不等式与乘法的引理\n都需要假设 `a ≠ 0`。下面这条关键引理让我们能够使用这个假设。\n为了帮助证明，我们可以使用 `tauto` 策略。它的名字是\n“tautology”（恒真式）的缩写。点击右侧的策略名可以查看它的作用。\n',
       'Multiplication usually makes a number bigger, but multiplication by zero can make\nit smaller. Thus many lemmas about inequalities and multiplication need the\nhypothesis `a ≠ 0`. Here is a key lemma that enables us to use this hypothesis.\nTo help us with the proof, we can use the `tauto` tactic. The name is short for\n"tautology". Click on the tactic\'s name on the right to see what it does.\n',
     ),
     goalPreview: 'a : ℕ\nha : a ≠ 0\n⊢ ∃ n, a = succ n',
@@ -365,7 +373,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom eq_succ_of_ne_zero (a : ℕ) (ha : a ≠ 0) : ∃ n, a = succ n',
-    quickChips: [nngChip(nngText('tauto', 'tauto'), 'tauto', 'tactic')],
+    quickChips: [nngChip(nngText('恒真证明策略 tauto', 'tauto'), 'tauto', 'tactic')],
   },
   {
     slug: 'advmultiplication-4',
@@ -374,7 +382,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 4,
     theoremName: 'one_le_of_ne_zero',
     theoremTab: '≤',
-    title: nngText('one_le_of_ne_zero', 'one_le_of_ne_zero'),
+    title: nngText('非零则至少为一', 'one_le_of_ne_zero'),
     story: nngText(
       '先前的引理可以用来证明这个引理。',
       'The previous lemma can be used to prove this one.\n',
@@ -488,14 +496,18 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom one_le_of_ne_zero (a : ℕ) (ha : a ≠ 0) : 1 ≤ a',
     quickChips: [
       nngChip(
-        nngText('apply eq_succ_of_ne_zero at ha', 'apply eq_succ_of_ne_zero at ha'),
+        nngText('应用 apply eq_succ_of_ne_zero at ha', 'apply eq_succ_of_ne_zero at ha'),
         'apply eq_succ_of_ne_zero at ha',
         'tactic',
       ),
-      nngChip(nngText('cases ha with n hn', 'cases ha with n hn'), 'cases ha with n hn', 'tactic'),
-      nngChip(nngText('use n', 'use n'), 'use n', 'tactic'),
       nngChip(
-        nngText('rw [hn, succ_eq_add_one, add_comm]', 'rw [hn, succ_eq_add_one, add_comm]'),
+        nngText('分类讨论 cases ha with n hn', 'cases ha with n hn'),
+        'cases ha with n hn',
+        'tactic',
+      ),
+      nngChip(nngText('取 use n', 'use n'), 'use n', 'tactic'),
+      nngChip(
+        nngText('重写 rw [hn, succ_eq_add_one, add_comm]', 'rw [hn, succ_eq_add_one, add_comm]'),
         'rw [hn, succ_eq_add_one, add_comm]',
         'tactic',
       ),
@@ -508,7 +520,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'le_mul_right',
     theoremTab: '≤',
-    title: nngText('le_mul_right', 'le_mul_right'),
+    title: nngText('乘法不小于自身（右）', 'le_mul_right'),
     story: nngText(
       '在质数世界中，我们将证明 $2$ 是质数。为此，我们必须排除像 $2 ≠ 37 × 42$ 这样的情况。\n我们将通过证明 $2$ 的任何因数最多是 $2$ 来做到这一点，我们将使用这个引理来实现。\n我脑海中的证明会操作假设，直到它变成目标，几乎使用我们到目前为止在这个世界中已经证明的所有内容。',
       '\nOne day this game will have a Prime Number World, with a final boss\nof proving that $2$ is prime.\nTo do this, we will have to rule out things like $2 = 37 × 42$.\nWe will do this by proving that any factor of $2$ is at most $2$,\nwhich we will do using this lemma. The proof I have in mind manipulates the hypothesis\nuntil it becomes the goal, using `mul_left_ne_zero`, `one_le_of_ne_zero` and\n`mul_le_mul_right`.\n',
@@ -602,7 +614,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
       {
         name: 'le_mul_right',
         doc: nngText(
-          '`le_mul_right a b` is a proof that `a * b ≠ 0 → a ≤ a * b`.',
+          '`le_mul_right a b` 是 `a * b ≠ 0 → a ≤ a * b` 的证明。',
           '`le_mul_right a b` is a proof that `a * b ≠ 0 → a ≤ a * b`.',
         ),
       },
@@ -611,22 +623,22 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom le_mul_right (a b : ℕ) (h : a * b ≠ 0) : a ≤ a * b',
     quickChips: [
       nngChip(
-        nngText('apply mul_left_ne_zero at h', 'apply mul_left_ne_zero at h'),
+        nngText('应用 apply mul_left_ne_zero at h', 'apply mul_left_ne_zero at h'),
         'apply mul_left_ne_zero at h',
         'tactic',
       ),
       nngChip(
-        nngText('apply one_le_of_ne_zero at h', 'apply one_le_of_ne_zero at h'),
+        nngText('应用 apply one_le_of_ne_zero at h', 'apply one_le_of_ne_zero at h'),
         'apply one_le_of_ne_zero at h',
         'tactic',
       ),
       nngChip(
-        nngText('apply mul_le_mul_right 1 b a at h', 'apply mul_le_mul_right 1 b a at h'),
+        nngText('应用 apply mul_le_mul_right 1 b a at h', 'apply mul_le_mul_right 1 b a at h'),
         'apply mul_le_mul_right 1 b a at h',
         'tactic',
       ),
       nngChip(
-        nngText('rw [one_mul, mul_comm] at h', 'rw [one_mul, mul_comm] at h'),
+        nngText('重写 rw [one_mul, mul_comm] at h', 'rw [one_mul, mul_comm] at h'),
         'rw [one_mul, mul_comm] at h',
         'tactic',
       ),
@@ -639,7 +651,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 6,
     theoremName: 'mul_right_eq_one',
     theoremTab: '*',
-    title: nngText('mul_right_eq_one', 'mul_right_eq_one'),
+    title: nngText('乘积为一（右）', 'mul_right_eq_one'),
     story: nngText(
       '在这个关卡，我们证明了 `x * y = 1 → x = 1`，这是高级加法世界中 `x + y = 0 → x = 0` 的乘法类比。策略是证明 `x ≤ 1`，然后使用来自 `≤` 世界的引理 `le_one`。\n\n我们将使用一个新的非常有用的策略叫做 `have` 来证明它。',
       "\nThis level proves `x * y = 1 → x = 1`, the multiplicative analogue of Advanced Addition\nWorld's `x + y = 0 → x = 0`. The strategy is to prove that `x ≤ 1` and then use the\nlemma `le_one` from `≤` world.\n\nWe'll prove it using a new and very useful tactic called `have`.\n",
@@ -663,7 +675,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
       },
       {
         text: nngText(
-          'Now `rw [{h}] at {h2}` so you can `apply le_one at {h2}`.',
+          '现在用 `rw [{h}] at {h2}`，就可以 `apply le_one at {h2}`。',
           'Now `rw [{h}] at {h2}` so you can `apply le_one at {h2}`.',
         ),
         hidden: true,
@@ -780,7 +792,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom mul_right_eq_one (x y : ℕ) (h : x * y = 1) : x = 1',
-    quickChips: [nngChip(nngText('have', 'have'), 'have h2 : x * y ≠ 0', 'tactic')],
+    quickChips: [nngChip(nngText('辅助命题 have', 'have'), 'have h2 : x * y ≠ 0', 'tactic')],
   },
   {
     slug: 'advmultiplication-7',
@@ -789,7 +801,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 7,
     theoremName: 'mul_ne_zero',
     theoremTab: '*',
-    title: nngText('mul_ne_zero', 'mul_ne_zero'),
+    title: nngText('乘积非零', 'mul_ne_zero'),
     story: nngText(
       '这个关卡要证明如果 `a ≠ 0` 且 `b ≠ 0`，那么 `a * b ≠ 0`。\n一种策略是将 `a` 和 `b` 都写成某物的 `succ`（后继），推断出 `a * b` 也是某物的 `succ`，然后应用 `zero_ne_succ`。',
       '\nThis level proves that if `a ≠ 0` and `b ≠ 0` then `a * b ≠ 0`. One strategy\nis to write both `a` and `b` as `succ` of something, deduce that `a * b` is\nalso `succ` of something, and then `apply zero_ne_succ`.\n',
@@ -900,17 +912,25 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_ne_zero (a b : ℕ) (ha : a ≠ 0) (hb : b ≠ 0) : a * b ≠ 0',
     quickChips: [
       nngChip(
-        nngText('apply eq_succ_of_ne_zero at ha', 'apply eq_succ_of_ne_zero at ha'),
+        nngText('应用 apply eq_succ_of_ne_zero at ha', 'apply eq_succ_of_ne_zero at ha'),
         'apply eq_succ_of_ne_zero at ha',
         'tactic',
       ),
       nngChip(
-        nngText('apply eq_succ_of_ne_zero at hb', 'apply eq_succ_of_ne_zero at hb'),
+        nngText('应用 apply eq_succ_of_ne_zero at hb', 'apply eq_succ_of_ne_zero at hb'),
         'apply eq_succ_of_ne_zero at hb',
         'tactic',
       ),
-      nngChip(nngText('cases ha with c hc', 'cases ha with c hc'), 'cases ha with c hc', 'tactic'),
-      nngChip(nngText('cases hb with d hd', 'cases hb with d hd'), 'cases hb with d hd', 'tactic'),
+      nngChip(
+        nngText('分类讨论 cases ha with c hc', 'cases ha with c hc'),
+        'cases ha with c hc',
+        'tactic',
+      ),
+      nngChip(
+        nngText('分类讨论 cases hb with d hd', 'cases hb with d hd'),
+        'cases hb with d hd',
+        'tactic',
+      ),
     ],
   },
   {
@@ -920,7 +940,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 8,
     theoremName: 'mul_eq_zero',
     theoremTab: '*',
-    title: nngText('mul_eq_zero', 'mul_eq_zero'),
+    title: nngText('乘积为零', 'mul_eq_zero'),
     story: nngText(
       '这个关卡要证明如果 `a * b = 0` 那么 `a = 0` 或者 `b = 0`。这在逻辑上等同上一个关卡，所以有一个非常简短的证明。',
       '\nThis level proves that if `a * b = 0` then `a = 0` or `b = 0`. It is\nlogically equivalent to the last level, so there is a very short proof.\n',
@@ -955,7 +975,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
       'theorem mul_eq_zero (a b : ℕ) (h : a * b = 0) : a = 0 ∨ b = 0 := by\n  have h2 := mul_ne_zero a b\n  by_cases ha : a = 0\n  · exact Or.inl ha\n  · right\n    by_contra hb\n    exact h2 ha hb h\n',
     ),
     conclusion: nngText(
-      "Here's the short proof:\n```\nhave h2 := mul_ne_zero a b\ntauto\n```\nThis works because, given `mul_ne_zero a b`,\nthe argument is reduced to pure logic.\n",
+      '下面是简短的证明：\n```\nhave h2 := mul_ne_zero a b\ntauto\n```\n这之所以可行，是因为有了 `mul_ne_zero a b`，\n论证就化归为纯逻辑。\n',
       "Here's the short proof:\n```\nhave h2 := mul_ne_zero a b\ntauto\n```\nThis works because, given `mul_ne_zero a b`,\nthe argument is reduced to pure logic.\n",
     ),
     allowedTactics: [
@@ -1043,17 +1063,17 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_eq_zero (a b : ℕ) (h : a * b = 0) : a = 0 ∨ b = 0',
     quickChips: [
       nngChip(
-        nngText('have h2 := mul_ne_zero a b', 'have h2 := mul_ne_zero a b'),
+        nngText('辅助命题 have h2 := mul_ne_zero a b', 'have h2 := mul_ne_zero a b'),
         'have h2 := mul_ne_zero a b',
         'tactic',
       ),
       nngChip(
-        nngText('by_cases ha : a = 0', 'by_cases ha : a = 0'),
+        nngText('分情况 by_cases ha : a = 0', 'by_cases ha : a = 0'),
         'by_cases ha : a = 0',
         'tactic',
       ),
-      nngChip(nngText('· exact Or.inl ha', '· exact Or.inl ha'), '· exact Or.inl ha', 'tactic'),
-      nngChip(nngText('· right', '· right'), '· right', 'tactic'),
+      nngChip(nngText('分支：exact Or.inl ha', '· exact Or.inl ha'), '· exact Or.inl ha', 'tactic'),
+      nngChip(nngText('分支：right', '· right'), '· right', 'tactic'),
     ],
   },
   {
@@ -1063,7 +1083,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 9,
     theoremName: 'mul_left_cancel',
     theoremTab: '*',
-    title: nngText('mul_left_cancel', 'mul_left_cancel'),
+    title: nngText('乘法左消去律', 'mul_left_cancel'),
     story: nngText(
       '在这个关卡中，我们证明了如果 `a * b = a * c` 且 `a ≠ 0` 那么 `b = c`。这是有些难的，因为几个原因。其中之一是我们需要引入一个新的想法：我们需要更好地理解数学归纳法的概念。\n\n从 `induction b with d hd` 开始太天真了，因为在归纳步骤中，假设是 `a * d = a * c → d = c`，但我们所知的是 `a * succ d = a * c`，所以归纳假设不适用！\n\n现在假设 `a ≠ 0` 是固定的。我们想要通过对 `b` 进行归纳来证明“对于所有的 `c`，如果 `a * b = a * c` 那么 `b = c`。这*可以*通过归纳来证明，因为我们现在有了改变 `c` 的灵活性。”',
       '\nIn this level we prove that if `a * b = a * c` and `a ≠ 0` then `b = c`. It is tricky, for\nseveral reasons. One of these is that\nwe need to introduce a new idea: we will need to understand the concept of\nmathematical induction a little better.\n\nStarting with `induction b with d hd` is too naive, because in the inductive step\nthe hypothesis is `a * d = a * c → d = c` but what we know is `a * succ d = a * c`,\nso the induction hypothesis does not apply!\n\nAssume `a ≠ 0` is fixed. The actual statement we want to prove by induction on `b` is\n"for all `c`, if `a * b = a * c` then `b = c`". This *can* be proved by induction,\nbecause we now have the flexibility to change `c`.\n',
@@ -1197,18 +1217,21 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_left_cancel (a b c : ℕ) (ha : a ≠ 0) (h : a * b = a * c) : b = c',
     quickChips: [
       nngChip(
-        nngText('induction b with d hd generalizing c', 'induction b with d hd generalizing c'),
+        nngText(
+          '归纳 induction b with d hd generalizing c',
+          'induction b with d hd generalizing c',
+        ),
         'induction b with d hd generalizing c',
         'tactic',
       ),
       nngChip(
-        nngText('· rw [mul_zero] at h', '· rw [mul_zero] at h'),
+        nngText('分支：rw [mul_zero] at h', '· rw [mul_zero] at h'),
         '· rw [mul_zero] at h',
         'tactic',
       ),
-      nngChip(nngText('symm at h', 'symm at h'), 'symm at h', 'tactic'),
+      nngChip(nngText('对称 symm at h', 'symm at h'), 'symm at h', 'tactic'),
       nngChip(
-        nngText('have h1 := mul_eq_zero a c h', 'have h1 := mul_eq_zero a c h'),
+        nngText('辅助命题 have h1 := mul_eq_zero a c h', 'have h1 := mul_eq_zero a c h'),
         'have h1 := mul_eq_zero a c h',
         'tactic',
       ),
@@ -1221,7 +1244,7 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     number: 10,
     theoremName: 'mul_right_eq_self',
     theoremTab: '*',
-    title: nngText('mul_right_eq_self', 'mul_right_eq_self'),
+    title: nngText('乘后等于自身（右）', 'mul_right_eq_self'),
     story: nngText(
       '在这个世界的最后一个关卡证明的引理将在可除性世界中很有帮助。',
       'The lemma proved in the final level of this world will be helpful\nin Divisibility World.\n',
@@ -1345,12 +1368,12 @@ export const NNG_ADVMULTIPLICATION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_right_eq_self (a b : ℕ) (ha : a ≠ 0) (h : a * b = a) : b = 1',
     quickChips: [
       nngChip(
-        nngText('apply mul_left_cancel a b 1 ha', 'apply mul_left_cancel a b 1 ha'),
+        nngText('应用 apply mul_left_cancel a b 1 ha', 'apply mul_left_cancel a b 1 ha'),
         'apply mul_left_cancel a b 1 ha',
         'tactic',
       ),
-      nngChip(nngText('rw [mul_one]', 'rw [mul_one]'), 'rw [mul_one]', 'tactic'),
-      nngChip(nngText('exact h', 'exact h'), 'exact h', 'tactic'),
+      nngChip(nngText('重写 rw [mul_one]', 'rw [mul_one]'), 'rw [mul_one]', 'tactic'),
+      nngChip(nngText('精确 exact h', 'exact h'), 'exact h', 'tactic'),
     ],
   },
 ];

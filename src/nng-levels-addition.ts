@@ -12,9 +12,9 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'zero_add',
     theoremTab: '+',
-    title: nngText('zero_add', 'zero_add'),
+    title: nngText('零加律', 'zero_add'),
     story: nngText(
-      '\nIn this level we\'re going to prove that $0+n=n$, where $n$ is a secret natural number.\n\nWait, don\'t we already know that? No! We know that $n+0=n$, but that\'s `add_zero`.\nThis is `zero_add`, which is different.\n\nThe difficulty with proving `0 + n = n` is that we do not have a *formula* for\n`0 + n` in general, we can only use `add_zero` and `add_succ` once\nwe know whether `n` is `0` or a successor. The `induction` tactic splits into these two cases.\n\nThe base case will require us to prove `0 + 0 = 0`, and the inductive step\nwill ask us to show that if `0 + d = d` then `0 + succ d = succ d`. Because\n`0` and successor are the only way to make numbers, this will cover all the cases.\n\nSee if you can do your first induction proof in Lean.\n\n(By the way, if you are still in the "Raw code" mode from the last world, you can swap\nback to "Typewriter" mode by clicking the `>_` button in the top right.)\n',
+      '\n本关要证明 $0+n=n$，其中 $n$ 是一个未知的自然数。\n\n等等，我们不是已经知道了吗？不！我们已知的是 $n+0=n$，那是 `add_zero`。\n本关是 `zero_add`，两者并不相同。\n\n证明 `0 + n = n` 的难点在于，我们并没有关于 `0 + n` 的通用*公式*；只有先判断\n`n` 是 `0` 还是后继数，才能使用 `add_zero` 与 `add_succ`。`induction` 策略正是\n把情况分成这两种。\n\n基础情形要求我们证明 `0 + 0 = 0`，归纳步骤则要求我们证明：若 `0 + d = d`，\n则 `0 + succ d = succ d`。因为只有 `0` 和后继数能构造自然数，这样就覆盖了所有情况。\n\n看看你能否完成在 Lean 中的第一个归纳证明。\n\n（顺便说一句，如果你还停留在上一世界的“原始代码”模式，可以点击右上角的\n`>_` 按钮切换回“打字机”模式。）\n',
       '\nIn this level we\'re going to prove that $0+n=n$, where $n$ is a secret natural number.\n\nWait, don\'t we already know that? No! We know that $n+0=n$, but that\'s `add_zero`.\nThis is `zero_add`, which is different.\n\nThe difficulty with proving `0 + n = n` is that we do not have a *formula* for\n`0 + n` in general, we can only use `add_zero` and `add_succ` once\nwe know whether `n` is `0` or a successor. The `induction` tactic splits into these two cases.\n\nThe base case will require us to prove `0 + 0 = 0`, and the inductive step\nwill ask us to show that if `0 + d = d` then `0 + succ d = succ d`. Because\n`0` and successor are the only way to make numbers, this will cover all the cases.\n\nSee if you can do your first induction proof in Lean.\n\n(By the way, if you are still in the "Raw code" mode from the last world, you can swap\nback to "Typewriter" mode by clicking the `>_` button in the top right.)\n',
     ),
     goalPreview: 'n : ℕ\n⊢ 0 + n = n',
@@ -36,7 +36,7 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       { text: nngText('尝试重写 `add_zero`。', 'try rewriting `add_zero`.'), hidden: true },
       {
         text: nngText(
-          'Now for the second goal. Here you have the induction hypothesis\n    `{hd} : 0 + {d} = {d}`, and you need to prove that `0 + succ {d} = succ {d}`.',
+          '现在看第二个目标。这里你有归纳假设\n    `{hd} : 0 + {d} = {d}`，需要证明 `0 + succ {d} = succ {d}`。',
           'Now for the second goal. Here you have the induction hypothesis\n    `{hd} : 0 + {d} = {d}`, and you need to prove that `0 + succ {d} = succ {d}`.',
         ),
         hidden: false,
@@ -44,7 +44,7 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       { text: nngText('使用 `add_succ`。', 'Use `add_succ`.'), hidden: true },
       {
         text: nngText(
-          'At this point you see the term `0 + {d}`, so you can use the\n    induction hypothesis with `rw [{hd}]`.',
+          '此时你看到了 `0 + {d}` 这一项，因此可以用\n    `rw [{hd}]` 应用归纳假设。',
           'At this point you see the term `0 + {d}`, so you can use the\n    induction hypothesis with `rw [{hd}]`.',
         ),
         hidden: true,
@@ -80,14 +80,16 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       {
         name: 'zero_add',
         doc: nngText(
-          '`zero_add n` is the proof of `0 + n = n`.',
+          '`zero_add n` 是 `0 + n = n` 的证明。',
           '`zero_add n` is the proof of `0 + n = n`.',
         ),
       },
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom zero_add (n : ℕ) : 0 + n = n',
-    quickChips: [nngChip(nngText('induction', 'induction'), 'induction n with d hd', 'tactic')],
+    quickChips: [
+      nngChip(nngText('归纳 induction', 'induction'), 'induction n with d hd', 'tactic'),
+    ],
   },
   {
     slug: 'addition-2',
@@ -96,7 +98,7 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'succ_add',
     theoremTab: '+',
-    title: nngText('succ_add', 'succ_add'),
+    title: nngText('后继加法律', 'succ_add'),
     story: nngText(
       '哦不！在前往 `add_comm` 的路上，一个野生的 `succ_add` 出现了。\n`succ_add a b` 是 `(succ a) + b = succ (a + b)` 的证明，对于数字 `a` 和 `b`。\n这个结果是证明 `x + y = y + x` 的中间步骤。这里我们再次遇到了向事物中加入 `b` 的问题，\n所以我们需要使用归纳法来分解成 `b = 0` 和 `b` 是后继数的情况。',
       "\nOh no! On the way to `add_comm`, a wild `succ_add` appears. `succ_add a b`\nis the proof that `(succ a) + b = succ (a + b)` for `a` and `b` numbers.\nThis result is what's standing in the way of `x + y = y + x`. Again\nwe have the problem that we are adding `b` to things, so we need\nto use induction to split into the cases where `b = 0` and `b` is a successor.\n",
@@ -112,7 +114,7 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       },
       {
         text: nngText(
-          "Note that `succ a + {d}` means `(succ a) + {d}`. Put your cursor\n  on any `succ` in the goal or assumptions to see what exactly it's eating.",
+          '注意 `succ a + {d}` 表示 `(succ a) + {d}`。把光标\n  移到目标或假设中的任意 `succ` 上，就能看到它到底作用于什么。',
           "Note that `succ a + {d}` means `(succ a) + {d}`. Put your cursor\n  on any `succ` in the goal or assumptions to see what exactly it's eating.",
         ),
         hidden: false,
@@ -150,13 +152,13 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom succ_add (a b : ℕ) : succ a + b = succ (a + b)',
     quickChips: [
       nngChip(
-        nngText('induction b with d hd', 'induction b with d hd'),
+        nngText('归纳 induction b with d hd', 'induction b with d hd'),
         'induction b with d hd',
         'tactic',
       ),
-      nngChip(nngText('· rw [add_zero]', '· rw [add_zero]'), '· rw [add_zero]', 'tactic'),
-      nngChip(nngText('rw [add_zero]', 'rw [add_zero]'), 'rw [add_zero]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分支：rw [add_zero]', '· rw [add_zero]'), '· rw [add_zero]', 'tactic'),
+      nngChip(nngText('重写 rw [add_zero]', 'rw [add_zero]'), 'rw [add_zero]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -210,18 +212,18 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_comm (a b : ℕ) : a + b = b + a',
     quickChips: [
       nngChip(
-        nngText('induction b with d hd', 'induction b with d hd'),
+        nngText('归纳 induction b with d hd', 'induction b with d hd'),
         'induction b with d hd',
         'tactic',
       ),
       nngChip(
-        nngText('· rw [add_zero, zero_add]', '· rw [add_zero, zero_add]'),
+        nngText('分支：rw [add_zero, zero_add]', '· rw [add_zero, zero_add]'),
         '· rw [add_zero, zero_add]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
-        nngText('· rw [add_succ, succ_add, hd]', '· rw [add_succ, succ_add, hd]'),
+        nngText('分支：rw [add_succ, succ_add, hd]', '· rw [add_succ, succ_add, hd]'),
         '· rw [add_succ, succ_add, hd]',
         'tactic',
       ),
@@ -281,19 +283,19 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_assoc (a b c : ℕ) : a + b + c = a + (b + c)',
     quickChips: [
       nngChip(
-        nngText('induction c with d hd', 'induction c with d hd'),
+        nngText('归纳 induction c with d hd', 'induction c with d hd'),
         'induction c with d hd',
         'tactic',
       ),
       nngChip(
-        nngText('· rw [add_zero, add_zero]', '· rw [add_zero, add_zero]'),
+        nngText('分支：rw [add_zero, add_zero]', '· rw [add_zero, add_zero]'),
         '· rw [add_zero, add_zero]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
         nngText(
-          '· rw [add_succ, add_succ, hd, add_succ]',
+          '分支：rw [add_succ, add_succ, hd, add_succ]',
           '· rw [add_succ, add_succ, hd, add_succ]',
         ),
         '· rw [add_succ, add_succ, hd, add_succ]',
@@ -308,7 +310,7 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'add_right_comm',
     theoremTab: '+',
-    title: nngText('add_right_comm', 'add_right_comm'),
+    title: nngText('加法右交换律', 'add_right_comm'),
     story: nngText(
       '`add_comm b c` 是一个 `b + c = c + b` 的证明。但如果您的目标是 `a + b + c = a + c + b`，那么 `rw [add_comm b c]` 将不起作用！因为目标是 `(a + b) + c = (a + c) + b`，所以目标中*直接*没有 `b + c` 项。\n\n使用结合律和交换律来证明 `add_right_comm`。您不需要使用归纳法。`add_assoc` 移动括号，`add_comm` 移动变量。\n\n请记住，您可以通过将显式变量添加为定理的输入来进行更有针对性的重写。\n例如，`rw [add_comm b]` 只会重写形如 `b + ? = ? + b` 的形式，而 `rw [add_comm b c]` 只会重写形如 `b + c = c + b` 的形式。',
       "\n`add_comm b c` is a proof that `b + c = c + b`. But if your goal\nis `a + b + c = a + c + b` then `rw [add_comm b c]` will not\nwork! Because the goal means `(a + b) + c = (a + c) + b` so there\nis no `b + c` term *directly* in the goal.\n\nUse associativity and commutativity to prove `add_right_comm`.\nYou don't need induction. `add_assoc` moves brackets around,\nand `add_comm` moves variables around.\n\nRemember that you can do more targeted rewrites by\nadding explicit variables as inputs to theorems. For example `rw [add_comm b]`\nwill only do rewrites of the form `b + ? = ? + b`, and `rw [add_comm b c]`\nwill only do rewrites of the form `b + c = c + b`.\n",
@@ -338,7 +340,7 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
       {
         name: 'add_right_comm',
         doc: nngText(
-          '`add_right_comm a b c` is a proof that `(a + b) + c = (a + c) + b`',
+          '`add_right_comm a b c` 是 `(a + b) + c = (a + c) + b` 的证明。',
           '`add_right_comm a b c` is a proof that `(a + b) + c = (a + c) + b`',
         ),
       },
@@ -346,13 +348,13 @@ export const NNG_ADDITION_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom add_right_comm (a b c : ℕ) : a + b + c = a + c + b',
     quickChips: [
-      nngChip(nngText('rw [add_assoc]', 'rw [add_assoc]'), 'rw [add_assoc]', 'tactic'),
+      nngChip(nngText('重写 rw [add_assoc]', 'rw [add_assoc]'), 'rw [add_assoc]', 'tactic'),
       nngChip(
-        nngText('rw [add_comm b, add_assoc]', 'rw [add_comm b, add_assoc]'),
+        nngText('重写 rw [add_comm b, add_assoc]', 'rw [add_comm b, add_assoc]'),
         'rw [add_comm b, add_assoc]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
 ];
