@@ -13,7 +13,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'add_left_comm',
     theoremTab: '+',
-    title: nngText('add_left_comm', 'add_left_comm'),
+    title: nngText('加法左交换律', 'add_left_comm'),
     story: nngText(
       '我们首先提醒您一点，手动使用交换律和结合律来重新排列变量是非常繁琐的。\n`add_left_comm` 是我们将要解释的第一个算法中的关键组件，但我们需要手动证明它。\n\n请记住，您可以使用 `rw [add_comm b c]` 之类的命令进行精确的交换律重写。并记住 `a + b + c` 表示 `(a + b) + c`。',
       "Having to rearrange variables manually using commutativity and\nassociativity is very tedious. We start by reminding you of this. `add_left_comm`\nis a key component in the first algorithm which we'll explain, but we need\nto prove it manually.\n\nRemember that you can do precision commutativity rewriting\nwith things like `rw [add_comm b c]`. And remember that\n`a + b + c` means `(a + b) + c`.\n",
@@ -119,10 +119,14 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c)',
     quickChips: [
-      nngChip(nngText('rw [← add_assoc]', 'rw [← add_assoc]'), 'rw [← add_assoc]', 'tactic'),
-      nngChip(nngText('rw [add_comm a b]', 'rw [add_comm a b]'), 'rw [add_comm a b]', 'tactic'),
-      nngChip(nngText('rw [add_assoc]', 'rw [add_assoc]'), 'rw [add_assoc]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('重写 rw [← add_assoc]', 'rw [← add_assoc]'), 'rw [← add_assoc]', 'tactic'),
+      nngChip(
+        nngText('重写 rw [add_comm a b]', 'rw [add_comm a b]'),
+        'rw [add_comm a b]',
+        'tactic',
+      ),
+      nngChip(nngText('重写 rw [add_assoc]', 'rw [add_assoc]'), 'rw [add_assoc]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -155,12 +159,15 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       },
       {
         text: nngText(
-          'Finally use a targeted `add_comm` to switch `b` and `d`.',
+          '最后用一次针对性的 `add_comm` 交换 `b` 与 `d`。',
           'Finally use a targeted `add_comm` to switch `b` and `d`.',
         ),
         hidden: false,
       },
-      { text: nngText('`rw [add_comm b d]`。', '`rw [add_comm b d]`.'), hidden: true },
+      {
+        text: nngText('最后用 `rw [add_comm b d]` 完成交换。', '`rw [add_comm b d]`.'),
+        hidden: true,
+      },
     ],
     statement: nngText(
       'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b',
@@ -257,17 +264,21 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     quickChips: [
       nngChip(
-        nngText('repeat rw [add_assoc]', 'repeat rw [add_assoc]'),
+        nngText('重复 repeat rw [add_assoc]', 'repeat rw [add_assoc]'),
         'repeat rw [add_assoc]',
         'tactic',
       ),
       nngChip(
-        nngText('rw [add_left_comm b c]', 'rw [add_left_comm b c]'),
+        nngText('重写 rw [add_left_comm b c]', 'rw [add_left_comm b c]'),
         'rw [add_left_comm b c]',
         'tactic',
       ),
-      nngChip(nngText('rw [add_comm b d]', 'rw [add_comm b d]'), 'rw [add_comm b d]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(
+        nngText('重写 rw [add_comm b d]', 'rw [add_comm b d]'),
+        'rw [add_comm b d]',
+        'tactic',
+      ),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -394,7 +405,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('simp', 'simp'), 'simp [add_left_comm, add_comm]', 'tactic')],
+    quickChips: [
+      nngChip(nngText('化简策略 simp', 'simp'), 'simp [add_left_comm, add_comm]', 'tactic'),
+    ],
   },
   {
     slug: 'algorithm-4',
@@ -513,7 +526,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('simp_add', 'simp_add'), 'simp_add', 'tactic')],
+    quickChips: [nngChip(nngText('加法化简策略 simp_add', 'simp_add'), 'simp_add', 'tactic')],
   },
   {
     slug: 'algorithm-5',
@@ -522,7 +535,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'algorithm_5',
     theoremTab: 'Peano',
-    title: nngText('pred', 'pred'),
+    title: nngText('前驱函数', 'pred'),
     story: nngText(
       '我们现在开始研究一个更高效进行加法计算的算法。回想一下，我们通过递归定义了加法，说明了它对 `0` 和后继者的作用。Lean 的一个公理是递归是从像自然数这样的类型定义函数的有效方式。\n\n让我们定义一个从自然数到自然数的新函数 `pred`，它试图从输入中减去 1。定义如下：\n\n```\npred 0 := 37\npred (succ n) := n\n```\n\n我们不能从 0 中减去 1，所以我们只是返回一个无用的值。除了这个定义之外，我们还创建了一个新的引理 `pred_succ`，它说 `pred (succ n) = n`。让我们使用这个引理来证明 `succ_inj`，这是皮亚诺假设为公理的定理，我们在没有证明它的情况下已经广泛使用了。',
       "\nWe now start work on an algorithm to do addition more efficiently. Recall that\nwe defined addition by recursion, saying what it did on `0` and successors.\nIt is an axiom of Lean that recursion is a valid\nway to define functions from types such as the naturals.\n\nLet's define a new function `pred` from the naturals to the naturals, which\nattempts to subtract 1 from the input. The definition is this:\n\n```\npred 0 := 37\npred (succ n) := n\n```\n\nWe cannot subtract one from 0, so we just return a junk value. As well as this\ndefinition, we also create a new lemma `pred_succ`, which says that `pred (succ n) = n`.\nLet's use this lemma to prove `succ_inj`, the theorem which\nPeano assumed as an axiom and which we have already used extensively without justification.\n",
@@ -641,7 +654,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       },
     ],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('pred_succ', 'pred_succ'), 'rw [pred_succ]', 'lemma')],
+    quickChips: [nngChip(nngText('引理 pred_succ', 'pred_succ'), 'rw [pred_succ]', 'lemma')],
   },
   {
     slug: 'algorithm-6',
@@ -650,7 +663,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     number: 6,
     theoremName: 'succ_ne_zero',
     theoremTab: 'Peano',
-    title: nngText('is_zero', 'is_zero'),
+    title: nngText('零判定', 'is_zero'),
     story: nngText(
       '我们这样定义一个函数 `is_zero` ：\n\n```\nis_zero 0 := True\nis_zero (succ n) := False\n```\n\n我们还创建两个引理 `is_zero_zero` 和 `is_zero_succ n`，表示 `is_zero 0 = True`\n和 `is_zero (succ n) = False`。让我们使用这些引理来证明 `succ_ne_zero`，Peano 的\n最后的公理。实际上，我们之前一直在使用 `zero_ne_succ`，但是有一个逆向的版本会很方便。\n它可以用同样的方式证明。注意：你可以\n通过使用 `zero_ne_succ` 在这里作弊，但这个世界的重点是展示\n你如何 *证明* 这样的结果。\n\n如果你能把你的目标变成`True`，那么`trivial` 策略（tactic）就能解决它。',
       "\nWe define a function `is_zero` thus:\n\n```\nis_zero 0 := True\nis_zero (succ n) := False\n```\n\nWe also create two lemmas, `is_zero_zero` and `is_zero_succ n`, saying that `is_zero 0 = True`\nand `is_zero (succ n) = False`. Let's use these lemmas to prove `succ_ne_zero`, Peano's\nLast Axiom. Actually, we have been using `zero_ne_succ` before, but it's handy to have\nthis opposite version too, which can be proved in the same way. Note: you can\ncheat here by using `zero_ne_succ` but the point of this world is to show\nyou how to *prove* results like that.\n\nIf you can turn your goal into `True`, then the `trivial` tactic will solve it.\n",
@@ -805,9 +818,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom succ_ne_zero (a : ℕ) : succ a ≠ 0',
     quickChips: [
-      nngChip(nngText('trivial', 'trivial'), 'trivial', 'tactic'),
-      nngChip(nngText('is_zero_zero', 'is_zero_zero'), 'rw [is_zero_zero]', 'lemma'),
-      nngChip(nngText('is_zero_succ', 'is_zero_succ'), 'rw [is_zero_succ]', 'lemma'),
+      nngChip(nngText('平凡证明策略 trivial', 'trivial'), 'trivial', 'tactic'),
+      nngChip(nngText('引理 is_zero_zero', 'is_zero_zero'), 'rw [is_zero_zero]', 'lemma'),
+      nngChip(nngText('引理 is_zero_succ', 'is_zero_succ'), 'rw [is_zero_succ]', 'lemma'),
     ],
   },
   {
@@ -959,10 +972,10 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     unlocksDefinitions: [],
     preludeTheorem: 'axiom succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n',
     quickChips: [
-      nngChip(nngText('intro hsucc', 'intro hsucc'), 'intro hsucc', 'tactic'),
-      nngChip(nngText('apply h', 'apply h'), 'apply h', 'tactic'),
+      nngChip(nngText('引入 intro hsucc', 'intro hsucc'), 'intro hsucc', 'tactic'),
+      nngChip(nngText('应用 apply h', 'apply h'), 'apply h', 'tactic'),
       nngChip(
-        nngText('exact succ_inj hsucc', 'exact succ_inj hsucc'),
+        nngText('精确 exact succ_inj hsucc', 'exact succ_inj hsucc'),
         'exact succ_inj hsucc',
         'tactic',
       ),
@@ -975,7 +988,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     number: 8,
     theoremName: 'algorithm_8',
     theoremTab: 'Peano',
-    title: nngText('decide', 'decide'),
+    title: nngText('判定策略', 'decide'),
     story: nngText(
       '实现自然数等式的算法，以及证明它是正确的，看起来像这样：\n\n```\ninstance instDecidableEq : DecidableEq ℕ\n| 0, 0 => isTrue <| by\n  show 0 = 0\n  rfl\n| succ m, 0 => isFalse <| by\n  show succ m ≠ 0\n  exact succ_ne_zero m\n| 0, succ n => isFalse <| by\n  show 0 ≠ succ n\n  exact zero_ne_succ n\n| succ m, succ n =>\n  match instDecidableEq m n with\n  | isTrue (h : m = n) => isTrue <| by\n    show succ m = succ n\n    rw [h]\n    rfl\n  | isFalse (h : m ≠ n) => isFalse <| by\n    show succ m ≠ succ n\n    exact succ_ne_succ m n h\n```\n\n这段 Lean 代码是一个用于判断两个自然数之间等式的正式验证算法。\n我已经在游戏幕后输入了它。因为这个算法已经正式验证为正确，我们可以在 Lean 证明中使用它。\n你可以用 `decide` 策略运行这个算法。',
       "\nImplementing the algorithm for equality of naturals, and the proof that it is correct,\nlooks like this:\n\n```\ninstance instDecidableEq : DecidableEq ℕ\n| 0, 0 => isTrue <| by\n  show 0 = 0\n  rfl\n| succ m, 0 => isFalse <| by\n  show succ m ≠ 0\n  exact succ_ne_zero m\n| 0, succ n => isFalse <| by\n  show 0 ≠ succ n\n  exact zero_ne_succ n\n| succ m, succ n =>\n  match instDecidableEq m n with\n  | isTrue (h : m = n) => isTrue <| by\n    show succ m = succ n\n    rw [h]\n    rfl\n  | isFalse (h : m ≠ n) => isFalse <| by\n    show succ m ≠ succ n\n    exact succ_ne_succ m n h\n```\n\nThis Lean code is a formally verified algorithm for deciding equality\nbetween two naturals. I've typed it in already, behind the scenes.\nBecause the algorithm is formally verified to be correct, we can\nuse it in Lean proofs. You can run the algorithm with the `decide` tactic.\n",
@@ -1089,7 +1102,7 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('decide', 'decide'), 'decide', 'tactic')],
+    quickChips: [nngChip(nngText('判定策略 decide', 'decide'), 'decide', 'tactic')],
   },
   {
     slug: 'algorithm-9',
@@ -1205,6 +1218,6 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
     unlocksTactics: [],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('decide', 'decide'), 'decide', 'tactic')],
+    quickChips: [nngChip(nngText('判定策略 decide', 'decide'), 'decide', 'tactic')],
   },
 ];

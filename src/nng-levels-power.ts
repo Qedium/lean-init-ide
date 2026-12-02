@@ -12,7 +12,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'zero_pow_zero',
     theoremTab: '^',
-    title: nngText('zero_pow_zero', 'zero_pow_zero'),
+    title: nngText('零的零次方', 'zero_pow_zero'),
     story: nngText(
       '数学家们有时会争论 `0 ^ 0` 是什么；\n答案当然取决于你的定义。在这个\n游戏中，`0 ^ 0 = 1`。看看你能否证明这一点。\n\n查看定理列表中的 *Pow* 选项卡\n标签，查看可用的新证明。',
       'Mathematicians sometimes debate what `0 ^ 0` is;\nthe answer depends, of course, on your definitions. In this\ngame, `0 ^ 0 = 1`. See if you can prove it.\n\nCheck out the *Pow* tab in your list of theorems\nto see the new proofs which are available.',
@@ -79,7 +79,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
       },
     ],
     preludeTheorem: 'axiom zero_pow_zero : (0 : ℕ) ^ 0 = 1',
-    quickChips: [nngChip(nngText('pow_zero', 'pow_zero'), 'rw [pow_zero]', 'lemma')],
+    quickChips: [nngChip(nngText('引理 pow_zero', 'pow_zero'), 'rw [pow_zero]', 'lemma')],
   },
   {
     slug: 'power-2',
@@ -88,7 +88,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'zero_pow_succ',
     theoremTab: '^',
-    title: nngText('zero_pow_succ', 'zero_pow_succ'),
+    title: nngText('零的正次幂', 'zero_pow_succ'),
     story: nngText(
       '我们刚刚看到 `0 ^ 0 = 1`，但如果 `n` 是后继数，\n则 `0 ^ n = 0`。我们将在这里证明这一点。',
       "We've just seen that `0 ^ 0 = 1`, but if `n`\nis a successor, then `0 ^ n = 0`. We prove that here.",
@@ -147,7 +147,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom zero_pow_succ (m : ℕ) : (0 : ℕ) ^ (succ m) = 0',
-    quickChips: [nngChip(nngText('pow_succ', 'pow_succ'), 'rw [pow_succ]', 'lemma')],
+    quickChips: [nngChip(nngText('引理 pow_succ', 'pow_succ'), 'rw [pow_succ]', 'lemma')],
   },
   {
     slug: 'power-3',
@@ -156,8 +156,8 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 3,
     theoremName: 'pow_one',
     theoremTab: '^',
-    title: nngText('pow_one', 'pow_one'),
-    story: nngText('pow_one', 'pow_one'),
+    title: nngText('一次幂', 'pow_one'),
+    story: nngText('本关证明任何数的 $1$ 次幂都等于它本身：`a ^ 1 = a`。', 'pow_one'),
     goalPreview: 'a : ℕ\n⊢ a ^ 1 = a',
     hints: [],
     statement: nngText(
@@ -197,20 +197,20 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [
       {
         name: 'pow_one',
-        doc: nngText('`pow_one a` says that `a ^ 1 = a`.', '`pow_one a` says that `a ^ 1 = a`.'),
+        doc: nngText('`pow_one a` 表示 `a ^ 1 = a`。', '`pow_one a` says that `a ^ 1 = a`.'),
       },
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom pow_one (a : ℕ) : a ^ 1 = a',
     quickChips: [
       nngChip(
-        nngText('rw [one_eq_succ_zero]', 'rw [one_eq_succ_zero]'),
+        nngText('重写 rw [one_eq_succ_zero]', 'rw [one_eq_succ_zero]'),
         'rw [one_eq_succ_zero]',
         'tactic',
       ),
-      nngChip(nngText('rw [pow_succ]', 'rw [pow_succ]'), 'rw [pow_succ]', 'tactic'),
-      nngChip(nngText('rw [pow_zero]', 'rw [pow_zero]'), 'rw [pow_zero]', 'tactic'),
-      nngChip(nngText('rw [one_mul]', 'rw [one_mul]'), 'rw [one_mul]', 'tactic'),
+      nngChip(nngText('重写 rw [pow_succ]', 'rw [pow_succ]'), 'rw [pow_succ]', 'tactic'),
+      nngChip(nngText('重写 rw [pow_zero]', 'rw [pow_zero]'), 'rw [pow_zero]', 'tactic'),
+      nngChip(nngText('重写 rw [one_mul]', 'rw [one_mul]'), 'rw [one_mul]', 'tactic'),
     ],
   },
   {
@@ -220,8 +220,8 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 4,
     theoremName: 'one_pow',
     theoremTab: '^',
-    title: nngText('one_pow', 'one_pow'),
-    story: nngText('one_pow', 'one_pow'),
+    title: nngText('一的幂', 'one_pow'),
+    story: nngText('本关证明 $1$ 的任何次幂都等于 $1$：`(1 : ℕ) ^ m = 1`。', 'one_pow'),
     goalPreview: 'm : ℕ\n⊢ (1 : ℕ) ^ m = 1',
     hints: [],
     statement: nngText(
@@ -269,13 +269,13 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom one_pow (m : ℕ) : (1 : ℕ) ^ m = 1',
     quickChips: [
       nngChip(
-        nngText('induction m with t ht', 'induction m with t ht'),
+        nngText('归纳 induction m with t ht', 'induction m with t ht'),
         'induction m with t ht',
         'tactic',
       ),
-      nngChip(nngText('· rw [pow_zero]', '· rw [pow_zero]'), '· rw [pow_zero]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
-      nngChip(nngText('· rw [pow_succ]', '· rw [pow_succ]'), '· rw [pow_succ]', 'tactic'),
+      nngChip(nngText('分支：rw [pow_zero]', '· rw [pow_zero]'), '· rw [pow_zero]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('分支：rw [pow_succ]', '· rw [pow_succ]'), '· rw [pow_succ]', 'tactic'),
     ],
   },
   {
@@ -285,7 +285,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 5,
     theoremName: 'pow_two',
     theoremTab: '^',
-    title: nngText('pow_two', 'pow_two'),
+    title: nngText('二次幂', 'pow_two'),
     story: nngText(
       '注意：这个引理对于解决最终的 Boss 很有用！',
       'Note: this lemma will be useful for the final boss!',
@@ -341,13 +341,13 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom pow_two (a : ℕ) : a ^ 2 = a * a',
     quickChips: [
       nngChip(
-        nngText('rw [two_eq_succ_one]', 'rw [two_eq_succ_one]'),
+        nngText('重写 rw [two_eq_succ_one]', 'rw [two_eq_succ_one]'),
         'rw [two_eq_succ_one]',
         'tactic',
       ),
-      nngChip(nngText('rw [pow_succ]', 'rw [pow_succ]'), 'rw [pow_succ]', 'tactic'),
-      nngChip(nngText('rw [pow_one]', 'rw [pow_one]'), 'rw [pow_one]', 'tactic'),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('重写 rw [pow_succ]', 'rw [pow_succ]'), 'rw [pow_succ]', 'tactic'),
+      nngChip(nngText('重写 rw [pow_one]', 'rw [pow_one]'), 'rw [pow_one]', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
     ],
   },
   {
@@ -357,7 +357,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 6,
     theoremName: 'pow_add',
     theoremTab: '^',
-    title: nngText('pow_add', 'pow_add'),
+    title: nngText('幂的加法', 'pow_add'),
     story: nngText(
       '现在让我们开始通过证明一些关于幂的更微妙的事实来接近最终的boss。',
       "Let's now begin our approach to the final boss,\nby proving some more subtle facts about powers.",
@@ -414,19 +414,19 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom pow_add (a m n : ℕ) : a ^ (m + n) = a ^ m * a ^ n',
     quickChips: [
       nngChip(
-        nngText('induction n with t ht', 'induction n with t ht'),
+        nngText('归纳 induction n with t ht', 'induction n with t ht'),
         'induction n with t ht',
         'tactic',
       ),
       nngChip(
-        nngText('· rw [add_zero, pow_zero, mul_one]', '· rw [add_zero, pow_zero, mul_one]'),
+        nngText('分支：rw [add_zero, pow_zero, mul_one]', '· rw [add_zero, pow_zero, mul_one]'),
         '· rw [add_zero, pow_zero, mul_one]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
         nngText(
-          '· rw [add_succ, pow_succ, pow_succ, ht, mul_assoc]',
+          '分支：rw [add_succ, pow_succ, pow_succ, ht, mul_assoc]',
           '· rw [add_succ, pow_succ, pow_succ, ht, mul_assoc]',
         ),
         '· rw [add_succ, pow_succ, pow_succ, ht, mul_assoc]',
@@ -441,7 +441,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 7,
     theoremName: 'mul_pow',
     theoremTab: '^',
-    title: nngText('mul_pow', 'mul_pow'),
+    title: nngText('积的幂', 'mul_pow'),
     story: nngText(
       '当我们探索时，音乐变得更加戏剧化\n求幂和乘法之间的相互作用。\n\n如果您在更换正确的 `x * y` 时遇到问题\n因为 `rw [mul_comm]` 交换了错误的乘法，\n然后阅读 `rw` 的文档以获取有关如何解决此问题的提示。',
       "\nThe music gets ever more dramatic, as we explore\nthe interplay between exponentiation and multiplication.\n\nIf you're having trouble exchanging the right `a * b`\nbecause `rw [mul_comm]` swaps the wrong multiplication,\nthen read the documentation of `rw` for tips on how to fix this.\n",
@@ -499,22 +499,22 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom mul_pow (a b n : ℕ) : (a * b) ^ n = a ^ n * b ^ n',
     quickChips: [
       nngChip(
-        nngText('induction n with t Ht', 'induction n with t Ht'),
+        nngText('归纳 induction n with t Ht', 'induction n with t Ht'),
         'induction n with t Ht',
         'tactic',
       ),
       nngChip(
         nngText(
-          '· rw [pow_zero, pow_zero, pow_zero, mul_one]',
+          '分支：rw [pow_zero, pow_zero, pow_zero, mul_one]',
           '· rw [pow_zero, pow_zero, pow_zero, mul_one]',
         ),
         '· rw [pow_zero, pow_zero, pow_zero, mul_one]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
         nngText(
-          '· rw [pow_succ, pow_succ, pow_succ, Ht]',
+          '分支：rw [pow_succ, pow_succ, pow_succ, Ht]',
           '· rw [pow_succ, pow_succ, pow_succ, Ht]',
         ),
         '· rw [pow_succ, pow_succ, pow_succ, Ht]',
@@ -529,7 +529,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 8,
     theoremName: 'pow_pow',
     theoremTab: '^',
-    title: nngText('pow_pow', 'pow_pow'),
+    title: nngText('幂的幂', 'pow_pow'),
     story: nngText(
       '游戏中最名副其实的关卡之一。\n随着音乐达到狂热，一个凶猛的 `pow_pow` 小boss出现了。\n在这之后，还有什么关于幂的性质需要证明呢？',
       '\nOne of the best named levels in the game, a savage `pow_pow`\nsub-boss appears as the music reaches a frenzy. What\nelse could there be to prove about powers after this?\n',
@@ -591,18 +591,21 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom pow_pow (a m n : ℕ) : (a ^ m) ^ n = a ^ (m * n)',
     quickChips: [
       nngChip(
-        nngText('induction n with t Ht', 'induction n with t Ht'),
+        nngText('归纳 induction n with t Ht', 'induction n with t Ht'),
         'induction n with t Ht',
         'tactic',
       ),
       nngChip(
-        nngText('· rw [mul_zero, pow_zero, pow_zero]', '· rw [mul_zero, pow_zero, pow_zero]'),
+        nngText('分支：rw [mul_zero, pow_zero, pow_zero]', '· rw [mul_zero, pow_zero, pow_zero]'),
         '· rw [mul_zero, pow_zero, pow_zero]',
         'tactic',
       ),
-      nngChip(nngText('rfl', 'rfl'), 'rfl', 'tactic'),
+      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
       nngChip(
-        nngText('· rw [pow_succ, Ht, mul_succ, pow_add]', '· rw [pow_succ, Ht, mul_succ, pow_add]'),
+        nngText(
+          '分支：rw [pow_succ, Ht, mul_succ, pow_add]',
+          '· rw [pow_succ, Ht, mul_succ, pow_add]',
+        ),
         '· rw [pow_succ, Ht, mul_succ, pow_add]',
         'tactic',
       ),
@@ -615,7 +618,7 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     number: 9,
     theoremName: 'add_sq',
     theoremTab: '^',
-    title: nngText('add_sq', 'add_sq'),
+    title: nngText('和的平方', 'add_sq'),
     story: nngText('【最终Boss背景音乐】', '\n[final boss music]\n'),
     goalPreview: 'a b : ℕ\n⊢ (a + b) ^ 2 = a ^ 2 + b ^ 2 + 2 * a * b',
     hints: [],
@@ -675,22 +678,22 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     preludeTheorem: 'axiom add_sq (a b : ℕ) : (a + b) ^ 2 = a ^ 2 + b ^ 2 + 2 * a * b',
     quickChips: [
       nngChip(
-        nngText('rw [pow_two, pow_two, pow_two]', 'rw [pow_two, pow_two, pow_two]'),
+        nngText('重写 rw [pow_two, pow_two, pow_two]', 'rw [pow_two, pow_two, pow_two]'),
         'rw [pow_two, pow_two, pow_two]',
         'tactic',
       ),
       nngChip(
-        nngText('rw [add_right_comm]', 'rw [add_right_comm]'),
+        nngText('重写 rw [add_right_comm]', 'rw [add_right_comm]'),
         'rw [add_right_comm]',
         'tactic',
       ),
       nngChip(
-        nngText('rw [mul_add, add_mul, add_mul]', 'rw [mul_add, add_mul, add_mul]'),
+        nngText('重写 rw [mul_add, add_mul, add_mul]', 'rw [mul_add, add_mul, add_mul]'),
         'rw [mul_add, add_mul, add_mul]',
         'tactic',
       ),
       nngChip(
-        nngText('rw [two_mul, add_mul]', 'rw [two_mul, add_mul]'),
+        nngText('重写 rw [two_mul, add_mul]', 'rw [two_mul, add_mul]'),
         'rw [two_mul, add_mul]',
         'tactic',
       ),
@@ -767,6 +770,6 @@ export const NNG_POWER_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('xyzzy', 'xyzzy'), 'xyzzy', 'tactic')],
+    quickChips: [nngChip(nngText('作弊策略 xyzzy', 'xyzzy'), 'xyzzy', 'tactic')],
   },
 ];

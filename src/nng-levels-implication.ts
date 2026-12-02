@@ -78,7 +78,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('exact', 'exact'), 'exact h1', 'tactic')],
+    quickChips: [nngChip(nngText('精确 exact', 'exact'), 'exact h1', 'tactic')],
   },
   {
     slug: 'implication-2',
@@ -96,21 +96,21 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     hints: [
       {
         text: nngText(
-          'You can use `rw [zero_add] at {h}` to rewrite at `{h}` instead\n  of at the goal.',
+          '你可以用 `rw [zero_add] at {h}` 在 `{h}` 处重写，\n  而不是在目标处重写。',
           'You can use `rw [zero_add] at {h}` to rewrite at `{h}` instead\n  of at the goal.',
         ),
         hidden: false,
       },
       {
         text: nngText(
-          'Do that again!\n\n  `rw [zero_add] at {h}` tries to fill in\n  the arguments to `zero_add` (finding `{x}`) then it replaces all occurrences of\n  `0 + {x}` it finds. Therefore, it did not rewrite `0 + {y}`, yet.',
+          '再做一次！\n\n  `rw [zero_add] at {h}` 会尝试补全\n  `zero_add` 的参数（找到 `{x}`），然后替换它找到的\n  所有 `0 + {x}`。因此，它还没有重写 `0 + {y}`。',
           'Do that again!\n\n  `rw [zero_add] at {h}` tries to fill in\n  the arguments to `zero_add` (finding `{x}`) then it replaces all occurrences of\n  `0 + {x}` it finds. Therefore, it did not rewrite `0 + {y}`, yet.',
         ),
         hidden: true,
       },
       {
         text: nngText(
-          'Now you could finish with `rw [{h}]` then `rfl`, but `exact {h}`\n  does it in one line.',
+          '现在你可以用 `rw [{h}]` 再接 `rfl` 完成，但 `exact {h}`\n  一行就能做到。',
           'Now you could finish with `rw [{h}]` then `rfl`, but `exact {h}`\n  does it in one line.',
         ),
         hidden: false,
@@ -163,8 +163,12 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('rw [zero_add] at h', 'rw [zero_add] at h'), 'rw [zero_add] at h', 'tactic'),
-      nngChip(nngText('exact h', 'exact h'), 'exact h', 'tactic'),
+      nngChip(
+        nngText('重写 rw [zero_add] at h', 'rw [zero_add] at h'),
+        'rw [zero_add] at h',
+        'tactic',
+      ),
+      nngChip(nngText('精确 exact h', 'exact h'), 'exact h', 'tactic'),
     ],
   },
   {
@@ -176,7 +180,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     theoremTab: 'Peano',
     title: nngText('`apply` 策略。', 'The `apply` tactic.'),
     story: nngText(
-      '\nIn this level, the hypothesis `h2` is an *implication*. It says\nthat *if* `x = 37` *then* `y = 42`. We can use this\nhypothesis with the `apply` tactic. Remember you can click on\n`apply` or any other tactic on the right to see a detailed explanation\nof what it does, with examples.\n',
+      '\n本关中，假设 `h2` 是一个*蕴含式*。它表示\n*如果* `x = 37`，*那么* `y = 42`。我们可以用 `apply` 策略\n使用这个假设。记住你可以点击右侧的\n`apply` 或任何其他策略，查看带示例的详细说明。\n',
       '\nIn this level, the hypothesis `h2` is an *implication*. It says\nthat *if* `x = 37` *then* `y = 42`. We can use this\nhypothesis with the `apply` tactic. Remember you can click on\n`apply` or any other tactic on the right to see a detailed explanation\nof what it does, with examples.\n',
     ),
     goalPreview: 'x y : ℕ\nh1 : x = 37\nh2 : x = 37 → y = 42\n⊢ y = 42',
@@ -253,7 +257,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('apply', 'apply'), 'apply h2 at h1', 'tactic')],
+    quickChips: [nngChip(nngText('应用 apply', 'apply'), 'apply h2 at h1', 'tactic')],
   },
   {
     slug: 'implication-4',
@@ -371,11 +375,11 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [
       {
         name: 'succ_inj',
-        doc: nngText('# Statement', '# Statement'),
+        doc: nngText('# 命题', '# Statement'),
       },
     ],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('succ_inj', 'succ_inj'), 'rw [succ_inj]', 'lemma')],
+    quickChips: [nngChip(nngText('引理 succ_inj', 'succ_inj'), 'rw [succ_inj]', 'lemma')],
   },
   {
     slug: 'implication-5',
@@ -386,7 +390,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     theoremTab: 'Peano',
     title: nngText('从后向前证明', 'Arguing backwards'),
     story: nngText(
-      '\n  In the last level, we manipulated the hypothesis `x + 1 = 4`\n  until it became the goal `x = 3`. In this level we\'ll manipulate\n  the goal until it becomes our hypothesis! In other words, we\n  will "argue backwards". The `apply` tactic can do this too.\n  Again I will walk you through this one (assuming you\'re in\n  "Typewriter" mode).\n',
+      '\n  上一关中，我们不断操作假设 `x + 1 = 4`，\n  直到它变成目标 `x = 3`。本关我们要反向操作：\n  不断操作目标，直到它变成我们的假设！换句话说，\n  我们将“倒着推理”。`apply` 策略也能做到这一点。\n  同样，我会带你走一遍（假设你处于\n  “打字机”模式）。\n',
       '\n  In the last level, we manipulated the hypothesis `x + 1 = 4`\n  until it became the goal `x = 3`. In this level we\'ll manipulate\n  the goal until it becomes our hypothesis! In other words, we\n  will "argue backwards". The `apply` tactic can do this too.\n  Again I will walk you through this one (assuming you\'re in\n  "Typewriter" mode).\n',
     ),
     goalPreview: 'x : ℕ\nh : x + 1 = 4\n⊢ x = 3',
@@ -477,18 +481,18 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('apply succ_inj', 'apply succ_inj'), 'apply succ_inj', 'tactic'),
+      nngChip(nngText('应用 apply succ_inj', 'apply succ_inj'), 'apply succ_inj', 'tactic'),
       nngChip(
-        nngText('rw [succ_eq_add_one]', 'rw [succ_eq_add_one]'),
+        nngText('重写 rw [succ_eq_add_one]', 'rw [succ_eq_add_one]'),
         'rw [succ_eq_add_one]',
         'tactic',
       ),
       nngChip(
-        nngText('rw [← four_eq_succ_three]', 'rw [← four_eq_succ_three]'),
+        nngText('重写 rw [← four_eq_succ_three]', 'rw [← four_eq_succ_three]'),
         'rw [← four_eq_succ_three]',
         'tactic',
       ),
-      nngChip(nngText('exact h', 'exact h'), 'exact h', 'tactic'),
+      nngChip(nngText('精确 exact h', 'exact h'), 'exact h', 'tactic'),
     ],
   },
   {
@@ -498,7 +502,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     number: 6,
     theoremName: 'implication_6',
     theoremTab: '',
-    title: nngText('intro', 'intro'),
+    title: nngText('引入假设', 'intro'),
     story: nngText(
       '我们已经看到了如何 `apply` 形式为 `P → Q` 的定理和假设。\n但如果我们的 *目标* 是形式为 `P → Q` 的呢？\n要证明这个目标，我们需要知道如何在 Lean 中表示 “假设 `P` 并推导出 `Q`”。我们用 `intro` 策略来做这件事。',
       'We have seen how to `apply` theorems and assumptions\nof the form `P → Q`. But what if our *goal* is of the form `P → Q`?\nTo prove this goal, we need to know how to say "let\'s assume `P` and deduce `Q`".\nIn Lean, we do this with the `intro` tactic.\n',
@@ -578,7 +582,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('intro', 'intro'), 'intro h', 'tactic')],
+    quickChips: [nngChip(nngText('引入 intro', 'intro'), 'intro h', 'tactic')],
   },
   {
     slug: 'implication-7',
@@ -681,18 +685,18 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('intro h', 'intro h'), 'intro h', 'tactic'),
+      nngChip(nngText('引入 intro h', 'intro h'), 'intro h', 'tactic'),
       nngChip(
-        nngText('repeat rw [← succ_eq_add_one] at h', 'repeat rw [← succ_eq_add_one] at h'),
+        nngText('重复 repeat rw [← succ_eq_add_one] at h', 'repeat rw [← succ_eq_add_one] at h'),
         'repeat rw [← succ_eq_add_one] at h',
         'tactic',
       ),
       nngChip(
-        nngText('apply succ_inj at h', 'apply succ_inj at h'),
+        nngText('应用 apply succ_inj at h', 'apply succ_inj at h'),
         'apply succ_inj at h',
         'tactic',
       ),
-      nngChip(nngText('exact h', 'exact h'), 'exact h', 'tactic'),
+      nngChip(nngText('精确 exact h', 'exact h'), 'exact h', 'tactic'),
     ],
   },
   {
@@ -702,7 +706,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     number: 8,
     theoremName: 'implication_8',
     theoremTab: 'Peano',
-    title: nngText('≠', '≠'),
+    title: nngText('不等于', '≠'),
     story: nngText(
       '我们仍然不能证明 `2 + 2 ≠ 5`，因为我们还没有讨论 `≠` 的定义。在 Lean 中，`a ≠ b` 是 `a = b → False` 的*符号表示*。这里的 `False` 是一个通用的假命题，`→` 是 Lean 中表示“蕴含”的符号\n。\n在逻辑学中我们学到，`True → False` 是假的，但 `False → False` 是真的。因此，`X → false` 是 `X` 的逻辑取反。\n\n尽管 `a ≠ b` 看起来不像蕴含，你应该将其视为蕴含。接下来的两关将向你展示怎样使用它。\n\n`False` 是一个无法从一致的假设集中推导出的目标！所以如果你的目标是 `False`，那么你最好希望你的假设是矛盾的，就像在本关中一样。',
       'We still can\'t prove `2 + 2 ≠ 5` because we have not talked about the\ndefinition of `≠`. In Lean, `a ≠ b` is *notation* for `a = b → False`.\nHere `False` is a generic false proposition, and `→` is Lean\'s notation\nfor "implies". In logic we learn\nthat `True → False` is false, but `False → False` is true. Hence\n`X → False` is the logical opposite of `X`.\n\nEven though `a ≠ b` does not look like an implication,\nyou should treat it as an implication. The next two levels will show you how.\n\n`False` is a goal which you cannot deduce from a consistent set of assumptions!\nSo if your goal is `False` then you had better hope that your hypotheses\nare contradictory, which they are in this level.\n',
@@ -784,8 +788,8 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
       },
     ],
     quickChips: [
-      nngChip(nngText('apply h2 at h1', 'apply h2 at h1'), 'apply h2 at h1', 'tactic'),
-      nngChip(nngText('exact h1', 'exact h1'), 'exact h1', 'tactic'),
+      nngChip(nngText('应用 apply h2 at h1', 'apply h2 at h1'), 'apply h2 at h1', 'tactic'),
+      nngChip(nngText('精确 exact h1', 'exact h1'), 'exact h1', 'tactic'),
     ],
   },
   {
@@ -795,7 +799,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     number: 9,
     theoremName: 'zero_ne_one',
     theoremTab: 'Peano',
-    title: nngText('zero_ne_succ', 'zero_ne_succ'),
+    title: nngText('零不等于后继', 'zero_ne_succ'),
     story: nngText(
       '作为 `2 + 2 ≠ 5` 的热身，我们来证明 `0 ≠ 1`。为此，我们需要\n介绍一下Peano的最后一个公理`zero_ne_succ n`，证明`0 ≠ succ n`。\n要了解此结论，请在右侧的引理列表中单击它。',
       "\nAs warm-up for `2 + 2 ≠ 5` let's prove `0 ≠ 1`. To do this we need to\nintroduce Peano's last axiom `zero_ne_succ n`, a proof that `0 ≠ succ n`.\nTo learn about this result, click on it in the list of lemmas on the right.\n",
@@ -872,7 +876,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
       {
         name: 'zero_ne_succ',
         doc: nngText(
-          '`zero_ne_succ n` is the proof that `0 ≠ succ n`.',
+          '`zero_ne_succ n` 是 `0 ≠ succ n` 的证明。',
           '`zero_ne_succ n` is the proof that `0 ≠ succ n`.',
         ),
       },
@@ -883,7 +887,9 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom zero_ne_one : (0 : ℕ) ≠ 1',
-    quickChips: [nngChip(nngText('zero_ne_succ', 'zero_ne_succ'), 'rw [zero_ne_succ]', 'lemma')],
+    quickChips: [
+      nngChip(nngText('引理 zero_ne_succ', 'zero_ne_succ'), 'rw [zero_ne_succ]', 'lemma'),
+    ],
   },
   {
     slug: 'implication-10',
@@ -892,9 +898,9 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     number: 10,
     theoremName: 'one_ne_zero',
     theoremTab: '012',
-    title: nngText('1 ≠ 0', '1 ≠ 0'),
+    title: nngText('一不等于零', '1 ≠ 0'),
     story: nngText(
-      '\nWe know `zero_ne_succ n` is a proof of `0 = succ n → False` -- but what\nif we have a hypothesis `succ n = 0`? It\'s the wrong way around!\n\nThe `symm` tactic changes a goal `x = y` to `y = x`, and a goal `x ≠ y`\nto `y ≠ x`. And `symm at h`\ndoes the same for a hypothesis `h`. The name is short for "symmetry".\nWe\'ve proved $0 \\neq 1$ and called\nthe proof `zero_ne_one`; now try proving $1 \\neq 0$.\n',
+      '\n我们知道 `zero_ne_succ n` 是 `0 = succ n → False` 的证明——但如果我们\n有的假设是 `succ n = 0` 呢？方向反了！\n\n`symm` 策略会把目标 `x = y` 变成 `y = x`，把目标 `x ≠ y`\n变成 `y ≠ x`。而 `symm at h`\n对假设 `h` 做同样的事。它的名字是“symmetry”（对称）的缩写。\n我们已经证明了 $0 \\neq 1$，并把\n证明命名为 `zero_ne_one`；现在试着证明 $1 \\neq 0$。\n',
       '\nWe know `zero_ne_succ n` is a proof of `0 = succ n → False` -- but what\nif we have a hypothesis `succ n = 0`? It\'s the wrong way around!\n\nThe `symm` tactic changes a goal `x = y` to `y = x`, and a goal `x ≠ y`\nto `y ≠ x`. And `symm at h`\ndoes the same for a hypothesis `h`. The name is short for "symmetry".\nWe\'ve proved $0 \\neq 1$ and called\nthe proof `zero_ne_one`; now try proving $1 \\neq 0$.\n',
     ),
     goalPreview: '⊢ (1 : ℕ) ≠ 0',
@@ -968,7 +974,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     ],
     unlocksDefinitions: [],
     preludeTheorem: 'axiom one_ne_zero : (1 : ℕ) ≠ 0',
-    quickChips: [nngChip(nngText('symm', 'symm'), 'symm', 'tactic')],
+    quickChips: [nngChip(nngText('对称 symm', 'symm'), 'symm', 'tactic')],
   },
   {
     slug: 'implication-11',
@@ -977,7 +983,7 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     number: 11,
     theoremName: 'implication_11',
     theoremTab: 'Peano',
-    title: nngText('2 + 2 ≠ 5', '2 + 2 ≠ 5'),
+    title: nngText('二加二不等于五', '2 + 2 ≠ 5'),
     story: nngText(
       '仅凭我们目前拥有的工具，完整证明 2 + 2 ≠ 5 是很无聊的。\n为了减轻您的痛苦，我为您展开了所有数字。\n看看是否可以使用 `zero_ne_succ` 和 `succ_inj` 来证明它。',
       ' 2 + 2 ≠ 5 is boring to prove in full, given only the tools we have currently.\nTo make it a bit less painful, I have unfolded all of the numerals for you.\nSee if you can use `zero_ne_succ` and `succ_inj` to prove this.\n',
@@ -1045,19 +1051,22 @@ export const NNG_IMPLICATION_LEVELS: readonly NngLevel[] = [
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('intro h', 'intro h'), 'intro h', 'tactic'),
+      nngChip(nngText('引入 intro h', 'intro h'), 'intro h', 'tactic'),
       nngChip(
-        nngText('rw [add_succ, add_succ, add_zero] at h', 'rw [add_succ, add_succ, add_zero] at h'),
+        nngText(
+          '重写 rw [add_succ, add_succ, add_zero] at h',
+          'rw [add_succ, add_succ, add_zero] at h',
+        ),
         'rw [add_succ, add_succ, add_zero] at h',
         'tactic',
       ),
       nngChip(
-        nngText('repeat apply succ_inj at h', 'repeat apply succ_inj at h'),
+        nngText('重复 repeat apply succ_inj at h', 'repeat apply succ_inj at h'),
         'repeat apply succ_inj at h',
         'tactic',
       ),
       nngChip(
-        nngText('apply zero_ne_succ at h', 'apply zero_ne_succ at h'),
+        nngText('应用 apply zero_ne_succ at h', 'apply zero_ne_succ at h'),
         'apply zero_ne_succ at h',
         'tactic',
       ),

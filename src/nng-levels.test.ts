@@ -13,9 +13,11 @@ import {
   nngWorldById,
   prevNngLevel,
 } from './nng-levels';
+import { NNG_LEMMA_DOCS } from './nng-lemma-docs';
 import { validateNngProof } from './nng-validator';
 
 const FORBIDDEN_MATHLIB = /\b(?:Mathlib|linarith|nlinarith|norm_num|omega)\b/;
+const HAS_CJK_CHAR = /[\u4e00-\u9fff]/;
 
 describe('NNG4 1:1 关卡数据与纯 Init 前导不变量', () => {
   it('包含上游九大世界与 79 个关卡，slug 与定理名全部唯一', () => {
@@ -101,5 +103,56 @@ describe('NNG4 1:1 关卡数据与纯 Init 前导不变量', () => {
     expect(prevNngLevel('addition-1')?.slug).toBe('tutorial-8');
     expect(gamePath('zh')).toBe('/zh/game');
     expect(gameLevelPath('en', 'power-10')).toBe('/en/game/power-10');
+  });
+
+  it('所有世界、关卡、提示、战术与定理图鉴的 .zh 字段必须含中文且不得与 .en 相同（防偷懒门禁）', () => {
+    const violations: string[] = [];
+    const checkZh = (label: string, text: { readonly zh: string; readonly en: string }): void => {
+      const zh = text.zh.trim();
+      const en = text.en.trim();
+      if (!HAS_CJK_CHAR.test(zh)) {
+        violations.push(`${label}: .zh 缺少中文字符（当前=${JSON.stringify(zh.slice(0, 60))}）`);
+      } else if (zh === en) {
+        violations.push(`${label}: .zh 与 .en 完全一致`);
+      }
+    };
+
+    for (const world of NNG_WORLDS) {
+      checkZh(`world:${world.id}.title`, world.title);
+      checkZh(`world:${world.id}.subtitle`, world.subtitle);
+      checkZh(`world:${world.id}.summary`, world.summary);
+    }
+
+    for (const level of NNG_LEVELS) {
+      checkZh(`level:${level.slug}.title`, level.title);
+      checkZh(`level:${level.slug}.story`, level.story);
+      if (level.conclusion.en.trim()) {
+        checkZh(`level:${level.slug}.conclusion`, level.conclusion);
+      }
+      level.hints.forEach((hint, idx) => {
+        checkZh(`level:${level.slug}.hints[${idx}]`, hint.text);
+      });
+      for (const tac of level.unlocksTactics) {
+        checkZh(`level:${level.slug}.unlocksTactics[${tac.id}].doc`, tac.doc);
+      }
+      for (const thm of level.unlocksTheorems) {
+        checkZh(`level:${level.slug}.unlocksTheorems[${thm.name}].doc`, thm.doc);
+      }
+      for (const def of level.unlocksDefinitions) {
+        checkZh(`level:${level.slug}.unlocksDefinitions[${def.name}].doc`, def.doc);
+      }
+      level.quickChips.forEach((chip, idx) => {
+        checkZh(`level:${level.slug}.quickChips[${idx}]`, chip.label);
+      });
+    }
+
+    for (const [key, doc] of Object.entries(NNG_LEMMA_DOCS)) {
+      checkZh(`lemmaDoc:${key}`, doc.note);
+    }
+
+    expect(
+      violations,
+      `发现 ${violations.length} 处中文字段偷懒/漏翻：\n${violations.slice(0, 30).join('\n')}`,
+    ).toEqual([]);
   });
 });
