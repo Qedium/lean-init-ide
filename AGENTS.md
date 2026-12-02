@@ -41,6 +41,8 @@
 ## 4. PR 协作与 CI/CD 铁律
 
 - **永远从最新 `origin/main` 拉 clean 分支开 PR**：一件事一个 PR，提交规范 `<type>(<scope>): 一句话结论`，不直接 push 到 `main`（也不擅自代用户 merge PR）。
+- **唯一进度真相源（严禁根目录 `TODO.md`）**：不再在仓库根目录创建或提交临时 `TODO.md`（`PreToolUse` Hook 自动拦截）。任务拆解与 `- [ ]` 进度看板一律维护在 **GitHub Issue / Discussion**；每个 PR 必须关联 `Part of #<id>` 或 `Closes #<id>`，阶段性推进时通过 `gh pr edit` / `gh issue edit` 实时同步「已完成 `[x]` / 剩余 `[ ]` / 实测验证项」。
+- **PR 描述防摆设规范**：提 PR 前必须如实填写「变更摘要」（说明改了什么、为什么改、用户可感知变化），并按实际执行情况勾选「验证方式」复选框 `[x]`（未执行项保持 `[ ]`，严禁留空、保留模板占位注释或全空复选框；`CI · 应用` `check:pr-body` 自动拦截）。
 - **重型门禁交给 `CI · 应用`**：本地只跑轻量检查（`verify:docs` / `format:check` / `lint` / `typecheck` / 目标单测）；`CI · 应用` 会通过 `scripts/detect-changes.mjs` 自动按档裁剪，纯文档改动 5 秒完结，CI/CD 门禁升级时 [ci-refresh-open-prs.yml](.github/workflows/ci-refresh-open-prs.yml) 仅按 [pr-refresh-policy.mjs](scripts/pr-refresh-policy.mjs) 对受影响且无冲突的在途 PR 选择性同步。
 - **性能结论必须有 A/B**：凡声称“启动 / 加载性能优化”的 PR，必须附 [perf-ab.yml](.github/workflows/perf-ab.yml) 相对 `main` 的 wasm32 + wasm64 冷/热启动中位数（`perf-ab` 标签或手动触发），不得用单分支“冷 vs 热”代替。
 - **严禁手工填报性能/内存基线数据**：禁止 Agent 用本机测试或估算结果直接改写 `config/perf-baseline.json` 或 `docs/OPERATIONS.md` / `docs/OPERATIONS.en.md` 中 `<!-- PERF-FACTS:START -->` 托管区块内的数字；公开文档中的实测基线只能由 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 在标准 `ubuntu-latest` + Chrome 环境下自动泵入并由 `verify:docs` 强制验真。
@@ -56,4 +58,8 @@
 - **凭据最小化**：若执行环境只有分支 push 权限（集成 Token 无法创建 PR），不要换账号或反复重试；先推分支，把 compare 链接与建议标题/描述交给有权限的人。
 - **分支约定**：自动化产出统一使用 `agent/*` 前缀分支，不直接改 `main`，不代用户合入。
 - **验收自证**：交付前粘贴实际跑过的本地门禁命令与结果；无法运行时说明具体阻塞原因。
+- **Windows PowerShell 5.1 编码与转义避坑**：
+  1. 严禁用 PowerShell 重定向（`>` / `Out-File` / `Set-Content`）写入含中文或 UTF-8 的文档/脚本（默认 CP936/BOM 极易乱码），一律使用文件编辑工具或 `node` 显式 `utf8` 写入；
+  2. 输出含中文前先切换 UTF-8：`[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`；
+  3. 复杂引号、多行字符串或 JSON 解析（如 `gh api --jq`、JSON 传参）避免硬拼 Bash 风格引号，改用 `ConvertFrom-Json`、单引号 here-string（`@'...'@`）或独立 `.mjs` 脚本执行。
 - **其他协作规则**（分支、提交、门禁、双语、文档）以上文第 4 节为准，不因执行环境不同而放宽。

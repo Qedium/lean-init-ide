@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
  * Trae 无人值守长跑监工 Hook（由 `.trae/hooks.json` 调用）：
- * 1. PreToolUse：全天 24 小时拦截高危清理/强推/直推主干命令，以及修改 `.trae/hooks.json`、`.github/workflows/**`、门禁脚本；
+ * 1. PreToolUse：全天 24 小时拦截高危清理/强推/直推主干命令、修改 `.trae/hooks.json`/`.github/workflows/**`/门禁脚本，
+ *    以及根目录 `TODO.md` 写入污染；
  * 2. Stop：按 Trae 官方闲时/忙时规则（UTC+8 北京时间）控制：
  *    - 忙时（周一至周五 09:00–12:00、14:00–18:00）：直接放行不续跑；
- *    - 提前半小时收工暂存窗口（周一至周五 08:30–09:00、13:30–14:00）：不再开新 TODO，若本地有未提交/未推送改动则要求提交+Draft PR 后结束；
- *    - 闲时 5 折（工作日 18:00–次日 08:30、12:00–13:30，以及周六、周日全天）：若 `TODO.md` 仍有 `- [ ]` 或本地门禁未通过则阻断续跑。
+ *    - 提前半小时收工暂存窗口（周一至周五 08:30–09:00、13:30–14:00）：不再开新任务，若本地有未提交/未推送改动则要求提交 + Draft PR + `gh pr edit`/`gh issue edit` 同步进度后结束；
+ *    - 闲时 5 折（工作日 18:00–次日 08:30、12:00–13:30，以及周六、周日全天）：若关联 GitHub PR/Issue 仍有待办 `- [ ]` 或本地门禁未通过则阻断续跑。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isProtectedGatePath, normalizeRepoPath } from './check-anti-tamper.mjs';
 
@@ -133,6 +133,13 @@ export const evaluatePreToolUse = (payload) => {
   }
 
   for (const target of extractTargetPaths(input)) {
+    if (/^todo\.md$/i.test(target)) {
+      return {
+        decision: 'block',
+        reason:
+          '[Trae Hook] 禁止在仓库根目录创建或修改临时 TODO.md 污染 Git 历史；请以 GitHub Issue / PR 描述作为唯一进度看板（用 gh pr edit / gh issue edit 更新勾选状态）。',
+      };
+    }
     if (isProtectedGatePath(target)) {
       return {
         decision: 'block',
@@ -144,8 +151,88 @@ export const evaluatePreToolUse = (payload) => {
   return { decision: 'allow' };
 };
 
-/** Stop 监工：按 Trae 官方 UTC+8 忙闲规则，在闲时督促 `TODO.md` + 本地门禁，在收工窗要求暂存 Draft PR，忙时直接放行。 */
-export const evaluateStopHook = (todoContent, options = {}) => {
+const PR_TASK_HEADING_RE = /(?:进度|任务|待办|todo|progress|tasks|remaining)/i;
+const METADATA_HEADING_RE = /(?:变更类型|验证方式|红线自查|change\s*type|verification|checklist)/i;
+
+/** 从关联的 GitHub Issue 或 PR 正文中提取尚未完成的 `- [ ]` 待办事项（自动忽略 PR 模板元数据复选框）。 */
+export const extractPendingTrackerTasks = (body, trackerKind = 'issue') => {
+  const pending = [];
+  let currentHeading = '';
+  for (const rawLine of (body || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const headingMatch = /^#{2,3}\s+(.+)$/.exec(line);
+    if (headingMatch) {
+      currentHeading = headingMatch[1].trim();
+      continue;
+    }
+    const taskMatch = /^[-*]\s+\[\s\]\s+(.+)$/.exec(line);
+    if (!taskMatch) continue;
+    if (trackerKind === 'pr') {
+      if (PR_TASK_HEADING_RE.test(currentHeading)) {
+        pending.push(taskMatch[1].trim());
+      }
+      continue;
+    }
+    if (!METADATA_HEADING_RE.test(currentHeading)) {
+      pending.push(taskMatch[1].trim());
+    }
+  }
+  return pending;
+};
+
+const fetchGithubTracker = (cwd) => {
+  try {
+    const prOut = execFileSync('gh', ['pr', 'view', '--json', 'number,body'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 5_000,
+    });
+    const pr = JSON.parse(prOut);
+    if (pr && pr.number) {
+      return {
+        source: `PR #${pr.number}`,
+        trackerKind: 'pr',
+        body: String(pr.body ?? ''),
+      };
+    }
+  } catch {
+    // 当前分支尚无 PR 或 gh 离线时回退到关联 Issue 查询
+  }
+
+  try {
+    let issueNum = /^\d+$/.test((process.env.TRAE_TRACKING_ISSUE || '').trim())
+      ? process.env.TRAE_TRACKING_ISSUE.trim()
+      : '';
+    if (!issueNum) {
+      const branch = runGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+      const match = /issue-(\d+)/i.exec(branch);
+      if (match) issueNum = match[1];
+    }
+    if (issueNum) {
+      const issueOut = execFileSync('gh', ['issue', 'view', issueNum, '--json', 'number,body'], {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 5_000,
+      });
+      const issue = JSON.parse(issueOut);
+      if (issue && issue.number) {
+        return {
+          source: `Issue #${issue.number}`,
+          trackerKind: 'issue',
+          body: String(issue.body ?? ''),
+        };
+      }
+    }
+  } catch {
+    // 离线或无 gh 凭据时静默降级
+  }
+  return null;
+};
+
+/** Stop 监工：按 Trae 官方 UTC+8 忙闲规则，在闲时督促 GitHub PR/Issue 进度与本地门禁，在收工窗要求暂存 Draft PR，忙时直接放行。 */
+export const evaluateStopHook = (trackerBody, options = {}) => {
   const now = resolveHookNow(options.now);
   const window = getTraeScheduleWindow(now);
   if (window.mode === 'peak') {
@@ -157,22 +244,18 @@ export const evaluateStopHook = (todoContent, options = {}) => {
     if (gitState.dirty || gitState.unpushed) {
       return {
         decision: 'block',
-        reason: `即将进入 ${window.nextPeak} 高峰时段（${window.label}），请立刻在 \`TODO.md\` 标注断点，执行 \`git commit\`、\`git push\` 并创建/更新 Draft PR 暂存当前进度，然后结束。`,
+        reason: `即将进入 ${window.nextPeak} 高峰时段（${window.label}），请立刻执行 \`git commit\`、\`git push\`，创建/更新 Draft PR，并用 \`gh pr edit\` / \`gh issue edit\` 在 GitHub 同步当前已完成 \`[x]\` 与剩余 \`[ ]\` 进度（禁止提交本地 TODO.md），然后结束。`,
       };
     }
     return { decision: 'allow' };
   }
 
-  const unchecked = (todoContent || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => /^[-*]\s+\[\s\]\s+/.test(line));
+  const pending = extractPendingTrackerTasks(trackerBody, options.trackerKind ?? 'issue');
 
-  if (unchecked.length > 0) {
-    const nextTask = unchecked[0].replace(/^[-*]\s+\[\s\]\s+/, '');
+  if (pending.length > 0) {
     return {
       decision: 'block',
-      reason: `TODO.md 尚有 ${unchecked.length} 项未完成（下一项：「${nextTask}」）。请继续完成、跑通验证并勾选 [x] 后再结束当前轮次。`,
+      reason: `${options.source || '关联 GitHub Issue/PR'} 仍有 ${pending.length} 项待办未完成（下一项：「${pending[0]}」），请继续完成、跑通验证并用 \`gh pr edit\` / \`gh issue edit\` 更新勾选 \`[x]\` 后再结束。`,
     };
   }
 
@@ -220,26 +303,35 @@ const main = () => {
     }
 
     const cwd = process.cwd();
-    const todoPath = resolve(cwd, 'TODO.md');
-    const hasTodo = existsSync(todoPath);
-    const content = hasTodo ? readFileSync(todoPath, 'utf8') : '';
+    const tracker = fetchGithubTracker(cwd);
+    const content = tracker?.body ?? '';
     const gitState = getGitSyncState(cwd);
+    const trackerMeta = {
+      now,
+      source: tracker?.source,
+      trackerKind: tracker?.trackerKind,
+    };
 
     if (window.mode === 'wrap_up') {
-      process.stdout.write(`${JSON.stringify(evaluateStopHook(content, { now, gitState }))}\n`);
+      process.stdout.write(
+        `${JSON.stringify(evaluateStopHook(content, { ...trackerMeta, gitState }))}\n`,
+      );
       return;
     }
 
-    const preCheck = evaluateStopHook(content, { now });
+    const preCheck = evaluateStopHook(content, trackerMeta);
     if (preCheck.decision === 'block') {
       process.stdout.write(`${JSON.stringify(preCheck)}\n`);
       return;
     }
 
     const shouldRunGate =
-      process.env.TRAE_HOOK_SKIP_LOCAL_GATE !== '1' && (gitState.dirty || hasTodo);
+      process.env.TRAE_HOOK_SKIP_LOCAL_GATE !== '1' &&
+      (gitState.dirty || gitState.unpushed || Boolean(tracker));
     const gateResult = shouldRunGate ? runLocalGate(cwd) : { ok: true };
-    process.stdout.write(`${JSON.stringify(evaluateStopHook(content, { now, gateResult }))}\n`);
+    process.stdout.write(
+      `${JSON.stringify(evaluateStopHook(content, { ...trackerMeta, gateResult }))}\n`,
+    );
     return;
   }
 
