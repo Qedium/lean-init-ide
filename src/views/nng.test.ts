@@ -109,6 +109,31 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(cta?.getAttribute('href')).toBe('/zh/game/tutorial-1');
   });
 
+  it('大厅关卡卡片展示关卡标题，内部定理名只作为提示', () => {
+    const html = renderGameHub('zh');
+    const level = NNG_LEVELS[0]!;
+    expect(html).toContain(`1. ${level.title.zh}`);
+    expect(html).toContain(`title="${level.theoremName}"`);
+  });
+
+  it('重置全部进度需要二次确认，首次点击不会清空存档', () => {
+    const store = new NngProgressStore();
+    store.recordClear('tutorial-1', { codeChars: 100 });
+    document.body.innerHTML = renderGameHub('zh');
+    mountGameHub(document.body, 'zh');
+
+    const button = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="nng-reset-progress"]',
+    )!;
+    button.click();
+    expect(store.get('tutorial-1').cleared).toBe(true);
+    expect(button.textContent).toBe(messagesFor('zh').game.resetProgressConfirm);
+
+    button.click();
+    expect(store.get('tutorial-1').cleared).toBe(false);
+    expect(button.textContent).toBe(messagesFor('zh').game.resetProgress);
+  });
+
   it('关卡故事经过 Markdown 渲染，内联反引号不残留原始字符', () => {
     const html = renderGameLevel('zh', 'tutorial-2');
     document.body.innerHTML = html;

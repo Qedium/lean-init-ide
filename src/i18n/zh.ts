@@ -875,6 +875,7 @@ end
     continueLevel: (levelTitle) => `继续挑战 · ${levelTitle} →`,
     startFirstLevel: '从第 1 关开始 · 10 秒上手 →',
     resetProgress: '重置游戏进度',
+    resetProgressConfirm: '再点一次确认清空全部进度',
     worldProgress: (cleared, total) => `${cleared} / ${total} 关`,
     clearedBadge: '✓ 已通关',
     recommendedBadge: '推荐下一关',
