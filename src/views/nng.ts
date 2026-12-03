@@ -38,7 +38,7 @@ const renderWorldCard = (
       <a
         href="/${locale}/game/${encodeURIComponent(level.slug)}"
         data-nng-level-link="${escapeHtml(level.slug)}"
-        class="inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft"
+        class="inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
       >
         <span class="truncate">${idx + 1}. ${escapeHtml(level.theoremName)}</span>
         <span data-nng-level-badge="${escapeHtml(level.slug)}" class="shrink-0 font-mono text-[11px] text-muted">·</span>
@@ -104,7 +104,7 @@ const renderGameTabs = (locale: Locale): string => {
       <a
         href="#${gameAnchorId(game.id)}"
         data-nng-game-tab="${game.id}"
-        class="inline-flex min-h-9 items-center gap-2 rounded-full border border-line bg-panel-soft px-3 py-1.5 text-xs font-semibold text-fg no-underline transition hover:border-accent hover:bg-accent-soft"
+        class="inline-flex min-h-9 items-center gap-2 rounded-full border border-line bg-panel-soft px-3 py-1.5 text-xs font-semibold text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
       >
         <span>${escapeHtml(g.multiGame.tabs[game.id])}</span>
         <span data-nng-game-tab-progress="${game.id}" class="font-mono text-[11px] text-muted">·</span>
@@ -299,17 +299,17 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
       if (!linkEl || !badgeEl) continue;
       if (rec.cleared) {
         linkEl.className =
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3 py-2 text-xs font-semibold text-fg no-underline transition hover:border-ok';
+          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3 py-2 text-xs font-semibold text-fg no-underline transition hover:border-ok max-[1024px]:min-h-11 touch:min-h-11';
         badgeEl.textContent = g.clearedBadge;
         badgeEl.className = 'shrink-0 font-mono text-[11px] font-bold text-ok';
       } else if (level.slug === recommendedSlug) {
         linkEl.className =
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-fg no-underline transition';
+          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-fg no-underline transition max-[1024px]:min-h-11 touch:min-h-11';
         badgeEl.textContent = g.recommendedBadge;
         badgeEl.className = 'shrink-0 font-mono text-[11px] font-bold text-accent';
       } else {
         linkEl.className =
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft';
+          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11';
         badgeEl.textContent = `#${level.order}`;
         badgeEl.className = 'shrink-0 font-mono text-[11px] text-muted';
       }

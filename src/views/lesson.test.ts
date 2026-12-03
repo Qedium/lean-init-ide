@@ -24,6 +24,8 @@ const makePanel = () => ({
   setCode: vi.fn(),
   getCode: vi.fn(() => ''),
   focus: vi.fn(),
+  isReady: vi.fn(() => true),
+  start: vi.fn(async () => true),
   run: vi.fn(async (): Promise<LspDiagnostic[]> => []),
   getProgress: vi.fn(() => ({ label: '加载运行时…', kind: 'loading' as const, ratio: null })),
   restart: vi.fn(async () => true),
@@ -302,6 +304,8 @@ describe('课程页交互绑定', () => {
   it('低内存或省流模式下不主动挂载 Monaco，直到用户点击运行才按需加载一次', async () => {
     Object.defineProperty(navigator, 'deviceMemory', { value: 2, configurable: true });
     const panel = makePanel();
+    // 低内存设备上运行时尚未启动：点「运行」必须显式启动，而不是空等 ready。
+    panel.isReady.mockReturnValue(false);
     panel.run.mockResolvedValue([]);
     createLeanPanel.mockReturnValue(panel);
     document.body.innerHTML = renderLesson('zh', 'first-proof');
@@ -319,6 +323,7 @@ describe('课程页交互绑定', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(createLeanPanel).toHaveBeenCalledTimes(1);
+    expect(panel.start).toHaveBeenCalledTimes(1);
     expect(panel.run).toHaveBeenCalledTimes(1);
     expect(first.disabled).toBe(false);
 
@@ -348,6 +353,7 @@ describe('课程页交互绑定', () => {
     button!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    expect(panel.start).not.toHaveBeenCalled();
     expect(panel.run).toHaveBeenCalledTimes(1);
     const output = document.body.querySelector<HTMLElement>('[data-output="0"]');
     expect(output?.hidden).toBe(false);

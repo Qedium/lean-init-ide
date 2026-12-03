@@ -219,7 +219,7 @@ export const renderInventoryTactics = (level: GameLevelEntry): string =>
       <button
         type="button"
         data-nng-tactic="${escapeHtml(tac)}"
-        class="min-h-8 cursor-pointer rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-1 font-mono text-xs font-semibold text-accent transition hover:border-accent hover:bg-accent hover:text-bg disabled:cursor-not-allowed disabled:opacity-45"
+        class="min-h-8 cursor-pointer rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-1 font-mono text-xs font-semibold text-accent transition hover:border-accent hover:bg-accent hover:text-bg disabled:cursor-not-allowed disabled:opacity-45 max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11"
       >${escapeHtml(label)}</button>`;
     })
     .join('');
@@ -241,7 +241,7 @@ export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): st
         type="button"
         data-nng-lemma-tag="${escapeHtml(tag)}"
         aria-pressed="false"
-        class="min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg"
+        class="min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg max-[1024px]:min-h-10 touch:min-h-10"
       >${escapeHtml(tag)}</button>`,
     )
     .join('');
@@ -253,14 +253,14 @@ export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): st
         autocomplete="off"
         spellcheck="false"
         placeholder="${escapeHtml(g.multiGame.inventorySearchPlaceholder)}"
-        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-xs text-fg focus:border-accent focus:outline-none"
+        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-xs text-fg focus:border-accent focus:outline-none max-[1024px]:min-h-11 touch:min-h-11"
       />
       <div class="flex flex-wrap gap-1.5">
         <button
           type="button"
           data-nng-lemma-tag="all"
           aria-pressed="true"
-          class="min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition"
+          class="min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition max-[1024px]:min-h-10 touch:min-h-10"
         >${escapeHtml(g.multiGame.inventoryTagAll)}</button>
         ${tagButtons}
       </div>
