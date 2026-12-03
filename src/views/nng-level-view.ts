@@ -465,6 +465,96 @@ export const mountGameLevel = async (
     rwDirBtn.className = `${reverseRewrite ? buttonClass : ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold`;
   });
 
+  // 定理库搜索/筛选与运行时提示不依赖 Monaco，必须在 3.5MB 编辑器主包异步加载前绑定，
+  // 否则首屏看似可点、实际要等编辑器加载完才有反应。
+  const panelRef: { current?: LeanPanel } = {};
+  // 编辑器主包加载完成前提交的步骤先排队，避免用户首屏点击「执行这一步」毫无反馈。
+  let submitStepRef: ((value: string) => void) | null = null;
+  let queuedStep: string | null = null;
+  const TAG_INACTIVE_CLASS =
+    'min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg max-[1024px]:min-h-10 touch:min-h-10';
+  const TAG_ACTIVE_CLASS =
+    'min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition max-[1024px]:min-h-10 touch:min-h-10';
+  const lemmaCards = Array.from(root.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'));
+  const lemmaSearchEl = byRole<HTMLInputElement>('nng-lemma-search');
+  const lemmaEmptyEl = byRole('nng-lemma-empty');
+  const lemmaTagBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-nng-lemma-tag]'));
+  let activeLemmaTag = 'all';
+  const applyLemmaFilter = () => {
+    const query = lemmaSearchEl?.value.trim().toLowerCase() ?? '';
+    let visible = 0;
+    for (const card of lemmaCards) {
+      const tags = (card.dataset.nngLemmaTags ?? '').split(' ').filter(Boolean);
+      const haystack = card.dataset.nngLemmaSearch ?? '';
+      const matchesTag = activeLemmaTag === 'all' || tags.includes(activeLemmaTag);
+      const matchesQuery = query === '' || haystack.includes(query);
+      const show = matchesTag && matchesQuery;
+      card.hidden = !show;
+      if (show) visible += 1;
+    }
+    if (lemmaEmptyEl) lemmaEmptyEl.hidden = visible > 0 || lemmaCards.length === 0;
+  };
+  lemmaSearchEl?.addEventListener('input', applyLemmaFilter);
+  for (const tagBtn of lemmaTagBtns) {
+    tagBtn.addEventListener('click', () => {
+      activeLemmaTag = tagBtn.dataset.nngLemmaTag ?? 'all';
+      for (const btn of lemmaTagBtns) {
+        const active = btn === tagBtn;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.className = active ? TAG_ACTIVE_CLASS : TAG_INACTIVE_CLASS;
+      }
+      applyLemmaFilter();
+    });
+  }
+
+  const startRuntimeWithAck = () => {
+    setNngRuntimeAck('accepted');
+    if (promptEl) promptEl.hidden = true;
+    if (dismissedBarEl) dismissedBarEl.hidden = true;
+    clearStepFeedback();
+    void panelRef.current?.start();
+  };
+
+  // Lean 符号辅助条：单步模式只依赖输入框，必须与搜索/运行时提示一样在编辑器加载前可用。
+  const insertLeanSymbol = (symbol: string) => {
+    if (!symbol) return;
+    if (activeMode === 'typewriter' && stepInputEl) {
+      const start = stepInputEl.selectionStart ?? stepInputEl.value.length;
+      const end = stepInputEl.selectionEnd ?? start;
+      stepInputEl.value = `${stepInputEl.value.slice(0, start)}${symbol}${stepInputEl.value.slice(end)}`;
+      const caret = start + symbol.length;
+      stepInputEl.setSelectionRange(caret, caret);
+      stepInputEl.focus();
+      return;
+    }
+    panelRef.current?.insert(symbol);
+  };
+  for (const symbolBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-symbol]')) {
+    symbolBtn.addEventListener('click', () => insertLeanSymbol(symbolBtn.dataset.nngSymbol ?? ''));
+  }
+  byRole<HTMLButtonElement>('nng-runtime-start')?.addEventListener('click', startRuntimeWithAck);
+  byRole<HTMLButtonElement>('nng-runtime-reopen')?.addEventListener('click', startRuntimeWithAck);
+  byRole<HTMLButtonElement>('nng-runtime-dismiss')?.addEventListener('click', () => {
+    setNngRuntimeAck('dismissed');
+    if (promptEl) promptEl.hidden = true;
+    if (dismissedBarEl) dismissedBarEl.hidden = false;
+  });
+  stepFormEl?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!stepInputEl) return;
+    const value = stepInputEl.value;
+    if (submitStepRef) {
+      submitStepRef(value);
+      return;
+    }
+    queuedStep = value;
+  });
+
+  // 已确认过运行时的老用户不应在 Monaco 加载期间再次看到 102MB 弹窗。
+  const initialAck = readNngRuntimeAck();
+  if (promptEl) promptEl.hidden = initialAck !== null;
+  if (dismissedBarEl) dismissedBarEl.hidden = initialAck !== 'dismissed';
+
   if (!editorHost) return;
 
   let panel: LeanPanel;
@@ -563,6 +653,7 @@ export const mountGameLevel = async (
         if (!isBusy) evaluateFreeEditorState(diagnostics);
       },
     });
+    panelRef.current = panel;
 
     const submitTypewriterStep = async (rawCandidate: string) => {
       if (isBusy || solvedFired) return;
@@ -646,6 +737,14 @@ export const mountGameLevel = async (
         syncControls();
       }
     };
+    submitStepRef = (value) => {
+      void submitTypewriterStep(value);
+    };
+    if (queuedStep !== null) {
+      const value = queuedStep;
+      queuedStep = null;
+      submitStepRef(value);
+    }
 
     const rewindToLength = async (targetLength: number) => {
       if (isBusy) return;
@@ -718,12 +817,6 @@ export const mountGameLevel = async (
       playArcadeSound('click');
     };
 
-    stepFormEl?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (!stepInputEl) return;
-      void submitTypewriterStep(stepInputEl.value);
-    });
-
     undoBtn?.addEventListener('click', () => {
       if (timelineEntries.length === 0) return;
       void rewindToLength(timelineEntries.length - 1);
@@ -772,65 +865,6 @@ export const mountGameLevel = async (
         if (!name) return;
         handleQuickOrLemmaAction(buildLemmaRewrite(name, reverseRewrite));
       });
-    }
-
-    // 定理库即时搜索 + 标签过滤：已解锁定理较多时快速锁定候选引理。
-    const TAG_INACTIVE_CLASS =
-      'min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg';
-    const TAG_ACTIVE_CLASS =
-      'min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition';
-    const lemmaCards = Array.from(root.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'));
-    const lemmaSearchEl = byRole<HTMLInputElement>('nng-lemma-search');
-    const lemmaEmptyEl = byRole('nng-lemma-empty');
-    const lemmaTagBtns = Array.from(
-      root.querySelectorAll<HTMLButtonElement>('[data-nng-lemma-tag]'),
-    );
-    let activeLemmaTag = 'all';
-    const applyLemmaFilter = () => {
-      const query = lemmaSearchEl?.value.trim().toLowerCase() ?? '';
-      let visible = 0;
-      for (const card of lemmaCards) {
-        const tags = (card.dataset.nngLemmaTags ?? '').split(' ').filter(Boolean);
-        const haystack = card.dataset.nngLemmaSearch ?? '';
-        const matchesTag = activeLemmaTag === 'all' || tags.includes(activeLemmaTag);
-        const matchesQuery = query === '' || haystack.includes(query);
-        const show = matchesTag && matchesQuery;
-        card.hidden = !show;
-        if (show) visible += 1;
-      }
-      if (lemmaEmptyEl) lemmaEmptyEl.hidden = visible > 0 || lemmaCards.length === 0;
-    };
-    lemmaSearchEl?.addEventListener('input', applyLemmaFilter);
-    for (const tagBtn of lemmaTagBtns) {
-      tagBtn.addEventListener('click', () => {
-        activeLemmaTag = tagBtn.dataset.nngLemmaTag ?? 'all';
-        for (const btn of lemmaTagBtns) {
-          const active = btn === tagBtn;
-          btn.setAttribute('aria-pressed', String(active));
-          btn.className = active ? TAG_ACTIVE_CLASS : TAG_INACTIVE_CLASS;
-        }
-        applyLemmaFilter();
-      });
-    }
-
-    // Lean 符号辅助条：单步模式写入指令框，自由编辑模式插入编辑器光标处。
-    const insertLeanSymbol = (symbol: string) => {
-      if (!symbol) return;
-      if (activeMode === 'typewriter' && stepInputEl) {
-        const start = stepInputEl.selectionStart ?? stepInputEl.value.length;
-        const end = stepInputEl.selectionEnd ?? start;
-        stepInputEl.value = `${stepInputEl.value.slice(0, start)}${symbol}${stepInputEl.value.slice(end)}`;
-        const caret = start + symbol.length;
-        stepInputEl.setSelectionRange(caret, caret);
-        stepInputEl.focus();
-        return;
-      }
-      panel.insert(symbol);
-    };
-    for (const symbolBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-symbol]')) {
-      symbolBtn.addEventListener('click', () =>
-        insertLeanSymbol(symbolBtn.dataset.nngSymbol ?? ''),
-      );
     }
 
     // Lean4Game 风格快捷键：执行一步 / 撤销 / 返回地图。
@@ -892,22 +926,6 @@ export const mountGameLevel = async (
         posterDl.href = url;
         posterDl.hidden = false;
       }
-    });
-
-    const startRuntimeWithAck = () => {
-      setNngRuntimeAck('accepted');
-      if (promptEl) promptEl.hidden = true;
-      if (dismissedBarEl) dismissedBarEl.hidden = true;
-      clearStepFeedback();
-      void panel.start();
-    };
-
-    byRole<HTMLButtonElement>('nng-runtime-start')?.addEventListener('click', startRuntimeWithAck);
-    byRole<HTMLButtonElement>('nng-runtime-reopen')?.addEventListener('click', startRuntimeWithAck);
-    byRole<HTMLButtonElement>('nng-runtime-dismiss')?.addEventListener('click', () => {
-      setNngRuntimeAck('dismissed');
-      if (promptEl) promptEl.hidden = true;
-      if (dismissedBarEl) dismissedBarEl.hidden = false;
     });
 
     const ack = readNngRuntimeAck();
