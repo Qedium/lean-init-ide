@@ -913,6 +913,7 @@ end
     continueLevel: (levelTitle) => `Continue · ${levelTitle} →`,
     startFirstLevel: 'Start Level 1 · 10-sec onboarding →',
     resetProgress: 'Reset progress',
+    resetProgressConfirm: 'Click again to wipe all progress',
     worldProgress: (cleared, total) => `${cleared} / ${total} levels`,
     clearedBadge: '✓ Cleared',
     recommendedBadge: 'Up Next',

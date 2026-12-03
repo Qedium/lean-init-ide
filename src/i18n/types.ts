@@ -626,6 +626,8 @@ export type Messages = {
     continueLevel: (levelTitle: string) => string;
     startFirstLevel: string;
     resetProgress: string;
+    /** 首次点击「重置进度」后的二次确认文案，避免误触清空全部存档。 */
+    resetProgressConfirm: string;
     worldProgress: (cleared: number, total: number) => string;
     clearedBadge: string;
     recommendedBadge: string;

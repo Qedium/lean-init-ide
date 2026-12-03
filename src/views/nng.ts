@@ -40,7 +40,7 @@ const renderWorldCard = (
         data-nng-level-link="${escapeHtml(level.slug)}"
         class="inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
       >
-        <span class="truncate">${idx + 1}. ${escapeHtml(level.theoremName)}</span>
+        <span class="truncate" title="${escapeHtml(level.theoremName)}">${idx + 1}. ${escapeHtml(level.title[locale])}</span>
         <span data-nng-level-badge="${escapeHtml(level.slug)}" class="shrink-0 font-mono text-[11px] text-muted">·</span>
       </a>`,
     )
@@ -324,13 +324,33 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
     statusEl.hidden = false;
   };
 
-  root
-    .querySelector<HTMLButtonElement>('[data-role="nng-reset-progress"]')
-    ?.addEventListener('click', () => {
-      store.reset();
-      if (statusEl) statusEl.hidden = true;
-      paint();
-    });
+  // 一次点击就清空全部 121 关存档过于危险，改为 4 秒内二次确认。
+  const resetBtn = root.querySelector<HTMLButtonElement>('[data-role="nng-reset-progress"]');
+  let resetArmed = false;
+  let resetTimer: number | undefined;
+  const disarmReset = () => {
+    resetArmed = false;
+    if (resetTimer !== undefined) window.clearTimeout(resetTimer);
+    resetTimer = undefined;
+    if (resetBtn) {
+      resetBtn.textContent = g.resetProgress;
+      resetBtn.className = `${ghostButtonClass} text-xs`;
+    }
+  };
+  resetBtn?.addEventListener('click', () => {
+    if (!resetBtn) return;
+    if (!resetArmed) {
+      resetArmed = true;
+      resetBtn.textContent = g.resetProgressConfirm;
+      resetBtn.className = `${ghostButtonClass} text-xs border-warn/60 text-warn`;
+      resetTimer = window.setTimeout(disarmReset, 4000);
+      return;
+    }
+    disarmReset();
+    store.reset();
+    if (statusEl) statusEl.hidden = true;
+    paint();
+  });
 
   root
     .querySelector<HTMLButtonElement>('[data-role="nng-export-progress"]')
