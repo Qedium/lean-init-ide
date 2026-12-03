@@ -264,7 +264,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
               (symbol) => `<button
                 type="button"
                 data-nng-symbol="${escapeHtml(symbol)}"
-                class="min-h-8 min-w-8 cursor-pointer rounded-lg border border-line bg-panel-soft px-2 py-1 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft"
+                class="min-h-8 min-w-8 cursor-pointer rounded-lg border border-line bg-panel-soft px-2 py-1 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11"
               >${escapeHtml(symbol)}</button>`,
             ).join('')}
           </div>
