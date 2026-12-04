@@ -108,6 +108,37 @@ describe('curriculum & route invariants', () => {
     }
   });
 
+  // 三层渐进式提示必须严格对齐：思路 → 关键战术 → 核心骨架，中英一步不落。
+  it('全部 27 课都提供中英严格对齐的三层渐进式 hints', async () => {
+    const zhLessons = await loadLessons('zh');
+    const enLessons = await loadLessons('en');
+
+    for (let index = 0; index < zhLessons.length; index += 1) {
+      const zhLesson = zhLessons[index]!;
+      const enLesson = enLessons[index]!;
+      for (const [locale, lesson] of [
+        ['zh', zhLesson],
+        ['en', enLesson],
+      ] as const) {
+        if (!lesson.exercise) continue;
+        expect(lesson.exercise.hints?.length, `${locale}:${lesson.slug}:hints`).toBe(3);
+        for (const hint of lesson.exercise.hints ?? []) {
+          expect(hint.trim().length, `${locale}:${lesson.slug}:hint`).toBeGreaterThan(0);
+        }
+      }
+
+      const zhHints = zhLesson.exercise?.hints ?? [];
+      const enHints = enLesson.exercise?.hints ?? [];
+      if (zhHints.length !== 3 || enHints.length !== 3) continue;
+      expect(zhHints[0], `${zhLesson.slug}:step1`).toMatch(/思路/);
+      expect(zhHints[1], `${zhLesson.slug}:step2`).toMatch(/关键战术/);
+      expect(zhHints[2], `${zhLesson.slug}:step3`).toMatch(/核心骨架/);
+      expect(enHints[0], `${zhLesson.slug}:step1`).toMatch(/^Idea:/);
+      expect(enHints[1], `${zhLesson.slug}:step2`).toMatch(/^Key tactic:/);
+      expect(enHints[2], `${zhLesson.slug}:step3`).toMatch(/^Core skeleton:/);
+    }
+  });
+
   it('Std / Batteries 依赖必须同时出现在代码与 requires 元数据里', async () => {
     for (const locale of LOCALES) {
       for (const lesson of await loadLessons(locale)) {

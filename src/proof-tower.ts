@@ -18,6 +18,7 @@ import {
   type TowerState,
   type TowerTacticId,
 } from './proof-tower-floors';
+import { applyExtendedTowerCard } from './proof-tower-steps';
 
 export {
   TOWER_FLOORS,
@@ -508,6 +509,9 @@ export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerS
     }
   }
 
+  const extended = applyExtendedTowerCard(state, cardId);
+  if (extended) return extended;
+
   return failStep(state, t('🛡️ 这张牌当前不适用。', '🛡️ This tactic does not apply right now.'));
 };
 
@@ -539,7 +543,14 @@ export const buildTowerLeanCode = (
   const cardById = new Map(floor.deck.map((c) => [c.id, c.code]));
   const lines: string[] = [];
 
-  if (floor.id === 'f5' && played[0] === 'constructor') {
+  if (floor.inductionScript && played[0] === floor.inductionScript.cardId) {
+    lines.push(`  ${floor.inductionScript.headerCode}`);
+    const subMoves = played.slice(1);
+    floor.inductionScript.cases.forEach((caseSpec, index) => {
+      const code = subMoves[index] ? cardById.get(subMoves[index]) : undefined;
+      lines.push(`  ${caseSpec.bullet} ${code ?? 'sorry'}`);
+    });
+  } else if (floor.id === 'f5' && played[0] === 'constructor') {
     lines.push('  constructor');
     const subMoves = played.slice(1);
     for (const id of subMoves) {
@@ -566,16 +577,18 @@ export const towerLadderRank = (
   locale: Locale,
 ): { tier: string; nextAt: number | null } => {
   if (locale === 'zh') {
-    if (clearedCount >= 6) return { tier: '👑 形式化大师', nextAt: null };
-    if (clearedCount >= 5) return { tier: '🥇 黄金领主', nextAt: 6 };
-    if (clearedCount >= 3) return { tier: '🥈 白银骑士', nextAt: 5 };
-    if (clearedCount >= 1) return { tier: '🥉 青铜术士', nextAt: 3 };
+    if (clearedCount >= 12) return { tier: '👑 形式化大师', nextAt: null };
+    if (clearedCount >= 9) return { tier: '🥇 黄金领主', nextAt: 12 };
+    if (clearedCount >= 6) return { tier: '🥈 白银骑士', nextAt: 9 };
+    if (clearedCount >= 3) return { tier: '🥉 青铜术士', nextAt: 6 };
+    if (clearedCount >= 1) return { tier: '🌱 见习学徒', nextAt: 3 };
     return { tier: '🌱 见习学徒', nextAt: 1 };
   }
-  if (clearedCount >= 6) return { tier: '👑 Formal Master', nextAt: null };
-  if (clearedCount >= 5) return { tier: '🥇 Gold Lord', nextAt: 6 };
-  if (clearedCount >= 3) return { tier: '🥈 Silver Knight', nextAt: 5 };
-  if (clearedCount >= 1) return { tier: '🥉 Bronze Tactician', nextAt: 3 };
+  if (clearedCount >= 12) return { tier: '👑 Formal Master', nextAt: null };
+  if (clearedCount >= 9) return { tier: '🥇 Gold Lord', nextAt: 12 };
+  if (clearedCount >= 6) return { tier: '🥈 Silver Knight', nextAt: 9 };
+  if (clearedCount >= 3) return { tier: '🥉 Bronze Tactician', nextAt: 6 };
+  if (clearedCount >= 1) return { tier: '🌱 Apprentice', nextAt: 3 };
   return { tier: '🌱 Apprentice', nextAt: 1 };
 };
 

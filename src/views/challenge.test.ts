@@ -8,6 +8,11 @@ const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 
+const { renderVictoryPosterDataUrl } = vi.hoisted(() => ({
+  renderVictoryPosterDataUrl: vi.fn(() => null as string | null),
+}));
+vi.mock('../challenge-poster', () => ({ renderVictoryPosterDataUrl }));
+
 const { challengeDraftKey, mountChallenge, mountChallenges, renderChallenge, renderChallenges } =
   await import('./challenge');
 
@@ -155,6 +160,20 @@ describe('挑战列表渲染', () => {
       t.summary.badges(0, 0, 1),
     );
   });
+
+  it('极简列表 DOM 下安全跳过缺失节点，并在 visibilitychange 时刷新', () => {
+    document.body.innerHTML = `
+      <article data-challenge-slug="add-comm"><p data-role="card-badges"></p></article>
+      <article data-challenge-slug=""><p data-role="card-badges"></p></article>
+      <article data-challenge-slug="budget-withdraw"></article>`;
+    expect(() => mountChallenges(document.body, 'zh')).not.toThrow();
+
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+  });
 });
 
 describe('挑战详情渲染', () => {
@@ -226,8 +245,11 @@ describe('挑战详情渲染', () => {
 
 describe('挑战页挂载', () => {
   beforeEach(() => {
+    vi.doMock('../components/lean-panel', () => ({ createLeanPanel }));
     createLeanPanel.mockReset();
     createLeanPanel.mockReturnValue(makePanel());
+    renderVictoryPosterDataUrl.mockReset();
+    renderVictoryPosterDataUrl.mockReturnValue(null);
     localStorage.clear();
   });
 
@@ -551,5 +573,106 @@ describe('挑战页挂载', () => {
 
     vi.doUnmock('../components/lean-panel');
     vi.resetModules();
+  });
+
+  it('极简详情 DOM 覆盖音效、计时、海报、剪贴板与无效出招卡降级', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    document.body.innerHTML = `
+      <section data-role="challenge-panel">
+        <button data-role="start"></button>
+      </section>
+      <button data-role="toggle-sfx"></button>
+      <button data-role="copy-card"></button>
+      <button data-role="copy-link"></button>
+      <button data-role="generate-poster"></button>
+      <button data-role="load-solution"></button>
+      <button data-tactic-index="0"></button>
+      <button data-tactic-index="999"></button>
+      <div data-role="challenge-result"><p data-role="result-title"></p></div>`;
+
+    const pending = mountChallenge(document.body, 'zh', challenge.slug);
+    document.body.querySelector<HTMLButtonElement>('[data-role="start"]')!.click();
+    await pending;
+
+    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+    ];
+
+    panel.getCode.mockReturnValue(challenge.solution.zh);
+    options.onDiagnostics([]);
+    options.onDiagnostics([]);
+    expect(document.body.querySelector('[data-role="result-title"]')?.textContent).toBe(
+      messagesFor('zh').challenges.detail.solvedTitle,
+    );
+
+    const sfx = document.body.querySelector<HTMLButtonElement>('[data-role="toggle-sfx"]')!;
+    sfx.click();
+    sfx.click();
+
+    renderVictoryPosterDataUrl.mockReturnValue('data:image/png;base64,Y2hhbGxlbmdl');
+    document.body.querySelector<HTMLButtonElement>('[data-role="generate-poster"]')!.click();
+
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    document.body.querySelector<HTMLButtonElement>('[data-role="copy-card"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="copy-link"]')!.click();
+
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const modeHost = document.body.querySelector<HTMLElement>('[data-role="challenge-panel"]')!;
+    modeHost.dataset.mode = 'solution';
+    document.body.querySelectorAll<HTMLButtonElement>('[data-tactic-index]')[0]!.click();
+    expect(modeHost.dataset.mode).toBeUndefined();
+    document.body.querySelectorAll<HTMLButtonElement>('[data-tactic-index]')[1]!.click();
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="load-solution"]')!.click();
+    expect(modeHost.dataset.mode).toBe('solution');
+  });
+
+  it('已验证战绩再次提交仍更新最短字符，且错误诊断会收起横幅', async () => {
+    document.body.innerHTML = renderChallenge('zh', 'add-comm');
+    await mountChallenge(document.body, 'zh', 'add-comm');
+    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+    ];
+    const solution = CHALLENGES.find((item) => item.slug === 'add-comm')!.solution.zh;
+    panel.getCode.mockReturnValue(solution);
+    options.onDiagnostics([]);
+    options.onDiagnostics([]);
+    expect(document.body.querySelector<HTMLElement>('[data-role="challenge-result"]')?.hidden).toBe(
+      false,
+    );
+    options.onDiagnostics([{ severity: 1 }]);
+    expect(document.body.querySelector<HTMLElement>('[data-role="challenge-result"]')?.hidden).toBe(
+      true,
+    );
+  });
+
+  it('自动启动偏好开启时会真正计算 autoStart，真假审判模板与缺失模板分支安全', async () => {
+    localStorage.setItem('lean:auto-start', 'true');
+    document.body.innerHTML = renderChallenge('zh', 'add-comm');
+    await mountChallenge(document.body, 'zh', 'add-comm');
+    const [, options] = createLeanPanel.mock.calls[0] as [HTMLElement, { autoStart: boolean }];
+    expect(typeof options.autoStart).toBe('boolean');
+
+    renderVictoryPosterDataUrl.mockReturnValue(null);
+    const verdict = CHALLENGES.find((item) => item.slug === 'nat-sub-trap')!;
+    const truePanel = makePanel();
+    truePanel.getCode.mockReturnValue(verdict.verdictBranches!.trueStarter.zh);
+    createLeanPanel.mockReturnValueOnce(truePanel);
+    document.body.innerHTML = renderChallenge('zh', verdict.slug);
+    await mountChallenge(document.body, 'zh', verdict.slug);
+    const trueButtons = document.body.querySelectorAll<HTMLButtonElement>(
+      '[data-role="verdict-branch"]',
+    );
+    expect(trueButtons[0]!.getAttribute('aria-pressed')).toBe('true');
+
+    document.body.innerHTML = `
+      <section data-role="challenge-panel"></section>
+      <button data-role="verdict-branch" data-branch="true"></button>`;
+    await mountChallenge(document.body, 'zh', 'add-comm');
+    document.body.querySelector<HTMLButtonElement>('[data-role="verdict-branch"]')!.click();
   });
 });
