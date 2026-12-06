@@ -113,10 +113,11 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
   [Mathlib 4 on-demand support matrix](MATHLIB-SUBSET.en.md) for closure costs and limits); lessons that
   require a standalone `Batteries` pack (wasm64 has no separate Batteries button yet) automatically fall
   back to wasm32.
-- wasm64 has its own memory-guard profiles: default wasm64 (Init / Std) uses `85% / 90% / 97%` thresholds
-  with a 30-second idle recycle delay; when Mathlib is active, thresholds tighten to `75% / 83% / 90%`
-  (20-second idle recycle) alongside pre-load closure budget blocking, cross-browser MEMFS worker recycling,
-  and hard-limit heavy-`import` attribution.
+- wasm64 has its own memory-guard profiles: desktop (`standard`) uses an 8 GiB guard ceiling while
+  low-memory/mobile (`low`) stays at a conservative 2.5 GiB; default wasm64 (Init / Std) uses
+  `80% / 90% / 97%` thresholds with a 30-second idle recycle delay, and when Mathlib is active,
+  thresholds tighten to `75% / 83% / 90%` (20-second idle recycle) alongside pre-load closure budget
+  blocking, cross-browser MEMFS worker recycling, and hard-limit heavy-`import` attribution.
 - wasm64 extension packs prefer OPFS so Workers can lazily read them; on incognito mode / exhausted
   storage quota (`QuotaExceededError`) the pre-write stops and Workers mount them purely in memory
   instead of failing the load.

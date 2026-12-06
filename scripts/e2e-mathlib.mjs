@@ -24,7 +24,7 @@ import {
 } from './e2e/browser.mjs';
 
 const MIB = 1024 * 1024;
-const WASM64_MATHLIB_HARD_LIMIT_BYTES = Math.floor(3072 * MIB * 0.9);
+const WASM64_MATHLIB_HARD_LIMIT_BYTES = Math.floor(8192 * MIB * 0.9);
 
 const MATHLIB_PROOF_SOURCE = `import Mathlib.Data.Set.Defs
 import Mathlib.Tactic.SimpRw

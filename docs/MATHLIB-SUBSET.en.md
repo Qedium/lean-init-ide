@@ -23,7 +23,7 @@
   - **Umbrella import blocking**: immediately blocks `import Mathlib` and `import Mathlib.Tactic` with actionable guidance toward targeted module imports;
   - **Pre-load device-tier & storage budgets**: computes exact closure module count and uncompressed bytes from the 255 KiB dependency index before downloading/decompressing, enforcing mobile (`low`, ≤ 300 MiB / 1,200 modules) and desktop (`standard`, ≤ 1,200 MiB / 3,500 modules) caps plus `navigator.storage.estimate()` headroom (150 MiB reserve) and naming the heaviest import;
   - **MEMFS stale-mount purge (cross-browser)**: when the user switches or removes Mathlib imports, recycles the worker to flush old MEMFS mounts while keeping OPFS disk chunks cached (works without Chromium-only `measureUserAgentSpecificMemory()`);
-  - **90% hard-limit attribution**: while Mathlib is active, tightens warning / soft-recycle / hard-limit ratios to `75% / 83% / 90%` (20s idle soft recycle), stopping safely before tab OOM, attributing the likely heavy `import`, and presenting a **Release libraries & restart** banner.
+  - **90% hard-limit attribution**: the wasm64 guard ceiling is tiered by device (desktop `standard` 8 GiB / 8,192 MiB; low-memory/mobile `low` conservative 2.5 GiB / 2,560 MiB); while Mathlib is active, warning / soft-recycle / hard-limit ratios tighten to `75% / 83% / 90%` (20s idle soft recycle), stopping safely before tab OOM, attributing the likely heavy `import`, and presenting a **Release libraries & restart** banner.
 
 ## Coverage & browser boundaries
 
