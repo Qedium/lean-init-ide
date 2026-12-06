@@ -76,7 +76,7 @@ const translateObjectLine = (raw: string, locale: Locale): string => {
   if (/^(?:ℕ|Nat|MyNat)$/.test(t)) {
     return locale === 'zh' ? `已知变量 ${vars} 是自然数` : `Given natural number(s) ${vars}`;
   }
-  if (/^Set\b/.test(t)) {
+  if (/^(?:Set|MySet)\b/.test(t)) {
     return locale === 'zh' ? `已知集合 ${vars}` : `Given set(s) ${vars}`;
   }
   if (/^Prop$/.test(t)) {
@@ -88,24 +88,175 @@ const translateObjectLine = (raw: string, locale: Locale): string => {
   return locale === 'zh' ? `已知变量 ${vars}（类型为 ${t}）` : `Given ${vars} of type ${t}`;
 };
 
-const translateAssumptionLine = (raw: string, locale: Locale): string => {
+const openDelimiters = new Map([
+  ['(', ')'],
+  ['[', ']'],
+  ['{', '}'],
+  ['⟨', '⟩'],
+  ['«', '»'],
+]);
+const closeDelimiters = new Set(openDelimiters.values());
+
+/** Find operator positions outside Lean delimiters, including quoted identifiers and strings. */
+const topLevelCharacters = (expr: string): number[] | null => {
+  const positions: number[] = [];
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr.charAt(i);
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (stack.at(-1) === '»') {
+      if (ch === '»') stack.pop();
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    const close = openDelimiters.get(ch);
+    if (close) stack.push(close);
+    else if (closeDelimiters.has(ch)) {
+      if (stack.pop() !== ch) return null;
+    } else if (stack.length === 0) positions.push(i);
+  }
+  return stack.length === 0 && !inString ? positions : null;
+};
+
+const splitOperator = (
+  expr: string,
+  operator: string,
+  fromRight = false,
+): readonly [string, string] | null => {
+  const positions = topLevelCharacters(expr);
+  const match = (index: number): boolean => expr.charAt(index) === operator;
+  const index = fromRight ? positions?.filter(match).at(-1) : positions?.find(match);
+  if (index === undefined) return null;
+  const lhs = expr.slice(0, index).trim();
+  const rhs = expr.slice(index + 1).trim();
+  return lhs && rhs ? [lhs, rhs] : null;
+};
+
+const isParenthesized = (expr: string): boolean =>
+  expr.startsWith('(') && expr.endsWith(')') && topLevelCharacters(expr.slice(1, -1)) !== null;
+
+const ungroup = (expr: string): string => {
+  while (isParenthesized(expr)) expr = expr.slice(1, -1).trim();
+  return expr;
+};
+
+const splitApplication = (expr: string): string[] => {
+  const positions = topLevelCharacters(expr);
+  if (!positions) return [];
+  const args: string[] = [];
+  let start = 0;
+  for (const pos of positions) {
+    if (!/\s/.test(expr.charAt(pos))) continue;
+    if (pos > start) args.push(expr.slice(start, pos));
+    start = pos + 1;
+  }
+  if (start < expr.length) args.push(expr.slice(start));
+  return args;
+};
+
+const describeBinarySet = (
+  operator: '∪' | '∩',
+  lhs: string,
+  rhs: string,
+  locale: Locale,
+): string => {
+  if (operator === '∪') {
+    return locale === 'zh' ? `${lhs} 与 ${rhs} 的并集` : `the union of ${lhs} and ${rhs}`;
+  }
+  return locale === 'zh' ? `${lhs} 与 ${rhs} 的交集` : `the intersection of ${lhs} and ${rhs}`;
+};
+
+const describeComplement = (base: string, locale: Locale): string =>
+  locale === 'zh' ? `${base} 的补集` : `the complement of ${base}`;
+
+const describeSet = (expr: string, locale: Locale): string => {
+  if (expr === '∅' || expr === 'MySet.empty') return locale === 'zh' ? '空集' : 'the empty set';
+  if (isParenthesized(expr)) return `(${describeSet(expr.slice(1, -1).trim(), locale)})`;
+  for (const operator of ['∪', '∩'] as const) {
+    const parts = splitOperator(expr, operator, true);
+    if (!parts) continue;
+    return describeBinarySet(
+      operator,
+      describeSet(parts[0], locale),
+      describeSet(parts[1], locale),
+      locale,
+    );
+  }
+  if (expr.endsWith('ᶜ') && topLevelCharacters(expr)?.includes(expr.length - 1)) {
+    const base = describeSet(expr.slice(0, -1).trim(), locale);
+    if (base) return describeComplement(base, locale);
+  }
+  const [head, a, b, ...rest] = splitApplication(expr);
+  if (a && b && rest.length === 0 && (head === 'MySet.union' || head === 'MySet.inter')) {
+    return describeBinarySet(
+      head === 'MySet.union' ? '∪' : '∩',
+      describeSet(a, locale),
+      describeSet(b, locale),
+      locale,
+    );
+  }
+  if (head === 'MySet.compl' && a && !b) return describeComplement(describeSet(a, locale), locale);
+  return expr;
+};
+
+const describeSetRelation = (
+  expr: string,
+  locale: Locale,
+  setNames: ReadonlySet<string>,
+): string | null => {
+  if (['↔', '→', '∨', '∧', '≠', '≤'].some((op) => splitOperator(expr, op))) return null;
+  const membership = (value: string, set: string): string =>
+    locale === 'zh' ? `${value} 属于 ${set}` : `${value} is an element of ${set}`;
+  const subset = (lhs: string, rhs: string): string =>
+    locale === 'zh' ? `${lhs} 是 ${rhs} 的子集` : `${lhs} is a subset of ${rhs}`;
+  for (const operator of ['∈', '⊆', '=']) {
+    const parts = splitOperator(expr, operator);
+    if (!parts) continue;
+    const [lhs, rhs] = parts;
+    const left = operator === '∈' ? lhs : describeSet(lhs, locale);
+    const right = describeSet(rhs, locale);
+    if (operator === '∈') return membership(left, right);
+    if (operator === '⊆') return subset(left, right);
+    if (left !== lhs || right !== rhs)
+      return locale === 'zh' ? `${left} 等于 ${right}` : `${left} equals ${right}`;
+    return null;
+  }
+  // Set Theory Game's Init-only definitions print as MySet applications.
+  const [head, a, b, c, ...rest] = splitApplication(expr);
+  if (head === 'MySet.subset' && a && b && !c)
+    return subset(describeSet(a, locale), describeSet(b, locale));
+  if ((head === 'MySet.union' || head === 'MySet.inter') && a && b && c && rest.length === 0) {
+    return membership(c, describeSet(`${head} ${a} ${b}`, locale));
+  }
+  if (head === 'MySet.compl' && a && b && !c) {
+    return membership(b, describeComplement(describeSet(a, locale), locale));
+  }
+  if (head && a && !b && (head === 'MySet.empty' || setNames.has(head))) {
+    return membership(a, describeSet(head, locale));
+  }
+  return null;
+};
+
+const translateAssumptionLine = (
+  raw: string,
+  locale: Locale,
+  setNames: ReadonlySet<string>,
+): string => {
   const parsed = splitDecl(raw);
   if (!parsed) return raw;
-  const { names, typeExpr } = parsed;
+  const { names } = parsed;
+  const typeExpr = ungroup(parsed.typeExpr);
 
-  if (typeExpr.includes('↔')) {
-    return locale === 'zh'
-      ? `已知双向等价 ${names}：${typeExpr}`
-      : `Known equivalence ${names}: ${typeExpr}`;
-  }
-  if (typeExpr.includes('→')) {
-    const [lhs, rhs] = typeExpr.split('→').map((s) => s.trim());
-    if (lhs && rhs) {
-      return locale === 'zh'
-        ? `已知推导规则 ${names}：只要有 ${lhs}，就能推出 ${rhs}`
-        : `Known rule ${names}: if ${lhs}, then ${rhs}`;
-    }
-  }
   if (typeExpr.startsWith('∀')) {
     return locale === 'zh'
       ? `已知全称事实 ${names}：对任意取值都成立（${typeExpr}）`
@@ -116,22 +267,37 @@ const translateAssumptionLine = (raw: string, locale: Locale): string => {
       ? `已知存在事实 ${names}：存在满足条件的见证（${typeExpr}）`
       : `Known existential fact ${names}: ${typeExpr}`;
   }
-  if (typeExpr.includes('∧')) {
+  if (splitOperator(typeExpr, '↔')) {
     return locale === 'zh'
-      ? `已知同时成立 ${names}：${typeExpr}`
-      : `Known conjunction ${names}: ${typeExpr}`;
+      ? `已知双向等价 ${names}：${typeExpr}`
+      : `Known equivalence ${names}: ${typeExpr}`;
   }
-  if (typeExpr.includes('∨')) {
+  const implication = splitOperator(typeExpr, '→');
+  if (implication) {
+    const [lhs, rhs] = implication;
+    if (lhs && rhs) {
+      return locale === 'zh'
+        ? `已知推导规则 ${names}：只要有 ${lhs}，就能推出 ${rhs}`
+        : `Known rule ${names}: if ${lhs}, then ${rhs}`;
+    }
+  }
+  if (splitOperator(typeExpr, '∨')) {
     return locale === 'zh'
       ? `已知二选一成立 ${names}：${typeExpr}`
       : `Known disjunction ${names}: ${typeExpr}`;
   }
-  if (typeExpr.includes('≠')) {
+
+  if (splitOperator(typeExpr, '∧')) {
+    return locale === 'zh'
+      ? `已知同时成立 ${names}：${typeExpr}`
+      : `Known conjunction ${names}: ${typeExpr}`;
+  }
+  if (splitOperator(typeExpr, '≠')) {
     return locale === 'zh'
       ? `已知不等关系 ${names}：${typeExpr}`
       : `Known inequality ${names}: ${typeExpr}`;
   }
-  if (typeExpr.includes('≤')) {
+  if (splitOperator(typeExpr, '≤')) {
     return locale === 'zh'
       ? `已知大小关系 ${names}：${typeExpr}`
       : `Known order relation ${names}: ${typeExpr}`;
@@ -141,7 +307,13 @@ const translateAssumptionLine = (raw: string, locale: Locale): string => {
       ? `已知否定条件 ${names}：${typeExpr.slice(1).trim()} 不成立`
       : `Known negation ${names}: ${typeExpr.slice(1).trim()} is false`;
   }
-  if (typeExpr.includes('=')) {
+  const setRelation = describeSetRelation(typeExpr, locale, setNames);
+  if (setRelation) {
+    return locale === 'zh'
+      ? `已知集合关系 ${names}：${setRelation}`
+      : `Known set relation ${names}: ${setRelation}`;
+  }
+  if (splitOperator(typeExpr, '=')) {
     return locale === 'zh'
       ? `手里有已知等式 ${names}：${typeExpr}（可用 rw [${names}] 替换）`
       : `Known equality ${names}: ${typeExpr} (use rw [${names}])`;
@@ -151,8 +323,12 @@ const translateAssumptionLine = (raw: string, locale: Locale): string => {
     : `Known assumption ${names}: ${typeExpr}`;
 };
 
-const translateTargetExpr = (target: string, locale: Locale): string => {
-  const clean = target.trim();
+const translateTargetExpr = (
+  target: string,
+  locale: Locale,
+  setNames: ReadonlySet<string>,
+): string => {
+  const clean = ungroup(target.trim());
   if (!clean) return '';
   if (clean === 'False') {
     return locale === 'zh' ? '当前需要证明：推导出矛盾（False）' : 'Prove a contradiction (False)';
@@ -172,45 +348,57 @@ const translateTargetExpr = (target: string, locale: Locale): string => {
       ? `当前需要证明：找出一个具体例子满足条件（可用 use 提供见证）—— ${clean}`
       : `Prove existence by giving a witness (try use): ${clean}`;
   }
-  if (clean.includes('↔')) {
+  if (splitOperator(clean, '↔')) {
     return locale === 'zh'
       ? `当前需要证明两边互相等价（可用 constructor 拆成两个方向）：${clean}`
       : `Prove bidirectional equivalence (try constructor): ${clean}`;
   }
-  if (clean.includes('→')) {
-    const idx = clean.indexOf('→');
-    const lhs = clean.slice(0, idx).trim();
-    const rhs = clean.slice(idx + 1).trim();
+  const implication = splitOperator(clean, '→');
+  if (implication) {
+    const [lhs, rhs] = implication;
     return locale === 'zh'
       ? `当前需要证明：假设 ${lhs}，推出 ${rhs}（可先用 intro 引入前提）`
       : `Prove that ${lhs} implies ${rhs} (try intro)`;
   }
-  if (clean.includes('∧')) {
-    return locale === 'zh'
-      ? `当前需要证明左右两边同时成立（可用 constructor 拆开）：${clean}`
-      : `Prove both sides hold (try constructor): ${clean}`;
-  }
-  if (clean.includes('∨')) {
+  if (splitOperator(clean, '∨')) {
     return locale === 'zh'
       ? `当前需要证明左右至少一个成立（可用 left / right 选一支）：${clean}`
       : `Prove at least one branch holds (try left / right): ${clean}`;
   }
-  if (clean.includes('≠')) {
-    const [lhs, rhs] = clean.split('≠').map((s) => s.trim());
+
+  if (splitOperator(clean, '∧')) {
+    return locale === 'zh'
+      ? `当前需要证明左右两边同时成立（可用 constructor 拆开）：${clean}`
+      : `Prove both sides hold (try constructor): ${clean}`;
+  }
+  const inequality = splitOperator(clean, '≠');
+  if (inequality) {
+    const [lhs, rhs] = inequality;
     return locale === 'zh'
       ? `当前需要证明：${lhs} 不等于 ${rhs}`
       : `Prove that ${lhs} is not equal to ${rhs}`;
   }
-  if (clean.includes('≤')) {
-    const [lhs, rhs] = clean.split('≤').map((s) => s.trim());
+  const order = splitOperator(clean, '≤');
+  if (order) {
+    const [lhs, rhs] = order;
     return locale === 'zh'
       ? `当前需要证明：${lhs} 小于等于 ${rhs}`
       : `Prove that ${lhs} is less than or equal to ${rhs}`;
   }
-  if (clean.includes('=')) {
-    const idx = clean.indexOf('=');
-    const lhs = clean.slice(0, idx).trim();
-    const rhs = clean.slice(idx + 1).trim();
+  if (clean.startsWith('¬')) {
+    const operand = ungroup(clean.slice(1).trim());
+    const negated = describeSetRelation(operand, locale, setNames) ?? operand;
+    return locale === 'zh'
+      ? `当前需要证明：${negated} 不成立（可先用 intro）`
+      : `Prove that (${negated}) does not hold (try intro)`;
+  }
+  const setRelation = describeSetRelation(clean, locale, setNames);
+  if (setRelation) {
+    return locale === 'zh' ? `当前需要证明：${setRelation}` : `Prove that ${setRelation}`;
+  }
+  const equality = splitOperator(clean, '=');
+  if (equality) {
+    const [lhs, rhs] = equality;
     return locale === 'zh'
       ? `当前需要证明：左边 ${lhs} 等于右边 ${rhs}`
       : `Prove that ${lhs} equals ${rhs}`;
@@ -222,22 +410,31 @@ const translateTargetExpr = (target: string, locale: Locale): string => {
 export const translateGoalCardToPlain = (
   card: ParsedSubgoalCard,
   locale: Locale,
-): PlainGoalCard => ({
-  ...(card.caseName
-    ? {
-        caseBanner: {
-          plain: translateCaseHeading(card.caseName, locale),
-          raw: card.caseName,
-        },
-      }
-    : {}),
-  objects: card.objects.map((raw) => ({ plain: translateObjectLine(raw, locale), raw })),
-  assumptions: card.assumptions.map((raw) => ({
-    plain: translateAssumptionLine(raw, locale),
-    raw,
-  })),
-  target: {
-    plain: translateTargetExpr(card.target, locale),
-    raw: card.target,
-  },
-});
+): PlainGoalCard => {
+  const setNames = new Set<string>();
+  for (const raw of card.objects) {
+    const decl = splitDecl(raw);
+    if (decl && /^(?:Set|MySet)\b/.test(decl.typeExpr)) {
+      for (const name of decl.names.split(/\s+/)) setNames.add(name);
+    }
+  }
+  return {
+    ...(card.caseName
+      ? {
+          caseBanner: {
+            plain: translateCaseHeading(card.caseName, locale),
+            raw: card.caseName,
+          },
+        }
+      : {}),
+    objects: card.objects.map((raw) => ({ plain: translateObjectLine(raw, locale), raw })),
+    assumptions: card.assumptions.map((raw) => ({
+      plain: translateAssumptionLine(raw, locale, setNames),
+      raw,
+    })),
+    target: {
+      plain: translateTargetExpr(card.target, locale, setNames),
+      raw: card.target,
+    },
+  };
+};

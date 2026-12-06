@@ -110,4 +110,59 @@ describe('NNG Goal 小白直觉模式翻译器（nng-goal-translator）', () => 
       ).caseBanner?.plain,
     ).toContain('custom');
   });
+
+  it.each([
+    ['x ∈ A', 'x 属于 A', 'x is an element of A'],
+    ['A ⊆ B', 'A 是 B 的子集', 'A is a subset of B'],
+    ['x ∈ A ∪ B', 'A 与 B 的并集', 'the union of A and B'],
+    ['x ∈ A ∩ B', 'A 与 B 的交集', 'the intersection of A and B'],
+    ['x ∈ Aᶜ', 'A 的补集', 'the complement of A'],
+    ['A ∩ B = ∅', '等于 空集', 'equals the empty set'],
+    ['x ∈ (A ∪ B) ∩ C', '(A 与 B 的并集) 与 C 的交集', '(the union of A and B) and C'],
+    ['(x ∈ A)', 'x 属于 A', 'x is an element of A'],
+  ])('explains the set relation %s without altering its original text', (target, zh, en) => {
+    const card = { objects: ['A B C : Set α'], assumptions: [`h : ${target}`], target };
+    for (const [locale, text] of [
+      ['zh', zh],
+      ['en', en],
+    ] as const) {
+      const translated = translateGoalCardToPlain(card, locale);
+      expect(translated.target.plain).toContain(text);
+      expect(translated.target.raw).toBe(target);
+      expect(translated.assumptions[0]?.plain).toContain(text);
+      expect(translated.assumptions[0]?.raw).toBe(`h : ${target}`);
+    }
+  });
+
+  it('understands the Init-only set game’s actual predicate and subset forms', () => {
+    const objects = ['α : Type', 's t : MySet α', 'x : α'];
+    const assumptions = ['hx : MySet.empty x', 'hs : s x'];
+    const en = translateGoalCardToPlain(
+      { objects, assumptions, target: 'MySet.subset MySet.empty (MySet.union s t)' },
+      'en',
+    );
+    expect(en.objects[1]?.plain).toBe('Given set(s) s, t');
+    expect(en.target.plain).toContain('the empty set is a subset of (the union of s and t)');
+    expect(en.assumptions[0]?.plain).toContain('x is an element of the empty set');
+    expect(en.assumptions[1]?.plain).toContain('x is an element of s');
+    const zh = translateGoalCardToPlain(
+      { objects, assumptions, target: 'MySet.inter s t x' },
+      'zh',
+    );
+    expect(zh.target.plain).toContain('x 属于 s 与 t 的交集');
+  });
+
+  it('keeps the outer logical connective and does not interpret nested symbols as the goal', () => {
+    const explain = (target: string): string =>
+      translateGoalCardToPlain({ objects: [], assumptions: [], target }, 'en').target.plain;
+    expect(explain('(x ∈ A ↔ x ∈ B) → P')).toBe('Prove that (x ∈ A ↔ x ∈ B) implies P (try intro)');
+    expect(explain('P → Q → R')).toBe('Prove that P implies Q → R (try intro)');
+    expect(explain('P ∧ Q ∨ R')).toContain('at least one branch');
+    expect(explain('¬ (x ∈ A)')).toBe(
+      'Prove that (x is an element of A) does not hold (try intro)',
+    );
+    expect(explain('P "x ∈ A"')).toBe('Prove: P "x ∈ A"');
+    expect(explain('P «x ∈ A»')).toBe('Prove: P «x ∈ A»');
+    expect(explain('CustomPred (x ∈ A)')).toBe('Prove: CustomPred (x ∈ A)');
+  });
 });
