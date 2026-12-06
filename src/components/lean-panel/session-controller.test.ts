@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { LeanRuntimeArch } from '../../device';
 import { zh } from '../../i18n/zh';
+import type { RuntimeExtensionId } from '../../runtime-extensions';
 import type { CrashRecoveryController } from './crash-recovery';
 import type { DiagnosticsView } from './diagnostics-view';
 import { createSessionController } from './session-controller';
@@ -65,6 +67,9 @@ describe('createSessionController', () => {
       deferRuntime?: boolean;
       drainError?: boolean;
       hiddenPrefix?: string;
+      arch?: LeanRuntimeArch;
+      activeExtensions?: RuntimeExtensionId[];
+      initialCode?: string;
     },
   ) => {
     Object.defineProperty(globalThis, 'crossOriginIsolated', {
@@ -78,7 +83,7 @@ describe('createSessionController', () => {
     const statementEl = document.createElement('div');
     const logs: string[] = [];
     const statuses: string[] = [];
-    let code = 'example : True := trivial';
+    let code = opts?.initialCode ?? 'example : True := trivial';
     const transport = createFakeTransport();
     let onMemoryBytesCb: ((b: number) => void) | undefined;
     let onStatusCb: ((s: { state: string; message?: string }) => void) | undefined;
@@ -90,6 +95,7 @@ describe('createSessionController', () => {
       getLastCrashMessage: () => '',
       clearCrashedCode: vi.fn(),
       handleCrash: vi.fn(),
+      showMemoryLimitBanner: vi.fn(),
       onStartSucceeded: vi.fn(),
       onStartFailed: vi.fn(),
       cancelAutoRecover: vi.fn(),
@@ -140,8 +146,8 @@ describe('createSessionController', () => {
       setStatus: (s) => statuses.push(s),
       setProgress: vi.fn(),
       setGoalText: vi.fn(),
-      getSelectedArch: () => 'wasm32',
-      getActiveExtensions: () => [],
+      getSelectedArch: () => opts?.arch ?? 'wasm32',
+      getActiveExtensions: () => opts?.activeExtensions ?? [],
       getExtensionPacks: () => ({}),
       persistSession: vi.fn(),
       restoreSavedExtensions: () =>
@@ -383,6 +389,68 @@ describe('createSessionController', () => {
       ],
     });
     await h.controller.run('theorem t : True := trivial');
+    h.controller.dispose();
+  });
+
+  it('wasm64 挂载 Mathlib 时收紧内存护栏并在硬限时弹出释放扩展库恢复横幅', async () => {
+    const h = makeHarness(true, {
+      arch: 'wasm64',
+      activeExtensions: ['std', 'mathlib'],
+      initialCode: 'import Mathlib.Data.Set.Defs\nexample : True := trivial',
+    });
+    expect(await h.controller.start()).toBe(true);
+
+    // 76% 超过 Mathlib 75% 预警线（标准 wasm64 为 80%）
+    h.emitMemory(Math.ceil(3072 * 0.76) * 1024 * 1024);
+    expect(h.logs.some((m) => m.includes('预警水位'))).toBe(true);
+    expect(h.statuses.some((s) => s.includes('内存预警'))).toBe(true);
+
+    // 91% 超过 Mathlib 90% 硬限（标准 wasm64 为 97%），应保护性停止、归因具体重型 import 并展示恢复横幅
+    h.emitMemory(Math.ceil(3072 * 0.91) * 1024 * 1024);
+    expect(h.onReleaseMemory).toHaveBeenCalledTimes(1);
+    expect(h.crashRecovery.showMemoryLimitBanner).toHaveBeenCalledWith(
+      t.memoryLimitTitle,
+      expect.stringContaining('Mathlib.Data.Set.Defs'),
+      true,
+    );
+    h.controller.dispose();
+  });
+
+  it('切换或移除 Mathlib import 时主动重建 Worker 清理旧 MEMFS 挂载（不依赖 Chromium 内存 API）', async () => {
+    const h = makeHarness(true, {
+      arch: 'wasm64',
+      activeExtensions: ['std', 'mathlib'],
+      initialCode: 'import Mathlib.Data.Set.Defs\nexample : True := trivial',
+    });
+    expect(await h.controller.start()).toBe(true);
+    expect(h.events.filter((e) => e === 'runtime')).toHaveLength(1);
+
+    h.setCodeValue('import Mathlib.Tactic.SimpRw\nexample : True := trivial');
+    vi.useFakeTimers();
+    h.controller.onContentChange();
+    await vi.advanceTimersByTimeAsync(350);
+    await flush();
+    expect(h.logs.some((m) => m.includes('MEMFS') && m.includes('Mathlib.Data.Set.Defs'))).toBe(
+      true,
+    );
+    expect(h.events.filter((e) => e === 'runtime')).toHaveLength(2);
+    vi.useRealTimers();
+    h.controller.dispose();
+  });
+
+  it('wasm64 挂载 Mathlib 时拦截全量伞形 import Mathlib 避免标签页 OOM', async () => {
+    const h = makeHarness(true, {
+      arch: 'wasm64',
+      activeExtensions: ['std', 'mathlib'],
+      initialCode: 'import Mathlib\nexample : True := trivial',
+    });
+    expect(await h.controller.start()).toBe(false);
+    expect(h.events).not.toContain('runtime');
+    expect(h.crashRecovery.showMemoryLimitBanner).toHaveBeenCalledWith(
+      t.mathlibBudgetTitle,
+      expect.stringContaining('Mathlib'),
+      true,
+    );
     h.controller.dispose();
   });
 });

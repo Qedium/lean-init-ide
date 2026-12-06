@@ -23,6 +23,8 @@ export type CrashRecoveryOptions = {
   readonly cancelAutoStart: () => void;
   readonly showLoadFailure: (message: string, compatibility?: boolean) => void;
   readonly hideLoadFailure: () => void;
+  /** 内存硬限/预算拦截后「释放扩展库并重启」动作。 */
+  readonly onReleaseLibrariesAndRestart?: () => Promise<void>;
 };
 
 export type CrashRecoveryController = {
@@ -31,6 +33,7 @@ export type CrashRecoveryController = {
   readonly getLastCrashMessage: () => string;
   readonly clearCrashedCode: () => void;
   readonly handleCrash: (message: string) => void;
+  readonly showMemoryLimitBanner: (title: string, detail: string, hasExtensions: boolean) => void;
   readonly onStartSucceeded: () => void;
   readonly onStartFailed: (message: string, error: unknown) => void;
   readonly cancelAutoRecover: () => void;
@@ -61,6 +64,9 @@ export const createCrashRecoveryController = (
   const crashTitleEl = host.querySelector<HTMLElement>('[data-role="crash-title"]');
   const crashDetailEl = host.querySelector<HTMLElement>('[data-role="crash-detail"]');
   const crashRestartEl = host.querySelector<HTMLButtonElement>('[data-role="crash-restart"]');
+  const crashReleaseLibsEl = host.querySelector<HTMLButtonElement>(
+    '[data-role="crash-release-libs"]',
+  );
   const crashCopyEl = host.querySelector<HTMLButtonElement>('[data-role="crash-copy"]');
   const sourceButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-source]')];
   const retryLoadEl = host.querySelector<HTMLButtonElement>('[data-role="retry-load"]');
@@ -86,6 +92,28 @@ export const createCrashRecoveryController = (
     lastCrashedCode = null;
     recoveredSinceLastCrash = false;
     if (crashEl) crashEl.hidden = true;
+    if (crashReleaseLibsEl) {
+      crashReleaseLibsEl.hidden = true;
+      crashReleaseLibsEl.disabled = false;
+    }
+  };
+
+  const showMemoryLimitBanner = (title: string, detail: string, hasExtensions: boolean) => {
+    cancelAutoRecover();
+    recoveryPending = false;
+    lastCrashMessage = detail;
+    hideLoadFailure();
+    if (crashEl && crashTitleEl && crashDetailEl) {
+      crashEl.hidden = false;
+      crashTitleEl.textContent = title;
+      crashDetailEl.textContent = detail;
+    }
+    if (crashRestartEl) crashRestartEl.disabled = false;
+    if (crashReleaseLibsEl) {
+      crashReleaseLibsEl.hidden = !hasExtensions || !options.onReleaseLibrariesAndRestart;
+      crashReleaseLibsEl.disabled = false;
+    }
+    if (crashCopyEl) crashCopyEl.textContent = t.copyError;
   };
 
   const handleCrash = (message: string) => {
@@ -128,6 +156,11 @@ export const createCrashRecoveryController = (
         : t.crashLoopDetail(message);
     }
     if (crashRestartEl) crashRestartEl.disabled = canAutoRestart;
+    if (crashReleaseLibsEl) {
+      const looksLikeMemoryCrash = /memory|oom|allocation|out of bounds/i.test(message);
+      crashReleaseLibsEl.hidden = !looksLikeMemoryCrash || !options.onReleaseLibrariesAndRestart;
+      crashReleaseLibsEl.disabled = false;
+    }
     if (crashCopyEl) crashCopyEl.textContent = t.copyError;
 
     log(t.logRuntimeCrash(message));
@@ -165,6 +198,20 @@ export const createCrashRecoveryController = (
     setStatus(t.statusRecovering, 'loading');
     void onStartSession().finally(() => {
       if (recoveryPending && crashRestartEl) crashRestartEl.disabled = false;
+    });
+  });
+
+  crashReleaseLibsEl?.addEventListener('click', () => {
+    if (!options.onReleaseLibrariesAndRestart) return;
+    cancelAutoRecover();
+    crashReleaseLibsEl.disabled = true;
+    if (crashRestartEl) crashRestartEl.disabled = true;
+    recoveryPending = false;
+    if (crashEl) crashEl.hidden = true;
+    setStatus(t.libraryRestarting, 'loading');
+    void options.onReleaseLibrariesAndRestart().finally(() => {
+      crashReleaseLibsEl.disabled = false;
+      if (crashRestartEl) crashRestartEl.disabled = false;
     });
   });
 
@@ -221,6 +268,7 @@ export const createCrashRecoveryController = (
       lastCrashedCode = null;
     },
     handleCrash,
+    showMemoryLimitBanner,
     onStartSucceeded: () => {
       if (!recoveryPending) return;
       recoveryPending = false;

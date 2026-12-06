@@ -243,8 +243,34 @@ end
       'Automatic restart failed. Check your network or cache, then retry manually.',
     crashDiagnostics: 'Lean crashed before producing diagnostics',
     restartLean: 'Restart Lean',
+    crashReleaseLibraries: 'Release libraries & restart',
     copyError: 'Copy error',
     copyErrorDone: 'Copied',
+    memoryLimitTitle: 'Memory guard stopped Lean safely',
+    memoryLimitDetail: (mb, limitMb) =>
+      `Heap usage reached ${mb} / ${limitMb} MB. Lean stopped safely to prevent a tab crash. Narrow your imports or click "Release libraries & restart".`,
+    memoryLimitDetailWithImport: (mb, limitMb, culprit) =>
+      `Heap usage reached ${mb} / ${limitMb} MB. Lean stopped safely to prevent a tab crash. Likely triggered by heavy import (${culprit}) — narrow that import or click "Release libraries & restart".`,
+    mathlibBudgetTitle: 'Mathlib import blocked by memory budget',
+    mathlibUmbrellaBlocked: (imports) =>
+      `Blocked umbrella import (${imports}): importing all of Mathlib at once risks browser OOM. Import specific modules instead (e.g. import Mathlib.Data.Set.Defs or import Mathlib.Tactic.SimpRw).`,
+    mathlibClosureTooLarge: (modules, maxModules, mb, limitMb, culprit) =>
+      `This Mathlib import closure (${modules} modules, ~${mb} MB) exceeds this device's safety budget (${maxModules} modules / ${limitMb} MB)${culprit ? `, mostly from ${culprit}` : ''}. Narrow your imports to specific submodules.`,
+    mathlibStorageLow: (needMb, freeMb) =>
+      `Insufficient browser storage: these Mathlib chunks need ~${needMb} MB, with ~${freeMb} MB free. Clear cache or narrow your imports.`,
+    mathlibOnDemandEntry: 'Mathlib (wasm64 · On-demand)',
+    mathlibOnDemandSwitchHint:
+      'Switches to experimental wasm64 and enables Mathlib on demand without pre-downloading the full bundle',
+    mathlibQuickFix: 'Enable Mathlib (wasm64 · On-demand)',
+    mathlibQuickFixUnsupported:
+      'Memory64 is not supported in this browser; cannot enable wasm64 Mathlib',
+    logMathlibOnDemandResolve: (modules, chunks) =>
+      `Mathlib on-demand plan: ${modules} modules across ${chunks} chunks…`,
+    logMathlibImportReload: (imports) =>
+      `Detected new Mathlib import (${imports}); fetching chunks on demand and restarting Lean…`,
+    logMathlibMemfsClean: (removed) =>
+      `Detected switched/removed Mathlib import (${removed}); recycling worker to purge stale MEMFS mounts (OPFS cache preserved)…`,
+    statusMemoryWarning: (mb, limitMb) => `High memory ${mb}/${limitMb} MB`,
     loadFailureTitle: 'Runtime download failed',
     startFailureTitle: 'Lean failed to start',
     loadFailureDetail:

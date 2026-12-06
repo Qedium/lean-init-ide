@@ -203,6 +203,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
           <p data-role="crash-detail" class="mt-1 mb-2 text-xs leading-normal text-muted"></p>
           <div class="flex flex-wrap gap-2">
             <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-restart">${t.restartLean}</button>
+            <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs font-[650] text-fg hover:bg-warn/20 disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-release-libs" hidden>${t.crashReleaseLibraries}</button>
             <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-fg" type="button" data-role="crash-copy">${t.copyError}</button>
           </div>
         </div>
@@ -313,6 +314,10 @@ export const renderLeanMarkup = (
           </div>`,
           )
           .join('')}
+        <div class="mt-1 flex items-center justify-between gap-2 rounded-md border-t border-line/70 px-1.5 pb-1 pt-1.5 text-[13px] hover:bg-panel-soft" data-role="mathlib-ondemand-row" hidden>
+          <span class="min-w-0 truncate" title="${t.mathlibOnDemandSwitchHint}">${t.mathlibOnDemandEntry}</span>
+          <button type="button" class="${toolbarButtonClass}" data-role="mathlib-ondemand-enable" data-state="idle" title="${t.mathlibOnDemandSwitchHint}">${t.libraryLoad}</button>
+        </div>
         <button
           type="button"
           data-role="release-all-libraries"

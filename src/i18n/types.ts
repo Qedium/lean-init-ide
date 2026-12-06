@@ -492,8 +492,30 @@ export type Messages = {
     crashRestartFailed: string;
     crashDiagnostics: string;
     restartLean: string;
+    crashReleaseLibraries: string;
     copyError: string;
     copyErrorDone: string;
+    memoryLimitTitle: string;
+    memoryLimitDetail: (mb: string, limitMb: string) => string;
+    memoryLimitDetailWithImport: (mb: string, limitMb: string, culprit: string) => string;
+    mathlibBudgetTitle: string;
+    mathlibUmbrellaBlocked: (imports: string) => string;
+    mathlibClosureTooLarge: (
+      modules: number,
+      maxModules: number,
+      mb: string,
+      limitMb: string,
+      culprit?: string,
+    ) => string;
+    mathlibStorageLow: (needMb: string, freeMb: string) => string;
+    mathlibOnDemandEntry: string;
+    mathlibOnDemandSwitchHint: string;
+    mathlibQuickFix: string;
+    mathlibQuickFixUnsupported: string;
+    logMathlibOnDemandResolve: (modules: number, chunks: number) => string;
+    logMathlibImportReload: (imports: string) => string;
+    logMathlibMemfsClean: (removed: string) => string;
+    statusMemoryWarning: (mb: string, limitMb: string) => string;
     /** 运行时资产下载失败时的换源与重试。 */
     loadFailureTitle: string;
     startFailureTitle: string;

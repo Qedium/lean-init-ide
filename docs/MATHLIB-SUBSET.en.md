@@ -17,6 +17,18 @@
 
 > `omega`, `grind`, `simp`, `decide` and `rw` come from Init. They are independent of this subset and do not require loading Mathlib.
 
+## On-demand loader and memory guard
+
+- **Zero default overhead**: Mathlib is opt-in (default OFF) in the editor's **Libraries** menu with zero pre-download, keeping landing page, Natural Number Game, and standard `Init` / `Std` / `Batteries` startup completely unaffected.
+- **Direct opt-in and Quick-Fix**: In default `wasm32` mode, the Libraries menu exposes a **Mathlib (wasm64 · On-demand)** entry, and missing-module diagnostics for `import Mathlib.*` offer a one-click Quick-Fix that switches to experimental `wasm64` and enables the best published Mathlib pack.
+- **Import-closure chunk loading (schema = 1)**: `src/mathlib-on-demand.ts` implements the upstream `Qedium/lean4-wasm` `mathlib-loader.mjs` protocol (`schema = 1`). When a manifest extension declares `mode: "on-demand"` and `depIndexAsset`, the runtime resolves only the transitive closure of top-level user `import`s, fetches and caches only the overlapping chunks in OPFS, and builds a filtered `PackIndex` for zero-byte lazy MEMFS mounting.
+- **Multi-layer OOM protection**:
+  - **Umbrella import blocking**: immediately blocks `import Mathlib` and `import Mathlib.Tactic` with actionable guidance toward targeted module imports;
+  - **Pre-load device-tier & storage budgets**: computes exact closure module count and uncompressed bytes from the 239 KiB index before downloading/decompressing, enforcing mobile (`low`, ≤ 300 MiB) and desktop (`standard`, ≤ 1,200 MiB) caps plus `navigator.storage.estimate()` headroom and naming the heaviest import;
+  - **MEMFS stale-mount purge (cross-browser)**: when the user switches or removes Mathlib imports, recycles the worker to flush old MEMFS mounts while keeping OPFS disk chunks cached (works without Chromium-only `measureUserAgentSpecificMemory()`);
+  - **90% hard-limit attribution**: while Mathlib is active, lowers warning / soft-recycle / hard-limit ratios to `75% / 83% / 90%`, stopping safely before tab OOM, attributing the likely heavy `import`, and presenting a **Release libraries & restart** banner.
+- **Current R2 asset status**: Production R2 currently serves the 189-module teaching subset (`mathlib`). Once the built `mathlib-core-tactics` and `mathlib-full` (10,035-module) archives from `Qedium/lean4-wasm` are published to R2 and registered in [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json), full chunk-selective on-demand loading activates automatically with no further frontend changes.
+
 ## Support matrix
 
 | Scope | Count | Included (importable) | Not included |

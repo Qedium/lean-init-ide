@@ -19,6 +19,19 @@ import {
 } from './asset-sources.mjs';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { readSourcePreference } from './asset-source';
+import { probeStorageFreeBytes, type MemoryTier } from './device';
+import {
+  buildFilteredPackIndex,
+  evaluateMathlibMemoryBudget,
+  isMathlibDepIndex,
+  isMathlibImport,
+  MathlibBudgetExceededError,
+  normalizePackLogicalName,
+  planMathlibModules,
+  selectPackChunksForModules,
+  type MathlibDepIndex,
+  type PackIndexLike,
+} from './mathlib-on-demand';
 import {
   openOpfsPackStore,
   pruneStaleWasm64Namespaces,
@@ -40,13 +53,16 @@ export type Wasm64Asset = {
 };
 
 /**
- * 可选库（Std/Lean 核心、Mathlib 教学子集）。assets 与基础资产同格式：
+ * 可选库（Std/Lean 核心、Mathlib 教学子集或全量按需 Mathlib）。assets 与基础资产同格式：
  * `<prefix>.index.json` + 若干 `<prefix>-XX.pack.zst.bin`，挂载逻辑由 worker 统一处理。
+ * 当 `mode === 'on-demand'` 时，仅先下载索引与 `depIndexAsset`，按用户 `import` 闭包拉取所需分片。
  */
 export type Wasm64Extension = {
   readonly id: string;
   readonly label: string;
+  readonly mode?: 'eager' | 'on-demand';
   readonly requires?: readonly string[];
+  readonly depIndexAsset?: Wasm64Asset;
   readonly assets: readonly Wasm64Asset[];
 };
 
@@ -119,6 +135,18 @@ export type LoadWasm64Options = {
   readonly createAssetLoaderPool?: () => AssetLoaderPool;
   readonly opfsStorage?: OpfsStorageLike;
   readonly onStage?: (stage: string) => void;
+  /** 按需扩展（mode === 'on-demand'）的用户 import 模块列表。 */
+  readonly onDemandImports?: readonly string[];
+  /** 设备内存档位（供按需 Mathlib 预算检查）。 */
+  readonly memoryTier?: MemoryTier;
+  /** 测试注入：覆盖可用磁盘空间探测结果（字节）。 */
+  readonly storageFreeBytes?: number | null;
+  /** 按需解析出模块/分片计划时的日志回调。 */
+  readonly onMathlibPlan?: (plan: {
+    readonly modules: number;
+    readonly chunks: number;
+    readonly heaviestImport?: string;
+  }) => void;
   readonly concurrency?: number;
   /** 单个资产单个源的下载预算；超时后中止并尝试下一个源。 */
   readonly assetTimeoutMs?: number;
@@ -278,14 +306,24 @@ export const loadWasm64Runtime = async (
       return extension;
     },
   );
-  const extensionAssets = selectedExtensions.flatMap((extension) => extension.assets);
+  const eagerExtensions = selectedExtensions.filter((extension) => extension.mode !== 'on-demand');
+  const onDemandExtensions = selectedExtensions.filter(
+    (extension) => extension.mode === 'on-demand',
+  );
+  const allExtensionAssets = selectedExtensions.flatMap((extension) => [
+    ...extension.assets,
+    ...(extension.depIndexAsset ? [extension.depIndexAsset] : []),
+  ]);
   // 扩展资产名必须与基础资产不重名，否则逻辑映射会互相覆盖。
   const assetNames = new Set(manifest.assets.map((asset) => asset.name));
-  for (const asset of extensionAssets) {
+  for (const asset of allExtensionAssets) {
     if (assetNames.has(asset.name)) throw new Error(`wasm64 扩展资产重名: ${asset.name}`);
     assetNames.add(asset.name);
   }
-  const allAssets = [...manifest.assets, ...extensionAssets];
+  const eagerAssets = [
+    ...manifest.assets,
+    ...eagerExtensions.flatMap((extension) => extension.assets),
+  ];
 
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(manifest.cacheKey);
@@ -555,9 +593,9 @@ export const loadWasm64Runtime = async (
     await download(asset, false);
   };
 
-  try {
-    // 受限并发下载并流式落地；任何一个失败立即整体失败，并在 finally 释放 zstd Wasm 堆。
-    const queue = [...allAssets];
+  const runQueue = async (assets: readonly Wasm64Asset[]): Promise<void> => {
+    if (assets.length === 0) return;
+    const queue = [...assets];
     const workerCount = Math.max(1, Math.min(options.concurrency ?? 4, queue.length));
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
@@ -566,6 +604,104 @@ export const loadWasm64Runtime = async (
         }
       }),
     );
+  };
+
+  const loadOnDemandExtension = async (extension: Wasm64Extension): Promise<void> => {
+    const indexAsset = extension.assets.find((item) => item.name.endsWith('.index.json'));
+    if (!indexAsset) throw new Error(`wasm64 扩展 ${extension.id} 缺少索引资产`);
+
+    const requestedImports = (options.onDemandImports ?? []).filter(isMathlibImport);
+    const indexRaw = await download(indexAsset, false);
+    const packIndex = JSON.parse(new TextDecoder().decode(indexRaw)) as PackIndexLike;
+
+    let depIndex: MathlibDepIndex | null = null;
+    if (extension.depIndexAsset) {
+      const depRaw = await download(extension.depIndexAsset, false);
+      const parsed = JSON.parse(new TextDecoder().decode(depRaw)) as unknown;
+      if (!isMathlibDepIndex(parsed)) {
+        throw new Error(`wasm64 扩展 ${extension.id} 按需依赖索引格式非法`);
+      }
+      depIndex = parsed;
+    }
+
+    const plan = depIndex
+      ? planMathlibModules(depIndex, requestedImports)
+      : {
+          modules: [...new Set(requestedImports)].sort(),
+          chunkIds: [],
+          missing: [],
+          estimatedBytes: 0,
+        };
+
+    const selectedChunkPaths = selectPackChunksForModules(packIndex, plan.modules);
+    const selectedChunkAssets: Wasm64Asset[] = [];
+    for (const chunkPath of selectedChunkPaths) {
+      const matched = extension.assets.find(
+        (item) => item.name === chunkPath || item.name === `${chunkPath}.bin`,
+      );
+      if (!matched) throw new Error(`wasm64 扩展 ${extension.id} 缺少分片 ${chunkPath}`);
+      selectedChunkAssets.push(matched);
+    }
+
+    let requiredDownloadRawBytes = 0;
+    for (const asset of selectedChunkAssets) {
+      const logicalName = normalizePackLogicalName(asset.name);
+      const hasReceipt =
+        asset.uncompressedBytes !== undefined && asset.uncompressedSha256 !== undefined;
+      const alreadyInOpfs =
+        opfsStore && hasReceipt
+          ? Boolean(
+              await opfsStore.has(logicalName, asset.uncompressedSha256!, asset.uncompressedBytes!),
+            )
+          : false;
+      if (!alreadyInOpfs) {
+        requiredDownloadRawBytes += asset.uncompressedBytes ?? asset.bytes;
+      }
+    }
+
+    const storageFreeBytes =
+      options.storageFreeBytes !== undefined
+        ? options.storageFreeBytes
+        : await probeStorageFreeBytes();
+    const budget = evaluateMathlibMemoryBudget({
+      imports: requestedImports,
+      plan,
+      tier: options.memoryTier ?? 'standard',
+      requiredDownloadRawBytes,
+      storageFreeBytes,
+    });
+    if (!budget.allowed) {
+      throw new MathlibBudgetExceededError(budget);
+    }
+
+    if (selectedChunkAssets.length === 0) return;
+
+    options.onMathlibPlan?.({
+      modules: plan.modules.length,
+      chunks: selectedChunkAssets.length,
+      ...(plan.heaviestImport ? { heaviestImport: plan.heaviestImport.module } : {}),
+    });
+
+    await runQueue(selectedChunkAssets);
+
+    // 仅挂载本次选中的分片对应的文件，避免旧 import 分片残留堆积到 MEMFS（OPFS 缓存保留）。
+    const selectedLogicalNames = new Set(
+      selectedChunkAssets
+        .map((asset) => normalizePackLogicalName(asset.name))
+        .filter((name) => name in opfsPacks || name in library),
+    );
+    const filtered = buildFilteredPackIndex(packIndex, selectedLogicalNames);
+    if (filtered.chunks.length > 0) {
+      library[indexAsset.name] = share(new TextEncoder().encode(JSON.stringify(filtered)));
+    }
+  };
+
+  try {
+    // 受限并发下载并流式落地；任何一个失败立即整体失败，并在 finally 释放 zstd Wasm 堆。
+    await runQueue(eagerAssets);
+    for (const extension of onDemandExtensions) {
+      await loadOnDemandExtension(extension);
+    }
 
     if (!wasmModule) throw new Error(`wasm64 资产 ${WASM64_WASM} 缺失`);
     if (!glueUrl) throw new Error(`wasm64 资产 ${WASM64_GLUE} 缺失`);

@@ -315,15 +315,16 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       });
       item.append(button);
 
-      const missing = /unknown (?:module prefix|package) '(Std|Batteries)'/.exec(
+      const missing = /unknown (?:module prefix|package) '(Std|Batteries|Mathlib)'/.exec(
         diagnostic.message,
       );
       if (missing) {
         const library = missing[1]!;
+        const isMathlib = library === 'Mathlib';
         const fix = makeEl(
           'button',
           'mt-1 cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55',
-          t.libraryQuickFix(library),
+          isMathlib ? t.mathlibQuickFix : t.libraryQuickFix(library),
         );
         fix.type = 'button';
         fix.dataset.role = 'library-quick-fix';

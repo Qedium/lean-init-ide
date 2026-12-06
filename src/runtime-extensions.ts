@@ -34,14 +34,17 @@ type ExtensionAsset = {
 
 export type RuntimeArch = 'wasm32' | 'wasm64';
 
-export type RuntimeExtensionId = 'std' | 'batteries' | 'mathlib';
+export type RuntimeExtensionId =
+  'std' | 'batteries' | 'mathlib' | 'mathlib-core-tactics' | 'mathlib-full';
 
 export type RuntimeExtension = {
   id: RuntimeExtensionId;
   label: string;
+  mode?: 'eager' | 'on-demand';
   requires: RuntimeExtensionId[];
   /** 扩展包只对指定架构有效；wasm32 的 Std 是 32 位 olean，wasm64 不能复用。 */
   arch: RuntimeArch;
+  depIndexAsset?: ExtensionAsset;
   assets: ExtensionAsset[];
 };
 
@@ -86,6 +89,18 @@ export const runtimeExtensionsFor = (arch: RuntimeArch): RuntimeExtension[] =>
 export const extensionById = (id: RuntimeExtensionId, arch: RuntimeArch = 'wasm32') =>
   runtimeExtensions.find((extension) => extension.id === id && extension.arch === arch) ??
   runtimeExtensions.find((extension) => extension.id === id);
+
+const MATHLIB_PRIORITY: readonly RuntimeExtensionId[] = [
+  'mathlib-full',
+  'mathlib-core-tactics',
+  'mathlib',
+];
+
+/** 在指定架构下挑选当前已发布的最佳 Mathlib 扩展（优先全量按需 > 核心策略 > 教学子集）。 */
+export const preferredMathlibExtensionId = (
+  arch: RuntimeArch = 'wasm64',
+): RuntimeExtensionId | undefined =>
+  MATHLIB_PRIORITY.find((id) => extensionById(id, arch)?.arch === arch);
 
 /** 把依赖闭包展开，例如 Batteries 需要先挂 Std、Mathlib 需要先挂 Lean 核心。 */
 export const resolveExtensionIds = (
@@ -290,10 +305,13 @@ export const loadExtensionPacks = async (
       (extension): extension is RuntimeExtension =>
         extension !== undefined && extension.arch === arch,
     );
-  const total = selected.reduce(
-    (sum, extension) => sum + extension.assets.reduce((bytes, asset) => bytes + asset.bytes, 0),
-    0,
-  );
+  const total = selected.reduce((sum, extension) => {
+    if (extension.mode === 'on-demand') {
+      const indexAsset = extension.assets.find((asset) => asset.name.endsWith('.index.json'));
+      return sum + (indexAsset?.bytes ?? 0) + (extension.depIndexAsset?.bytes ?? 0);
+    }
+    return sum + extension.assets.reduce((bytes, asset) => bytes + asset.bytes, 0);
+  }, 0);
 
   const opfsNamespace =
     arch === 'wasm64'
@@ -365,6 +383,26 @@ export const loadExtensionPacks = async (
         packs[indexAsset.name] = toSharedBuffer(indexBytes);
         return JSON.parse(new TextDecoder().decode(indexBytes)) as PackIndex;
       })();
+
+      // on-demand 扩展（如全量 Mathlib）：勾选时只预热轻量索引，不预下载数百 MB~1.5 GB 分片；
+      // 真实分片将在 wasm64 运行时启动时按用户 import 依赖闭包按需下载并缓存到 OPFS。
+      if (extension.mode === 'on-demand') {
+        if (extension.depIndexAsset) {
+          const depAsset = extension.depIndexAsset;
+          await fetchAsset(
+            depAsset,
+            manifest,
+            mirrorFirst,
+            (chunkLoaded) =>
+              reportChunkProgress(depAsset.name, extension.label, chunkLoaded, depAsset.bytes),
+            options?.fetchImpl,
+          );
+          inFlightBytes.delete(depAsset.name);
+          loaded += depAsset.bytes;
+          emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+        }
+        continue;
+      }
 
       const processChunk = async (chunk: PackIndex['chunks'][number]): Promise<void> => {
         if (degraded) return;

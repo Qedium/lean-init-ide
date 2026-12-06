@@ -3,6 +3,7 @@
  * 相同形状的 LeanSessionServer。不稳定，仅在用户手动选择 wasm64 且浏览器支持
  * Memory64 时使用；默认生产路径仍是 @wasm-idle/lsp 的 wasm32。
  */
+import type { MemoryTier } from './device';
 import { wasm64Available } from './lean-wasm64-available';
 import {
   WASM64_WASM,
@@ -58,8 +59,18 @@ export const writeCachedInitResult = (
 
 export type Wasm64ServerOptions = {
   readonly manifest?: Wasm64Manifest;
-  /** 额外挂载的库 id（std / mathlib）；依赖会自动展开。 */
+  /** 额外挂载的库 id（std / mathlib / mathlib-full）；依赖会自动展开。 */
   readonly extensions?: readonly string[];
+  /** 按需 Mathlib 扩展的用户 import 列表。 */
+  readonly onDemandImports?: readonly string[];
+  /** 设备内存档位（供按需 Mathlib 预算检查）。 */
+  readonly memoryTier?: MemoryTier;
+  /** 按需解析出模块/分片计划时的日志回调。 */
+  readonly onMathlibPlan?: (plan: {
+    readonly modules: number;
+    readonly chunks: number;
+    readonly heaviestImport?: string;
+  }) => void;
   /** 线性内存实际增长时回调（字节）；接内存守卫。 */
   readonly onMemoryBytes?: (bytes: number) => void;
   /** 进程崩溃等终态错误。 */
@@ -95,6 +106,9 @@ export const createWasm64LanguageServer = async (
   const runtime = await loadWasm64Runtime({
     ...(options.manifest ? { manifest: options.manifest } : {}),
     ...(options.extensions ? { extensions: options.extensions } : {}),
+    ...(options.onDemandImports ? { onDemandImports: options.onDemandImports } : {}),
+    ...(options.memoryTier ? { memoryTier: options.memoryTier } : {}),
+    ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
     ...(options.onStage ? { onStage: options.onStage } : {}),
   });
   try {

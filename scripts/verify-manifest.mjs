@@ -176,20 +176,15 @@ const validateExtensionList = (
     if (requirePrefix && !isNonEmptyString(extension?.prefix)) {
       recordError(`${label}.prefix 必须是非空字符串`);
     }
+    if (extension?.mode !== undefined && !['eager', 'on-demand'].includes(extension.mode)) {
+      recordError(`${label}.mode 只能是 eager 或 on-demand`);
+    }
     if (extension?.requires !== undefined && !Array.isArray(extension.requires)) {
       recordError(`${label}.requires 必须是数组`);
     } else if (requirePrefix && !Array.isArray(extension?.requires)) {
       recordError(`${label}.requires 必须是数组`);
     }
-    if (!Array.isArray(extension?.assets) || extension.assets.length === 0) {
-      recordError(`${label}.assets 必须是非空数组`);
-      continue;
-    }
-    if (!extension.assets.some((asset) => String(asset?.name ?? '').endsWith('.index.json'))) {
-      recordError(`${label}.assets 缺少 .index.json`);
-    }
-    for (const [assetIndex, asset] of extension.assets.entries()) {
-      const assetLabel = `${label}.assets[${assetIndex}]`;
+    const validateExtensionAsset = (asset, assetLabel) => {
       for (const field of ['name', 'key', 'contentType']) {
         if (!isNonEmptyString(asset?.[field]))
           recordError(`${assetLabel}.${field} 必须是非空字符串`);
@@ -225,6 +220,23 @@ const validateExtensionList = (
         if (keys.has(key)) recordError(`${assetLabel}.key 重复`);
         keys.add(key);
       }
+    };
+    if (extension?.depIndexAsset !== undefined) {
+      if (!extension.depIndexAsset || typeof extension.depIndexAsset !== 'object') {
+        recordError(`${label}.depIndexAsset 必须是对象`);
+      } else {
+        validateExtensionAsset(extension.depIndexAsset, `${label}.depIndexAsset`);
+      }
+    }
+    if (!Array.isArray(extension?.assets) || extension.assets.length === 0) {
+      recordError(`${label}.assets 必须是非空数组`);
+      continue;
+    }
+    if (!extension.assets.some((asset) => String(asset?.name ?? '').endsWith('.index.json'))) {
+      recordError(`${label}.assets 缺少 .index.json`);
+    }
+    for (const [assetIndex, asset] of extension.assets.entries()) {
+      validateExtensionAsset(asset, `${label}.assets[${assetIndex}]`);
     }
   }
   for (const extension of extensions) {

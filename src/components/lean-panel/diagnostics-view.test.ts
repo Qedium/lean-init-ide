@@ -189,4 +189,46 @@ describe('createDiagnosticsView', () => {
     expect(host.querySelector('[data-role="count"]')!.textContent).toBe('1');
     view.dispose();
   });
+
+  it('遇到 unknown module prefix Mathlib 时渲染按需启用 Mathlib 一键修复按钮', () => {
+    const host = buildHost();
+    const onQuickFixLibrary = vi.fn();
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'import Mathlib.Data.Set.Defs',
+      t,
+      getCode: () => 'import Mathlib.Data.Set.Defs',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => [],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 10,
+      getLastEditAt: () => 20,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary,
+      getLastAssetFallback: () => null,
+    });
+
+    view.renderDiagnostics({
+      uri: URI,
+      diagnostics: [
+        {
+          severity: 1,
+          message: "unknown module prefix 'Mathlib'",
+          range: { start: { line: 0, character: 7 }, end: { line: 0, character: 14 } },
+        },
+      ],
+    });
+    const fixBtn = host.querySelector<HTMLButtonElement>('[data-role="library-quick-fix"]')!;
+    expect(fixBtn.textContent).toBe(t.mathlibQuickFix);
+    fixBtn.click();
+    expect(onQuickFixLibrary).toHaveBeenCalledWith('mathlib');
+    view.dispose();
+  });
 });

@@ -185,6 +185,13 @@ const extensionAssets =
     : [];
 const wasm64Manifest =
   process.env.LEAN_FETCH_WASM64 === '1' ? loadManifest('config/lean4-wasm64-runtime.json') : null;
+const wasm64ExtensionAssets =
+  wasm64Manifest && process.env.LEAN_FETCH_WASM64_EXTENSIONS === '1'
+    ? (wasm64Manifest.extensions ?? []).flatMap((extension) => [
+        ...(extension.assets ?? []),
+        ...(extension.depIndexAsset ? [extension.depIndexAsset] : []),
+      ])
+    : [];
 const prepareGroups = [
   {
     manifest,
@@ -196,7 +203,7 @@ const prepareGroups = [
         {
           manifest: wasm64Manifest,
           primaryOverride: resolvePrimaryOverride(wasm64Manifest),
-          assets: wasm64Manifest.assets,
+          assets: [...wasm64Manifest.assets, ...wasm64ExtensionAssets],
         },
       ]
     : []),
