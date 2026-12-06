@@ -1,46 +1,42 @@
-<!-- 标题请用 <type>(<scope>): 一句话结论，例如 fix(panel): 诊断面板不再被日志挤成一条 -->
+<!-- PR Title: use English Conventional Commits, e.g. fix(panel): keep diagnostics visible above log stream -->
 
-## 变更摘要
+## Summary
 
-<!-- 一段话说清楚：改了什么、为什么改、用户能感知到什么变化 -->
+<!-- Describe what changed, why it matters, and any user-visible impact in English. -->
 
-## 关联
+<details>
+<summary>简体中文</summary>
 
-<!-- Closes #123 / 关联 Discussion #74 / 依赖 lean4-wasm PR -->
-<!-- 注意：运行时与编译器议题即使改动在 lean4-wasm，也在本仓追踪 -->
+<!-- 用简体中文简述改了什么、为什么改、用户能感知到什么变化，方便维护者快速审阅拍板 -->
 
-## 变更类型
+</details>
 
-- [ ] 修复（行为不符合预期）
-- [ ] 新功能或交互改进
-- [ ] 课程 / 挑战内容
-- [ ] 文档与协作规范
-- [ ] CI / 工程化 / 依赖
-- [ ] 运行时消费链路或资产清单（请额外说明 `cacheKey` 与回退）
+## Related Issues / Discussions
 
-## 验证方式
+<!-- Closes #123 / Part of #140 / Refs Discussion #74 / Depends on Qedium/lean4-wasm#PR -->
 
-<!-- 本地跑过的勾上，其余交给 CI · 应用 自动跑；纯文档改动走 docs-check 档 -->
+## Verification
+
+<!-- Check `[x]` only for checks you actually ran; leave unrun items as `[ ]`. -->
 
 - [ ] `pnpm run verify:docs`
 - [ ] `pnpm run format:check`
 - [ ] `pnpm run lint`
 - [ ] `pnpm run typecheck`
 - [ ] `pnpm test`
-- [ ] `pnpm run e2e`（编辑器 / 运行时链路）
-- [ ] `pnpm run e2e:lessons`（课程代码块）
-- [ ] 若声称“启动 / 加载性能优化”：已附 `Perf · wasm32 + wasm64 A/B` 相对 `main` 的冷/热启动数据（`perf-ab` 标签或手动触发）
-- [ ] 只跑了 / 只改了文档，交给 CI 验证
+- [ ] `pnpm run e2e` (editor / runtime chain)
+- [ ] `pnpm run e2e:lessons` (lesson code blocks)
+- [ ] If claiming startup/load performance improvements: attached `Perf · wasm32 + wasm64 A/B` median comparison vs `main` (`perf-ab` label)
+- [ ] Docs-only / gate-only change (verified locally & handed to CI)
 
-## 红线自查（详见 AGENTS.md 第 3 节）
+## Platform Red-Line Self-Check (see `AGENTS.md` §3)
 
-- [ ] 未破坏 COOP / COEP 与 `SharedArrayBuffer`，未新增用户可访问的第二 origin
-- [ ] 未改动 CSP 核心放行项（`'wasm-unsafe-eval'`、`blob:`、`https://*.modelscope.cn`、`data:`）
-- [ ] 若动了 `config/` 清单：字节数、SHA-256、`cacheKey` 与 `public/wasm-lean4/` 副本、R2 上传均已同步
-- [ ] 若升级 `@wasm-idle/lsp`：已重跑 `pnpm run patch:lsp`，`pnpm run verify:manifest` 通过，且未误改基础 `cacheKey`
-- [ ] 遥测未新增用户代码、cookie 或设备指纹字段
-- [ ] 用户可见文案中英同步（`locale-parity` 会校验）
+- [ ] COOP / COEP and `SharedArrayBuffer` remain intact; no second user-accessible origin added
+- [ ] Core CSP allowances (`'wasm-unsafe-eval'`, `blob:`, `https://*.modelscope.cn`, `data:`) untouched
+- [ ] If `config/` manifests changed: byte sizes, SHA-256, `cacheKey`, and R2/ModelScope assets are synced
+- [ ] Telemetry collects no user Lean code, cookies, or device fingerprints
+- [ ] User-visible copy is synced in both English and Chinese (`locale-parity`)
 
-## 截图 / 录屏（可选）
+## Screenshots / Recordings (Optional)
 
-<!-- 交互或视觉改动请附上，移动端与桌面端差异也一并说明 -->
+<!-- Attach before/after screenshots for UI changes (desktop & mobile). -->

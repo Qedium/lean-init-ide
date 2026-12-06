@@ -1,26 +1,69 @@
 import { describe, expect, it } from 'vitest';
 import { evaluatePrBody } from './check-pr-body.mjs';
 
-describe('PR 描述防摆设门禁（check-pr-body）', () => {
-  it('已如实填写变更摘要与勾选验证项的 PR 描述应当放行', () => {
+describe('PR 描述双语与防摆设门禁（check-pr-body）', () => {
+  it('已如实填写英汉双语摘要与勾选验证项的 PR 描述应当放行', () => {
     const valid = [
+      '## Summary',
+      '',
+      'Fix `.trae/hooks.json` schema and enforce bilingual PR descriptions.',
+      '',
+      '<details>',
+      '<summary>简体中文</summary>',
+      '',
+      '修正 `.trae/hooks.json` schema 并新增英汉双语 PR 描述校验门禁。',
+      '</details>',
+      '',
+      '## Verification',
+      '',
+      '- [x] `pnpm run lint`',
+      '- [ ] Full browser regression (handled by CI)',
+    ].join('\n');
+
+    expect(evaluatePrBody({ body: valid, author: 'alice' }).ok).toBe(true);
+  });
+
+  it('仅英文或仅中文（即便行内代码含英文命令）的单语 PR 描述均应拦截', () => {
+    const englishOnly = [
+      '## Summary',
+      '',
+      'Align Trae Stop hook with GitHub PR and Issue task tracking.',
+      '',
+      '- [x] `pnpm test`',
+    ].join('\n');
+    const enRes = evaluatePrBody({ body: englishOnly, author: 'alice' });
+    expect(enRes.ok).toBe(false);
+    expect(enRes.errors.some((e) => e.includes('缺少简体中文'))).toBe(true);
+
+    const chineseOnlyWithCode = [
       '## 变更摘要',
       '',
-      '修正 `.trae/hooks.json` schema 并新增 PR 描述与 GitHub Issue 进度联动。',
+      '修复了一个边界条件问题并补充了单测。',
       '',
       '## 验证方式',
       '',
       '- [x] `pnpm run lint`',
-      '- [ ] 真机浏览器回归（由 CI 执行）',
+      '- [x] `pnpm test`',
     ].join('\n');
+    const zhRes = evaluatePrBody({ body: chineseOnlyWithCode, author: 'alice' });
+    expect(zhRes.ok).toBe(false);
+    expect(zhRes.errors.some((e) => e.includes('缺少英文正文'))).toBe(true);
 
-    expect(evaluatePrBody({ body: valid, author: 'alice' }).ok).toBe(true);
-    expect(
-      evaluatePrBody({
-        body: 'Align Trae Stop hook with GitHub PR and Issue task tracking.',
-        author: 'alice',
-      }).ok,
-    ).toBe(true);
+    const emptyZhDetails = [
+      '## Summary',
+      '',
+      'Add bilingual PR body verification gate for international contributors.',
+      '',
+      '<details>',
+      '<summary>简体中文</summary>',
+      '',
+      '</details>',
+      '',
+      '- [x] `pnpm test`',
+    ].join('\n');
+    const detailsRes = evaluatePrBody({ body: emptyZhDetails, author: 'alice' });
+    expect(detailsRes.ok).toBe(false);
+    expect(detailsRes.errors.some((e) => e.includes('折叠块不能为空'))).toBe(true);
   });
 
   it('空描述、模板占位注释未清、空变更摘要或全空复选框均应拦截', () => {
@@ -28,8 +71,8 @@ describe('PR 描述防摆设门禁（check-pr-body）', () => {
     expect(evaluatePrBody({ body: '<!<!-- x -->-- hidden -->', author: 'alice' }).ok).toBe(false);
 
     const untouchedTemplate = [
-      '## 变更摘要',
-      '<!-- 一段话说清楚：改了什么、为什么改、用户能感知到什么变化 -->',
+      '## Summary',
+      '<!-- Describe what changed, why it matters, and any user-visible impact in English. -->',
       '- [ ] `pnpm test`',
     ].join('\n');
     const templateRes = evaluatePrBody({ body: untouchedTemplate, author: 'alice' });
@@ -37,10 +80,10 @@ describe('PR 描述防摆设门禁（check-pr-body）', () => {
     expect(templateRes.errors.some((e) => e.includes('占位文字'))).toBe(true);
 
     const emptySummary = [
-      '## 变更摘要',
+      '## Summary',
       '',
-      '## 关联',
-      'Closes #131',
+      '## Related',
+      'Closes #131 and syncs docs. 同步更新文档。',
       '- [x] `pnpm run lint`',
     ].join('\n');
     const summaryRes = evaluatePrBody({ body: emptySummary, author: 'alice' });
@@ -48,8 +91,8 @@ describe('PR 描述防摆设门禁（check-pr-body）', () => {
     expect(summaryRes.errors.some((e) => e.includes('变更摘要'))).toBe(true);
 
     const allUnchecked = [
-      '## 变更摘要',
-      '修复了一个边界条件问题，补充了单测。',
+      '## Summary',
+      'Fix a boundary condition and add unit tests. 修复边界条件并补充单测。',
       '- [ ] `pnpm run lint`',
       '- [ ] `pnpm test`',
     ].join('\n');
@@ -65,5 +108,6 @@ describe('PR 描述防摆设门禁（check-pr-body）', () => {
       errors: [],
     });
     expect(evaluatePrBody({ body: '', author: 'renovate[bot]' }).skipped).toBe(true);
+    expect(evaluatePrBody({ body: '', author: 'github-actions[bot]' }).skipped).toBe(true);
   });
 });
