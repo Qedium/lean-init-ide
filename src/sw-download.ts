@@ -32,6 +32,20 @@ export class DownloadHttpError extends Error {
   }
 }
 
+/** 长时间无首字节或读流零进度卡死错误：提示上层尽快切换备用源，避免被慢/坏镜像拖死。 */
+export class DownloadStallError extends Error {
+  readonly stallTimeoutMs: number;
+
+  constructor(label: string, stallTimeoutMs: number) {
+    super(`${label} stalled for ${stallTimeoutMs}ms`);
+    this.name = 'DownloadStallError';
+    this.stallTimeoutMs = stallTimeoutMs;
+  }
+}
+
+export const isStallError = (error: unknown): error is DownloadStallError =>
+  error instanceof DownloadStallError;
+
 /** 限流类状态码：Retry-After 优先，且重试耗尽后禁止二分拆分。 */
 const RATE_LIMIT_STATUSES = new Set([429, 503]);
 
@@ -133,6 +147,8 @@ export type DownloadOptions = {
   parallel: number;
   /** 单个分片的总时间预算（含重试）。 */
   timeoutMs: number;
+  /** 无新字节到达的卡死超时（毫秒）；触发后立刻中止并跳过二分，尽快回退备用源。 */
+  stallTimeoutMs?: number;
   retries: number;
   /** 拆分下限：小于该字节数不再拆分，直接失败。 */
   minSplitBytes: number;
@@ -153,6 +169,8 @@ export type StreamDownloadOptions = {
   total: number;
   /** 整文件流式下载的时间预算（含重试）。 */
   timeoutMs: number;
+  /** 无新字节到达的卡死超时（毫秒）；触发后立刻中止，尽快回退备用源。 */
+  stallTimeoutMs?: number;
   retries: number;
   signal: AbortSignal;
   onProgress?: (progress: DownloadProgress) => void;
@@ -167,16 +185,73 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 const errorOf = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+type StallWatchdog = {
+  readonly signal: AbortSignal;
+  readonly touch: () => void;
+  readonly stop: () => void;
+  readonly getStallError: () => DownloadStallError | null;
+};
+
+/** 监控响应头与读流阶段的无进展卡死：只要有新字节到达就顺延，超时立即中止本次请求。 */
+const createStallWatchdog = (
+  parentSignal: AbortSignal,
+  budgetMs: number,
+  stallTimeoutMs: number | undefined,
+  label: string,
+): StallWatchdog => {
+  const controller = new AbortController();
+  let stallError: DownloadStallError | null = null;
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  const budgetTimer = setTimeout(
+    () => {
+      controller.abort(new Error(`${label} timed out after ${budgetMs}ms`));
+    },
+    Math.max(1, budgetMs),
+  );
+
+  const onParentAbort = () => {
+    controller.abort(parentSignal.reason ?? new Error('Download aborted.'));
+  };
+  if (parentSignal.aborted) {
+    onParentAbort();
+  } else {
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  const armStall = () => {
+    if (stallTimer !== undefined) clearTimeout(stallTimer);
+    if (!stallTimeoutMs || stallTimeoutMs <= 0 || controller.signal.aborted) return;
+    stallTimer = setTimeout(() => {
+      stallError = new DownloadStallError(label, stallTimeoutMs);
+      controller.abort(stallError);
+    }, stallTimeoutMs);
+  };
+  armStall();
+
+  return {
+    signal: controller.signal,
+    touch: () => armStall(),
+    stop: () => {
+      clearTimeout(budgetTimer);
+      if (stallTimer !== undefined) clearTimeout(stallTimer);
+      parentSignal.removeEventListener('abort', onParentAbort);
+    },
+    getStallError: () => stallError,
+  };
+};
+
 const readExactResponseBytes = async (
   response: Response,
   expected: number,
   label: string,
   onChunk: (received: number) => void,
   onAbort: () => void,
+  onActivity?: () => void,
 ): Promise<ArrayBuffer> => {
   const reader = response.body?.getReader();
   if (!reader) {
     const bytes = await response.arrayBuffer();
+    onActivity?.();
     if (bytes.byteLength !== expected) {
       throw new Error(`${label} returned ${bytes.byteLength} bytes`);
     }
@@ -189,6 +264,7 @@ const readExactResponseBytes = async (
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      onActivity?.();
       if (received + value.byteLength > expected) {
         throw new Error(`${label} returned more than ${expected} bytes`);
       }
@@ -215,6 +291,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     chunkBytes,
     parallel,
     timeoutMs,
+    stallTimeoutMs,
     retries,
     minSplitBytes,
     maxSplitDepth,
@@ -260,12 +337,15 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     const key = nextKey++;
     // 全局信号量只限制在途请求（含读流阶段），下载任务本身仍可排队等待。
     const release = await limiter.acquire(signal);
+    const label = `range ${start}-${end}`;
+    const watchdog = createStallWatchdog(signal, budgetMs, stallTimeoutMs, label);
     try {
       const response = await fetchImpl(url, {
         headers: { Range: `bytes=${start}-${end}` },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, budgetMs))]),
+        signal: watchdog.signal,
         cache: 'no-store',
       });
+      watchdog.touch();
       if (response.status !== 206) {
         throw httpErrorOf(response, now());
       }
@@ -273,7 +353,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
       const buffer = await readExactResponseBytes(
         response,
         expected,
-        `range ${start}-${end}`,
+        label,
         (received) => {
           inflight.set(key, received);
           report();
@@ -282,12 +362,18 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
           inflight.delete(key);
           report(true);
         },
+        watchdog.touch,
       );
       committed += expected;
       inflight.delete(key);
       report(true);
       return buffer;
+    } catch (error) {
+      const stallError = watchdog.getStallError();
+      if (stallError && !signal.aborted) throw stallError;
+      throw error;
     } finally {
+      watchdog.stop();
       release();
     }
   };
@@ -314,8 +400,8 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
       }
     }
 
-    // 429/503 说明源已被限流：再二分只会放大请求，直接失败让上层切到备用源。
-    if (isRateLimitError(lastError)) throw lastError;
+    // 429/503 限流或长时间无进展卡死：再二分只会放大等待，直接失败让上层切到备用源。
+    if (isRateLimitError(lastError) || isStallError(lastError)) throw lastError;
 
     const length = end - start + 1;
     if (depth < maxSplitDepth && length > minSplitBytes) {
@@ -392,6 +478,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     url,
     total,
     timeoutMs,
+    stallTimeoutMs,
     retries,
     signal,
     onProgress,
@@ -422,31 +509,39 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
     const remaining = deadline - now();
     if (remaining <= 0) break;
+    const label = `stream ${url}`;
+    const watchdog = createStallWatchdog(signal, remaining, stallTimeoutMs, label);
     try {
       const response = await fetchImpl(url, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]),
+        signal: watchdog.signal,
         cache: 'no-store',
       });
+      watchdog.touch();
       if (!response.ok) {
         throw httpErrorOf(response, now());
       }
       const buffer = await readExactResponseBytes(
         response,
         total,
-        `stream ${url}`,
+        label,
         (received) => emit(received),
         () => emit(maxReported, true),
+        watchdog.touch,
       );
       emit(total, true);
       return [buffer];
     } catch (error) {
-      lastError = errorOf(error);
+      const stallError = watchdog.getStallError();
+      lastError = stallError && !signal.aborted ? stallError : errorOf(error);
       if (signal.aborted) throw lastError;
+      if (isStallError(lastError)) break;
       if (attempt < retries) {
         const delay = retryDelay(lastError, attempt, random);
         if (delay >= deadline - now()) break;
         await sleep(delay);
       }
+    } finally {
+      watchdog.stop();
     }
   }
 

@@ -12,7 +12,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     number: 1,
     theoremName: 'tutorial_1',
     theoremTab: '012',
-    title: nngText('rfl策略', 'The rfl tactic'),
+    title: nngText('rfl 策略', 'The rfl tactic'),
     story: nngText(
       '\n# 先读这里\n\n本游戏的每一关都要证明一个数学定理（即“目标”）。\n目标会是关于*数字*的陈述。游戏中的一些数字有已知的值，\n它们有像 $37$ 这样的名字。另一些数字则是未知的，\n叫作 $x$、$q$ 之类。我们知道 $x$ 是数字，但不知道具体是哪一个。\n\n在第一关，我们要证明定理 $37x + q = 37x + q$。\n你可以在下方的*对象*中看到 `x q : ℕ`，这表示 `x` 与 `q`\n都是数字。\n\n在 Lean 中，我们用*策略*（tactic）来解目标，第一个要学的策略\n叫 `rfl`，它能证明所有形如 $X = X$ 的定理。\n这个名字是“reflexivity”（自反性）的缩写。\n\n请执行 `rfl` 策略，证明 $37x+q=37x+q$。\n',
       '\n# Read this first\n\nEach level in this game involves proving a mathematical theorem (the "Goal").\nThe goal will be a statement about *numbers*. Some numbers in this game have known values.\nThose numbers have names like $37$. Other numbers will be secret. They\'re called things\nlike $x$ and $q$. We know $x$ is a number, we just don\'t know which one.\n\nIn this first level we\'re going to prove the theorem that $37x + q = 37x + q$.\nYou can see `x q : ℕ` in the *Objects* below, which means that `x` and `q`\nare numbers.\n\nWe solve goals in Lean using *Tactics*, and the first tactic we\'re\ngoing to learn is called `rfl`, which proves all theorems of the form $X = X$.\nThe name is short for "reflexivity".\n\nProve that $37x+q=37x+q$ by executing the `rfl` tactic.\n',
@@ -64,7 +64,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     number: 2,
     theoremName: 'tutorial_2',
     theoremTab: '012',
-    title: nngText('rw 策略', 'the rw tactic'),
+    title: nngText('rw 策略', 'The rw tactic'),
     story: nngText(
       '\n本关的*目标*是 $2y=2(x+7)$，但为了帮助我们，\n有一个*假设* `h` 说明 $y = x + 7$。确认你能在假设列表中看到 `h`。\nLean 把 `h` 看作该假设的一个秘密证明，就像 `x` 是一个秘密数字一样。\n\n在使用 `rfl` 之前，我们必须“把 $y$ 代换进去”。\n在 Lean 中，我们通过用 `h` *重写*目标来做到这一点，\n使用的就是 `rw` 策略。这个名字是“rewrite”（重写）的缩写。\n',
       '\nIn this level the *goal* is $2y=2(x+7)$ but to help us we\nhave an *assumption* `h` saying that $y = x + 7$. Check that you can see `h` in\nyour list of assumptions. Lean thinks of `h` as being a secret proof of the\nassumption, rather like `x` is a secret number.\n\nBefore we can use `rfl`, we have to "substitute in for $y$".\nWe do this in Lean by *rewriting* the goal with `h`,\nusing the `rw` tactic. The name is short for "rewrite".\n',
@@ -252,7 +252,7 @@ export const NNG_TUTORIAL_LEVELS: readonly NngLevel[] = [
     number: 4,
     theoremName: 'tutorial_4',
     theoremTab: '012',
-    title: nngText('逆向重写', 'rewriting backwards'),
+    title: nngText('逆向重写', 'Rewriting backwards'),
     story: nngText(
       '如果 `h` 是 `X = Y` 的证明，那么 `rw [h]` 将\n `X` 转换为 `Y`s。但如果我们想要\n将 `Y`s 转换为 `X`s怎么办？我们使用左箭头 `←` 来告诉`rw`策略\n我们想要这个。输入\n`\\l` 然后按空格键来输入这个箭头。\n\n我们来证明一下 $2$ 就是 $0$ 之后再之后的数字。请将`succ (succ 0)`\n重写为 `2`。',
       "\nIf `h` is a proof of `X = Y` then `rw [h]` will\nturn `X`s into `Y`s. But what if we want to\nturn `Y`s into `X`s? To tell the `rw` tactic\nwe want this, we use a left arrow `←`. Type\n`\\l` and then hit the space bar to get this arrow.\n\nLet's prove that $2$ is the number after the number\nafter $0$ again, this time by changing `succ (succ 0)`\ninto `2`.\n",

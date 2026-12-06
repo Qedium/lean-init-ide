@@ -28,6 +28,10 @@ import {
 
 export const IDLE_STATUS_CLASS =
   'rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted';
+export const LOADING_STATUS_CLASS =
+  'rounded-full border border-warn/45 bg-warn/10 px-3 py-1 font-mono text-xs font-semibold text-warn';
+export const ERROR_STATUS_CLASS =
+  'rounded-full border border-err/45 bg-err/10 px-3 py-1 font-mono text-xs font-semibold text-err';
 export const CLEARED_STATUS_CLASS =
   'rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-xs font-bold text-ok';
 
@@ -123,6 +127,37 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
     >
       <span>${escapeHtml(g.runtimePrompt.dismissedHint)}</span>
       <button type="button" data-role="nng-runtime-reopen" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimePrompt.reopenButton)}</button>
+    </section>
+
+    <section
+      data-role="nng-runtime-status"
+      data-state="idle"
+      role="status"
+      aria-live="polite"
+      hidden
+      class="mb-4 rounded-xl border border-line bg-panel px-4 py-3 text-xs"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span data-role="nng-runtime-status-label" class="font-medium text-fg">${escapeHtml(g.runtimeStatus.loadingBadge)}</span>
+        <span data-role="nng-runtime-status-meta" class="font-mono text-[11px] tabular-nums text-muted">0%</span>
+      </div>
+      <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-panel-soft">
+        <div
+          data-role="nng-runtime-bar"
+          class="h-full w-0 rounded-full bg-accent transition-[width] duration-200"
+        ></div>
+      </div>
+      <div
+        data-role="nng-runtime-actions"
+        hidden
+        class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5"
+      >
+        <span data-role="nng-runtime-slow-hint" class="text-[11px] text-muted">${escapeHtml(g.runtimeStatus.slowHint)}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-role="nng-switch-cdn" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.switchCdnButton)}</button>
+          <button type="button" data-role="nng-runtime-retry" class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.retryButton)}</button>
+        </div>
+      </div>
     </section>
 
     <section
@@ -267,7 +302,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
         <article class="rounded-2xl border border-line bg-panel p-4">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)} <span data-role="nng-theorem-tab" class="ml-1 rounded border border-line px-1 font-mono text-[10px] text-accent">${escapeHtml(level.theoremTab)}</span></h2>
+            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)} <span data-role="nng-lemma-count" data-theorem-tab="${escapeHtml(level.theoremTab)}" class="ml-1 rounded border border-line px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-accent">${level.unlockedLemmas.length}</span></h2>
             ${
               supportsReverse
                 ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
@@ -291,6 +326,6 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       </aside>
     </div>
 
-    <p class="mt-5 text-xs leading-relaxed text-muted">${escapeHtml(g.attribution)}</p>
+    <p data-role="nng-attribution" class="mt-5 text-xs leading-relaxed text-muted">${escapeHtml(g.multiGame.attributionByGame[level.game])}</p>
   `;
 };

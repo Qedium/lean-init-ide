@@ -36,6 +36,15 @@ export const nngZh: NngMessages = {
       '你已忽略自动下载：当前可自由浏览题面或切换关卡，随时点击右侧面板「启动 Lean」或下方按钮即可拉起实时检查。',
     reopenButton: '⚡ 立即下载并启动 Lean',
   },
+  runtimeStatus: {
+    loadingBadge: '正在加载本地 Lean 4.36 运行时…',
+    readyBadge: 'Lean 4.36 已就绪',
+    slowHint: '加载偏慢？可一键切换到站点 CDN 并重试：',
+    switchCdnButton: '切换站点 CDN 并重试',
+    retryButton: '重试启动',
+    startFailedToast: (reason) =>
+      `Lean 运行时未能就绪（${reason}），请点击上方「切换站点 CDN 并重试」或「重试启动」。`,
+  },
   storyLabel: '关卡使命',
   goalPreviewLabel: '初始待证目标（Target）',
   lemmasTitle: '本关已解锁定理',
@@ -124,6 +133,13 @@ export const nngZh: NngMessages = {
     inventoryNoMatch: '没有匹配的定理，试试换个关键词或标签。',
     symbolBarTitle: 'Lean 符号快捷输入',
     shortcutsHint: '快捷键：Ctrl/⌘+Enter 执行一步 · Ctrl/⌘+Z 撤销 · Alt+← 返回地图',
+    attributionByGame: {
+      nng: '本模式 1:1 复刻经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议）的九大世界 79 关，并针对浏览器纯前端 Lean 4.36 Init WebAssembly 运行时重建全部关卡前导与交互体验。',
+      'set-theory':
+        '本模式为 Qedium 原创集合论互动证明关卡，面向浏览器纯前端 Lean 4.36 Init WebAssembly 运行时构建（Apache-2.0 / MulanPSL-2.0）。',
+      logic:
+        '本模式为 Qedium 原创命题逻辑互动证明关卡，面向浏览器纯前端 Lean 4.36 Init WebAssembly 运行时构建（Apache-2.0 / MulanPSL-2.0）。',
+    },
   },
   victory: {
     badge: 'LEVEL CLEARED · GOAL 清零',

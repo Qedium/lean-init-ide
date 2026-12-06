@@ -1,6 +1,7 @@
 /**
  * 自然数与多游戏单关薄壳：组合 InteractiveProofShell、nng-level-template 与 nng-typewriter-controller。
  */
+import { setSourcePreference } from '../asset-source';
 import { getArcadeNickname } from '../challenge-fx';
 import { countGoalTargets } from '../challenge-goal';
 import {
@@ -11,6 +12,7 @@ import {
   createInteractiveProofShell,
   type InteractiveProofShell,
 } from '../components/interactive-proof-shell';
+import type { LeanPanelProgress } from '../components/lean-panel';
 import { draftKeyFor } from '../draft';
 import { unlockedAchievementTitles, unlockedGameAchievements } from '../game-achievements';
 import { buildGamePreludeForLevel, gameLevelBySlug, gameWorldById } from '../game-registry';
@@ -23,7 +25,12 @@ import { safeApplyEditorSnippet } from '../nng-typewriter';
 import { validateNngProof } from '../nng-validator';
 import { escapeHtml } from './html';
 import { renderUnlockLines } from './nng-level-markup';
-import { CLEARED_STATUS_CLASS, IDLE_STATUS_CLASS } from './nng-level-template';
+import {
+  CLEARED_STATUS_CLASS,
+  ERROR_STATUS_CLASS,
+  IDLE_STATUS_CLASS,
+  LOADING_STATUS_CLASS,
+} from './nng-level-template';
 import { createNngTypewriterController } from './nng-typewriter-controller';
 
 export { renderGameLevel } from './nng-level-template';
@@ -52,12 +59,123 @@ export const mountGameLevel = async (
 
   const promptEl = byRole('nng-runtime-prompt');
   const dismissedBarEl = byRole('nng-dismissed-bar');
+  const runtimeStatusEl = byRole('nng-runtime-status');
+  const runtimeLabelEl = byRole('nng-runtime-status-label');
+  const runtimeMetaEl = byRole('nng-runtime-status-meta');
+  const runtimeBarEl = byRole('nng-runtime-bar');
+  const runtimeActionsEl = byRole('nng-runtime-actions');
+  const switchCdnBtn = byRole<HTMLButtonElement>('nng-switch-cdn');
+  const retryRuntimeBtn = byRole<HTMLButtonElement>('nng-runtime-retry');
   const statusEl = byRole('nng-goal-status');
   const warningEl = byRole('nng-rule-warning');
   const victoryEl = byRole('nng-victory-card');
   const unlocksEl = byRole('nng-unlocks');
   const achievementBadgesEl = byRole('nng-achievement-badges');
   const editorHost = byRole('nng-editor-host');
+
+  const SLOW_START_HINT_MS = 12_000;
+  let bestDownloadRatio: number | null = null;
+  let slowStartTimer: number | undefined;
+  let runtimeStartedRequested = false;
+
+  const clearSlowStartTimer = () => {
+    if (slowStartTimer !== undefined) {
+      window.clearTimeout(slowStartTimer);
+      slowStartTimer = undefined;
+    }
+  };
+
+  const armSlowStartTimer = () => {
+    clearSlowStartTimer();
+    slowStartTimer = window.setTimeout(() => {
+      slowStartTimer = undefined;
+      if (runtimeStatusEl && runtimeStatusEl.dataset.state === 'loading' && runtimeActionsEl) {
+        runtimeActionsEl.hidden = false;
+      }
+    }, SLOW_START_HINT_MS);
+  };
+
+  const syncRuntimeProgress = (progress: LeanPanelProgress) => {
+    if (!runtimeStatusEl) return;
+    if (progress.kind === 'idle' && !runtimeStartedRequested) {
+      runtimeStatusEl.hidden = true;
+      runtimeStatusEl.dataset.state = 'idle';
+      clearSlowStartTimer();
+      return;
+    }
+
+    if (progress.kind === 'loading') {
+      runtimeStatusEl.hidden = false;
+      runtimeStatusEl.dataset.state = 'loading';
+      runtimeStatusEl.className =
+        'mb-4 rounded-xl border border-warn/45 bg-panel px-4 py-3 text-xs';
+      if (runtimeLabelEl)
+        runtimeLabelEl.textContent = progress.label || g.runtimeStatus.loadingBadge;
+      if (progress.ratio !== null) {
+        bestDownloadRatio = Math.max(
+          bestDownloadRatio ?? 0,
+          Math.min(1, Math.max(0, progress.ratio)),
+        );
+      }
+      if (runtimeBarEl) {
+        if (bestDownloadRatio !== null && bestDownloadRatio > 0) {
+          runtimeBarEl.style.width = `${(bestDownloadRatio * 100).toFixed(1)}%`;
+          runtimeBarEl.className = 'h-full rounded-full bg-accent transition-[width] duration-200';
+        } else {
+          runtimeBarEl.style.width = '28%';
+          runtimeBarEl.className = 'h-full animate-pulse rounded-full bg-accent/70';
+        }
+      }
+      if (runtimeMetaEl) {
+        runtimeMetaEl.textContent =
+          bestDownloadRatio !== null ? `${Math.round(bestDownloadRatio * 100)}%` : '…';
+      }
+      if (statusEl && !solvedFired) {
+        statusEl.textContent = progress.label || g.runtimeStatus.loadingBadge;
+        statusEl.className = LOADING_STATUS_CLASS;
+      }
+      if (slowStartTimer === undefined && runtimeActionsEl?.hidden) {
+        armSlowStartTimer();
+      }
+      return;
+    }
+
+    if (progress.kind === 'ready') {
+      clearSlowStartTimer();
+      bestDownloadRatio = 1;
+      runtimeStatusEl.dataset.state = 'ready';
+      runtimeStatusEl.hidden = true;
+      if (runtimeActionsEl) runtimeActionsEl.hidden = true;
+      if (runtimeBarEl) runtimeBarEl.style.width = '100%';
+      if (runtimeMetaEl) runtimeMetaEl.textContent = '100%';
+      if (runtimeLabelEl) runtimeLabelEl.textContent = g.runtimeStatus.readyBadge;
+      if (statusEl && !solvedFired) {
+        const remaining = countGoalTargets(latestGoalText);
+        statusEl.textContent = remaining > 0 ? g.statusGoalRemaining(remaining) : g.statusWaiting;
+        statusEl.className = IDLE_STATUS_CLASS;
+      }
+      return;
+    }
+
+    if (progress.kind === 'error') {
+      clearSlowStartTimer();
+      runtimeStatusEl.hidden = false;
+      runtimeStatusEl.dataset.state = 'error';
+      runtimeStatusEl.className =
+        'mb-4 rounded-xl border border-err/55 bg-err/10 px-4 py-3 text-xs';
+      if (runtimeLabelEl) runtimeLabelEl.textContent = progress.label;
+      if (runtimeMetaEl) runtimeMetaEl.textContent = '!';
+      if (runtimeBarEl) {
+        runtimeBarEl.style.width = '100%';
+        runtimeBarEl.className = 'h-full rounded-full bg-err/70';
+      }
+      if (runtimeActionsEl) runtimeActionsEl.hidden = false;
+      if (statusEl && !solvedFired) {
+        statusEl.textContent = progress.label;
+        statusEl.className = ERROR_STATUS_CLASS;
+      }
+    }
+  };
 
   bindSfxToggle(byRole<HTMLButtonElement>('nng-sfx-toggle'), { on: g.sfxOn, off: g.sfxOff });
 
@@ -107,23 +225,72 @@ export const mountGameLevel = async (
 
   const startRuntimeWithAck = () => {
     setNngRuntimeAck('accepted');
+    runtimeStartedRequested = true;
+    bestDownloadRatio = null;
     if (promptEl) promptEl.hidden = true;
     if (dismissedBarEl) dismissedBarEl.hidden = true;
+    if (runtimeActionsEl) runtimeActionsEl.hidden = true;
     typewriter.clearStepFeedback();
+    syncRuntimeProgress({
+      label: g.runtimeStatus.loadingBadge,
+      kind: 'loading',
+      ratio: null,
+    });
+    armSlowStartTimer();
     void shell?.start();
   };
   byRole<HTMLButtonElement>('nng-runtime-start')?.addEventListener('click', startRuntimeWithAck);
   byRole<HTMLButtonElement>('nng-runtime-reopen')?.addEventListener('click', startRuntimeWithAck);
+  switchCdnBtn?.addEventListener('click', () => {
+    void (async () => {
+      await setSourcePreference('cdn');
+      const sourceSelect = document.querySelector<HTMLSelectElement>('#asset-source');
+      if (sourceSelect) sourceSelect.value = 'cdn';
+      runtimeStartedRequested = true;
+      bestDownloadRatio = null;
+      if (runtimeActionsEl) runtimeActionsEl.hidden = true;
+      typewriter.clearStepFeedback();
+      syncRuntimeProgress({
+        label: g.runtimeStatus.loadingBadge,
+        kind: 'loading',
+        ratio: null,
+      });
+      armSlowStartTimer();
+      await shell?.restart();
+    })();
+  });
+  retryRuntimeBtn?.addEventListener('click', () => {
+    runtimeStartedRequested = true;
+    bestDownloadRatio = null;
+    if (runtimeActionsEl) runtimeActionsEl.hidden = true;
+    typewriter.clearStepFeedback();
+    syncRuntimeProgress({
+      label: g.runtimeStatus.loadingBadge,
+      kind: 'loading',
+      ratio: null,
+    });
+    armSlowStartTimer();
+    void shell?.restart();
+  });
   byRole<HTMLButtonElement>('nng-runtime-dismiss')?.addEventListener('click', () => {
     setNngRuntimeAck('dismissed');
     if (promptEl) promptEl.hidden = true;
     if (dismissedBarEl) dismissedBarEl.hidden = false;
   });
 
-  // 已确认过运行时的老用户不应在 Monaco 加载期间再次看到 102MB 弹窗。
+  // 已确认过运行时的老用户不应在 Monaco 加载期间再次看到 102MB 弹窗，同时立刻给出可见加载进度条。
   const initialAck = readNngRuntimeAck();
   if (promptEl) promptEl.hidden = initialAck !== null;
   if (dismissedBarEl) dismissedBarEl.hidden = initialAck !== 'dismissed';
+  if (initialAck === 'accepted') {
+    runtimeStartedRequested = true;
+    syncRuntimeProgress({
+      label: g.runtimeStatus.loadingBadge,
+      kind: 'loading',
+      ratio: null,
+    });
+    armSlowStartTimer();
+  }
 
   if (!editorHost) return;
 
@@ -173,6 +340,7 @@ export const mountGameLevel = async (
       draftKey: draftKeyFor(`nng-${level.slug}`),
       hiddenPrefix: buildGamePreludeForLevel(level.slug),
       hideShare: true,
+      onProgress: (progress) => syncRuntimeProgress(progress),
       onGoal: (text) => {
         latestGoalText = text;
         const remaining = countGoalTargets(text);
@@ -236,9 +404,15 @@ export const mountGameLevel = async (
 
   const ack = readNngRuntimeAck();
   if (ack === 'accepted') {
+    runtimeStartedRequested = true;
     if (promptEl) promptEl.hidden = true;
     if (dismissedBarEl) dismissedBarEl.hidden = true;
-    void shell.start();
+    if (!shell.isReady()) {
+      syncRuntimeProgress(shell.getProgress());
+      void shell.start();
+    } else {
+      syncRuntimeProgress({ label: g.runtimeStatus.readyBadge, kind: 'ready', ratio: 1 });
+    }
   } else if (ack === 'dismissed') {
     if (promptEl) promptEl.hidden = true;
     if (dismissedBarEl) dismissedBarEl.hidden = false;

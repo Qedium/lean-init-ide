@@ -4,6 +4,8 @@ import {
   createDownloadLimiter,
   downloadRanges,
   downloadStream,
+  DownloadStallError,
+  isStallError,
   parseRetryAfter,
   probeRangeSupport,
   type DownloadOptions,
@@ -415,6 +417,34 @@ describe('downloadRanges', () => {
 
     expect(peak).toBe(3);
   });
+
+  it('无首字节进展触发 stallTimeoutMs 后立即抛 DownloadStallError 且不做二分拆分', async () => {
+    const fetchImpl = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason ?? new Error('aborted'));
+          });
+        }),
+    );
+
+    const err = await downloadRanges(
+      base({
+        fetchImpl,
+        total: 8,
+        chunkBytes: 8,
+        retries: 0,
+        timeoutMs: 5_000,
+        stallTimeoutMs: 25,
+        minSplitBytes: 2,
+        maxSplitDepth: 2,
+      }),
+    ).catch((e: unknown) => e);
+
+    expect(isStallError(err)).toBe(true);
+    expect(err).toBeInstanceOf(DownloadStallError);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('parseRetryAfter', () => {
@@ -615,6 +645,83 @@ describe('downloadStream', () => {
         fetchImpl: vi.fn(async () => new Response(new Uint8Array([1, 2]), { status: 200 })),
       }),
     ).rejects.toThrow('returned 2 bytes');
+  });
+
+  it('downloadStream 读流中途卡死时触发 stallTimeoutMs 立即中止，持续有字节则正常完成', async () => {
+    // 1. 读流卡死：发出 1 字节后挂起，应在 stallTimeoutMs 内中止且不重跑重试。
+    const stalledFetch = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) =>
+        ({
+          ok: true,
+          status: 200,
+          body: {
+            getReader: () => {
+              let sent = false;
+              return {
+                read: () => {
+                  if (!sent) {
+                    sent = true;
+                    return Promise.resolve({ done: false, value: new Uint8Array([9]) });
+                  }
+                  return new Promise<ReadableStreamReadResult<Uint8Array>>((_resolve, reject) => {
+                    init?.signal?.addEventListener('abort', () => {
+                      reject(init.signal?.reason ?? new Error('aborted'));
+                    });
+                  });
+                },
+                cancel: vi.fn(async () => undefined),
+              };
+            },
+          },
+        }) as unknown as Response,
+    );
+
+    const err = await downloadStream({
+      url: 'https://modelscope.cn/stalled',
+      total: 4,
+      timeoutMs: 5_000,
+      stallTimeoutMs: 25,
+      retries: 2,
+      signal: new AbortController().signal,
+      fetchImpl: stalledFetch,
+    }).catch((e: unknown) => e);
+
+    expect(isStallError(err)).toBe(true);
+    expect(stalledFetch).toHaveBeenCalledTimes(1);
+
+    // 2. 慢速但持续有新字节到达：每次读块都刷新看门狗，不应误判卡死。
+    const steadyFetch = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          body: {
+            getReader: () => {
+              let idx = 0;
+              return {
+                read: async () => {
+                  if (idx >= 3) return { done: true, value: undefined };
+                  await new Promise((resolve) => setTimeout(resolve, 15));
+                  idx += 1;
+                  return { done: false, value: new Uint8Array([idx]) };
+                },
+                cancel: vi.fn(async () => undefined),
+              };
+            },
+          },
+        }) as unknown as Response,
+    );
+
+    const parts = await downloadStream({
+      url: 'https://modelscope.cn/steady',
+      total: 3,
+      timeoutMs: 5_000,
+      stallTimeoutMs: 40,
+      retries: 0,
+      signal: new AbortController().signal,
+      fetchImpl: steadyFetch,
+    });
+    expect(new Uint8Array(parts[0]!)).toEqual(new Uint8Array([1, 2, 3]));
   });
 });
 

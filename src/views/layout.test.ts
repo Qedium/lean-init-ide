@@ -22,7 +22,7 @@ describe('页面骨架渲染', () => {
     setPath('/zh/learn/first-proof');
   });
 
-  it('导航渲染五项并高亮当前页', () => {
+  it('导航渲染五项并高亮当前页，且在中小屏使用 flex-wrap 而非隐藏滚动条裁切', () => {
     const t = messagesFor('zh');
     const html = renderLayout('zh', 'lesson', '');
 
@@ -35,6 +35,10 @@ describe('页面骨架渲染', () => {
     expect(html).toContain('href="/zh/challenges"');
     expect(html).toContain('href="/zh/reference"');
     expect(html).toContain('bg-accent-soft');
+    document.body.innerHTML = html;
+    const nav = document.body.querySelector('header nav');
+    expect(nav?.className).toContain('flex-wrap');
+    expect(nav?.className).not.toContain('overflow-x-auto');
   });
 
   it('挑战详情页让导航里的挑战入口保持高亮', () => {

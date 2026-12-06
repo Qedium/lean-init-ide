@@ -26,7 +26,7 @@ import {
   type RuntimeManifest,
   type SourceMode,
 } from './asset-sources.mjs';
-import { downloadRanges, downloadStream, probeRangeSupport } from './sw-download';
+import { downloadRanges, downloadStream, isStallError, probeRangeSupport } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
@@ -84,6 +84,12 @@ const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_PARALLEL = 4;
 const RETRIES = 3;
 const CHUNK_TIMEOUT_MS = 120_000;
+const SAME_ORIGIN_STALL_TIMEOUT_MS = 25_000;
+const CROSS_ORIGIN_PROBE_TIMEOUT_MS = 5_000;
+const CROSS_ORIGIN_CHUNK_TIMEOUT_MS = 30_000;
+const CROSS_ORIGIN_STREAM_TIMEOUT_MS = 90_000;
+const CROSS_ORIGIN_STALL_TIMEOUT_MS = 10_000;
+const CROSS_ORIGIN_COOLDOWN_MS = 5 * 60_000;
 const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
 const MAX_SPLIT_DEPTH = 2;
 
@@ -98,6 +104,8 @@ type RangeProbeEntry = {
   failedUntil?: number;
 };
 const crossOriginRanges = new Map<string, RangeProbeEntry>();
+/** 跨源下载失败后短时熔断（5 分钟），避免并发拉取的其余 5 个资产轮流再撞同一个卡死镜像。 */
+const crossOriginCooldownUntil = new Map<string, number>();
 
 const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
   let origin: string;
@@ -113,7 +121,7 @@ const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
     crossOriginRanges.delete(origin);
   }
   const entry: RangeProbeEntry = {
-    promise: probeRangeSupport(url).then(
+    promise: probeRangeSupport(url, { timeoutMs: CROSS_ORIGIN_PROBE_TIMEOUT_MS }).then(
       (supported) => {
         if (!supported) entry.failedUntil = Date.now() + RANGE_PROBE_FAILURE_TTL_MS;
         return supported;
@@ -166,6 +174,7 @@ sw.addEventListener('message', (event) => {
   const next = typeof data.mode === 'string' ? data.mode : null;
   forcedMode = isSourceMode(next) ? next : null;
   crossOriginRanges.clear();
+  crossOriginCooldownUntil.clear();
 });
 
 sw.addEventListener('fetch', (event) => {
@@ -209,35 +218,57 @@ sw.addEventListener('fetch', (event) => {
         sources,
         origin: sw.location.origin,
         download: async (url, total, signal, onProgress) => {
-          const sameOrigin = new URL(url, sw.location.origin).origin === sw.location.origin;
+          const parsedUrl = new URL(url, sw.location.origin);
+          const sameOrigin = parsedUrl.origin === sw.location.origin;
           if (!sameOrigin) {
+            const cooldownUntil = crossOriginCooldownUntil.get(parsedUrl.origin);
+            if (cooldownUntil !== undefined) {
+              if (Date.now() < cooldownUntil) {
+                throw new Error(`${parsedUrl.origin} cooling down after recent stall/failure`);
+              }
+              crossOriginCooldownUntil.delete(parsedUrl.origin);
+            }
             const streamFallback = () =>
               downloadStream({
                 url,
                 total,
-                timeoutMs: Math.max(CHUNK_TIMEOUT_MS * 4, 120_000),
-                retries: RETRIES,
+                timeoutMs: CROSS_ORIGIN_STREAM_TIMEOUT_MS,
+                stallTimeoutMs: CROSS_ORIGIN_STALL_TIMEOUT_MS,
+                retries: 0,
                 signal,
                 onProgress: ({ loaded }) => onProgress(loaded, total),
               });
-            if (!(await supportsCrossOriginRanges(url))) return streamFallback();
             try {
-              // 跨源分片仍受全局 6 条在途请求池约束，单资产 2 路即可跑满常见镜像带宽。
-              return await downloadRanges({
-                url,
-                total,
-                chunkBytes: CHUNK_BYTES,
-                parallel: 2,
-                timeoutMs: CHUNK_TIMEOUT_MS,
-                retries: RETRIES,
-                minSplitBytes: MIN_SPLIT_BYTES,
-                maxSplitDepth: MAX_SPLIT_DEPTH,
-                signal,
-                onProgress: ({ loaded }) => onProgress(loaded, total),
-              });
-            } catch {
-              if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
-              return streamFallback();
+              if (!(await supportsCrossOriginRanges(url))) return await streamFallback();
+              try {
+                // 跨源分片仍受全局 6 条在途请求池约束，单资产 2 路即可跑满常见镜像带宽；
+                // 10s 无任何字节进账即视为卡死，快速切回同源 /cdn/，不让用户干等 2 分钟。
+                return await downloadRanges({
+                  url,
+                  total,
+                  chunkBytes: CHUNK_BYTES,
+                  parallel: 2,
+                  timeoutMs: CROSS_ORIGIN_CHUNK_TIMEOUT_MS,
+                  stallTimeoutMs: CROSS_ORIGIN_STALL_TIMEOUT_MS,
+                  retries: 1,
+                  minSplitBytes: MIN_SPLIT_BYTES,
+                  maxSplitDepth: 1,
+                  signal,
+                  onProgress: ({ loaded }) => onProgress(loaded, total),
+                });
+              } catch (rangeError) {
+                if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
+                if (isStallError(rangeError)) throw rangeError;
+                return await streamFallback();
+              }
+            } catch (error) {
+              if (!signal.aborted) {
+                crossOriginCooldownUntil.set(
+                  parsedUrl.origin,
+                  Date.now() + CROSS_ORIGIN_COOLDOWN_MS,
+                );
+              }
+              throw error;
             }
           }
           return downloadRanges({
@@ -246,6 +277,7 @@ sw.addEventListener('fetch', (event) => {
             chunkBytes: CHUNK_BYTES,
             parallel: MAX_PARALLEL,
             timeoutMs: CHUNK_TIMEOUT_MS,
+            stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
             retries: RETRIES,
             minSplitBytes: MIN_SPLIT_BYTES,
             maxSplitDepth: MAX_SPLIT_DEPTH,

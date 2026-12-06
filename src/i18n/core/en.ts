@@ -38,7 +38,7 @@ export const coreEn: CoreMessages = {
   home: {
     eyebrow: 'Zero install · Interactive math proofs in the browser',
     title: 'Write your first zero-gap mathematical proof right in the browser',
-    lead: 'Not a regex toy, and not code sent to a cloud server: the full Lean 4 proof checker runs locally in your browser. Try the 5-second demo, climb Proof Tower instantly, or start Lesson 1.',
+    lead: 'Not a regex toy, and not code sent to a cloud server: the full Lean 4 proof checker runs locally in your browser. Try the 5-second demo, play the Natural Number Game, or start Lesson 1.',
     seoDescription:
       'Run Lean 4.36.0 in your browser: the real compiler and language server run as WebAssembly in a Web Worker, with Init, Std and Batteries and zero backend.',
     facts: (lessonCount) =>

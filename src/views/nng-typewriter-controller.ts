@@ -458,10 +458,15 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       try {
         const ready = (await shell.whenReady()) || (await shell.start());
         if (!ready || !shell.isReady()) {
-          showStepFeedback('info', g.runtimeNeededToast);
+          const progress = shell.getProgress();
+          showStepFeedback('warn', g.runtimeStatus.startFailedToast(progress.label));
           return;
         }
         clearStepFeedback();
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        showStepFeedback('warn', g.runtimeStatus.startFailedToast(reason));
+        return;
       } finally {
         isBusy = false;
         syncControls();
@@ -640,6 +645,17 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     if (activeMode !== 'typewriter' || isBusy || timelineEntries.length === 0) return;
     const errors = diagnostics.filter((d) => (d.severity ?? 1) === 1);
     if (errors.length === 0) return;
+
+    // 冷启动期间初始模板（含 sorry）的晚到诊断不应把刚提交通过的步骤回滚回 Start。
+    const currentCode = getShell()?.getCode() ?? '';
+    const expectedCode = assembleProofFromSteps(
+      header,
+      timelineEntries.map((entry) => entry.tactic),
+    );
+    if (currentCode && currentCode.trim() !== expectedCode.trim()) return;
+    if (!expectedCode.includes('sorry') && errors.every((d) => /\bsorry\b/i.test(d.message))) {
+      return;
+    }
 
     const last = timelineEntries.at(-1)!;
     const hasRealError = errors.some((d) => !isUnsolvedGoalsDiagnostic(d.message));
