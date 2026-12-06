@@ -36,19 +36,8 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        with:
-          version: 12.18.0
-
-      - name: 安装 Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: 安装 Node、pnpm 与依赖
+        uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197
 
       - name: 缓存 Lean 资产
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
