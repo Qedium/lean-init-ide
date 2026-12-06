@@ -70,6 +70,7 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/verify-docs.mjs',
   'scripts/verify-manifest.mjs',
   'scripts/verify-nng-lean.mjs',
+  'scripts/verify-games-lean.mjs',
   'scripts/detect-changes.mjs',
   'scripts/pr-refresh-policy.mjs',
   'scripts/check-anti-tamper.mjs',
@@ -84,11 +85,14 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/local-gateway.mjs',
 ]);
 
+const isNonDeployScript = (file) => NON_DEPLOY_SCRIPTS.has(file) || file.startsWith('scripts/e2e/');
+
 /** E2E 准备流程本身变了，必须全量验证，否则可能用坏掉的编排跑出一片绿。 */
 const E2E_HARNESS = '.github/actions/e2e-prepare/action.yml';
 
 const isRuntimeFile = (file) =>
   RUNTIME_EXACT.has(file) ||
+  file.startsWith('scripts/e2e/') ||
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
   /^src\/lsp-/.test(file);
 
@@ -153,14 +157,14 @@ const isDeployableFile = (file) => {
     file === 'scripts/fetch-assets.mjs' ||
     file === 'scripts/patch-lsp.mjs' ||
     file === 'scripts/generate-lsp-patch.mjs' ||
-    (file.startsWith('scripts/') && !NON_DEPLOY_SCRIPTS.has(file) && !SHIPPED_EXACT.has(file))
+    (file.startsWith('scripts/') && !isNonDeployScript(file) && !SHIPPED_EXACT.has(file))
   );
 };
 
 /** 未知 scripts/* 违例安全：只要不在非构建脚本白名单里，一律按全量运行时 + 可部署处理，避免新加打包脚本静默绕过 CI。 */
 const isUnknownDeployScript = (file) =>
   file.startsWith('scripts/') &&
-  !NON_DEPLOY_SCRIPTS.has(file) &&
+  !isNonDeployScript(file) &&
   !SHIPPED_EXACT.has(file) &&
   !isRuntimeFile(file) &&
   !UI_ONLY_SCRIPTS.has(file);
@@ -190,7 +194,13 @@ export const classifyFiles = (paths) => {
   };
 
   for (const file of files) {
-    if (file.startsWith('src/nng-') || file === 'scripts/verify-nng-lean.mjs') {
+    if (
+      file.startsWith('src/nng-') ||
+      file.startsWith('src/games-') ||
+      file === 'src/game-registry.ts' ||
+      file === 'scripts/verify-nng-lean.mjs' ||
+      file === 'scripts/verify-games-lean.mjs'
+    ) {
       flags.nng = true;
     }
     if (isDocFile(file)) continue;

@@ -1,0 +1,309 @@
+/**
+ * wasm32 启动、诊断、编辑器交互（分栏 / Goal / 缩写）、结算屏障、换源、进度持久化与崩溃恢复校验。
+ */
+import { badLogPattern, origin, timeoutMs } from './browser.mjs';
+
+export const runStartupAndLspChecks = async (page, stamp) => {
+  // 设置面板里可以直接选有效下载源（自动 / 站点 CDN / 国内镜像），不包含浏览器侧不可用的 GitHub。
+  await page.click('#settings-toggle');
+  const sourceSetting = await page.evaluate(() => {
+    const select = globalThis.document.querySelector('#asset-source');
+    return {
+      value: select?.value ?? null,
+      options: select ? [...select.options].map((option) => option.value) : [],
+    };
+  });
+  if (
+    sourceSetting.value !== 'auto' ||
+    ['auto', 'cdn', 'mirror'].some((mode) => !sourceSetting.options.includes(mode)) ||
+    sourceSetting.options.includes('github')
+  ) {
+    throw new Error(`设置里的下载源不符合预期: ${JSON.stringify(sourceSetting)}`);
+  }
+  await page.click('#settings-toggle');
+  console.log(`[${stamp()}] 设置里的下载源正常`);
+
+  await page.click('[data-role="start"]');
+  console.log(`[${stamp()}] 启动 Lean（默认示例）`);
+
+  const read = () =>
+    page.evaluate(() => {
+      const runOk = globalThis.document.querySelector('[data-role="run-ok"]');
+      return {
+        state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
+        status: globalThis.document.querySelector('[data-role="status"]')?.textContent ?? '',
+        log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
+        runOk: {
+          visible: Boolean(runOk) && !runOk.hidden,
+          text: (runOk?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        },
+        diagnostics: [...globalThis.document.querySelectorAll('[data-role="diagnostics"] li')].map(
+          (node) => (node.textContent ?? '').trim(),
+        ),
+      };
+    });
+
+  const deadline = Date.now() + timeoutMs;
+  let result;
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(2000);
+    const snapshot = await read();
+    if (badLogPattern.test(snapshot.log)) {
+      result = { ok: false, reason: '日志出现资产回退或运行时错误', snapshot };
+      break;
+    }
+    const initializeLine = snapshot.log
+      .split('\n')
+      .find((line) => line.includes('initialize 完成'));
+    const hasSorry = snapshot.diagnostics.some((item) => item.includes('sorry'));
+    const hasCheck = snapshot.diagnostics.some((item) => item.includes('Classical.choice'));
+    const passedWithWarning = snapshot.runOk.visible && snapshot.runOk.text.includes('1 个警告');
+    if (snapshot.state === 'ready' && initializeLine && hasSorry && hasCheck && passedWithWarning) {
+      result = { ok: true, snapshot, initializeLine };
+      break;
+    }
+  }
+
+  const final = await read();
+  console.log(`[${stamp()}] 状态: ${final.status} (${final.state})`);
+  console.log('诊断:', JSON.stringify(final.diagnostics));
+  console.log('日志:\n' + final.log);
+
+  if (!result?.ok) {
+    throw new Error(result?.reason ?? '等待诊断超时');
+  }
+  if (!final.runOk.visible || !final.runOk.text.includes('1 个警告')) {
+    throw new Error(`只有警告的默认示例应显示运行通过：${final.runOk.text}`);
+  }
+  console.log(`[${stamp()}] 默认示例运行通过: ${final.runOk.text}`);
+
+  // 第二阶段：换成无错误代码，确认界面上出现「运行通过」提示框，而不是只在日志里。
+  let successText = '';
+  await page.evaluate(() => {
+    const editor = globalThis.__editor;
+    if (!editor) throw new Error('debug editor handle missing');
+    editor.setValue('example : 2 + 2 = 4 := rfl');
+  });
+  const successDeadline = Date.now() + Math.min(timeoutMs, 60_000);
+  while (Date.now() < successDeadline) {
+    await page.waitForTimeout(500);
+    const snapshot = await read();
+    if (snapshot.runOk.visible && snapshot.runOk.text.includes('运行通过')) {
+      successText = snapshot.runOk.text;
+      break;
+    }
+    if (badLogPattern.test(snapshot.log)) break;
+  }
+  if (!successText) throw new Error('无错误代码没有显示运行通过提示框');
+  console.log(`[${stamp()}] 成功提示框: ${successText}`);
+
+  // 第三阶段：左右分栏可拖拽，日志面板可从「面板显示」里隐藏。
+  const aside = page.locator('[data-role="aside"]');
+  const before = await aside.evaluate((node) => node.getBoundingClientRect().width);
+  const box = await page.locator('[data-role="split"]').boundingBox();
+  if (!box) throw new Error('找不到左右分栏拖拽条');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const after = await aside.evaluate((node) => node.getBoundingClientRect().width);
+  if (after < before + 60) throw new Error(`分栏拖拽无效: ${before} -> ${after}`);
+  const splitWidth = Math.round(after);
+  console.log(`[${stamp()}] 分栏宽度: ${Math.round(before)} -> ${splitWidth}`);
+
+  await page.click('[data-role="panels"] summary');
+  await page.locator('[data-panel-toggle="log"]').click();
+  const logHidden = await page.evaluate(
+    () => globalThis.document.querySelector('[data-panel="log"]')?.hidden ?? false,
+  );
+  if (!logHidden) throw new Error('取消勾选后日志面板没有隐藏');
+  console.log(`[${stamp()}] 日志面板已隐藏`);
+
+  // 第四阶段：Goal 面板不能把 plainGoal 返回的 ```lean 围栏当成正文显示。
+  let goalText = '';
+  await page.evaluate(() => {
+    const editor = globalThis.__editor;
+    editor.setValue('theorem goal_demo (a : Nat) : a + 0 = a := by\n  sorry');
+    editor.setPosition({ lineNumber: 2, column: 3 });
+    editor.focus();
+  });
+  const goalDeadline = Date.now() + Math.min(timeoutMs, 30_000);
+  while (Date.now() < goalDeadline) {
+    await page.waitForTimeout(500);
+    goalText = await page.evaluate(
+      () => globalThis.document.querySelector('[data-role="goal"]')?.textContent ?? '',
+    );
+    if (goalText.includes('⊢') && goalText.includes('a + 0 = a')) break;
+  }
+  if (goalText.includes('```')) {
+    throw new Error(`Goal 面板显示了 Markdown 围栏: ${goalText}`);
+  }
+  if (!goalText.includes('⊢')) {
+    throw new Error(`Goal 面板没有显示目标: ${goalText}`);
+  }
+  console.log(`[${stamp()}] Goal: ${goalText.replace(/\s+/g, ' ').trim()}`);
+
+  // 第五阶段：反斜杠缩写候选的每一行都要标出对应的 Unicode 符号，而不是只有选中行。
+  await page.evaluate(() => {
+    const editor = globalThis.__editor;
+    editor.setValue('');
+    editor.setPosition({ lineNumber: 1, column: 1 });
+    editor.focus();
+  });
+  await page.keyboard.type('\\');
+  await page.waitForSelector('.suggest-widget .monaco-list-row', { timeout: 15_000 });
+  const rows = await page.evaluate(() =>
+    [...globalThis.document.querySelectorAll('.suggest-widget .monaco-list-row')]
+      .slice(0, 6)
+      .map((row) => (row.textContent ?? '').replace(/\s+/g, ' ').trim()),
+  );
+  const unannotated = rows.filter((row) => !row.includes('Unicode 缩写'));
+  if (rows.length === 0 || unannotated.length > 0) {
+    throw new Error(`缩写候选缺少 Unicode 标注: ${JSON.stringify(rows)}`);
+  }
+  console.log(`[${stamp()}] 缩写候选: ${JSON.stringify(rows.slice(0, 3))}`);
+
+  // 第六阶段：成功提示必须等整个文件处理完；早到的空诊断不能先亮，晚到的错误要立即收起。
+  await page.evaluate(() => {
+    globalThis.__editor.setValue('example : 2 + 2 = 4 := rfl');
+  });
+  await page.waitForSelector('[data-role="run-ok"]:not([hidden])', { timeout: 60_000 });
+  await page.evaluate(() =>
+    globalThis.__renderDiagnostics({ uri: 'file:///workspace/Main.lean', diagnostics: [] }),
+  );
+  const hiddenAfterEarly = await page.evaluate(
+    () => globalThis.document.querySelector('[data-role="run-ok"]')?.hidden ?? false,
+  );
+  if (!hiddenAfterEarly) throw new Error('早到的空诊断直接显示了运行通过');
+  await page.waitForSelector('[data-role="run-ok"]:not([hidden])', { timeout: 30_000 });
+  await page.evaluate(() =>
+    globalThis.__renderDiagnostics({
+      uri: 'file:///workspace/Main.lean',
+      diagnostics: [
+        {
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+          severity: 1,
+          message: 'late error',
+        },
+      ],
+    }),
+  );
+  await page.waitForTimeout(600);
+  const hiddenAfterLateError = await page.evaluate(
+    () => globalThis.document.querySelector('[data-role="run-ok"]')?.hidden ?? false,
+  );
+  if (!hiddenAfterLateError) throw new Error('晚到的错误没有收起运行通过');
+  console.log(`[${stamp()}] 成功提示只在诊断结算后显示`);
+
+  // 屏障不可用（documentSymbol 失败/超时）时绝不误报通过，应明确提示检查尚未确认完成。
+  await page.evaluate(() => globalThis.__skipRunBarrier());
+  await page.evaluate(() => globalThis.__editor.setValue('example : 3 + 3 = 6 := rfl'));
+  const fallbackDeadline = Date.now() + 30_000;
+  let fallbackLogged = false;
+  while (Date.now() < fallbackDeadline) {
+    await page.waitForTimeout(500);
+    const snapshot = await read();
+    if (snapshot.runOk.visible) {
+      throw new Error(`屏障不可用时误亮了运行通过提示: ${snapshot.runOk.text}`);
+    }
+    if (snapshot.log.includes('无法确认文件处理完成')) {
+      fallbackLogged = true;
+      break;
+    }
+  }
+  if (!fallbackLogged) throw new Error('屏障不可用时没有记录未确认日志');
+  console.log(`[${stamp()}] 屏障不可用时未误亮通过提示，已记录未确认日志`);
+
+  // 第七阶段：资产下载失败时给出可换源的恢复入口。
+  await page.evaluate(() =>
+    globalThis.__showLoadFailure('Failed to load runtime asset lean-init-00.pack.gz.bin'),
+  );
+  const failureUi = await page.evaluate(() => {
+    const card = globalThis.document.querySelector('[data-role="load-failure"]');
+    return {
+      visible: !!card && !card.hidden,
+      text: card?.textContent ?? '',
+      sources: [...(card?.querySelectorAll('[data-source]') ?? [])].map(
+        (button) => button.dataset.source,
+      ),
+    };
+  });
+  if (
+    !failureUi.visible ||
+    !failureUi.text.includes('运行时资产下载失败') ||
+    !failureUi.text.includes('lean-init-00.pack.gz.bin') ||
+    ['cdn', 'mirror', 'auto'].some((mode) => !failureUi.sources.includes(mode)) ||
+    failureUi.sources.includes('github')
+  ) {
+    throw new Error(`资产失败恢复入口不符合预期: ${JSON.stringify(failureUi)}`);
+  }
+  console.log(`[${stamp()}] 资产失败换源入口正常`);
+  await page.evaluate(() => globalThis.__hideLoadFailure());
+
+  // 第八阶段：练习通过后写入完成进度，而不只是显示一次徽章。
+  await page.goto(`${origin}/zh/playground?lesson=math-parity&debug`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page.click('[data-role="start"]');
+  await page.waitForSelector('[data-role="status"][data-state="ready"]', { timeout: 240_000 });
+  await page.evaluate(() => {
+    globalThis.__editor.setValue(
+      'def Even (n : Nat) : Prop := ∃ k, n = 2 * k\ndef Odd (n : Nat) : Prop := ∃ k, n = 2 * k + 1\n\ntheorem even_plus_odd (a b : Nat) (ha : Even a) (hb : Odd b) : Odd (a + b) := by\n  rcases ha with ⟨x, rfl⟩\n  rcases hb with ⟨y, rfl⟩\n  exact ⟨x + y, by omega⟩\n',
+    );
+  });
+  let completionOk = false;
+  const completionDeadline = Date.now() + 30_000;
+  while (Date.now() < completionDeadline) {
+    await page.waitForTimeout(500);
+    completionOk = await page.evaluate(() => {
+      const badge = globalThis.document.querySelector('[data-role="passed"]');
+      const raw = globalThis.localStorage.getItem('lean:progress:completed') ?? '[]';
+      try {
+        return !badge?.hidden && JSON.parse(raw).includes('math-parity');
+      } catch {
+        return false;
+      }
+    });
+    if (completionOk) break;
+  }
+  if (!completionOk) throw new Error('练习通过后没有写入完成进度');
+  console.log(`[${stamp()}] 完成进度已写入 math-parity`);
+
+  // 第九阶段：普通 worker 崩溃自动重启并保留内容；栈溢出崩溃直接转手动避免循环崩溃。
+  await page.evaluate(() => {
+    globalThis.__leanCrash('Lean worker exited unexpectedly (code 1)');
+  });
+  const crashVisible = await page.evaluate(() => {
+    const el = globalThis.document.querySelector('[data-role="crash"]');
+    return !!el && !el.hidden;
+  });
+  if (!crashVisible) throw new Error('崩溃恢复提示没有出现');
+  await page.waitForSelector('[data-role="crash"]', { state: 'hidden', timeout: 240_000 });
+  const preserved = await page.evaluate(() =>
+    globalThis.__editor.getValue().includes('theorem even_plus_odd'),
+  );
+  if (!preserved) throw new Error('崩溃重启后编辑内容丢失');
+  console.log(`[${stamp()}] 崩溃自动重启完成，编辑内容保留`);
+
+  await page.evaluate(() => {
+    globalThis.__leanCrash(
+      'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded',
+    );
+  });
+  await page.waitForTimeout(1_000);
+  const manualCrashState = await page.evaluate(() => {
+    const card = globalThis.document.querySelector('[data-role="crash"]');
+    const btn = globalThis.document.querySelector('[data-role="crash-restart"]');
+    return {
+      visible: !!card && !card.hidden,
+      disabled: btn?.disabled ?? true,
+      text: card?.textContent ?? '',
+    };
+  });
+  if (!manualCrashState.visible || manualCrashState.disabled) {
+    throw new Error(`栈溢出崩溃未直接转入可手动重启状态: ${JSON.stringify(manualCrashState)}`);
+  }
+  console.log(`[${stamp()}] 栈溢出崩溃已拦截自动循环并允许手动重启`);
+
+  return result;
+};

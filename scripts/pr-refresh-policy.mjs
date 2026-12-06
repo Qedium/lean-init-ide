@@ -51,7 +51,7 @@ export const scopeForGateFile = (file) => {
   }
   if (file === 'src/curriculum-invariants.test.ts') return 'curriculum';
   if (file === 'scripts/e2e-ui.mjs') return 'e2eUi';
-  if (file === 'scripts/e2e-lean.mjs') return 'e2eSmoke';
+  if (file === 'scripts/e2e-lean.mjs' || file.startsWith('scripts/e2e/')) return 'e2eSmoke';
   if (file === 'scripts/e2e-lessons.mjs') return 'e2eLessons';
   return null;
 };

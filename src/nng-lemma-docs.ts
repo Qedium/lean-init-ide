@@ -3,6 +3,8 @@
  * 提供每条已解锁引理/假设的数学签名与一句话双语解释，供玩家一键点击生成 `rw [lemma]` / `rw [← lemma]`。
  */
 import type { LocalizedText } from './challenges';
+import { LOGIC_LEVELS } from './games-logic';
+import { SET_THEORY_LEVELS } from './games-set-theory';
 import { NNG_GENERATED_LEMMA_DOCS } from './nng-lemma-docs-data';
 
 export type NngLemmaDoc = {
@@ -142,8 +144,25 @@ export const NNG_LEMMA_DOCS: Readonly<Record<string, NngLemmaDoc>> = {
   ),
 };
 
+const EXTENDED_LEMMA_DOCS: Readonly<Record<string, NngLemmaDoc>> = Object.fromEntries(
+  [...SET_THEORY_LEVELS, ...LOGIC_LEVELS].map((level) => {
+    const sig = level.statement.zh
+      .replace(new RegExp(`^theorem\\s+${level.theoremName}\\s*`), '')
+      .trim();
+    return [
+      level.theoremName,
+      {
+        name: level.theoremName,
+        sig: sig || level.statement.zh,
+        note: level.title,
+      },
+    ];
+  }),
+);
+
 export const getLemmaDoc = (name: string): NngLemmaDoc =>
-  NNG_LEMMA_DOCS[name] ?? {
+  NNG_LEMMA_DOCS[name] ??
+  EXTENDED_LEMMA_DOCS[name] ?? {
     name,
     sig: name,
     note: { zh: `点击应用 rw [${name}]`, en: `Click to apply rw [${name}]` },

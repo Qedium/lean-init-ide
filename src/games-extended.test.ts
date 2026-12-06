@@ -1,13 +1,16 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { levelsForGame } from './game-registry';
 import { buildLogicLevelPrelude, LOGIC_LEVELS, LOGIC_WORLDS } from './games-logic';
 import {
   buildSetTheoryLevelPrelude,
   SET_THEORY_LEVELS,
   SET_THEORY_WORLDS,
 } from './games-set-theory';
+import { getLemmaDoc } from './nng-lemma-docs';
 import { LOGIC_BASE_PRELUDE, SET_THEORY_BASE_PRELUDE } from './nng-prelude-extended';
+import { renderInlineCode } from './views/nng-level-markup';
 
 const ALL_LEVELS = [...SET_THEORY_LEVELS, ...LOGIC_LEVELS];
 const ALL_WORLDS = [...SET_THEORY_WORLDS, ...LOGIC_WORLDS];
@@ -122,6 +125,52 @@ describe('集合论与逻辑游戏：结构、双语与纯 Init 不变量', () =
     for (const file of ['./games-set-theory.ts', './games-logic.ts', './nng-prelude-extended.ts']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       expect(countCodeLines(source), file).toBeLessThanOrEqual(800);
+    }
+  });
+
+  it('集合论与逻辑游戏的 unlockedLemmas 与隐藏前导 axiom 1:1 对齐且均有真实双语图鉴', () => {
+    const checkGame = (gameId: 'set-theory' | 'logic', buildPrelude: (slug: string) => string) => {
+      const levels = levelsForGame(gameId);
+      for (const level of levels) {
+        const prelude = buildPrelude(level.slug);
+        const expectedAxioms = [...prelude.matchAll(/^axiom\s+([A-Za-z_][A-Za-z0-9_']*)/gm)].map(
+          (m) => m[1]!,
+        );
+        expect(level.unlockedLemmas, level.slug).toEqual(expectedAxioms);
+        expect(level.unlockedLemmas, level.slug).not.toContain(level.theoremName);
+        for (const lem of level.unlockedLemmas) {
+          const doc = getLemmaDoc(lem);
+          expect(doc.sig, `${level.slug}:${lem}`).not.toBe(lem);
+          expect(doc.note.zh, `${level.slug}:${lem}`).toMatch(CJK);
+          expect(doc.note.zh, `${level.slug}:${lem}`).not.toBe(doc.note.en);
+        }
+      }
+    };
+    checkGame('set-theory', buildSetTheoryLevelPrelude);
+    checkGame('logic', buildLogicLevelPrelude);
+  });
+
+  it('全部扩展游戏文案反引号配对完整、无未插值占位符或上游错位 UI 指引，且渲染零原始 $', () => {
+    const bannedUiRe =
+      /`>_`|原始代码|Raw code|打字机|Typewriter|显示更多帮助|Show more help|点击“主页”|Click "Home"|“012”标签页|"012" tab|\{(?:hd|d|h|h2|x|y|hxy|ha|hyz|e)\}/i;
+    for (const level of ALL_LEVELS) {
+      const texts = [
+        level.title.zh,
+        level.title.en,
+        level.story.zh,
+        level.story.en,
+        level.conclusion.zh,
+        level.conclusion.en,
+        ...level.hints.flatMap((h) => [h.text.zh, h.text.en]),
+      ];
+      for (const text of texts) {
+        const backticks = (text.match(/`/g) ?? []).length;
+        expect(backticks % 2, `${level.slug}: 反引号未闭合 -> ${text}`).toBe(0);
+        expect(text, level.slug).not.toMatch(bannedUiRe);
+        const rendered = renderInlineCode(text);
+        expect(rendered, level.slug).not.toContain('$');
+        expect(rendered, level.slug).not.toContain('<script');
+      }
     }
   });
 });
