@@ -3,7 +3,7 @@
  * 注册 /sw.js，按当前架构过滤分片进度与回退消息，并上报首字节/完成埋点。
  */
 import type { LeanRuntimeArch } from '../../device';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages } from '../../i18n/core';
 import { track } from '../../telemetry';
 
 export type SwProgressKind = 'idle' | 'loading' | 'ready' | 'error';
@@ -26,7 +26,7 @@ type SwMessagePayload = {
 };
 
 export type SwBridgeOptions = {
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly getSelectedArch: () => LeanRuntimeArch;
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: SwProgressKind) => void;

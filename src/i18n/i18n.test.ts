@@ -144,6 +144,36 @@ describe('detectLocale', () => {
     const enLessons = await loadLessons('en');
     expect(lessonsFor('en')).toBe(enLessons);
   });
+
+  it('各分域词典支持独立按需加载，且 loadLocale 自动预热全部分域', async () => {
+    const core = await import('./core');
+    const nng = await import('./nng');
+    const challenges = await import('./challenges');
+    const lessons = await import('./lessons');
+
+    expect(() => core.coreMessagesFor('zh')).toThrow();
+    expect(() => nng.nngMessagesFor('zh')).toThrow();
+    expect(() => challenges.challengesMessagesFor('zh')).toThrow();
+    expect(() => lessons.lessonMessagesFor('zh')).toThrow();
+
+    const [c1, c2] = await Promise.all([core.loadCoreMessages('zh'), core.loadCoreMessages('zh')]);
+    expect(c1).toBe(c2);
+    expect(core.coreMessagesFor('zh')).toBe(c1);
+
+    const nngZhLoaded = await nng.loadNngMessages('zh');
+    expect(nng.nngMessagesFor('zh')).toBe(nngZhLoaded);
+    const chZhLoaded = await challenges.loadChallengesMessages('zh');
+    expect(challenges.challengesMessagesFor('zh')).toBe(chZhLoaded);
+    const lesZhLoaded = await lessons.loadLessonMessages('zh');
+    expect(lessons.lessonMessagesFor('zh')).toBe(lesZhLoaded);
+
+    const root = await import('./index');
+    const enAll = await root.loadLocale('en');
+    expect(core.coreMessagesFor('en').nav).toEqual(enAll.nav);
+    expect(nng.nngMessagesFor('en')).toBe(enAll.game);
+    expect(challenges.challengesMessagesFor('en')).toBe(enAll.challenges);
+    expect(lessons.lessonMessagesFor('en')).toBe(enAll.lesson);
+  });
 });
 
 describe('shouldLocalizeRoot', () => {

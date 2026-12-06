@@ -6,7 +6,7 @@
  * - 0 MB 离线交互推进，同时支持用户显式触发真实 Lean 4.36 内核零错误验证。
  */
 import type { LocalizedText } from './challenges';
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 import {
   TOWER_FLOORS,
   towerFloorById,

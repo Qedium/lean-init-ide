@@ -5,7 +5,7 @@
  */
 import type { MessageConnection } from 'vscode-jsonrpc/browser';
 import { resolveRuntimeMemoryProfile, type LeanRuntimeArch, type MemoryTier } from '../../device';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages } from '../../i18n/core';
 import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../lean-memory-guard';
 import {
   normalizePrefix,
@@ -31,7 +31,7 @@ import type { SwBridge } from './sw-bridge';
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 
 export type SessionControllerOptions = {
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly memoryTier: MemoryTier;
   readonly startEl: HTMLButtonElement;
   readonly statementEl: HTMLElement;

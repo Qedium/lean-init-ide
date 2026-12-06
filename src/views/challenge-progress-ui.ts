@@ -9,10 +9,10 @@ import {
 } from '../challenge-progress';
 import { toolbarButtonClass } from '../components/ui';
 import type { ProofBadge } from '../exercise';
-import type { Messages } from '../i18n/types';
+import type { ChallengesMessages } from '../i18n/challenges';
 import { escapeHtml } from './html';
 
-export type ChallengeMessages = Messages['challenges'];
+export type ChallengeMessages = ChallengesMessages;
 
 export const badgeLabel = (t: ChallengeMessages, badge: ProofBadge): string =>
   badge === 'automation'

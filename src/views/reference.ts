@@ -1,6 +1,6 @@
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import { REPO_URL } from '../feedback';
-import { messagesFor, type Locale } from '../i18n';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { FIRST_LESSON_SLUG } from '../router';
 import { escapeHtml } from './html';
 
@@ -14,7 +14,7 @@ const mutedChip = (value: string): string =>
   `<code class="inline-block rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[11px] leading-relaxed text-muted">${escapeHtml(value)}</code>`;
 
 export const renderReference = (locale: Locale): string => {
-  const t = messagesFor(locale).reference;
+  const t = coreMessagesFor(locale).reference;
 
   const tactics = t.tactics
     .map(

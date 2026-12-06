@@ -15,7 +15,8 @@ import { renderVictoryPosterDataUrl } from '../challenge-poster';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
 import { isExerciseSolved } from '../exercise';
-import { messagesFor, type Locale } from '../i18n';
+import { challengesMessagesFor, type ChallengesMessages } from '../i18n/challenges';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import {
   applyTowerCard,
   buildTowerLeanCode,
@@ -72,7 +73,7 @@ const FLOOR_PILL_BASE =
   'inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold transition';
 
 const formatTowerGoalProgress = (
-  tw: ReturnType<typeof messagesFor>['challenges']['tower'],
+  tw: ChallengesMessages['tower'],
   floor: TowerFloor,
   goalsCount: number,
   playedCount: number,
@@ -84,7 +85,7 @@ const formatTowerGoalProgress = (
 };
 
 const renderFloorPills = (locale: Locale, activeId: TowerFloorId): string => {
-  const tw = messagesFor(locale).challenges.tower;
+  const tw = challengesMessagesFor(locale).tower;
   return TOWER_FLOORS.map((floor) => {
     const active = floor.id === activeId;
     return `
@@ -123,7 +124,7 @@ const renderDeckButtons = (floor: TowerFloor, locale: Locale, disabled: boolean)
 
 /** SSG 安全：只依赖静态数据与双语字典，不读取浏览器环境。 */
 export const renderProofTower = (locale: Locale): string => {
-  const tw = messagesFor(locale).challenges.tower;
+  const tw = challengesMessagesFor(locale).tower;
   const firstFloor = TOWER_FLOORS[0]!;
   const initialRank = towerLadderRank(0, locale);
   const initialCode = buildTowerLeanCode(firstFloor, [], locale, false);
@@ -142,7 +143,7 @@ export const renderProofTower = (locale: Locale): string => {
         <div class="flex flex-wrap items-center gap-2">
           <span data-role="tower-rank" class="rounded-full border border-warn/40 bg-warn/10 px-3 py-1 text-xs font-bold text-warn">${escapeHtml(`${tw.rankPrefix} · ${initialRank.tier}`)}</span>
           <span data-role="tower-combo" class="rounded-full border border-line bg-panel-soft px-2.5 py-1 font-mono text-xs text-muted">${escapeHtml(tw.comboLabel(0))}</span>
-          <button type="button" class="${toolbarButtonClass}" data-role="tower-sfx" aria-pressed="true">${escapeHtml(messagesFor(locale).challenges.detail.sfxOn)}</button>
+          <button type="button" class="${toolbarButtonClass}" data-role="tower-sfx" aria-pressed="true">${escapeHtml(challengesMessagesFor(locale).detail.sfxOn)}</button>
         </div>
       </div>
 
@@ -191,11 +192,11 @@ export const renderProofTower = (locale: Locale): string => {
             <button type="button" data-role="tower-next" class="${buttonClass}">${escapeHtml(tw.nextFloorCta(2, TOWER_FLOORS[1]!.monsterName[locale]))}</button>
             <button type="button" data-role="tower-poster-btn" class="${ghostButtonClass}">${escapeHtml(tw.posterButton)}</button>
             <button type="button" data-role="tower-copy-text" class="${ghostButtonClass}">${escapeHtml(tw.copyTextButton)}</button>
-            <a data-role="tower-poster-dl" class="${ghostButtonClass}" download="lean-proof-tower.png" hidden>${escapeHtml(messagesFor(locale).challenges.detail.poster.downloadButton)}</a>
+            <a data-role="tower-poster-dl" class="${ghostButtonClass}" download="lean-proof-tower.png" hidden>${escapeHtml(challengesMessagesFor(locale).detail.poster.downloadButton)}</a>
             <span data-role="tower-copy-status" role="status" aria-live="polite" class="text-xs font-[650]" hidden></span>
           </div>
           <div data-role="tower-poster-wrap" class="mt-3" hidden>
-            <img data-role="tower-poster-img" alt="${escapeHtml(messagesFor(locale).challenges.detail.poster.previewAlt)}" class="max-h-[320px] w-auto rounded-xl border border-line" />
+            <img data-role="tower-poster-img" alt="${escapeHtml(challengesMessagesFor(locale).detail.poster.previewAlt)}" class="max-h-[320px] w-auto rounded-xl border border-line" />
           </div>
         </div>
       </div>
@@ -240,7 +241,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const host = root.querySelector<HTMLElement>('[data-role="proof-tower"]');
   if (!host) return;
 
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const tw = t.tower;
   const store = new TowerProgressStore();
 
@@ -583,7 +584,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     }
 
     const panelMessages = {
-      ...messagesFor(locale).playground,
+      ...coreMessagesFor(locale).playground,
       title: floor.title[locale],
       hint: tw.verifyNote,
     };

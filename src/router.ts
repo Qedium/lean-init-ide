@@ -1,6 +1,6 @@
 import { CHALLENGES } from './challenges';
 import { ALL_GAME_LEVELS } from './game-registry';
-import { isLocale, type Locale } from './i18n';
+import { isLocale, type Locale } from './i18n/core';
 
 export type Page =
   | 'home'

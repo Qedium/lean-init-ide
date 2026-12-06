@@ -4,7 +4,7 @@
  * sessionStorage/localStorage 持久化、缓存释放生命周期以及架构切换同步。
  */
 import { DEFAULT_RUNTIME_ARCH, probeMemory64Support, type LeanRuntimeArch } from '../../device';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages } from '../../i18n/core';
 import { wasm64Available } from '../../lean-wasm64-available';
 import {
   extensionById,
@@ -29,7 +29,7 @@ type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 
 export type ExtensionControllerOptions = {
   readonly host: HTMLElement;
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly requiredExtensions: readonly RuntimeExtensionId[];
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;

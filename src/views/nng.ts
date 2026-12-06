@@ -17,7 +17,8 @@ import {
   gameLevelsInWorld,
   worldsForGame,
 } from '../game-registry';
-import { messagesFor, type Locale } from '../i18n';
+import type { Locale } from '../i18n/core';
+import { nngMessagesFor } from '../i18n/nng';
 import type { GameWorldEntry } from '../nng-level-types';
 import { NngProgressStore, type NngProgressData } from '../nng-progress';
 import { escapeHtml } from './html';
@@ -30,7 +31,7 @@ const renderWorldCard = (
   world: GameWorldEntry,
   prerequisite?: GameWorldEntry,
 ): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const levels = gameLevelsInWorld(world.id);
   const pills = levels
     .map(
@@ -70,7 +71,7 @@ const renderWorldCard = (
 };
 
 const renderGameSection = (locale: Locale): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   return GAME_REGISTRY.map((game) => {
     const levels = game.levels.length;
     const worlds = worldsForGame(game.id);
@@ -98,7 +99,7 @@ const renderGameSection = (locale: Locale): string => {
 };
 
 const renderGameTabs = (locale: Locale): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   return GAME_REGISTRY.map(
     (game) => `
       <a
@@ -125,7 +126,7 @@ const renderAchievementCards = (
   locale: Locale,
   achievements: readonly GameAchievement[],
 ): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   return achievements
     .map((achievement) => {
       const pct =
@@ -167,7 +168,7 @@ const renderAchievementCards = (
 };
 
 export const renderGameHub = (locale: Locale): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const firstLevel = ALL_GAME_LEVELS[0]!;
 
   return `
@@ -231,7 +232,7 @@ const readImportedFile = (file: File): Promise<string> =>
       });
 
 export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const store = new NngProgressStore();
 
   const paint = () => {

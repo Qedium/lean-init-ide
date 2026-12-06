@@ -1,10 +1,10 @@
 import { buttonClass } from '../components/ui';
-import { messagesFor, type Locale } from '../i18n';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { localeHomePath } from '../router';
 import { escapeHtml } from './html';
 
 export const renderPrivacy = (locale: Locale): string => {
-  const t = messagesFor(locale).privacy;
+  const t = coreMessagesFor(locale).privacy;
 
   const sections = t.sections
     .map(
