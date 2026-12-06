@@ -238,6 +238,8 @@ describe('CI 变更分类', () => {
   it('未知构建脚本 fails closed，LSP 补丁脚本触发全量运行时与部署', () => {
     for (const file of [
       'scripts/patch-lsp.mjs',
+      'scripts/patch-lsp/engine.mjs',
+      'scripts/patch-lsp/patches/telemetry.mjs',
       'scripts/generate-lsp-patch.mjs',
       'scripts/new-build-hook.mjs',
     ]) {
