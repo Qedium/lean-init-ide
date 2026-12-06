@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * PR 描述防摆设门禁（PR Body Gate）：
- * 防止云端或本地 Agent 提 PR 时直接提交未填写的 PR 模板、空描述或全空复选框。
+ * PR 描述双语与防摆设门禁（PR Body Gate）：
+ * 防止云端或本地 Agent 提 PR 时提交未填写的模板、空描述、全空复选框或单语描述；
+ * 强制要求非机器人 PR 正文同时包含英文说明与简体中文说明（推荐英文置顶 + `<details><summary>简体中文</summary>` 折叠块）。
  */
 import { pathToFileURL } from 'node:url';
 
@@ -9,6 +10,8 @@ const BOT_AUTHORS = new Set(['dependabot[bot]', 'renovate[bot]', 'github-actions
 
 const TEMPLATE_PLACEHOLDERS = [
   '一段话说清楚：改了什么、为什么改、用户能感知到什么变化',
+  'Describe what changed, why it matters, and any user-visible impact in English.',
+  '用简体中文简述改了什么、为什么改、用户能感知到什么变化',
   '# Read this section before submitting',
   'This PR <short changelog summary',
   'Closes <`RFC` or `bug` issue number',
@@ -17,6 +20,12 @@ const TEMPLATE_PLACEHOLDERS = [
 
 const SUMMARY_HEADING_RE = /^##\s+(?:变更摘要|Summary)(?=$|\s)/im;
 const SUMMARY_CAPTURE_RE = /^##\s+(?:变更摘要|Summary)(?=$|\s)[^\r\n]*\r?\n([\s\S]*)/im;
+const ZH_DETAILS_RE = /<details>\s*<summary>\s*简体中文\s*<\/summary>([\s\S]*?)<\/details>/i;
+const CJK_CHAR_RE = /[\u4e00-\u9fff]/g;
+const ENGLISH_WORD_RE = /\b[A-Za-z]{3,}\b/g;
+
+const MIN_ENGLISH_WORDS = 3;
+const MIN_CHINESE_CHARS = 4;
 
 const stripHtmlComments = (raw) => {
   let cur = raw;
@@ -32,6 +41,14 @@ const stripHtmlComments = (raw) => {
   }
   return cur;
 };
+
+/** 去掉代码块、行内代码、URL 与 HTML 标签，避免命令/链接里的英文字母冒充英文正文。 */
+const stripNonProseTokens = (text) =>
+  text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]+`/g, ' ')
+    .replace(/https?:\/\/[^\s)>]+/g, ' ')
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*\b[^>]*>/g, ' ');
 
 const countNonWhitespace = (text) => text.replace(/\s+/g, '').length;
 
@@ -71,6 +88,30 @@ export const evaluatePrBody = (options) => {
     }
   }
 
+  const proseOnly = stripNonProseTokens(stripped);
+  const englishWords = proseOnly.match(ENGLISH_WORD_RE) ?? [];
+  const chineseChars = proseOnly.match(CJK_CHAR_RE) ?? [];
+
+  if (englishWords.length < MIN_ENGLISH_WORDS) {
+    errors.push(
+      'PR 描述缺少英文正文内容（面向国际社区需提供英文摘要与变更要点，建议英文置顶 + `<details><summary>简体中文</summary>` 折叠中文）。',
+    );
+  }
+
+  if (chineseChars.length < MIN_CHINESE_CHARS) {
+    errors.push(
+      'PR 描述缺少简体中文说明（请补充中文摘要，建议放在 `<details><summary>简体中文</summary>...</details>` 折叠块中）。',
+    );
+  }
+
+  const zhDetailsMatch = ZH_DETAILS_RE.exec(stripped);
+  if (zhDetailsMatch) {
+    const innerZh = (stripNonProseTokens(zhDetailsMatch[1] ?? '').match(CJK_CHAR_RE) ?? []).length;
+    if (innerZh < MIN_CHINESE_CHARS) {
+      errors.push('PR 描述中的 `<details><summary>简体中文</summary>` 折叠块不能为空或过短。');
+    }
+  }
+
   const hasAnyCheckbox = /^\s*[-*]\s+\[[ xX]\]/m.test(stripped);
   const hasCheckedBox = /^\s*[-*]\s+\[[xX]\]/m.test(stripped);
   if (hasAnyCheckbox && !hasCheckedBox) {
@@ -93,7 +134,7 @@ const main = () => {
   }
 
   if (!verdict.ok) {
-    process.stderr.write('[PR Body Gate Blocked] 请完善 PR 描述后再合入：\n');
+    process.stderr.write('[PR Body Gate Blocked] 请完善双语 PR 描述后再合入：\n');
     for (const err of verdict.errors) {
       process.stderr.write(`  - ${err}\n`);
     }
@@ -103,7 +144,9 @@ const main = () => {
     process.exit(1);
   }
 
-  process.stdout.write('PR Body Gate: 通过（PR 描述已填写完整，无模板摆设或全空复选框）。\n');
+  process.stdout.write(
+    'PR Body Gate: 通过（PR 描述已包含英汉双语说明，无模板摆设或全空复选框）。\n',
+  );
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
