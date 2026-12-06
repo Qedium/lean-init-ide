@@ -232,4 +232,15 @@ describe('verify-docs 文档不变量门禁', () => {
       true,
     );
   });
+
+  it('校验浏览器 Agent QA 文档双语配对并在 docs/README 索引登记', () => {
+    const missingIndexRoot = makeFixture({
+      'docs/BROWSER-QA.md': '**何时读我**：QA\n**单一事实来源**：QA\n**维护边界**：QA\n\n# QA\n',
+    });
+    const errors = verifyDocs(missingIndexRoot);
+    expect(errors.some((e) => e.includes('docs/BROWSER-QA.en.md'))).toBe(true);
+    expect(errors.some((e) => e.includes('docs/README.md') && e.includes('BROWSER-QA.md'))).toBe(
+      true,
+    );
+  });
 });

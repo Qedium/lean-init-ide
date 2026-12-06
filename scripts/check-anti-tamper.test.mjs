@@ -16,10 +16,12 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
 
     expect(isProtectedGatePath('src/nng-levels-implication.ts')).toBe(false);
     expect(isProtectedGatePath('src/sw-download.test.ts')).toBe(false);
+    expect(isProtectedGatePath('scripts/verify-docs.test.mjs')).toBe(false);
+    expect(isProtectedGatePath('scripts/check-anti-tamper.test.mjs')).toBe(false);
     expect(isProtectedGatePath('scripts/e2e-nng.mjs')).toBe(false);
   });
 
-  it('未带 allow-gate-edit 标签修改受保护路径时阻断并给出修复指引', () => {
+  it('未带 allow-gate-edit 标签修改受保护路径时给出对外部贡献者友好的双语指引', () => {
     const blocked = evaluateAntiTamper({
       changedPaths: ['src/nng-levels.ts', '.github/workflows/ci.yml', 'vitest.config.ts'],
       labels: ['enhancement'],
@@ -28,6 +30,8 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(blocked.ok).toBe(false);
     expect(blocked.protectedHits).toEqual(['.github/workflows/ci.yml', 'vitest.config.ts']);
     expect(blocked.reason).toContain('allow-gate-edit');
+    expect(blocked.reason).toContain('External contributors');
+    expect(blocked.reason).toContain('维护者审阅');
     expect(blocked.reason).toContain('git checkout origin/main');
   });
 

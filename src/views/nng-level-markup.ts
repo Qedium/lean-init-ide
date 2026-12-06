@@ -687,6 +687,7 @@ export const renderProofTimeline = (
     focusedCardHtml = `
     <div data-role="nng-timeline-cleared" class="rounded-xl border-2 border-ok bg-ok/10 p-4 shadow-sm">
       <p data-role="nng-live-goal" class="m-0 font-mono text-sm font-bold text-ok">🎉 ${escapeHtml(g.statusCleared)}</p>
+      <p class="mt-1.5 mb-0 text-xs text-fg/85">${escapeHtml(g.clearedLockedBanner)}</p>
       ${ctaHtml}
     </div>`;
   } else {

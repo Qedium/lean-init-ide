@@ -298,9 +298,28 @@ const checkCommunityChannelSync = (rootDir, readDoc, errors) => {
   }
 };
 
+const checkBrowserQaPlaybookIndexed = (rootDir, readDoc, errors) => {
+  const zhDoc = resolve(rootDir, 'docs/BROWSER-QA.md');
+  const enDoc = resolve(rootDir, 'docs/BROWSER-QA.en.md');
+  if (!existsSync(zhDoc) && !existsSync(enDoc)) return;
+
+  if (!existsSync(zhDoc)) errors.push('docs/BROWSER-QA.md: 缺少中文浏览器 Agent QA 验收文档');
+  if (!existsSync(enDoc)) errors.push('docs/BROWSER-QA.en.md: 缺少英文浏览器 Agent QA 验收文档');
+
+  const zhIndex = readDoc('docs/README.md');
+  if (zhIndex !== null && !zhIndex.includes('BROWSER-QA.md')) {
+    errors.push('docs/README.md: 未登记浏览器 Agent QA 文档 BROWSER-QA.md');
+  }
+  const enIndex = readDoc('docs/README.en.md');
+  if (enIndex !== null && !enIndex.includes('BROWSER-QA.en.md')) {
+    errors.push('docs/README.en.md: 未登记英文浏览器 Agent QA 文档 BROWSER-QA.en.md');
+  }
+};
+
 const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
   checkWorkflowsParity(rootDir, readDoc, errors);
   checkCommunityChannelSync(rootDir, readDoc, errors);
+  checkBrowserQaPlaybookIndexed(rootDir, readDoc, errors);
 
   const runtimePath = resolve(rootDir, 'config/lean4-runtime.json');
   if (existsSync(runtimePath)) {
