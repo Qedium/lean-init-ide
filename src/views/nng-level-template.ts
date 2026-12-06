@@ -1,0 +1,273 @@
+/**
+ * 自然数与多游戏单关 NNG4 三栏交互舞台纯 HTML 渲染模板。
+ */
+import { renderLeanMarkup } from '../components/lean-markup';
+import { buttonClass, ghostButtonClass } from '../components/ui';
+import {
+  gameAnchorId,
+  gameLevelBySlug,
+  gameWorldById,
+  nextGameLevel,
+  prevGameLevel,
+} from '../game-registry';
+import { messagesFor, type Locale } from '../i18n';
+import { gameLevelPath, gamePath } from '../nng-levels';
+import { extractTheoremHeader } from '../nng-typewriter';
+import { renderNotFound } from '../page-meta';
+import { escapeHtml } from './html';
+import {
+  renderGameMarkdown,
+  renderInlineCode,
+  renderInventoryFilter,
+  renderInventoryLemmas,
+  renderInventoryTactics,
+  renderNewUnlockCards,
+  renderProofTimeline,
+} from './nng-level-markup';
+
+export const IDLE_STATUS_CLASS =
+  'rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-xs font-semibold text-muted';
+export const CLEARED_STATUS_CLASS =
+  'rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-xs font-bold text-ok';
+
+/** 常用 Lean 符号辅助条：一键插入单步指令框或自由编辑器光标处。 */
+const LEAN_SYMBOLS = ['←', '⊢', '∀', '∃', '∈', '∪', '∩', '⊆'] as const;
+
+export const renderGameLevel = (locale: Locale, slug?: string): string => {
+  const level = gameLevelBySlug(slug);
+  if (!level) return renderNotFound(locale);
+  const world = gameWorldById(level.world)!;
+  const g = messagesFor(locale).game;
+  const tPlay = messagesFor(locale).playground;
+  const prev = prevGameLevel(level.slug);
+  const next = nextGameLevel(level.slug);
+  const supportsReverse = level.allowedTactics.includes('rw_rev');
+  const theoremSignature = extractTheoremHeader(level.starter[locale]).replace(/\s*:=\s*by$/, '');
+
+  const visibleHintCount = level.hints.filter((hint) => !hint.hidden).length;
+  const initialHintsShown = Math.max(1, Math.min(visibleHintCount, level.hints.length));
+
+  const hintsHtml = level.hints
+    .map(
+      (hint, idx) =>
+        `<li data-nng-hint-item="${idx}"${idx >= initialHintsShown ? ' hidden' : ''} class="rounded-lg border border-line bg-panel-soft px-3 py-2 text-xs leading-relaxed text-fg">${idx + 1}. ${renderInlineCode(hint.text[locale])}</li>`,
+    )
+    .join('');
+
+  const newUnlockCards = renderNewUnlockCards(locale, level);
+
+  return `
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.backToMap)}</a>
+        <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.title[locale])}</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-role="nng-sfx-toggle" class="${ghostButtonClass} text-xs">${escapeHtml(g.sfxOn)}</button>
+        ${prev ? `<a href="${gameLevelPath(locale, prev.slug)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.prevLevel)}</a>` : ''}
+        ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.nextLevel)}</a>` : ''}
+      </div>
+    </div>
+
+    <section class="mb-4">
+      <h1 class="m-0 mb-2 text-[clamp(22px,3vw,30px)] tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <span data-role="nng-goal-status" class="${IDLE_STATUS_CLASS}">${escapeHtml(g.statusWaiting)}</span>
+      </div>
+    </section>
+
+    <section
+      data-role="nng-runtime-prompt"
+      class="mb-4 rounded-2xl border border-accent bg-accent-soft p-4"
+    >
+      <p class="m-0 mb-1 text-xs font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(g.runtimePrompt.badge)}</p>
+      <h2 class="m-0 mb-1.5 text-base font-bold text-fg">${escapeHtml(g.runtimePrompt.title)}</h2>
+      <p class="mt-0 mb-3 text-sm leading-relaxed text-muted">${escapeHtml(g.runtimePrompt.body)}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" data-role="nng-runtime-start" class="${buttonClass}">${escapeHtml(g.runtimePrompt.acceptButton)}</button>
+        <button type="button" data-role="nng-runtime-dismiss" class="${ghostButtonClass}">${escapeHtml(g.runtimePrompt.dismissButton)}</button>
+      </div>
+    </section>
+
+    <section
+      data-role="nng-dismissed-bar"
+      hidden
+      class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-4 py-2.5 text-xs text-muted"
+    >
+      <span>${escapeHtml(g.runtimePrompt.dismissedHint)}</span>
+      <button type="button" data-role="nng-runtime-reopen" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimePrompt.reopenButton)}</button>
+    </section>
+
+    <section
+      data-role="nng-rule-warning"
+      hidden
+      class="mb-4 rounded-xl border border-warn/50 bg-warn/10 px-4 py-2.5 text-sm font-medium text-fg"
+    ></section>
+
+    <section
+      data-role="nng-victory-card"
+      hidden
+      class="mb-4 rounded-2xl border-2 border-ok bg-ok/10 p-5"
+    >
+      <p class="m-0 mb-1 font-mono text-xs font-bold uppercase tracking-[0.1em] text-ok">${escapeHtml(g.victory.badge)}</p>
+      <h2 class="m-0 mb-2 text-lg font-bold text-fg">${escapeHtml(next ? g.victory.title : g.victory.allClearTitle)}</h2>
+      ${!next ? `<p class="mt-0 mb-2 text-sm text-fg">${escapeHtml(g.victory.allClearBody)}</p>` : ''}
+      <div data-role="nng-unlocks" class="mb-3 flex flex-col gap-1 text-sm font-medium text-fg"></div>
+      <div data-role="nng-achievement-badges" hidden class="mb-3 flex flex-wrap gap-1.5"></div>
+      ${
+        level.conclusion[locale]
+          ? `<details class="mb-3 rounded-xl border border-line bg-panel px-3 py-2">
+              <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.conclusionTitle)}</summary>
+              <div class="mt-2">${renderGameMarkdown(level.conclusion[locale])}</div>
+            </details>`
+          : ''
+      }
+      <div class="flex flex-wrap items-center gap-2">
+        ${next ? `<a data-role="nng-next-cta" href="${gameLevelPath(locale, next.slug)}" class="${buttonClass}">${escapeHtml(g.victory.nextButton)}</a>` : ''}
+        <button type="button" data-role="nng-poster-btn" class="${ghostButtonClass}">${escapeHtml(g.victory.posterButton)}</button>
+        <a data-role="nng-poster-dl" class="${ghostButtonClass}" download="lean-nng-${escapeHtml(level.slug)}.png" hidden>${escapeHtml(g.victory.downloadPoster)}</a>
+      </div>
+      <img data-role="nng-poster-img" class="mt-3 max-w-full rounded-xl border border-line" alt="NNG Victory Poster" hidden />
+    </section>
+
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(230px,280px)_minmax(0,1fr)_minmax(240px,300px)]">
+      <aside class="flex min-w-0 flex-col gap-3">
+        <article class="rounded-2xl border border-line bg-panel p-4">
+          <h2 class="m-0 mb-2 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.storyLabel)}</h2>
+          <div data-role="nng-story" class="m-0 mb-3 text-sm leading-relaxed text-fg">${renderGameMarkdown(level.story[locale])}</div>
+          <div class="rounded-xl border border-line bg-panel-soft p-2.5">
+            <pre class="m-0 whitespace-pre-wrap font-mono text-xs leading-relaxed text-accent">${escapeHtml(theoremSignature)}</pre>
+          </div>
+        </article>
+
+        <details class="rounded-2xl border border-line bg-panel p-4">
+          <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.hintsTitle(level.hints.length))}</summary>
+          <p data-role="nng-hint-counter" class="mt-2 mb-2 text-[11px] text-muted">${escapeHtml(g.hintCountLabel(initialHintsShown, level.hints.length))}</p>
+          <ol class="m-0 mb-3 flex list-none flex-col gap-2 p-0">${hintsHtml}</ol>
+          <div class="flex flex-wrap gap-2">
+            ${
+              level.hints.length > 1
+                ? `<button type="button" data-role="nng-next-hint" class="${ghostButtonClass} text-xs">${escapeHtml(g.nextHint)}</button>`
+                : ''
+            }
+            <button type="button" data-role="nng-toggle-solution" class="${ghostButtonClass} text-xs">${escapeHtml(g.showSolution)}</button>
+          </div>
+          <pre data-role="nng-solution-code" hidden class="mt-2 overflow-auto rounded-lg border border-line bg-panel-soft p-2.5 font-mono text-xs text-fg">${escapeHtml(level.solution[locale])}</pre>
+        </details>
+      </aside>
+
+      <section class="flex min-w-0 flex-col rounded-2xl border border-accent/40 bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-role="nng-mode-typewriter"
+              aria-pressed="true"
+              class="${buttonClass} min-h-9 px-3 py-1.5 text-xs"
+            >${escapeHtml(g.modeTypewriter)}</button>
+            <button
+              type="button"
+              data-role="nng-mode-editor"
+              aria-pressed="false"
+              class="${ghostButtonClass} min-h-9 px-3 py-1.5 text-xs"
+            >${escapeHtml(g.modeEditor)}</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-role="nng-undo" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.undoButton)}</button>
+            <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
+          </div>
+        </div>
+        <p class="mt-0 mb-3 text-xs leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
+
+        <div data-role="nng-typewriter-panel" class="flex flex-1 flex-col gap-3">
+          <div
+            data-role="nng-timeline"
+            class="flex max-h-[540px] flex-col gap-2.5 overflow-y-auto pr-0.5"
+          >${renderProofTimeline(level.goalPreview, [], false, g)}</div>
+
+          <div data-role="nng-step-feedback" hidden class="rounded-xl border px-3 py-2 text-xs leading-relaxed"></div>
+
+          <form data-role="nng-step-form" class="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <span class="font-mono text-sm font-bold text-accent" aria-hidden="true">&gt;</span>
+            <input
+              type="text"
+              data-role="nng-step-input"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="${escapeHtml(g.stepPlaceholder)}"
+              class="min-h-10 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 font-mono text-xs text-fg focus:border-accent focus:outline-none disabled:opacity-50"
+            />
+            <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0 disabled:opacity-50">${escapeHtml(g.stepSubmit)}</button>
+          </form>
+
+          <div
+            data-role="nng-cleared-bar"
+            hidden
+            class="mt-auto flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3.5 py-2.5"
+          >
+            <span class="text-xs font-medium text-ok">${escapeHtml(g.clearedLockedBanner)}</span>
+            <div class="flex flex-wrap items-center gap-2">
+              ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.victory.nextButton)}</a>` : ''}
+              <button type="button" data-role="nng-replay-btn" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.replayButton)}</button>
+            </div>
+          </div>
+        </div>
+
+        <div data-role="nng-editor-panel" hidden class="flex flex-col gap-2">
+          <p class="m-0 text-xs font-bold text-muted">${escapeHtml(g.editorHeading)}</p>
+          <div data-role="nng-editor-host">
+            ${renderLeanMarkup(locale, 'compact', tPlay, undefined, { hideShare: true })}
+          </div>
+        </div>
+
+        <div data-role="nng-symbol-bar" class="mt-3 border-t border-line pt-3">
+          <p class="m-0 mb-2 text-[11px] font-bold text-muted">${escapeHtml(g.multiGame.symbolBarTitle)}</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${LEAN_SYMBOLS.map(
+              (symbol) => `<button
+                type="button"
+                data-nng-symbol="${escapeHtml(symbol)}"
+                class="min-h-8 min-w-8 cursor-pointer rounded-lg border border-line bg-panel-soft px-2 py-1 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11"
+              >${escapeHtml(symbol)}</button>`,
+            ).join('')}
+          </div>
+          <p class="mt-2 mb-0 text-[11px] leading-relaxed text-muted">${escapeHtml(g.multiGame.shortcutsHint)}</p>
+        </div>
+      </section>
+
+      <aside class="flex min-w-0 flex-col gap-3">
+        <article class="rounded-2xl border border-line bg-panel p-4">
+          <h2 class="m-0 mb-1 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.tacticsTitle)}</h2>
+          <p class="mt-0 mb-2.5 text-[11px] leading-relaxed text-muted">${escapeHtml(g.tacticsClickHint)}</p>
+          <div class="flex flex-wrap gap-1.5">${renderInventoryTactics(level)}</div>
+        </article>
+
+        <article class="rounded-2xl border border-line bg-panel p-4">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.lemmasTitle)} <span data-role="nng-theorem-tab" class="ml-1 rounded border border-line px-1 font-mono text-[10px] text-accent">${escapeHtml(level.theoremTab)}</span></h2>
+            ${
+              supportsReverse
+                ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
+                : ''
+            }
+          </div>
+          <p class="mt-0 mb-2.5 text-xs leading-relaxed text-muted">${escapeHtml(g.inventoryHint)}</p>
+          ${renderInventoryFilter(locale, level)}
+          <div data-role="nng-lemma-list" class="flex flex-col gap-2">${renderInventoryLemmas(locale, level)}</div>
+          <p data-role="nng-lemma-empty" hidden class="mt-2 mb-0 text-xs text-muted">${escapeHtml(g.multiGame.inventoryNoMatch)}</p>
+        </article>
+
+        ${
+          newUnlockCards
+            ? `<article class="rounded-2xl border border-line bg-panel p-4">
+          <h2 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.newUnlocksTitle)}</h2>
+          <div class="flex flex-col gap-2">${newUnlockCards}</div>
+        </article>`
+            : ''
+        }
+      </aside>
+    </div>
+
+    <p class="mt-5 text-xs leading-relaxed text-muted">${escapeHtml(g.attribution)}</p>
+  `;
+};
