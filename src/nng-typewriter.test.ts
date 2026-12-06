@@ -191,4 +191,57 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
       },
     ]);
   });
+
+  it('兼容 Lean 4.36 反引号 rewrite 报错、跨行 ⊢ 目标解析，并拒绝空目标或夹带失败的诊断', () => {
+    // 跨行/空行 `⊢` 绝不切成光秃秃空目标
+    expect(parseGoalCards('m : ℕ\n⊢\n\n  m * succ 0 = m')).toEqual([
+      { objects: ['m : ℕ'], assumptions: [], target: 'm * succ 0 = m' },
+    ]);
+
+    // 空 `⊢` 目标绝不作为合法剩余目标返回
+    expect(extractUnsolvedGoal([{ severity: 1, message: 'unsolved goals\nm : ℕ\n⊢' }])).toBeNull();
+
+    // Lean 4.36 反引号 `Tactic `rewrite` failed: Did not find an occurrence` 正确识别为拒收
+    const mul1 = nngLevelBySlug('multiplication-1')!;
+    const lean436RewriteErr = [
+      {
+        severity: 1,
+        message:
+          'Tactic `rewrite` failed: Did not find an occurrence of the pattern\n  2\nin the target expression\n  m * 1 = m',
+      },
+      { severity: 1, message: 'unsolved goals\nm : ℕ\n⊢ m * 1 = m' },
+    ];
+    const rejected = evaluateTypewriterStep(
+      mul1,
+      'rw [two_eq_succ_one]',
+      `${extractTheoremHeader(mul1.starter.zh)}\n  rw [two_eq_succ_one]\n`,
+      lean436RewriteErr,
+      'zh',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(rejected.kind).toBe('rejected');
+    if (rejected.kind === 'rejected') {
+      expect(rejected.message).toContain('未在当前目标里找到可替换的模式');
+    }
+
+    // 即使混入 severity 2/3 或合并消息里的 rewrite 失败信号也绝不误判为推进
+    const mixedDiag = [
+      {
+        severity: 1,
+        message:
+          'unsolved goals\nTactic `rewrite` failed: Did not find an occurrence of the pattern',
+      },
+    ];
+    const rejectedMixed = evaluateTypewriterStep(
+      mul1,
+      'rw [two_eq_succ_one]',
+      `${extractTheoremHeader(mul1.starter.zh)}\n  rw [two_eq_succ_one]\n`,
+      mixedDiag,
+      'zh',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(rejectedMixed.kind).toBe('rejected');
+  });
 });

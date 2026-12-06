@@ -130,6 +130,7 @@ export class LeanSession {
   private version = 1;
   private generation = 0;
   private activeRun: ActiveRun | null = null;
+  private fileProcessingCount = 0;
   private runTail: Promise<void> = Promise.resolve();
   /** 上一次成功 run 的代码、import 集合与诊断，用于同文复用。 */
   private lastRunCode: string | null = null;
@@ -176,6 +177,7 @@ export class LeanSession {
 
   stop(): void {
     this.generation += 1;
+    this.fileProcessingCount = 0;
     this.releaseResources();
     this.settleRun([], undefined, false);
     this.lastRunCode = null;
@@ -274,9 +276,11 @@ export class LeanSession {
         if (!uri || uri.toLowerCase() !== this.uri.toLowerCase()) return;
         const version = params?.textDocument?.version;
         if (typeof version === 'number' && version !== this.version) return;
+        const processingCount = Array.isArray(params.processing) ? params.processing.length : 0;
+        this.fileProcessingCount = processingCount;
         this.options.onFileProgress?.({
           uri,
-          processingCount: Array.isArray(params.processing) ? params.processing.length : 0,
+          processingCount,
         });
       });
       connection.onNotification('window/logMessage', (params: { message: string }) =>
@@ -447,11 +451,22 @@ export class LeanSession {
     }
 
     active.lastPublishAt = Date.now();
-    const deadline = Date.now() + Math.max(quietMs * 4, 1000);
+    let idleDeadline: number | null = null;
     const tick = () => {
       if (this.activeRun !== active) return;
       const now = Date.now();
-      if (now - active.lastPublishAt >= quietMs || now >= deadline) {
+      // Lean 仍通过 $/lean/fileProgress 声明正在处理当前文档时，禁止提前用空诊断结案
+      //（外层 active.timer 的 diagnosticTimeoutMs 兜底防永久挂起）。
+      if (this.fileProcessingCount > 0) {
+        active.lastPublishAt = now;
+        idleDeadline = null;
+        active.quietTimer = window.setTimeout(tick, 50);
+        return;
+      }
+      if (idleDeadline === null) {
+        idleDeadline = now + Math.max(quietMs * 4, 1000);
+      }
+      if (now - active.lastPublishAt >= quietMs || now >= idleDeadline) {
         this.settleRun(active.diagnostics, active);
         return;
       }

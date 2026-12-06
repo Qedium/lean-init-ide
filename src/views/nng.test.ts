@@ -46,6 +46,19 @@ const flush = async () => {
   for (let i = 0; i < 8; i += 1) await Promise.resolve();
 };
 
+/** 辅助：点击战术/定理药丸打开极简说明书，并按需点「立即执行」或「填入输入框」。 */
+const openInventoryAndAct = (
+  selector: string,
+  action: 'run' | 'insert' | 'inspect' = 'inspect',
+) => {
+  document.body.querySelector<HTMLButtonElement>(selector)?.click();
+  if (action === 'run') {
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')?.click();
+  } else if (action === 'insert') {
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-insert"]')?.click();
+  }
+};
+
 describe('自然数游戏视图渲染与防呆交互挂载', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -142,7 +155,18 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(storyEl?.textContent).not.toContain('`');
   });
 
-  it('首次进入关卡显性弹窗且未确认前点招式提示先下载 Lean、不破坏代码', async () => {
+  it('0 条提示关卡隐藏「查看提示（共 0 条）」空栏，不出现 0 条字样', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const html = renderGameLevel(locale, 'multiplication-1');
+      document.body.innerHTML = html;
+      expect(document.body.querySelector('[data-role="nng-hints-box"]')).toBeNull();
+      expect(document.body.querySelector('[data-role="nng-solution-box"]')).not.toBeNull();
+      expect(html).not.toContain('共 0 条');
+      expect(html).not.toContain('0 available');
+    }
+  });
+
+  it('首次进入关卡：未确认运行时点药丸可自由看说明书，点「立即执行」才提示先下载 Lean', async () => {
     const level = NNG_LEVELS[0]!;
     const panel = makeFakePanel(level.starter.zh, { ready: false });
     createLeanPanel.mockReturnValue(panel);
@@ -163,7 +187,15 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(prompt?.hidden).toBe(true);
     expect(dismissedBar?.hidden).toBe(false);
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')?.click();
+    // 单击药丸仅展开说明书，不盲目执行也不打断浏览
+    openInventoryAndAct('[data-nng-tactic="rfl"]', 'inspect');
+    const docPanel = document.body.querySelector<HTMLElement>('[data-role="nng-inventory-doc"]');
+    expect(docPanel?.hidden).toBe(false);
+    expect(panel.run).not.toHaveBeenCalled();
+    expect(prompt?.hidden).toBe(true);
+
+    // 点击说明书里的「立即执行」才会提示先下载 Lean
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')?.click();
     await flush();
     expect(panel.run).not.toHaveBeenCalled();
     expect(prompt?.hidden).toBe(false);
@@ -176,13 +208,13 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(panel.start).toHaveBeenCalledTimes(1);
   });
 
-  it('单步护航 Timeline：错误步回滚、正确步生成 Objects/Assumptions 卡片并支持回到某步前', async () => {
+  it('步骤标签页聚焦布局：错误步回滚、正确步生成步骤标签、支持点击历史标签回看与一键回退', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('addition-2')!;
     const panel = makeFakePanel(level.starter.zh, {
       onRun: async (code) => {
         if (code.includes('rw [add_comm]')) {
-          return [{ severity: 1, message: "tactic 'rewrite' failed, did not find pattern" }];
+          return [{ severity: 1, message: 'Tactic `rewrite` failed: Did not find an occurrence' }];
         }
         return [
           {
@@ -209,28 +241,34 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(feedback.hidden).toBe(false);
     expect(feedback.textContent).toContain('未在当前目标里找到');
     expect(undoBtn.disabled).toBe(true);
+    expect(document.body.querySelectorAll('[data-nng-step-tab]')).toHaveLength(1);
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="induction"]')?.click();
+    openInventoryAndAct('[data-nng-tactic="induction"]', 'run');
     await flush();
+    expect(document.body.querySelectorAll('[data-nng-step-tab]')).toHaveLength(2);
     const activeGoal = document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')!;
     expect(activeGoal.textContent).toContain('succ a + b');
     expect(undoBtn.disabled).toBe(false);
     expect(resetBtn.disabled).toBe(false);
 
+    // 点击「初始」标签回看历史状态，显示回看横幅，且可一键跳回最新或回退
+    document.body.querySelector<HTMLButtonElement>('[data-nng-step-tab="0"]')?.click();
+    expect(document.body.querySelector('[data-role="nng-history-banner"]')).not.toBeNull();
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-jump-latest"]')?.click();
+    expect(document.body.querySelector('[data-role="nng-history-banner"]')).toBeNull();
+
     const rewindBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-rewind="0"]')!;
     rewindBtn.click();
     await flush();
     expect(undoBtn.disabled).toBe(true);
-    expect(
-      document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')?.textContent,
-    ).toContain('succ a + b');
+    expect(document.body.querySelectorAll('[data-nng-step-tab]')).toHaveLength(1);
 
     resetBtn.click();
     await flush();
     expect(panel.setCode).toHaveBeenLastCalledWith(level.starter.zh);
   });
 
-  it('通关硬锁定：点 Tactics rfl 通关后出招区锁定，连点 5 次绝不重复追加 rfl，再玩一次可解锁', async () => {
+  it('通关反馈与硬锁定：通关绿卡紧跟「进入下一关 →」主按钮，执行按钮锁定防连点，再玩一次可解锁', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('tutorial-1')!;
     const panel = makeFakePanel(level.starter.zh);
@@ -239,30 +277,62 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     document.body.innerHTML = renderGameLevel('zh', level.slug);
     await mountGameLevel(document.body, 'zh', level.slug);
 
-    const rflTacticBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')!;
     expect(document.body.querySelector('[data-nng-chip]')).toBeNull();
-    rflTacticBtn.click();
+    openInventoryAndAct('[data-nng-tactic="rfl"]', 'run');
     await flush();
 
     expect(panel.run).toHaveBeenCalledTimes(1);
+    const timelineNextCta = document.body.querySelector<HTMLAnchorElement>(
+      '[data-role="nng-timeline-next-cta"]',
+    );
+    expect(timelineNextCta).not.toBeNull();
+    expect(timelineNextCta?.textContent).toContain('进入下一关');
+    expect(timelineNextCta?.getAttribute('href')).toBe('/zh/game/tutorial-2');
+
     const clearedBar = document.body.querySelector<HTMLElement>('[data-role="nng-cleared-bar"]');
     expect(clearedBar?.hidden).toBe(false);
-    expect(rflTacticBtn.disabled).toBe(true);
 
+    const runBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')!;
+    expect(runBtn.disabled).toBe(true);
     for (let i = 0; i < 5; i += 1) {
-      rflTacticBtn.click();
+      runBtn.click();
     }
     await flush();
     expect(panel.run).toHaveBeenCalledTimes(1);
     expect(panel.setCode).not.toHaveBeenCalled();
 
-    document.body.querySelector<HTMLButtonElement>('[data-role="nng-replay-btn"]')?.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-timeline-replay"]')?.click();
     await flush();
     expect(clearedBar?.hidden).toBe(true);
-    expect(rflTacticBtn.disabled).toBe(false);
+    expect(
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')?.disabled,
+    ).toBe(false);
   });
 
-  it('运行时正在握手启动期间点击战术，会优雅等待 whenReady 完成而不会丢弃点击', async () => {
+  it('最终关通关后，通关绿卡展示「返回世界地图 / 查看战绩 →」主按钮', async () => {
+    setNngRuntimeAck('accepted');
+    const lastNng = NNG_LEVELS[NNG_LEVELS.length - 1]!;
+    const panel = makeFakePanel(lastNng.starter.zh);
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', lastNng.slug);
+    await mountGameLevel(document.body, 'zh', lastNng.slug);
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const form = document.body.querySelector<HTMLFormElement>('[data-role="nng-step-form"]')!;
+    input.value = 'rfl';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+
+    const mapCta = document.body.querySelector<HTMLAnchorElement>(
+      '[data-role="nng-timeline-map-cta"]',
+    );
+    expect(mapCta).not.toBeNull();
+    expect(mapCta?.textContent).toContain('返回世界地图');
+    expect(mapCta?.getAttribute('href')).toBe('/zh/game#game-nng');
+  });
+
+  it('运行时正在握手启动期间点击「立即执行」，会优雅等待 whenReady 完成而不会丢弃操作', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('tutorial-1')!;
     let resolveReady!: (ok: boolean) => void;
@@ -278,7 +348,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     document.body.innerHTML = renderGameLevel('zh', level.slug);
     await mountGameLevel(document.body, 'zh', level.slug);
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')?.click();
+    openInventoryAndAct('[data-nng-tactic="rfl"]', 'run');
     await flush();
     expect(panel.whenReady).toHaveBeenCalledTimes(1);
     expect(panel.run).not.toHaveBeenCalled();
@@ -293,7 +363,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     );
   });
 
-  it('右侧引理图鉴支持正/反向 ← 切换点击；连点耗时校验期间自动防呆节流', async () => {
+  it('右侧定理药丸支持正/反向 ← 切换同步刷新说明书；耗时校验期间自动节流防重', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('addition-2')!;
     let resolvePending!: (v: Array<{ severity?: number; message?: string }>) => void;
@@ -309,12 +379,17 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     await mountGameLevel(document.body, 'zh', level.slug);
 
     const dirBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-rw-dir"]')!;
-    const lemmaBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-lemma="zero_add"]')!;
+    openInventoryAndAct('[data-nng-lemma="zero_add"]', 'inspect');
+    const docPanel = document.body.querySelector<HTMLElement>('[data-role="nng-inventory-doc"]')!;
+    expect(docPanel.hidden).toBe(false);
+    expect(docPanel.textContent).toContain('0 + n = n');
+
     dirBtn.click();
     expect(dirBtn.getAttribute('aria-pressed')).toBe('true');
 
-    lemmaBtn.click();
-    lemmaBtn.click();
+    const runBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')!;
+    runBtn.click();
+    runBtn.click();
     expect(panel.run).toHaveBeenCalledTimes(1);
     expect(panel.run.mock.calls[0]?.[0]).toContain('rw [← zero_add]');
 
@@ -325,7 +400,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     );
   });
 
-  it('点击 rw Tactics 卡片会在输入框预填 rw []，渐进提示分步解锁且自由编辑模式防呆不重复写入 rfl', async () => {
+  it('点击 rw 药丸先展示正/反向与显式变量示例，点「填入输入框」预填 rw [] 且自由编辑模式防重', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('tutorial-2')!;
     const panel = makeFakePanel(level.starter.zh);
@@ -334,11 +409,23 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     document.body.innerHTML = renderGameLevel('zh', level.slug);
     await mountGameLevel(document.body, 'zh', level.slug);
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rw"]')?.click();
+    openInventoryAndAct('[data-nng-tactic="rw"]', 'inspect');
+    const docPanel = document.body.querySelector<HTMLElement>('[data-role="nng-inventory-doc"]')!;
+    expect(docPanel.hidden).toBe(false);
+    expect(docPanel.textContent).toContain('rw [h]');
+    expect(docPanel.textContent).toContain('rw [← h]');
+    expect(docPanel.textContent).toContain('rw [add_comm b c]');
     const stepInput = document.body.querySelector<HTMLInputElement>(
       '[data-role="nng-step-input"]',
     )!;
+    expect(stepInput.value).toBe('');
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-insert"]')?.click();
     expect(stepInput.value).toBe('rw []');
+
+    // 点击说明书里的示例也能直接填入输入框
+    document.body.querySelector<HTMLButtonElement>('[data-nng-doc-example="rw [← h]"]')?.click();
+    expect(stepInput.value).toBe('rw [← h]');
 
     const hiddenHint = document.body.querySelector<HTMLElement>('[data-nng-hint-item="2"]');
     expect(hiddenHint?.hidden).toBe(true);
@@ -352,14 +439,13 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     await mountGameLevel(document.body, 'zh', lvl1.slug);
 
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
-    const rflBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')!;
-    rflBtn.click();
-    rflBtn.click();
+    openInventoryAndAct('[data-nng-tactic="rfl"]', 'insert');
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-insert"]')?.click();
     expect(panel1.setCode).toHaveBeenCalledTimes(1);
     expect(panel1.setCode).toHaveBeenCalledWith(lvl1.solution.zh, { focus: true });
   });
 
-  it('定理库即时搜索与标签过滤，并支持符号辅助条写入指令框 / 编辑器', async () => {
+  it('定理库分组药丸即时搜索与标签过滤（自动隐藏空组），并支持符号辅助条写入指令框 / 编辑器', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('addition-4')!;
     const panel = makeFakePanel(level.starter.zh);
@@ -370,6 +456,8 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
 
     const cards = Array.from(document.body.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'));
     expect(cards).toHaveLength(level.unlockedLemmas.length);
+    // 紧凑药丸网格中每个药丸仅展示定理名，不铺成多行卡片墙
+    expect(cards[0]?.textContent?.trim()).toBe(cards[0]?.dataset.nngLemma);
 
     const search = document.body.querySelector<HTMLInputElement>('[data-role="nng-lemma-search"]')!;
     search.value = 'zero_add';
@@ -396,6 +484,51 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
     document.body.querySelector<HTMLButtonElement>('[data-nng-symbol="∀"]')?.click();
     expect(panel.insert).toHaveBeenCalledWith('∀');
+  });
+
+  it('晚到 Tactic rewrite failed 诊断自动撤销误标绿勾的步骤，绝不残留光秃秃 ⊢', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('multiplication-1')!;
+    let capturedOnDiagnostics:
+      ((diags: Array<{ severity?: number; message?: string }>) => void) | undefined;
+    const panel = makeFakePanel(level.starter.zh, {
+      // 模拟竞态：首次 run() 抢跑返回空数组
+      onRun: async () => [],
+    });
+    createLeanPanel.mockImplementation(
+      (_host: unknown, opts: { onDiagnostics?: typeof capturedOnDiagnostics }) => {
+        capturedOnDiagnostics = opts.onDiagnostics;
+        return panel;
+      },
+    );
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const form = document.body.querySelector<HTMLFormElement>('[data-role="nng-step-form"]')!;
+    input.value = 'rw [two_eq_succ_one]';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+
+    // 紧接着 Lean 补推真实错误诊断
+    capturedOnDiagnostics?.([
+      {
+        severity: 1,
+        message: 'Tactic `rewrite` failed: Did not find an occurrence of the pattern 2',
+      },
+    ]);
+
+    // 失败步已被彻底撤销（只剩「初始」标签），且中心目标依然完整显示 m * 1 = m，绝无光秃秃 ⊢
+    expect(document.body.querySelectorAll('[data-nng-step-tab]')).toHaveLength(1);
+    const liveGoal = document.body.querySelector<HTMLElement>('[data-role="nng-live-goal"]')!;
+    expect(liveGoal.textContent).toContain('m * 1 = m');
+    const feedback = document.body.querySelector<HTMLElement>('[data-role="nng-step-feedback"]')!;
+    expect(feedback.hidden).toBe(false);
+    expect(feedback.textContent).toContain('未在当前目标里找到');
+    expect(document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]')?.hidden).toBe(
+      true,
+    );
   });
 
   it('Ctrl+Enter 执行一步、Ctrl+Z 撤销上一步', async () => {
@@ -441,7 +574,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
 
     document.body.innerHTML = renderGameLevel('zh', level.slug);
     await mountGameLevel(document.body, 'zh', level.slug);
-    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="rfl"]')?.click();
+    openInventoryAndAct('[data-nng-tactic="rfl"]', 'run');
     await flush();
 
     const badges = document.body.querySelector<HTMLElement>(
@@ -460,7 +593,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     );
   });
 
-  it('zero_add 渲染完整可用引理、LaTeX 公式、反引号代码标签并按分支拆分多目标卡片', async () => {
+  it('zero_add 渲染完整可用药丸、LaTeX 公式、说明书反引号代码标签并按分支拆分多目标卡片', async () => {
     setNngRuntimeAck('accepted');
     const level = nngLevelBySlug('addition-1')!;
     const panel = makeFakePanel(level.starter.zh, {
@@ -486,11 +619,13 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(storyHtml).not.toContain('$0+n=n$');
     expect(storyHtml).toContain('0+n=n');
 
-    const lemmaList = document.body.querySelector('[data-role="nng-lemma-list"]');
-    expect(lemmaList?.textContent).not.toContain('`');
-    expect(lemmaList?.querySelector('code')?.textContent).toBeTruthy();
+    // 点开定理药丸，说明书内代码标签渲染干净、不残留原始反引号
+    openInventoryAndAct('[data-nng-lemma="add_succ"]', 'inspect');
+    const docPanel = document.body.querySelector('[data-role="nng-inventory-doc"]');
+    expect(docPanel?.textContent).not.toContain('`');
+    expect(docPanel?.querySelector('code')?.textContent).toBeTruthy();
 
-    document.body.querySelector<HTMLButtonElement>('[data-nng-tactic="induction"]')?.click();
+    openInventoryAndAct('[data-nng-tactic="induction"]', 'run');
     await flush();
 
     const timelineText =
@@ -506,5 +641,94 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(pendingBox).not.toBeNull();
     expect(pendingBox?.textContent).toContain('case succ');
     expect(pendingBox?.textContent).toContain('hd : 0 + d = d');
+  });
+
+  it('游戏大厅 1-2-3 级导航：默认仅展示 1 个游戏与 1 个世界，支持切换游戏与世界目录', () => {
+    document.body.innerHTML = renderGameHub('zh');
+    mountGameHub(document.body, 'zh');
+
+    // 默认只显示自然数游戏分区
+    const nngSec = document.body.querySelector<HTMLElement>('[data-nng-game-section="nng"]')!;
+    const stgSec = document.body.querySelector<HTMLElement>(
+      '[data-nng-game-section="set-theory"]',
+    )!;
+    expect(nngSec.hidden).toBe(false);
+    expect(stgSec.hidden).toBe(true);
+
+    // 自然数游戏默认只展开第 1 个世界（tutorial），避免 9 大世界瀑布流
+    const visibleNngWorlds = Array.from(
+      nngSec.querySelectorAll<HTMLElement>('[data-nng-world]'),
+    ).filter((el) => !el.hidden);
+    expect(visibleNngWorlds.map((el) => el.dataset.nngWorld)).toEqual(['tutorial']);
+
+    // 点击 2 级世界目录切换至加法世界
+    document.body.querySelector<HTMLButtonElement>('[data-nng-world-tab="addition"]')?.click();
+    const afterWorldClick = Array.from(
+      nngSec.querySelectorAll<HTMLElement>('[data-nng-world]'),
+    ).filter((el) => !el.hidden);
+    expect(afterWorldClick.map((el) => el.dataset.nngWorld)).toEqual(['addition']);
+
+    // 点击 1 级顶部游戏 Tab 切换到集合论游戏
+    document.body.querySelector<HTMLButtonElement>('[data-nng-game-tab="set-theory"]')?.click();
+    expect(nngSec.hidden).toBe(true);
+    expect(stgSec.hidden).toBe(false);
+  });
+
+  it('Goal 面板默认开启「小白直觉模式」，一键切换「专业符号模式」并持久化', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('multiplication-1')!;
+    const panel = makeFakePanel(level.starter.zh);
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    const modeBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-goal-mode"]')!;
+    expect(modeBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.body.querySelector('[data-role="nng-live-goal"]')?.textContent).toContain(
+      '已知变量 m 是自然数',
+    );
+    expect(document.body.querySelector('[data-role="nng-live-goal"]')?.textContent).toContain(
+      'm * 1 = m',
+    );
+
+    modeBtn.click();
+    expect(modeBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(localStorage.getItem('lean-nng-goal-mode')).toBe('lean');
+    expect(document.body.querySelector('[data-role="nng-live-goal"]')?.textContent).not.toContain(
+      '已知变量 m 是自然数',
+    );
+    expect(document.body.querySelector('[data-role="nng-live-goal"]')?.textContent).toContain(
+      'm * 1 = m',
+    );
+  });
+
+  it('单步输入框支持轻量自动补全：输入 rw [add 弹出候选，方向键 + Enter 采纳补全而不误提交', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('addition-4')!;
+    const panel = makeFakePanel(level.starter.zh);
+    createLeanPanel.mockReturnValue(panel);
+
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const acList = document.body.querySelector<HTMLUListElement>(
+      '[data-role="nng-step-autocomplete"]',
+    )!;
+    expect(acList.hidden).toBe(true);
+
+    input.value = 'rw [add';
+    input.setSelectionRange(7, 7);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(acList.hidden).toBe(false);
+    expect(acList.textContent).toContain('add_comm');
+    expect(acList.textContent).toContain('add_succ');
+
+    // 按一次 ArrowDown 选第 2 项（add_succ），按 Enter 采纳补全且不触发提交
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(input.value).toBe('rw [add_succ]');
+    expect(panel.run).not.toHaveBeenCalled();
   });
 });

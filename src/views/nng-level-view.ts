@@ -181,7 +181,12 @@ export const mountGameLevel = async (
         }
       },
       onDiagnostics: (diagnostics) => {
-        if (!typewriter.isBusy()) evaluateFreeEditorState(diagnostics);
+        if (typewriter.isBusy()) return;
+        if (typewriter.getActiveMode() === 'typewriter') {
+          typewriter.reconcileLateDiagnostics(diagnostics);
+          return;
+        }
+        evaluateFreeEditorState(diagnostics);
       },
     },
     onLoadRetry: () => {
