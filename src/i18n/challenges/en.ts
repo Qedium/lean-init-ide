@@ -7,7 +7,7 @@ export const challengesEn: ChallengesMessages = {
   devBanner: {
     badge: 'In Development · Experimental Prototype',
     title: 'Moved into the secondary “In Dev” section',
-    body: 'This page keeps the early Proof Tower prototype and classic challenges intact for reference. Play the new NNG-adapted Natural Number Game for the main browser experience.',
+    body: 'This page keeps the early Proof Tower prototype and 11 classic challenges intact during active redesign. Visit the Game Hub for NNG4 (9 worlds, 79 levels), Set Theory & Logic games, or open the Playground to try full Mathlib 4 (10,035 modules, wasm64 on-demand).',
     gameCta: 'Go to Number Game →',
   },
   cardCta: 'Start the challenge',

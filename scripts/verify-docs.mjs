@@ -57,6 +57,60 @@ const DOC_HEADER_MARKERS = {
 /** README 与文档索引需要与运行时版本、课时总数保持同步的文件。 */
 const SYNC_DOCS = ['README.md', 'README.zh-CN.md', 'docs/README.md', 'docs/README.en.md'];
 
+/** 面向用户展示边界、能力矩阵与版本信息的站内文案文件，纳入 Mathlib / 数量防漂移检查。 */
+const UI_COPY_FILES = [
+  'src/i18n/core/zh.ts',
+  'src/i18n/core/en.ts',
+  'src/i18n/lessons-zh.ts',
+  'src/i18n/lessons-en.ts',
+  'src/i18n/challenges/zh.ts',
+  'src/i18n/challenges/en.ts',
+  'src/components/lean-markup.ts',
+  'src/seo.ts',
+];
+
+/** 当 config/lean4-wasm64-runtime.json 已启用全量按需 mathlib-full 时，严禁回流的旧子集/无 Mathlib 过期表述。 */
+const STALE_MATHLIB_SUBSET_PHRASES = [
+  '189 个 `.olean`',
+  '189 个 .olean',
+  '189 `.olean`',
+  '189 .olean',
+  '189 模块',
+  '189-module',
+  'Mathlib 教学子集',
+  'Mathlib teaching subset',
+  'teaching-subset',
+  '368 MiB',
+  '33.2 MiB',
+  '182.2 MiB',
+  '1.90 GiB',
+  '不含 Lean / Lake / Mathlib',
+  'no Lean / Lake / Mathlib',
+  '没有 Lean / Lake / Mathlib',
+  '不是完整 Mathlib',
+  'not full Mathlib',
+  '没有 ring / linarith / norm_num',
+  'no ring / linarith / norm_num',
+];
+
+const MATHLIB_FULL_SYNC_SURFACES = [
+  'README.md',
+  'README.zh-CN.md',
+  'docs/README.md',
+  'docs/README.en.md',
+  'docs/MATHLIB-SUBSET.md',
+  'docs/MATHLIB-SUBSET.en.md',
+  'src/i18n/core/zh.ts',
+  'src/i18n/core/en.ts',
+  'src/i18n/challenges/zh.ts',
+  'src/i18n/challenges/en.ts',
+  'src/seo.ts',
+];
+
+const MATHLIB_DOCS = ['docs/MATHLIB-SUBSET.md', 'docs/MATHLIB-SUBSET.en.md'];
+
+const MATHLIB_PRIORITY = ['mathlib-full', 'mathlib-core-tactics', 'mathlib'];
+
 const stripCodeFences = (markdown) => markdown.replace(/```[\s\S]*?```/g, '');
 
 const collectSubAgents = (dir, out) => {
@@ -316,10 +370,142 @@ const checkBrowserQaPlaybookIndexed = (rootDir, readDoc, errors) => {
   }
 };
 
-const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
+const checkWasm64AndMathlibSync = (rootDir, liveDocs, readDoc, errors) => {
+  const w64Path = resolve(rootDir, 'config/lean4-wasm64-runtime.json');
+  if (!existsSync(w64Path)) return;
+
+  let w64;
+  try {
+    w64 = JSON.parse(readFileSync(w64Path, 'utf8'));
+  } catch {
+    errors.push('config/lean4-wasm64-runtime.json: 无法解析 JSON');
+    return;
+  }
+
+  const w64Version = /\b(\d+\.\d+\.\d+)\b/.exec(String(w64.leanVersion ?? w64.runtime ?? ''))?.[1];
+  const w64CacheKey = typeof w64.cacheKey === 'string' ? w64.cacheKey.trim() : '';
+  const extensions = Array.isArray(w64.extensions) ? w64.extensions : [];
+  const mathlibExt = MATHLIB_PRIORITY.map((id) => extensions.find((ext) => ext?.id === id)).find(
+    Boolean,
+  );
+
+  for (const doc of MATHLIB_DOCS) {
+    const text = readDoc(doc);
+    if (text === null) continue;
+    if (w64Version && !text.includes(w64Version)) {
+      errors.push(`${doc}: 未与 config/lean4-wasm64-runtime.json 版本 ${w64Version} 同步`);
+    }
+    if (w64CacheKey && !text.includes(w64CacheKey)) {
+      errors.push(`${doc}: 未与 config/lean4-wasm64-runtime.json cacheKey (${w64CacheKey}) 同步`);
+    }
+  }
+
+  if (!mathlibExt || mathlibExt.id !== 'mathlib-full' || mathlibExt.mode !== 'on-demand') {
+    return;
+  }
+
+  const packChunkCount = (mathlibExt.assets ?? []).filter((asset) =>
+    String(asset?.name ?? '').endsWith('.pack.zst.bin'),
+  ).length;
+  const depIndexName = mathlibExt.depIndexAsset?.name;
+
+  for (const doc of MATHLIB_DOCS) {
+    const text = readDoc(doc);
+    if (text === null) continue;
+    if (!text.includes('mathlib-full')) {
+      errors.push(`${doc}: 清单已启用 mathlib-full，但文档未同步登记 mathlib-full`);
+    }
+    if (!text.includes('on-demand')) {
+      errors.push(`${doc}: 清单已启用 on-demand 模式，但文档未同步说明 on-demand`);
+    }
+    if (depIndexName && !text.includes(depIndexName)) {
+      errors.push(`${doc}: 未与清单 depIndexAsset (${depIndexName}) 同步`);
+    }
+    if (packChunkCount > 0 && !text.includes(String(packChunkCount))) {
+      errors.push(`${doc}: 未与 mathlib-full 实际分片总数 (${packChunkCount}) 同步`);
+    }
+  }
+
+  for (const relPath of MATHLIB_FULL_SYNC_SURFACES) {
+    const text = readDoc(relPath);
+    if (text === null) continue;
+    if (!text.includes('10,035') && !text.includes('10035')) {
+      errors.push(
+        `${relPath}: wasm64 已上线全量 Mathlib 4（mathlib-full），但未同步体现 10,035 模块规模`,
+      );
+    }
+  }
+
+  for (const relPath of [...liveDocs, ...UI_COPY_FILES]) {
+    const text = readDoc(relPath);
+    if (text === null) continue;
+    const scanTarget = relPath.endsWith('.md') ? stripCodeFences(text) : text;
+    for (const stale of STALE_MATHLIB_SUBSET_PHRASES) {
+      if (scanTarget.includes(stale)) {
+        errors.push(
+          `${relPath}: wasm64 已上线全量按需 mathlib-full，禁止残留旧子集/无 Mathlib 表述「${stale}」`,
+        );
+      }
+    }
+  }
+};
+
+const checkContentCountsSync = (rootDir, readDoc, errors) => {
+  const challengesPath = resolve(rootDir, 'src/challenges.ts');
+  if (existsSync(challengesPath)) {
+    const src = readFileSync(challengesPath, 'utf8');
+    const count = (src.match(/\bslug:\s*'[^']+'/g) ?? []).length;
+    if (count > 0) {
+      const needle = String(count);
+      for (const relPath of [
+        'src/i18n/challenges/zh.ts',
+        'src/i18n/challenges/en.ts',
+        'src/i18n/core/zh.ts',
+        'src/i18n/core/en.ts',
+      ]) {
+        const text = readDoc(relPath);
+        if (text !== null && !text.includes(needle)) {
+          errors.push(`${relPath}: 未与 src/challenges.ts 实际挑战总数 ${count} 同步`);
+        }
+      }
+    }
+  }
+
+  const srcDir = resolve(rootDir, 'src');
+  if (existsSync(srcDir)) {
+    const nngLevelFiles = readdirSync(srcDir).filter((name) =>
+      /^nng-levels-[a-z-]+\.ts$/.test(name),
+    );
+    if (nngLevelFiles.length > 0) {
+      let nngCount = 0;
+      for (const file of nngLevelFiles) {
+        const content = readFileSync(resolve(srcDir, file), 'utf8');
+        nngCount += (content.match(/\bslug:\s*'[^']+'/g) ?? []).length;
+      }
+      if (nngCount > 0) {
+        const needle = String(nngCount);
+        for (const relPath of [
+          'src/i18n/nng/zh.ts',
+          'src/i18n/nng/en.ts',
+          'src/i18n/core/zh.ts',
+          'src/i18n/core/en.ts',
+        ]) {
+          const text = readDoc(relPath);
+          if (text !== null && !text.includes(needle)) {
+            errors.push(`${relPath}: 未与 NNG 实际关卡总数 ${nngCount} 同步`);
+          }
+        }
+      }
+    }
+  }
+};
+
+const checkSingleSourcesOfTruth = (rootDir, liveDocs, readDoc, errors) => {
   checkWorkflowsParity(rootDir, readDoc, errors);
   checkCommunityChannelSync(rootDir, readDoc, errors);
   checkBrowserQaPlaybookIndexed(rootDir, readDoc, errors);
+  checkWasm64AndMathlibSync(rootDir, liveDocs, readDoc, errors);
+  checkContentCountsSync(rootDir, readDoc, errors);
 
   const runtimePath = resolve(rootDir, 'config/lean4-runtime.json');
   if (existsSync(runtimePath)) {
@@ -330,6 +516,16 @@ const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
         const text = readDoc(file);
         if (text !== null && !text.includes(version)) {
           errors.push(`${file}: 未与 config/lean4-runtime.json 版本 ${version} 同步`);
+        }
+      }
+    }
+    for (const ext of manifest.extensions ?? []) {
+      const label = typeof ext?.label === 'string' ? ext.label.trim() : '';
+      if (!label) continue;
+      for (const file of SYNC_DOCS) {
+        const text = readDoc(file);
+        if (text !== null && !text.includes(label)) {
+          errors.push(`${file}: 未体现 config/lean4-runtime.json 扩展库 ${label}`);
         }
       }
     }
@@ -431,7 +627,7 @@ export const verifyDocs = (rootDir) => {
     }
   }
 
-  checkSingleSourcesOfTruth(rootDir, readDoc, errors);
+  checkSingleSourcesOfTruth(rootDir, liveDocs, readDoc, errors);
   return errors;
 };
 

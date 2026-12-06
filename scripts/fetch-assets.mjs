@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gunzipSync, zstdCompressSync, constants as zlibConstants } from 'node:zlib';
+import {
+  gunzipSync,
+  zstdCompressSync,
+  zstdDecompressSync,
+  constants as zlibConstants,
+} from 'node:zlib';
 import { assetSources } from '../src/asset-sources.mjs';
 
 /**
@@ -174,6 +179,112 @@ mkdirSync(outDir, { recursive: true });
 let downloaded = 0;
 let reused = 0;
 
+const onDemandFilterImports = (process.env.LEAN_FETCH_WASM64_ONDEMAND_IMPORTS ?? '')
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean);
+
+const downloadAssetToDisk = async (asset, activeManifest, activePrimaryOverride) => {
+  const target = path.join(outDir, asset.name);
+  if (isValid(target, asset)) {
+    reused += 1;
+    console.log(`reuse  ${asset.name}`);
+    return target;
+  }
+
+  let data;
+  let label = 'local';
+  if (asset.local && existsSync(path.join(root, asset.local))) {
+    data = readFileSync(path.join(root, asset.local));
+    verify(asset, data);
+  } else if (asset.encoding === 'zstd') {
+    // 优先尝试镜像/主源直接拉取已压缩分片，或者同时把 GitHub Release 的预压缩同名文件作为 Node 构建期直连源，
+    // 只有直接拉取未命中时，才回退到上游 gzip 现场转压。
+    try {
+      ({ data, label } = await fetchFromSources(asset, activeManifest, activePrimaryOverride));
+    } catch (directError) {
+      const precompressed = await fetchPrecompressedFallback(asset, activeManifest);
+      if (precompressed) {
+        ({ data, label } = precompressed);
+      } else {
+        if (!asset.upstream || !asset.upstreamBytes || !asset.upstreamSha256) {
+          throw directError;
+        }
+        console.warn(
+          `warn   ${asset.name} 预压缩直连未命中（${directError.message ?? directError}），回退上游 gzip 转压`,
+        );
+        data = toZstd(asset, await fetchUpstream(asset, activeManifest));
+        label = 'upstream gzip -> zstd';
+      }
+    }
+  } else {
+    ({ data, label } = await fetchFromSources(asset, activeManifest, activePrimaryOverride));
+  }
+
+  writeFileSync(target, data);
+  downloaded += 1;
+  console.log(`ok     ${asset.name} <- ${label}`);
+  return target;
+};
+
+/** 按 `mathlib-ondemand-index.json.zst`（schema = 1）与 `.index.json` 筛选目标 import 闭包所需的最小分片集。 */
+const selectOnDemandExtensionAssets = async (extension, activeManifest, activePrimaryOverride) => {
+  const indexAsset = (extension.assets ?? []).find((asset) => asset.name.endsWith('.index.json'));
+  const depIndexAsset = extension.depIndexAsset;
+  if (!indexAsset || !depIndexAsset || onDemandFilterImports.length === 0) {
+    return [...(extension.assets ?? []), ...(depIndexAsset ? [depIndexAsset] : [])];
+  }
+
+  const depTarget = await downloadAssetToDisk(depIndexAsset, activeManifest, activePrimaryOverride);
+  const indexTarget = await downloadAssetToDisk(indexAsset, activeManifest, activePrimaryOverride);
+  const depIndex = JSON.parse(zstdDecompressSync(readFileSync(depTarget)).toString('utf8'));
+  const packIndex = JSON.parse(readFileSync(indexTarget, 'utf8'));
+  const modulesMap = depIndex?.modules ?? {};
+
+  const selectedModules = new Set();
+  const stack = [...onDemandFilterImports];
+  while (stack.length > 0) {
+    const mod = stack.pop();
+    if (selectedModules.has(mod)) continue;
+    const entry = modulesMap[mod];
+    if (!entry) continue;
+    selectedModules.add(mod);
+    for (const imp of entry.imports ?? []) {
+      if (!selectedModules.has(imp)) stack.push(imp);
+    }
+  }
+
+  const targetPaths = new Set();
+  const suffixes = ['.olean', '.olean.server', '.olean.private', '.ilean', '.ir', '.ir.sig'];
+  for (const mod of selectedModules) {
+    const stem = mod.replace(/\./g, '/');
+    for (const suffix of suffixes) targetPaths.add(`${stem}${suffix}`);
+  }
+
+  const orderedChunks = [...(packIndex.chunks ?? [])].sort((a, b) => a.offset - b.offset);
+  const neededChunkPaths = new Set();
+  for (const file of packIndex.files ?? []) {
+    if (!targetPaths.has(file.path)) continue;
+    const fileEnd = file.offset + file.bytes;
+    for (const chunk of orderedChunks) {
+      const chunkEnd = chunk.offset + chunk.uncompressedBytes;
+      if (chunkEnd <= file.offset) continue;
+      if (chunk.offset >= fileEnd) break;
+      neededChunkPaths.add(chunk.path);
+    }
+  }
+
+  const selectedChunks = (extension.assets ?? []).filter(
+    (asset) =>
+      asset.name !== indexAsset.name &&
+      (neededChunkPaths.has(asset.name) || neededChunkPaths.has(asset.name.replace(/\.bin$/, ''))),
+  );
+  console.log(
+    `filter ${extension.id} (on-demand): ${onDemandFilterImports.join(', ')} -> ${selectedModules.size} modules, ${selectedChunks.length}/${(extension.assets ?? []).length - 1} chunks`,
+  );
+  return selectedChunks;
+};
+
 /**
  * 扩展包默认不进构建目录：线上由编辑器按需从 R2 拉取。
  * 浏览器 E2E 需要真实编译 Std / Batteries 课程，CI 里用 LEAN_FETCH_EXTENSIONS=1 临时放进
@@ -185,13 +296,22 @@ const extensionAssets =
     : [];
 const wasm64Manifest =
   process.env.LEAN_FETCH_WASM64 === '1' ? loadManifest('config/lean4-wasm64-runtime.json') : null;
-const wasm64ExtensionAssets =
-  wasm64Manifest && process.env.LEAN_FETCH_WASM64_EXTENSIONS === '1'
-    ? (wasm64Manifest.extensions ?? []).flatMap((extension) => [
+const wasm64PrimaryOverride = wasm64Manifest ? resolvePrimaryOverride(wasm64Manifest) : undefined;
+const wasm64ExtensionAssets = [];
+if (wasm64Manifest && process.env.LEAN_FETCH_WASM64_EXTENSIONS === '1') {
+  for (const extension of wasm64Manifest.extensions ?? []) {
+    if (extension.mode === 'on-demand' && onDemandFilterImports.length > 0) {
+      wasm64ExtensionAssets.push(
+        ...(await selectOnDemandExtensionAssets(extension, wasm64Manifest, wasm64PrimaryOverride)),
+      );
+    } else {
+      wasm64ExtensionAssets.push(
         ...(extension.assets ?? []),
         ...(extension.depIndexAsset ? [extension.depIndexAsset] : []),
-      ])
-    : [];
+      );
+    }
+  }
+}
 const prepareGroups = [
   {
     manifest,
@@ -202,7 +322,7 @@ const prepareGroups = [
     ? [
         {
           manifest: wasm64Manifest,
-          primaryOverride: resolvePrimaryOverride(wasm64Manifest),
+          primaryOverride: wasm64PrimaryOverride,
           assets: [...wasm64Manifest.assets, ...wasm64ExtensionAssets],
         },
       ]
@@ -212,45 +332,7 @@ const totalAssets = prepareGroups.reduce((sum, group) => sum + group.assets.leng
 
 for (const group of prepareGroups) {
   for (const asset of group.assets) {
-    const target = path.join(outDir, asset.name);
-    if (isValid(target, asset)) {
-      reused += 1;
-      console.log(`reuse  ${asset.name}`);
-      continue;
-    }
-
-    let data;
-    let label = 'local';
-    if (asset.local && existsSync(path.join(root, asset.local))) {
-      data = readFileSync(path.join(root, asset.local));
-      verify(asset, data);
-    } else if (asset.encoding === 'zstd') {
-      // 优先尝试镜像/主源直接拉取已压缩分片，或者同时把 GitHub Release 的预压缩同名文件作为 Node 构建期直连源，
-      // 只有直接拉取未命中时，才回退到上游 gzip 现场转压。
-      try {
-        ({ data, label } = await fetchFromSources(asset, group.manifest, group.primaryOverride));
-      } catch (directError) {
-        const precompressed = await fetchPrecompressedFallback(asset, group.manifest);
-        if (precompressed) {
-          ({ data, label } = precompressed);
-        } else {
-          if (!asset.upstream || !asset.upstreamBytes || !asset.upstreamSha256) {
-            throw directError;
-          }
-          console.warn(
-            `warn   ${asset.name} 预压缩直连未命中（${directError.message ?? directError}），回退上游 gzip 转压`,
-          );
-          data = toZstd(asset, await fetchUpstream(asset, group.manifest));
-          label = 'upstream gzip -> zstd';
-        }
-      }
-    } else {
-      ({ data, label } = await fetchFromSources(asset, group.manifest, group.primaryOverride));
-    }
-
-    writeFileSync(target, data);
-    downloaded += 1;
-    console.log(`ok     ${asset.name} <- ${label}`);
+    await downloadAssetToDisk(asset, group.manifest, group.primaryOverride);
   }
 }
 

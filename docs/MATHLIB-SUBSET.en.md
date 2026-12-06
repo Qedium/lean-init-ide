@@ -1,340 +1,83 @@
-# Mathlib teaching subset support matrix (Wasm 64 runtime)
+# Mathlib 4 on-demand support matrix & memory budget (Wasm 64 runtime)
 
-**Read this when**: you want to know what the "Mathlib teaching subset" loaded by the wasm64 runtime actually contains, which modules you can `import`, and which common tactics and math libraries are unavailable.
-**Single source of truth**: this snapshot comes from `lean-mathlib-64.index.json` referenced by [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json), pinned to `cacheKey: w64-eabd1224` / Lean 4.36.0.
-**Maintenance boundary**: this page only covers the experimental wasm64 Mathlib extension pack; wasm32, full Mathlib and local Lake projects are out of scope.
+**Read this when**: you want to know how the experimental wasm64 runtime loads full **Mathlib 4 (10,035 modules)** on demand in the browser, what closure cost common tactics and libraries (`ring`, `linarith`, `norm_num`, `Nat.Prime`, `Real`, etc.) incur, and how the memory guard and umbrella-import limits work.
+**Single source of truth**: manifest entries and hashes come from [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json) (extension `mathlib-full`, `mode: "on-demand"`, `cacheKey: w64-eabd1224` / Lean 4.36.0), dependency graph from `mathlib-ondemand-index.json.zst` (schema = 1), and pack layout from `lean-mathlib-full-64.index.json`.
+**Maintenance boundary**: covers the experimental wasm64 on-demand full Mathlib 4 extension pack; the default wasm32 runtime (no Mathlib pack) and local Lake projects are out of scope.
 
 [简体中文](MATHLIB-SUBSET.md) | English
 
 ## Bottom line
 
-- The extension can only be loaded manually in the **experimental wasm64** runtime; wasm32 has no Mathlib pack.
-- It is a **build dependency closure of 189 `.olean` modules**, not full Mathlib, and not a Mathlib you can use directly for mathematics.
-- There is no `import Mathlib` or `import Mathlib.Tactic` umbrella module; import specific modules instead.
-- What works: **basic definitions, tactic infrastructure and metaprogramming utilities** such as the `Set` type, basic `Order` lemmas, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs` and `simps`.
-- What does not work: **almost all mathematical content** and common automation tactics such as `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `exact_mod_cast`, `polyrith`, plus Mathlib names like `Nat.Prime`, `Even` / `Odd`.
-- Cost: the Mathlib pack is about **33.2 MiB compressed / 182.2 MiB decompressed**, but it depends on the Std pack (about 334.6 MiB compressed / 1.72 GiB decompressed), for roughly **368 MiB of downloads and 1.90 GiB of memory** in total.
+- **Full Mathlib 4 on-demand loading is live**: the experimental **wasm64** runtime ships the full `mathlib-full` extension (`mode: "on-demand"`), covering **10,035 modules / 54,816 artifact files / 130 `.pack.zst.bin` chunks** (~1.48 GiB compressed / 6.07 GiB decompressed archive in total) across `Mathlib.*`, `Batteries.*`, `Aesop.*`, `Qq.*`, `Plausible.*`, and `ProofWidgets.*`.
+- **Zero default & pre-download overhead**: Mathlib is OFF by default in the editor's **Libraries** menu with zero pre-download, leaving the landing page, Proof Games, and default `wasm32` (`Init` / `Std` / `Batteries`) startup unaffected. Enabling `mathlib-full` pre-warms only the lightweight indexes (`mathlib-ondemand-index.json.zst` ~255 KiB + `lean-mathlib-full-64.index.json` ~4.85 MiB) and fetches only the chunks required by the user's top-level `import` closure at compile time.
+- **Common tactics & mathematical libraries work**: `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs`, `@[simps]`, plus `Nat.Prime`, `Even` / `Odd`, and `Mathlib.Data.Real.Basic` all work in experimental wasm64 via specific module `import`s.
+- **Browser safety boundaries (umbrella blocking & device budgets)**: to protect tab memory, umbrella imports `import Mathlib` and `import Mathlib.Tactic` are **blocked proactively** — import specific modules instead. Mathlib depends on the wasm64 `Std` pack (~334.6 MiB compressed / 1.72 GiB decompressed); default `wasm32` remains without Mathlib.
 
-> `omega`, `grind`, `simp`, `decide` and `rw` come from Init. They are independent of this subset and do not require loading Mathlib.
+> `omega`, `grind`, `simp`, `decide`, and `rw` come from Lean core `Init`. They work directly on default `wasm32` and do not require loading Mathlib.
 
-## On-demand loader and memory guard
+## On-demand loader and multi-layer memory guard
 
-- **Zero default overhead**: Mathlib is opt-in (default OFF) in the editor's **Libraries** menu with zero pre-download, keeping landing page, Natural Number Game, and standard `Init` / `Std` / `Batteries` startup completely unaffected.
-- **Direct opt-in and Quick-Fix**: In default `wasm32` mode, the Libraries menu exposes a **Mathlib (wasm64 · On-demand)** entry, and missing-module diagnostics for `import Mathlib.*` offer a one-click Quick-Fix that switches to experimental `wasm64` and enables the best published Mathlib pack.
-- **Import-closure chunk loading (schema = 1)**: `src/mathlib-on-demand.ts` implements the upstream `Qedium/lean4-wasm` `mathlib-loader.mjs` protocol (`schema = 1`). When a manifest extension declares `mode: "on-demand"` and `depIndexAsset`, the runtime resolves only the transitive closure of top-level user `import`s, fetches and caches only the overlapping chunks in OPFS, and builds a filtered `PackIndex` for zero-byte lazy MEMFS mounting.
-- **Multi-layer OOM protection**:
+- **Direct opt-in and Quick-Fix**: in default `wasm32` mode, the Libraries menu exposes a **Mathlib (wasm64 · On-demand)** entry, and missing-module diagnostics for `import Mathlib.*` offer a one-click Quick-Fix that switches to experimental `wasm64` and enables `mathlib-full`.
+- **Import-closure chunk loading (schema = 1)**: `src/mathlib-on-demand.ts` implements the upstream `Qedium/lean4-wasm` `mathlib-loader.mjs` protocol (`schema = 1`). The runtime resolves only the transitive closure of top-level user `import`s, fetches and caches only the overlapping chunks in OPFS (via `/cdn/` or ModelScope mirror), and builds a filtered `PackIndex` for zero-byte lazy MEMFS mounting.
+- **Four-layer OOM protection**:
   - **Umbrella import blocking**: immediately blocks `import Mathlib` and `import Mathlib.Tactic` with actionable guidance toward targeted module imports;
-  - **Pre-load device-tier & storage budgets**: computes exact closure module count and uncompressed bytes from the 239 KiB index before downloading/decompressing, enforcing mobile (`low`, ≤ 300 MiB) and desktop (`standard`, ≤ 1,200 MiB) caps plus `navigator.storage.estimate()` headroom and naming the heaviest import;
+  - **Pre-load device-tier & storage budgets**: computes exact closure module count and uncompressed bytes from the 255 KiB dependency index before downloading/decompressing, enforcing mobile (`low`, ≤ 300 MiB / 1,200 modules) and desktop (`standard`, ≤ 1,200 MiB / 3,500 modules) caps plus `navigator.storage.estimate()` headroom (150 MiB reserve) and naming the heaviest import;
   - **MEMFS stale-mount purge (cross-browser)**: when the user switches or removes Mathlib imports, recycles the worker to flush old MEMFS mounts while keeping OPFS disk chunks cached (works without Chromium-only `measureUserAgentSpecificMemory()`);
-  - **90% hard-limit attribution**: while Mathlib is active, lowers warning / soft-recycle / hard-limit ratios to `75% / 83% / 90%`, stopping safely before tab OOM, attributing the likely heavy `import`, and presenting a **Release libraries & restart** banner.
-- **Current R2 asset status**: Production R2 currently serves the 189-module teaching subset (`mathlib`). Once the built `mathlib-core-tactics` and `mathlib-full` (10,035-module) archives from `Qedium/lean4-wasm` are published to R2 and registered in [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json), full chunk-selective on-demand loading activates automatically with no further frontend changes.
+  - **90% hard-limit attribution**: while Mathlib is active, tightens warning / soft-recycle / hard-limit ratios to `75% / 83% / 90%` (20s idle soft recycle), stopping safely before tab OOM, attributing the likely heavy `import`, and presenting a **Release libraries & restart** banner.
 
-## Support matrix
+## Coverage & browser boundaries
 
-| Scope | Count | Included (importable) | Not included |
+| Scope | Overview | Covered (via specific `import`) | Browser limits / not provided |
 | --- | --- | --- | --- |
-| Basic definitions | 19 | `Mathlib.Data.Set.Defs`, `Mathlib.Data.Subtype`, `Mathlib.Order.Basic`, `Mathlib.Logic.Function.Basic`, `Mathlib.Basic.*` | Full math libraries such as `Mathlib.Algebra.*`, `Mathlib.Analysis.*`, `Mathlib.Topology.*`, `Mathlib.NumberTheory.*`, `Mathlib.Combinatorics.*` |
-| Tactic infrastructure | 61 | `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs`, `@[simps]`, `inhabit`, `extract_goal`, `hint`, `to_dual`, linters and `translate` tooling | `ring`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `exact_mod_cast` |
-| Metaprogramming and utilities | 29 | `Mathlib.Lean.Expr.Basic`, `Mathlib.Lean.Meta.Simp`, `Mathlib.Lean.PrettyPrinter.Delaborator`, `Mathlib.Util.CodeActions`, `Qq.*` | The full Mathlib metaprogramming / tactic ecosystem |
-| Batteries subset | 35 | `Batteries.Data.Except`, `Batteries.Data.MLList.Basic`, `Batteries.Tactic.Trans`, `Batteries.Tactic.Lint.*` | Full Batteries; wasm64 has no separate Batteries extension pack |
-| Build-tool closure | 45 | `ImportGraph.*`, `LeanExport.*`, `LakeMain`, `Leanc`, `LeanIR`, `LeanChecker` | Not a user-facing API; shipped as part of the Mathlib pack |
-| Load conditions | — | wasm64 + Std + Mathlib | wasm32; `import Mathlib`; `import Mathlib.Tactic` |
+| Core Mathlib | Full Mathlib 4 (10,035 modules) | `Mathlib.Data.*`, `Mathlib.Algebra.*`, `Mathlib.Analysis.*`, `Mathlib.Topology.*`, `Mathlib.NumberTheory.*`, `Mathlib.Order.*`, `Mathlib.Combinatorics.*`, etc. | Full umbrella `import Mathlib` is blocked by the memory guard |
+| Automation & tactics | Loaded on demand per module | `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs`, `@[simps]` | Umbrella `import Mathlib.Tactic` is blocked; `polyrith` requires an external cloud Sage server |
+| Companion libraries | Resolved in the same `mathlib-full` index | `Batteries.*`, `Aesop.*`, `Qq.*`, `Plausible.*`, `ProofWidgets.*`, `ImportGraph.*` | No separate wasm64 Batteries button; importable once Mathlib is enabled |
+| Runtime & device limits | Opt-in, chunk-selective | Experimental `wasm64` + `Std` + `mathlib-full` (downloads only closure chunks, cached in OPFS) | No Mathlib pack on `wasm32`; mobile/low-tier cap is 300 MiB / 1,200 modules per closure |
 
-## Tactics and commands available in the Wasm 64 runtime
+## Measured closure costs for common modules & tactics
 
-| Name | Module |
-| --- | --- |
-| `simp_rw` | `Mathlib.Tactic.SimpRw` |
-| `gcongr` | `Mathlib.Tactic.GCongr` |
-| `congr!` | `Mathlib.Tactic.CongrExclamation` |
-| `convert` / `convert!` | `Mathlib.Tactic.Convert` |
-| `split_ifs` | `Mathlib.Tactic.SplitIfs` |
-| `@[simps]` | `Mathlib.Tactic.Simps` |
-| `inhabit` | `Mathlib.Tactic.Inhabit` |
-| `extract_goal` | `Mathlib.Tactic.ExtractGoal` |
-| `hint` | `Mathlib.Tactic.Hint` |
-| `to_dual` attribute | `Mathlib.Tactic.ToDual` |
-| `Type*` / `Sort*` | `Mathlib.Tactic.TypeStar` |
-| `lemma` command | `Mathlib.Tactic.Lemma` |
-| `push` attribute | `Mathlib.Tactic.Push.Attr` |
-| Set notation such as `⊆` / `⊂` / `⊇` / `⊃` / `∪` / `∩` | `Mathlib.Tactic.SetNotationForOrder` |
+Measured directly from the published `mathlib-ondemand-index.json.zst` and `lean-mathlib-full-64.index.json` (excluding the one-time cached `Std` base pack):
 
-### Common tactics not provided by the Wasm 64 runtime
+| Target module / tactic | Transitive modules | Uncompressed closure | Chunks fetched (of 130) | Compressed download | Recommended tier |
+| --- | --- | --- | --- | --- | --- |
+| `Mathlib.Data.Set.Defs` + `Mathlib.Tactic.SimpRw` (`Set` / `simp_rw`) | 131 | 139.2 MiB | 18 | 168.5 MiB | Mobile & Desktop |
+| `Aesop` (`aesop`) | 167 | 114.7 MiB | 5 | 47.4 MiB | Mobile & Desktop |
+| `Mathlib.Data.Nat.Prime.Basic` (`Nat.Prime`) | 630 | 512.4 MiB | 36 | 372.1 MiB | Desktop (`standard`) |
+| `Mathlib.Tactic.Ring` (`ring` / `ring_nf`) | 761 | 596.6 MiB | 39 | 405.6 MiB | Desktop (`standard`) |
+| `Mathlib.Tactic.FieldSimp` (`field_simp`) | 756 | 600.8 MiB | 40 | 417.6 MiB | Desktop (`standard`) |
+| `Mathlib.Data.Real.Basic` (Cauchy reals `ℝ`) | 814 | 618.1 MiB | 40 | 417.8 MiB | Desktop (`standard`) |
+| `Mathlib.Tactic.NormNum` (`norm_num`) | 829 | 634.0 MiB | 39 | 405.6 MiB | Desktop (`standard`) |
+| `Mathlib.Tactic.Linarith` (`linarith` / `nlinarith`) | 851 | 662.0 MiB | 40 | 416.1 MiB | Desktop (`standard`) |
+| `Mathlib.Tactic.Positivity` (`positivity`) | 943 | 704.7 MiB | 41 | 429.4 MiB | Desktop (`standard`) |
 
-The following tactics exist in full Mathlib or other extensions, but are **not shipped with the Wasm 64 Mathlib teaching subset**:
+> Downloaded chunks stay cached in browser OPFS, so combining or switching Mathlib modules fetches only uncached delta chunks.
 
-```text
-ring
-ring_nf
-linarith
-nlinarith
-norm_num
-positivity
-field_simp
-aesop
-exact_mod_cast
-polyrith
-```
+## Mathlib names mentioned in the lessons
 
-`omega`, `grind`, `simp`, `decide` and `rw` come from Init. They are not part of the Wasm 64 Mathlib subset and do not require loading Mathlib.
-
-## Mathlib names used in the lessons: available in the subset?
-
-| Name | In subset | Notes |
+| Name | Available online | Entry point / notes |
 | --- | --- | --- |
-| `Set` | ✅ | `Mathlib.Data.Set.Defs` provides the type and basic instances; most set lemmas are absent |
-| `Function.Injective` | ✅ | Shipped with Lean / Std and `Mathlib.Logic.Function.*` |
-| Basic `Order` lemmas | ✅ | Partially provided by `Mathlib.Order.Basic` |
-| `List.Perm` | ✅ | Built into Lean core `Init`; does not depend on the Mathlib subset |
-| `Nat.gcd_dvd_left` / `Nat.dvd_gcd` | ✅ | Built into Lean core `Init`; does not depend on the Mathlib subset |
-| `Nat.Prime` | ❌ | Requires full Mathlib's `Mathlib.Data.Nat.Prime.*` |
-| `Even` / `Odd` | ❌ | `Mathlib.Algebra.Parity` is not included |
-| `ring` / `linarith` / `norm_num` | ❌ | Common automation tactics are not included |
-
-`List.Perm` and `Nat.gcd_dvd_left` come from Init and work without loading Mathlib; names that genuinely require full Mathlib include `Nat.Prime` and `Even` / `Odd`.
-
-## Full module list (189 `.olean` files)
-
-### Mathlib basic definitions (19)
-
-```text
-Mathlib.Basic.ExistsUnique
-Mathlib.Basic.IsEmpty.Defs
-Mathlib.Basic.Logic.Basic
-Mathlib.Basic.Nonempty
-Mathlib.Basic.Nontrivial.Defs
-Mathlib.Data.Nat.Notation
-Mathlib.Data.Ordering.Basic
-Mathlib.Data.Set.Defs
-Mathlib.Data.String.Defs
-Mathlib.Data.Subtype
-Mathlib.Init
-Mathlib.Logic.Function.Basic
-Mathlib.Logic.Function.Defs
-Mathlib.Order.Basic
-Mathlib.Order.Defs.LinearOrder
-Mathlib.Order.Defs.PartialOrder
-Mathlib.Order.Defs.Prop
-Mathlib.Order.Defs.Unbundled
-Mathlib.Order.Notation
-```
-
-### Mathlib tactic infrastructure (61)
-
-```text
-Mathlib.Tactic.AdaptationNote
-Mathlib.Tactic.Attr.Register
-Mathlib.Tactic.Basic
-Mathlib.Tactic.CongrExclamation
-Mathlib.Tactic.Convert
-Mathlib.Tactic.Core
-Mathlib.Tactic.DeclarationNames
-Mathlib.Tactic.Eqns
-Mathlib.Tactic.ExtendDoc
-Mathlib.Tactic.ExtractGoal
-Mathlib.Tactic.FastInstance
-Mathlib.Tactic.GCongr
-Mathlib.Tactic.GCongr.Core
-Mathlib.Tactic.GCongr.ForwardAttr
-Mathlib.Tactic.Hint
-Mathlib.Tactic.Inhabit
-Mathlib.Tactic.Lemma
-Mathlib.Tactic.Linter.DeclType
-Mathlib.Tactic.Linter.DeprecatedSyntaxLinter
-Mathlib.Tactic.Linter.DirectoryDependency
-Mathlib.Tactic.Linter.DocPrime
-Mathlib.Tactic.Linter.DocString
-Mathlib.Tactic.Linter.EmptyLine
-Mathlib.Tactic.Linter.FlexibleLinter
-Mathlib.Tactic.Linter.HashCommandLinter
-Mathlib.Tactic.Linter.HaveILetI
-Mathlib.Tactic.Linter.Header
-Mathlib.Tactic.Linter.InternalConstructor
-Mathlib.Tactic.Linter.Lint
-Mathlib.Tactic.Linter.Multigoal
-Mathlib.Tactic.Linter.OverlappingInstances
-Mathlib.Tactic.Linter.PrivateModule
-Mathlib.Tactic.Linter.Style
-Mathlib.Tactic.Linter.SyntaxBased
-Mathlib.Tactic.Linter.TacticDocumentation
-Mathlib.Tactic.Linter.UnusedInstancesInType
-Mathlib.Tactic.Linter.UnusedTactic
-Mathlib.Tactic.Linter.Whitespace
-Mathlib.Tactic.MinImports
-Mathlib.Tactic.PPWithUniv
-Mathlib.Tactic.Push.Attr
-Mathlib.Tactic.Relation.Rfl
-Mathlib.Tactic.SetNotationForOrder
-Mathlib.Tactic.SimpRw
-Mathlib.Tactic.Simps
-Mathlib.Tactic.Simps.Basic
-Mathlib.Tactic.Simps.NotationClass
-Mathlib.Tactic.SplitIfs
-Mathlib.Tactic.Spread
-Mathlib.Tactic.TacticAnalysis
-Mathlib.Tactic.TacticAnalysis.Declarations
-Mathlib.Tactic.ToDual
-Mathlib.Tactic.Translate.Attributes
-Mathlib.Tactic.Translate.Core
-Mathlib.Tactic.Translate.Expr
-Mathlib.Tactic.Translate.GuessName
-Mathlib.Tactic.Translate.Reorder
-Mathlib.Tactic.Translate.TagUnfoldBoundary
-Mathlib.Tactic.Translate.ToDual
-Mathlib.Tactic.Translate.UnfoldBoundary
-Mathlib.Tactic.TypeStar
-```
-
-### Mathlib metaprogramming helpers (10)
-
-```text
-Mathlib.Lean.ContextInfo
-Mathlib.Lean.Elab.InfoTree
-Mathlib.Lean.Elab.Tactic.Meta
-Mathlib.Lean.Environment
-Mathlib.Lean.Expr.Basic
-Mathlib.Lean.Linter
-Mathlib.Lean.Meta.CongrTheorems
-Mathlib.Lean.Meta.Simp
-Mathlib.Lean.Name
-Mathlib.Lean.PrettyPrinter.Delaborator
-```
-
-### Mathlib utilities (5)
-
-```text
-Mathlib.Util.AddRelatedDecl
-Mathlib.Util.CodeActions
-Mathlib.Util.CodeActions.BinderPlicity
-Mathlib.Util.ParseCommand
-Mathlib.Util.VersoRoles
-```
-
-### Batteries subset (35)
-
-```text
-Batteries.Classes.Order
-Batteries.CodeAction.Deprecated
-Batteries.Control.AlternativeMonad
-Batteries.Control.Lemmas
-Batteries.Control.Nondet.Basic
-Batteries.Data.Except
-Batteries.Data.MLList.Basic
-Batteries.Lean.AttributeExtra
-Batteries.Lean.Except
-Batteries.Lean.Expr
-Batteries.Lean.Meta.Inaccessible
-Batteries.Lean.NameMapAttribute
-Batteries.Lean.Position
-Batteries.Lean.TagAttribute
-Batteries.Linter
-Batteries.Linter.UnnecessarySeqFocus
-Batteries.Linter.UnreachableTactic
-Batteries.Logic
-Batteries.Tactic.Alias
-Batteries.Tactic.Basic
-Batteries.Tactic.Exact
-Batteries.Tactic.HelpCmd
-Batteries.Tactic.Init
-Batteries.Tactic.Lint
-Batteries.Tactic.Lint.Basic
-Batteries.Tactic.Lint.Frontend
-Batteries.Tactic.Lint.Misc
-Batteries.Tactic.Lint.Simp
-Batteries.Tactic.Lint.TypeClass
-Batteries.Tactic.SeqFocus
-Batteries.Tactic.Trans
-Batteries.Tactic.Unreachable
-Batteries.Util.ExtendedBinder
-Batteries.Util.LibraryNote
-Batteries.Util.ProofWanted
-```
-
-### Qq (14)
-
-```text
-Qq
-Qq.AssertInstancesCommute
-Qq.Commands
-Qq.Delab
-Qq.ForLean.Do
-Qq.ForLean.ReduceEval
-Qq.ForLean.ToExpr
-Qq.Macro
-Qq.Match
-Qq.MatchImpl
-Qq.MetaM
-Qq.Simp
-Qq.SortLocalDecls
-Qq.Typ
-```
-
-### Build-tool closure (45)
-
-```text
-ImportGraph.Graph.TransitiveClosure
-ImportGraph.Imports.FromSource
-ImportGraph.Imports.ImportGraph
-ImportGraph.Imports.Pretty
-ImportGraph.Imports.Redundant
-ImportGraph.Imports.RequiredModules
-ImportGraph.Lean.EnvExtension
-ImportGraph.Lean.Environment
-ImportGraph.Lean.Json
-ImportGraph.Lean.List
-ImportGraph.Lean.MessageData
-ImportGraph.Lean.PHashSet
-ImportGraph.Lean.Syntax
-ImportGraph.Shake.Algebra
-ImportGraph.Shake.Basic
-ImportGraph.Shake.Core
-ImportGraph.Shake.DeclNeeds
-ImportGraph.Shake.EnvExtension
-ImportGraph.Shake.Environment
-ImportGraph.Shake.Workspace
-ImportGraph.Tools
-ImportGraph.Tools.FindHome
-ImportGraph.Tools.ImportDiff
-ImportGraph.Tools.MinImports
-ImportGraph.Tools.NormImports
-ImportGraph.Tools.RedundantImports
-ImportGraph.Tools.ShowImports
-ImportGraph.Util.Modules
-ImportGraph.Widget.Collapsible
-ImportGraph.Widget.Copy
-ImportGraph.Widget.GoToModule
-ImportGraph.WorkspaceModel.Base
-ImportGraph.WorkspaceModel.Build
-ImportGraph.WorkspaceModel.Model
-ImportGraph.WorkspaceModel.Summary
-ImportGraph.WorkspaceModel.Summary.Cache
-ImportGraph.WorkspaceModel.Summary.Core
-ImportGraph.WorkspaceModel.Summary.Get
-LakeMain
-LeanChecker
-LeanExport
-LeanExport.Basic
-LeanExport.Parse
-LeanIR
-Leanc
-```
+| `List.Perm` / `Nat.gcd_dvd_left` / `Nat.dvd_gcd` | ✅ (default `wasm32`) | Built into Lean core `Init`; no Mathlib needed |
+| `Set` / `Function.Injective` / `Order` | ✅ (`wasm64` on-demand) | `Mathlib.Data.Set.Defs`, `Mathlib.Logic.Function.Basic`, `Mathlib.Order.Basic` |
+| `Nat.Prime` | ✅ (`wasm64` on-demand) | `Mathlib.Data.Nat.Prime.Basic` (or targeted submodules) |
+| `Even` / `Odd` | ✅ (`wasm64` on-demand) | `Mathlib.Algebra.Ring.Parity` |
+| `ring` / `linarith` / `norm_num` / `positivity` / `field_simp` / `aesop` | ✅ (`wasm64` on-demand) | Import the corresponding `Mathlib.Tactic.*` or `Aesop` module |
+| `import Mathlib` / `import Mathlib.Tactic` | ⛔ (budget blocked) | Umbrella import exceeds browser safety limits; import specific modules instead |
 
 ## How to verify
 
-The index file matches the runtime manifest one-to-one. Download it and count `.olean` files to reproduce this table:
+The manifest, dependency index, and pack index correspond one-to-one (identical SHA-256 on both R2 `/cdn/` and the ModelScope mirror). Inspect `mathlib-ondemand-index.json.zst` directly to verify module counts and stats:
 
 ```bash
 curl -sSL \
-  https://github.com/Qedium/lean4-wasm/releases/download/runtime-v4.36.0-wasm64/lean-mathlib-64.index.json |
+  https://modelscope.cn/datasets/HQZMSu/lean4-assets/resolve/master/wasm-lean4/4.36.0-wasm64/mathlib-ondemand-index.json.zst |
   node -e '
-    let raw = "";
-    process.stdin.on("data", (chunk) => (raw += chunk)).on("end", () => {
-      const files = JSON.parse(raw).files.map((item) => item.path);
-      const modules = files.filter((path) => path.endsWith(".olean")).sort();
-      console.log(`${modules.length} modules`);
-      console.log(modules.join("\n"));
+    const zlib = require("node:zlib");
+    const chunks = [];
+    process.stdin.on("data", (c) => chunks.push(c)).on("end", () => {
+      const idx = JSON.parse(zlib.zstdDecompressSync(Buffer.concat(chunks)).toString("utf8"));
+      console.log({ schema: idx.schema, modules: Object.keys(idx.modules).length, stats: idx.stats });
     });
   '
 ```
 
-After bumping `cacheKey` in [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json), regenerate and sync both this page and the support matrix on the reference page.
+After updating the Mathlib extension in [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json), sync both this page and the in-app reference matrix, then run `pnpm run verify:manifest` and `pnpm run verify:docs`.

@@ -243,4 +243,101 @@ describe('verify-docs 文档不变量门禁', () => {
       true,
     );
   });
+
+  it('wasm64 启用 mathlib-full 按需加载时，拦截文档与 UI 文案中的旧子集残留和清单失步', () => {
+    const w64Manifest = JSON.stringify({
+      arch: 'wasm64',
+      cacheKey: 'w64-testkey',
+      leanVersion: '4.36.0',
+      runtime: 'Lean 4.36.0 Init (wasm64)',
+      extensions: [
+        {
+          id: 'mathlib-full',
+          label: 'Mathlib',
+          mode: 'on-demand',
+          requires: ['std'],
+          depIndexAsset: { name: 'mathlib-ondemand-index.json.zst' },
+          assets: [
+            { name: 'lean-mathlib-full-64.index.json' },
+            { name: 'lean-mathlib-full-64-00.pack.zst.bin' },
+            { name: 'lean-mathlib-full-64-01.pack.zst.bin' },
+          ],
+        },
+      ],
+    });
+
+    const syncedRoot = makeFixture({
+      'config/lean4-wasm64-runtime.json': w64Manifest,
+      'README.md': '# Project\n\nLean 4.35.0 · 1 lesson · 10,035 modules\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课 · 10,035 模块\n',
+      'docs/README.md':
+        '**何时读我**：索引\n**单一事实来源**：清单\n**维护边界**：目录\n\nLean 4.35.0 · 1 · 10,035\n',
+      'docs/MATHLIB-SUBSET.md': [
+        '**何时读我**：Mathlib',
+        '**单一事实来源**：w64-testkey / 4.36.0 / mathlib-full / on-demand / mathlib-ondemand-index.json.zst / 2 分片',
+        '**维护边界**：wasm64',
+        '',
+        '支持全量 Mathlib 4（10,035 模块）。',
+      ].join('\n'),
+      'src/i18n/core/zh.ts': "export const coreZh = { note: '全量 Mathlib 4（10,035 模块）' };",
+    });
+    expect(verifyDocs(syncedRoot)).toEqual([]);
+
+    const driftedRoot = makeFixture({
+      'config/lean4-wasm64-runtime.json': w64Manifest,
+      'README.md': '# Project\n\nLean 4.35.0 · 1 lesson · 189 .olean modules, not full Mathlib\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课 · Mathlib 教学子集\n',
+      'docs/README.md':
+        '**何时读我**：索引\n**单一事实来源**：清单\n**维护边界**：目录\n\nLean 4.35.0 · 1\n',
+      'docs/MATHLIB-SUBSET.md': [
+        '**何时读我**：Mathlib',
+        '**单一事实来源**：old-key',
+        '**维护边界**：wasm64',
+        '',
+        '这里没有 ring / linarith / norm_num。',
+      ].join('\n'),
+      'src/i18n/core/zh.ts': "export const coreZh = { limits: '不含 Lean / Lake / Mathlib' };",
+    });
+
+    const errors = verifyDocs(driftedRoot);
+    expect(
+      errors.some((e) => e.includes('docs/MATHLIB-SUBSET.md') && e.includes('w64-testkey')),
+    ).toBe(true);
+    expect(
+      errors.some(
+        (e) =>
+          e.includes('docs/MATHLIB-SUBSET.md') && e.includes('mathlib-ondemand-index.json.zst'),
+      ),
+    ).toBe(true);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('189 .olean'))).toBe(true);
+    expect(
+      errors.some((e) => e.includes('README.zh-CN.md') && e.includes('Mathlib 教学子集')),
+    ).toBe(true);
+    expect(
+      errors.some(
+        (e) => e.includes('src/i18n/core/zh.ts') && e.includes('不含 Lean / Lake / Mathlib'),
+      ),
+    ).toBe(true);
+  });
+
+  it('校验 wasm32 扩展名、挑战数与 NNG 关卡数 SSOT 同步', () => {
+    const badCountsRoot = makeFixture({
+      'config/lean4-runtime.json': JSON.stringify({
+        runtime: 'Lean 4.35.0 Init',
+        extensions: [{ id: 'std', label: 'Std' }],
+      }),
+      'src/challenges.ts': "export const CHALLENGES = [{ slug: 'a' }, { slug: 'b' }];",
+      'src/nng-levels-tutorial.ts':
+        "export const NNG = [{ slug: 't1' }, { slug: 't2' }, { slug: 't3' }];",
+      'src/i18n/challenges/zh.ts': "export const challengesZh = { lead: '共 99 道挑战' };",
+      'src/i18n/nng/zh.ts': "export const nngZh = { lead: '共 88 关' };",
+    });
+
+    const errors = verifyDocs(badCountsRoot);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('Std'))).toBe(true);
+    expect(errors.some((e) => e.includes('src/i18n/challenges/zh.ts') && e.includes('2'))).toBe(
+      true,
+    );
+    expect(errors.some((e) => e.includes('src/i18n/nng/zh.ts') && e.includes('3'))).toBe(true);
+  });
 });

@@ -6,7 +6,7 @@ import { QUICK_SYMBOLS } from '../lean-abbreviations';
 import { runtimeExtensions } from '../runtime-extensions';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from './ui';
 
-const runtimeLabel = `${runtimeManifest.runtime.replace(/ Init$/, '')} · WebAssembly · Init + Std + Batteries`;
+const runtimeLabel = `${runtimeManifest.runtime.replace(/ Init$/, '')} · WebAssembly · Init + Std + Batteries + Mathlib 4`;
 
 export type LeanPanelVariant = 'full' | 'compact';
 
@@ -423,7 +423,7 @@ export const renderLeanMarkup = (
     <section data-ssr-markup="compact" class="flex h-full flex-col overflow-hidden rounded-[14px] border border-line bg-panel">
       <div class="flex items-center justify-between gap-3 border-b border-line px-3.5 py-2.5">
         <div class="flex min-w-0 flex-col">
-          <span class="m-0 truncate text-xs uppercase tracking-[0.12em] text-accent">Lean 4 · Init+Std+Batteries</span>
+          <span class="m-0 truncate text-xs uppercase tracking-[0.12em] text-accent">Lean 4 · Init + Std + Batteries + Mathlib 4</span>
           <strong class="truncate text-sm">${t.title}</strong>
         </div>
         <div class="flex shrink-0 items-center gap-2">${status}${panelsMenu(true)}${start}</div>

@@ -108,13 +108,15 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 - When a FileWorker requests a restart with exit code 2, initialize + didOpen are replayed; repeatedly
   exiting within 15 seconds of startup triggers restart-storm protection, preventing an endless reload of
   hundreds of MiB of libraries.
-- wasm64 loads Init by default and supports mounting the `Std / Lean` and `Mathlib` teaching-subset
-  extensions on demand (see the [Mathlib subset support matrix](MATHLIB-SUBSET.en.md) for the actual
-  module list and gaps); lessons that require `Batteries` (wasm64 does not ship a Batteries pack yet)
-  automatically fall back to wasm32.
-- wasm64 has its own memory-guard profile: the ~1.9 GiB Std + Mathlib baseline raises the soft / hard
-  thresholds to 90% / 97%, and idle soft recycling is delayed by 30 seconds so a short pause does not
-  tear down and re-mount the Worker.
+- wasm64 loads Init by default and supports mounting `Std / Lean` and **full Mathlib 4** (`mathlib-full`,
+  10,035 modules loaded chunk-by-chunk from the `import` dependency closure; see the
+  [Mathlib 4 on-demand support matrix](MATHLIB-SUBSET.en.md) for closure costs and limits); lessons that
+  require a standalone `Batteries` pack (wasm64 has no separate Batteries button yet) automatically fall
+  back to wasm32.
+- wasm64 has its own memory-guard profiles: default wasm64 (Init / Std) uses `85% / 90% / 97%` thresholds
+  with a 30-second idle recycle delay; when Mathlib is active, thresholds tighten to `75% / 83% / 90%`
+  (20-second idle recycle) alongside pre-load closure budget blocking, cross-browser MEMFS worker recycling,
+  and hard-limit heavy-`import` attribution.
 - wasm64 extension packs prefer OPFS so Workers can lazily read them; on incognito mode / exhausted
   storage quota (`QuotaExceededError`) the pre-write stops and Workers mount them purely in memory
   instead of failing the load.

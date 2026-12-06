@@ -1,7 +1,7 @@
 # Axiomatic Real teaching module (Axiomatic ℝ)
 
 **Read this when** you want to teach complete ordered fields, absolute value, suprema and ε-δ limits on the default wasm32 runtime with zero extra downloads, or you need to know how this teaching `ℝ` differs from Mathlib's construction.
-**Single source of truth**: the module lives in `lean/AxiomaticReal.lean`; runtime size and the wasm64 Mathlib subset live in [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md).
+**Single source of truth**: the module lives in `lean/AxiomaticReal.lean`; runtime size and wasm64 Mathlib 4 closure costs live in [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md).
 **Maintenance boundary**: this module only depends on Lean 4.36.0 `Init`. It is not part of the site frontend build and is not a Mathlib replacement; compiling `.olean` files and publishing assets belongs to [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 
 [简体中文](AXIOMATIC-REAL.md) | English
@@ -9,9 +9,10 @@
 ## Why it exists
 
 `Mathlib.Data.Real.Basic` builds `ℝ` from Cauchy sequences of rationals, and its transitive
-dependency graph is enormous. The current wasm64 Mathlib teaching subset has about 189
-`.olean` modules and, together with Std, costs roughly **1.90 GiB of memory / 368 MiB of
-downloads**. Secondary-school and first-year calculus only need the axiom layer: `ℝ` is a
+dependency graph is enormous: even with on-demand chunk loading in experimental wasm64 full
+Mathlib 4 (`mathlib-full`), the transitive closure of `Mathlib.Data.Real.Basic` alone spans
+**814 modules / 618 MiB decompressed (~418 MiB of compressed chunks)** on top of the ~335 MiB
+`Std` pack. Secondary-school and first-year calculus only need the axiom layer: `ℝ` is a
 complete ordered field.
 
 The teaching module abstracts the construction away and keeps only:
@@ -65,7 +66,7 @@ example (c a : ℝ) : TendsTo (fun _ => c) a c := tendsTo_const c a
 | Complete ordered field axioms | ✅ assumed directly | ✅ proved from Cauchy sequences |
 | Construction details (Cauchy sequences, quotients, truncation) | ❌ intentionally omitted | ✅ |
 | `simp` lemmas, triangle inequality, ε-δ templates | ✅ minimal teaching set | ✅ full analysis library |
-| Extra download | 0 (only `Init`) | about 368 MiB on wasm64 |
+| Extra download | 0 (only `Init`) | ~418 MiB chunks on wasm64 (+ ~335 MiB `Std`) |
 | Best for | secondary school / first-year calculus, limits | full mathematical formalisation |
 
 The `axiom`s here are **teaching assumptions**, not theorems derived from a smaller axiom

@@ -15,7 +15,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 | [OPERATIONS](OPERATIONS.md) | 部署、R2 消费网关、魔搭回退、限流、故障排查 | [EN](OPERATIONS.en.md) |
 | [CI](CI.md) | GitHub Actions 工作流地图、触发条件、secrets | [EN](CI.en.md) |
 | [DECISIONS](DECISIONS.md) | 架构决策记录（ADR-01~07：为什么这样设计、禁止回退哪些方案） | [EN](DECISIONS.en.md) |
-| [MATHLIB-SUBSET](MATHLIB-SUBSET.md) | wasm64 Mathlib 教学子集的实际模块清单、可用战术与缺口 | [EN](MATHLIB-SUBSET.en.md) |
+| [MATHLIB-SUBSET](MATHLIB-SUBSET.md) | wasm64 全量 Mathlib 4（10,035 模块）按需加载支持范围、闭包开销与内存护栏 | [EN](MATHLIB-SUBSET.en.md) |
 | [AXIOMATIC-REAL](AXIOMATIC-REAL.md) | 只依赖 Init 的公理化实数教学模块、完备有序域公理与 ε-δ 模板 | [EN](AXIOMATIC-REAL.en.md) |
 | [BROWSER-QA](BROWSER-QA.md) | 面向浏览器 Agent 的端到端 QA 验收清单（游戏大厅 / NNG4 / 双语 / 零报错） | [EN](BROWSER-QA.en.md) |
 
@@ -29,5 +29,5 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 ## 当前运行时
 
 - 生产默认：Lean **4.36.0** Init（`-O3`，wasm32），**Std / Batteries 已在生产按需加载**（工程课通过 `requires` 自动挂载，编辑器支持按需加载与手动释放）
-- 实验性分支运行时：wasm64（Memory64 + GMP，消费端配置在 `config/lean4-wasm64-runtime.json`），编译器构建与升级流程维护在 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
+- 实验性分支运行时：wasm64（Memory64 + GMP，消费端配置在 `config/lean4-wasm64-runtime.json`，支持 `Std` 与全量 **Mathlib 4（10,035 模块）** 按需分片加载），编译器构建与升级流程维护在 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 - 资产清单：[config/lean4-runtime.json](../config/lean4-runtime.json)（约 102 MiB（107 MB）zstd 分片，含 `extensions` 扩展分包）与 [config/lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json)

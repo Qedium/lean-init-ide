@@ -55,7 +55,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'This site ships Init by default, with optional Std and Batteries packs; there is no Lean / Lake / Mathlib. Every lesson stays inside that boundary.',
+        text: 'The default wasm32 runtime ships Init built in with optional Std and Batteries packs—every lesson stays inside that boundary. In the full playground, experimental wasm64 also supports on-demand full Mathlib 4 (10,035 modules).',
       },
       {
         kind: 'p',
@@ -1402,7 +1402,7 @@ export const lessonsEn: LessonPage[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'This site is a preloaded browser IDE: open it and write, but it ships Init, plus optional Std and Batteries. When you need sets, number theory, algebra or analysis, move the code into a local Mathlib project.',
+        text: 'The default wasm32 runtime ships lightweight Init plus optional Std and Batteries; switching to experimental wasm64 in the Playground also lets you load full Mathlib 4 (10,035 modules) on demand by importing specific modules. Move to a local Lake toolchain once you need multi-file projects or full umbrella imports.',
       },
       {
         kind: 'p',
@@ -1430,7 +1430,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once here with `#check Nat.Prime` and see whether it exists; then run the same line in a local Mathlib project to feel where the boundary really is.',
+        text: 'Try it once: `#check Nat.Prime` is undefined on default `wasm32`; in the full Playground, enable Mathlib on experimental `wasm64` and `import Mathlib.Data.Nat.Prime.Basic` to test on-demand loading, then compare with a local Lake project.',
         tone: 'warn',
       },
       {

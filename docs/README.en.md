@@ -15,7 +15,7 @@ Lean Init IDE docs are organized by "what to read first", so you do not have to 
 | [OPERATIONS](OPERATIONS.en.md) | Deployment, the R2 consumption gateway, ModelScope fallback, rate limits and troubleshooting | [中文](OPERATIONS.md) |
 | [CI](CI.en.md) | GitHub Actions workflow map, triggers and secrets | [中文](CI.md) |
 | [DECISIONS](DECISIONS.en.md) | Architecture decision records (ADR-01 to ADR-07: why the system is designed this way and which alternatives must not come back) | [中文](DECISIONS.md) |
-| [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md) | The actual wasm64 Mathlib teaching-subset module list, available tactics and gaps | [中文](MATHLIB-SUBSET.md) |
+| [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md) | Full wasm64 Mathlib 4 (10,035 modules) on-demand support matrix, closure costs and memory guard | [中文](MATHLIB-SUBSET.md) |
 | [AXIOMATIC-REAL](AXIOMATIC-REAL.en.md) | An Init-only axiomatic real teaching module with complete-ordered-field axioms and ε-δ templates | [中文](AXIOMATIC-REAL.md) |
 | [BROWSER-QA](BROWSER-QA.en.md) | Executable Browser Agent QA playbook (Game Hub / NNG4 / bilingual / zero-error checks) | [中文](BROWSER-QA.md) |
 
@@ -29,5 +29,5 @@ Other entry points:
 ## Current runtime
 
 - Production default: Lean **4.36.0** Init (`-O3`, wasm32); **Std / Batteries load on demand in production** (engineering lessons mount them through `requires`, and the editor can load and release them manually).
-- Experimental branch runtime: wasm64 (Memory64 + GMP; the consumption-side manifest is `config/lean4-wasm64-runtime.json`). Compiler builds and upgrade procedures are maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
+- Experimental branch runtime: wasm64 (Memory64 + GMP; consumption manifest in `config/lean4-wasm64-runtime.json`, supporting `Std` and **full Mathlib 4 (10,035 modules)** on-demand chunk loading). Compiler builds and upgrade procedures are maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 - Asset manifests: [config/lean4-runtime.json](../config/lean4-runtime.json) (about 102 MiB of zstd chunks, including `extensions`) and [config/lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json).

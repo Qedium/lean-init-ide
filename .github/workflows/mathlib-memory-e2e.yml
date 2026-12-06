@@ -48,6 +48,7 @@ jobs:
         env:
           LEAN_FETCH_WASM64: '1'
           LEAN_FETCH_WASM64_EXTENSIONS: '1'
+          LEAN_FETCH_WASM64_ONDEMAND_IMPORTS: 'Mathlib.Data.Set.Defs,Mathlib.Tactic.SimpRw'
         run: pnpm run fetch:assets
 
       - name: 构建站点产物

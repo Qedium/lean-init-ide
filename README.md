@@ -17,9 +17,10 @@ soft fork and packed into a Web Worker together with the full language server. Y
 compiler judges it on the spot — and your code never leaves your machine.
 
 One wrong step and it stops you with a red underline; get it right and it just replies `no goals`.
-Beyond `Init`, it mounts `Std` and `Batteries` on demand across **27 bilingual interactive lessons**,
-**interactive Proof Games (Natural Number Game NNG4, Set Theory & Logic)**, **math challenges**, and
-a full **playground**.
+Beyond `Init`, it mounts `Std` and `Batteries` on demand on wasm32 — and loads **full Mathlib 4 (10,035
+modules)** by `import` closure on demand under experimental wasm64 — across **27 bilingual interactive
+lessons**, **interactive Proof Games (Natural Number Game NNG4, Set Theory & Logic)**, **math
+challenges**, and a full **playground**.
 
 Live: <https://criticalthinking.de5.net> (fallback: <https://lean-init-ide.pages.dev>)
 
@@ -54,15 +55,17 @@ possible input at once.
 - **Step-by-step Goal panel & live diagnostics.** All 27 lessons include a sticky **Goal panel** that
   steps through the target state and updates live when you run snippets; opening an exercise or challenge
   in the playground keeps its prompt and collapsible hint pinned above the editor.
-- **Init + Std + Batteries on demand.** Only `Init` downloads by default; engineering lessons and the
-  playground mount `Std` (~68 MiB) and `Batteries` (~4.8 MiB) on demand and release them to free memory.
+- **Init + Std + Batteries + full Mathlib 4 on demand.** Only `Init` downloads by default; engineering
+  lessons and the playground mount `Std` (~68 MiB) and `Batteries` (~4.8 MiB) on demand on wasm32, while
+  experimental wasm64 loads **full Mathlib 4 (10,035 modules)** chunk-by-chunk from your `import` closure
+  with a multi-layer memory guard.
 - **27 lessons + interactive Proof Games + math challenges.** Three structured paths take learners from
   everyday intuition to real data structures and state machines, alongside playable Proof Games
   (Natural Number Game NNG4, Set Theory, Logic) and standalone proof puzzles.
 - **Zero-download axiomatic reals.** For analysis lessons, `lean/AxiomaticReal.lean` provides an
   `Init`-only complete ordered field `ℝ` with `sSup`, absolute value and ε-δ templates, so wasm32 can start
-  calculus without the 368 MiB Mathlib construction. See the
-  [module guide](docs/AXIOMATIC-REAL.en.md).
+  calculus immediately without switching to wasm64 for `Mathlib.Data.Real.Basic` (~418 MiB chunks + Std).
+  See the [module guide](docs/AXIOMATIC-REAL.en.md).
 
 ## Three learning paths
 
@@ -149,11 +152,11 @@ If you would rather start from a classic puzzle than lesson one:
 
 ## Limitations
 
-- **Init by default** (wasm32); Std and Batteries are optional extension packs.
-- The experimental wasm64 runtime can load **Std / Lean core** and a curated **Mathlib subset** on demand
-  (189 `.olean` modules including `Mathlib.Order.Basic` and `Mathlib.Tactic.Spread`), not full Mathlib;
-  wasm32 stays the default. See the [Mathlib subset support matrix](docs/MATHLIB-SUBSET.en.md) for the
-  exact module list and missing tactics.
+- **Init by default** (wasm32); `Std` and `Batteries` are optional extension packs, and wasm32 has no Mathlib pack.
+- The experimental wasm64 runtime supports **Std / Lean core** and **full Mathlib 4 (10,035 modules)**
+  on demand via import-closure chunk loading (`mathlib-full`), protected by device-tier memory budgets
+  and umbrella-import blocking (`import Mathlib` / `import Mathlib.Tactic`); wasm32 stays the default.
+  See the [Mathlib 4 on-demand support matrix](docs/MATHLIB-SUBSET.en.md) for closure costs and limits.
 - Requires cross-origin isolation (COOP/COEP) and SharedArrayBuffer; Chromium-based browsers work best.
 
 ## Privacy
