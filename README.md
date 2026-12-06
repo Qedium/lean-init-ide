@@ -18,7 +18,8 @@ compiler judges it on the spot — and your code never leaves your machine.
 
 One wrong step and it stops you with a red underline; get it right and it just replies `no goals`.
 Beyond `Init`, it mounts `Std` and `Batteries` on demand across **27 bilingual interactive lessons**,
-**math challenges**, and a full **playground**.
+**interactive Proof Games (Natural Number Game NNG4, Set Theory & Logic)**, **math challenges**, and
+a full **playground**.
 
 Live: <https://criticalthinking.de5.net> (fallback: <https://lean-init-ide.pages.dev>)
 
@@ -55,8 +56,9 @@ possible input at once.
   in the playground keeps its prompt and collapsible hint pinned above the editor.
 - **Init + Std + Batteries on demand.** Only `Init` downloads by default; engineering lessons and the
   playground mount `Std` (~68 MiB) and `Batteries` (~4.8 MiB) on demand and release them to free memory.
-- **27 lessons + math challenges.** Three structured paths take learners from everyday intuition to real
-  data structures and state machines, alongside standalone proof puzzles.
+- **27 lessons + interactive Proof Games + math challenges.** Three structured paths take learners from
+  everyday intuition to real data structures and state machines, alongside playable Proof Games
+  (Natural Number Game NNG4, Set Theory, Logic) and standalone proof puzzles.
 - **Zero-download axiomatic reals.** For analysis lessons, `lean/AxiomaticReal.lean` provides an
   `Init`-only complete ordered field `ℝ` with `sSup`, absolute value and ε-δ templates, so wasm32 can start
   calculus without the 368 MiB Mathlib construction. See the
@@ -116,6 +118,21 @@ possible input at once.
 | `eng-state-machine` | State machines and ledger conservation | `structure` + `HashMap`, `transfer`, conservation, non-negative balances |
 
 </details>
+
+## Interactive Proof Games (NNG4, Set Theory & Logic)
+
+Learn formal proving by playing levels directly in the browser — powered by the real Lean 4.36.0
+WebAssembly engine, zero install required:
+
+- **1-2-3 Level Game Hub** (`/en/game`, `/zh/game`): switch at the top between the **Natural Number
+  Game (NNG4)**, **Set Theory Game**, and **Logic Game**, pick a world from the progress-tracked
+  world directory, and jump straight into any level (`/<lang>/game/<slug>`).
+- **Beginner-friendly Natural Language Goal mode**: translates live `⊢` goals into plain English /
+  Chinese by default (with subtle raw Lean syntax underneath and a one-click toggle to raw Lean).
+- **Anti-footgun tactic & lemma pills**: clicking any unlocked tactic or theorem opens an inline
+  quick guide (signature, examples, and *Fill Input* / *Run Now*) instead of firing blindly.
+- **Step timeline, Undo & autocomplete**: inspect any historical step in the horizontal step tabs,
+  rewind or replay cleanly, and get lightweight prefix autocomplete as you type.
 
 ## Math challenges
 
