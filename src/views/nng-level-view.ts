@@ -14,7 +14,8 @@ import {
 import { draftKeyFor } from '../draft';
 import { unlockedAchievementTitles, unlockedGameAchievements } from '../game-achievements';
 import { buildGamePreludeForLevel, gameLevelBySlug, gameWorldById } from '../game-registry';
-import { messagesFor, type Locale } from '../i18n';
+import type { Locale } from '../i18n/core';
+import { nngMessagesFor } from '../i18n/nng';
 import type { LspDiagnostic } from '../lean-session';
 import { gamePath } from '../nng-levels';
 import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
@@ -39,7 +40,7 @@ export const mountGameLevel = async (
   const level = gameLevelBySlug(slug);
   if (!level) return;
 
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const store = new NngProgressStore();
   const startedAt = Date.now();
   let solvedFired = false;

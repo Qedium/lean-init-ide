@@ -10,7 +10,7 @@ import editorWorker from '../../../node_modules/monaco-editor/esm/vs/editor/edit
 import { MAX_SHARE_CODE_BYTES, buildShareUrl } from '../../code-share';
 import { clearDraft, hashStarter, readDraft, saveDraft } from '../../draft';
 import { declarationNames } from '../../exercise';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages } from '../../i18n/core';
 import {
   abbreviationSuggestions,
   findAbbreviationQuery,
@@ -35,7 +35,7 @@ export type EditorBindingsOptions = {
   readonly lessonSlug?: string;
   readonly draftKey?: string;
   readonly ignoreDraft?: boolean;
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly log: (message: string) => void;
   readonly onContentChange: () => void;
 };

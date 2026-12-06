@@ -6,7 +6,7 @@
  *
  * 改编致谢：The Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0）。
  */
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 import { NNG_ADDITION_LEVELS } from './nng-levels-addition';
 import { NNG_ADVADDITION_LEVELS } from './nng-levels-advanced-addition';
 import { NNG_ADVMULTIPLICATION_LEVELS } from './nng-levels-advanced-multiplication';

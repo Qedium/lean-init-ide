@@ -1,5 +1,4 @@
-import type { messagesFor } from '../i18n';
-import type { LessonPage } from '../i18n/types';
+import type { LessonMessages, LessonPage } from '../i18n/lessons';
 import { extractStructuredGoalSteps, type LessonGoalStep } from './lesson-goal-steps';
 import {
   codeLineClass,
@@ -16,7 +15,7 @@ export type LessonGoalPanelController = {
 export const bindLessonGoalPanel = (
   root: HTMLElement,
   page: LessonPage,
-  t: ReturnType<typeof messagesFor>['lesson'],
+  t: LessonMessages,
 ): LessonGoalPanelController => {
   const goalPanel = root.querySelector<HTMLElement>('[data-role="lesson-goal-panel"]');
   const goalSteps = extractStructuredGoalSteps(page);

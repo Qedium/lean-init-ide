@@ -12,7 +12,7 @@
 ## 2. 强联动文件（修改时须同读）
 
 - **课程元数据与双语内容**：`src/i18n/lesson-catalog.ts`、`src/i18n/lessons-zh.ts`、`src/i18n/lessons-en.ts`（块数/结构 1:1 对称）；增删课时数须同步 `README.md` 与 `README.zh-CN.md`。
-- **界面文案与隐私声明**：`src/i18n/types.ts`、`src/i18n/zh.ts`、`src/i18n/en.ts`（键集合完全对齐）。
+- **分域界面文案与隐私声明**：按域维护在 `src/i18n/core/`（全局与编辑器/速查/隐私）、`src/i18n/nng/`（自然数与多游戏）、`src/i18n/challenges/`（挑战与证明爬塔）、`src/i18n/lessons/`（课程 UI），类型总表在 `src/i18n/types.ts`，`zh.ts` / `en.ts` 仅做薄聚合；各玩法视图只导入自身域词典 + `i18n/core`，严禁再直接依赖聚合根 `src/i18n`。
 - **趣味挑战与 SSG 页面元信息**：`src/challenges.ts`、`src/views/lesson.ts`、`src/views/challenge.ts`、`scripts/e2e-lessons.mjs`（自动从 `LESSON_CATALOG` 与 `CHALLENGES` 读取 `SLUGS`/`CHALLENGE_SLUGS`，无需手工另写清单）。
 
 ## 3. 验收标准

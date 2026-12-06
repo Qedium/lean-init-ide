@@ -734,3 +734,12 @@ export type Messages = {
     };
   };
 };
+
+/** 全局核心与公共页面词典（导航、首页、编辑器、速查表、隐私页等）。 */
+export type CoreMessages = Omit<Messages, 'challenges' | 'lesson' | 'game'>;
+/** 自然数游戏与多游戏玩法词典。 */
+export type NngMessages = Messages['game'];
+/** 挑战与证明爬塔玩法词典。 */
+export type ChallengesMessages = Messages['challenges'];
+/** 课程页 UI 词典（不含长课程正文）。 */
+export type LessonMessages = Messages['lesson'];

@@ -10,7 +10,8 @@ import {
   nextGameLevel,
   prevGameLevel,
 } from '../game-registry';
-import { messagesFor, type Locale } from '../i18n';
+import { coreMessagesFor, type Locale } from '../i18n/core';
+import { nngMessagesFor } from '../i18n/nng';
 import { gameLevelPath, gamePath } from '../nng-levels';
 import { extractTheoremHeader } from '../nng-typewriter';
 import { renderNotFound } from '../page-meta';
@@ -37,8 +38,8 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const level = gameLevelBySlug(slug);
   if (!level) return renderNotFound(locale);
   const world = gameWorldById(level.world)!;
-  const g = messagesFor(locale).game;
-  const tPlay = messagesFor(locale).playground;
+  const g = nngMessagesFor(locale);
+  const tPlay = coreMessagesFor(locale).playground;
   const prev = prevGameLevel(level.slug);
   const next = nextGameLevel(level.slug);
   const supportsReverse = level.allowedTactics.includes('rw_rev');

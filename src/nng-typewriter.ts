@@ -5,7 +5,7 @@
  * - 纯函数设计，零 DOM/编辑器耦合，便于单测覆盖。
  */
 import type { DiagnosticLike } from './exercise';
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 import type { NngLevel, NngTacticId } from './nng-levels';
 import { validateNngProof, type ProofLevel } from './nng-validator';
 

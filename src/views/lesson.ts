@@ -6,8 +6,13 @@ import {
   shouldAutoStartPanel,
 } from '../components/interactive-proof-shell';
 import type { LeanPanelProgress } from '../components/lean-panel';
-import { lessonsFor, messagesFor, type Locale } from '../i18n';
-import type { LessonLibrary, LessonPage } from '../i18n/types';
+import type { Locale } from '../i18n/core';
+import {
+  lessonMessagesFor,
+  lessonsFor,
+  type LessonLibrary,
+  type LessonPage,
+} from '../i18n/lessons';
 import { anchorImportDiagnostics } from '../lean-session';
 import { markLessonVisited, readCompleted } from '../progress';
 import { bindLessonGoalPanel } from './lesson-goal-controller';
@@ -41,7 +46,7 @@ const needsExtensionPacks = (page: LessonPage): boolean =>
   /import\s+(?:Std|Batteries)\./.test(page.exercise?.starter ?? '');
 
 export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => {
-  const t = messagesFor(locale).lesson;
+  const t = lessonMessagesFor(locale);
   const lessons = lessonsFor(locale);
   const { page } = pickLesson(lessons, slug);
 

@@ -13,8 +13,7 @@ import {
 } from '../challenge-fx';
 import { renderVictoryPosterDataUrl, type VictoryPosterInput } from '../challenge-poster';
 import { currentMemoryTier, shouldAutoStart } from '../device';
-import { messagesFor, type Locale } from '../i18n';
-import type { Messages } from '../i18n/types';
+import { coreMessagesFor, type CoreMessages, type Locale } from '../i18n/core';
 import { getAutoStart } from '../settings';
 import { showEditorLoadFailure } from './lean-markup';
 import type { LeanPanel, LeanPanelOptions, LeanPanelProgress, LspDiagnostic } from './lean-panel';
@@ -37,7 +36,7 @@ export type InteractiveProofShellOptions = {
   /** 传给 createLeanPanel 的静态配置；startImmediately 会与早期点击态合并。 */
   panelOptions: Omit<LeanPanelOptions, 'locale'>;
   /** 加载 Monaco 主包失败时展示给用户的文案覆盖（默认取当前语言 playground 文案）。 */
-  failureMessages?: Messages['playground'];
+  failureMessages?: CoreMessages['playground'];
   /** 加载失败卡片点击「重试」时调用，由调用方负责恢复占位 markup 并重新挂载。 */
   onLoadRetry?: () => void;
   /** 面板装配完成后触发的回调。 */
@@ -89,7 +88,7 @@ export const createInteractiveProofShell = (
     startRequested = true;
     if (earlyStartEl) earlyStartEl.disabled = true;
     if (earlyStatusEl) {
-      earlyStatusEl.textContent = messagesFor(locale).playground.statusLoading;
+      earlyStatusEl.textContent = coreMessagesFor(locale).playground.statusLoading;
       earlyStatusEl.dataset.state = 'loading';
     }
   };
@@ -126,7 +125,7 @@ export const createInteractiveProofShell = (
           if (options.onLoadRetry) {
             showEditorLoadFailure(
               host,
-              options.failureMessages ?? messagesFor(locale).playground,
+              options.failureMessages ?? coreMessagesFor(locale).playground,
               options.onLoadRetry,
             );
             return null;
@@ -166,7 +165,7 @@ export const createInteractiveProofShell = (
     },
     getProgress: () =>
       loadedPanel?.getProgress() ?? {
-        label: messagesFor(locale).playground.statusLoading,
+        label: coreMessagesFor(locale).playground.statusLoading,
         kind: 'loading',
         ratio: null,
       },

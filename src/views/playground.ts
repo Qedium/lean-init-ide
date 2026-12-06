@@ -3,8 +3,8 @@ import { decodeSharedCode } from '../code-share';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { currentMemoryTier } from '../device';
 import { draftKeyFor, hashStarter, readDraft } from '../draft';
-import { loadLessons, messagesFor, type Locale } from '../i18n';
-import type { LessonPage } from '../i18n/types';
+import { coreMessagesFor, type Locale } from '../i18n/core';
+import { loadLessons, type LessonPage } from '../i18n/lessons';
 import { getAutoStart } from '../settings';
 import { escapeHtml, renderInlineCode } from './html';
 
@@ -16,7 +16,7 @@ const inferExtensions = (code: string): Array<'std' | 'batteries'> => {
 };
 
 export const renderPlayground = (locale: Locale = 'zh'): string =>
-  `<div data-role="playground">${renderLeanMarkup(locale, 'full', messagesFor(locale).playground)}</div>`;
+  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}</div>`;
 
 /**
  * 课程练习会带 ?lesson=<slug> 进入 Playground，顶部固定显示本课题目要求与可选提示，
@@ -24,7 +24,7 @@ export const renderPlayground = (locale: Locale = 'zh'): string =>
  */
 const renderLessonNotice = (locale: Locale, lesson: LessonPage): HTMLElement | null => {
   if (!lesson.exercise) return null;
-  const t = messagesFor(locale).playground;
+  const t = coreMessagesFor(locale).playground;
   const notice = document.createElement('section');
   notice.dataset.role = 'lesson-notice';
   notice.dataset.lessonSlug = lesson.slug;
@@ -73,7 +73,7 @@ const renderChallengeNotice = (
   body: string,
   hasDraft: boolean,
 ): HTMLElement => {
-  const t = messagesFor(locale).playground;
+  const t = coreMessagesFor(locale).playground;
   const notice = document.createElement('section');
   notice.dataset.role = 'challenge-notice';
   notice.className = 'border-b border-line bg-panel-soft gutter-x py-3';
@@ -107,7 +107,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     startRequested = true;
     if (earlyStartEl) earlyStartEl.disabled = true;
     if (earlyStatusEl) {
-      earlyStatusEl.textContent = messagesFor(locale).playground.statusLoading;
+      earlyStatusEl.textContent = coreMessagesFor(locale).playground.statusLoading;
       earlyStatusEl.dataset.state = 'loading';
     }
   };
@@ -124,7 +124,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     lesson?.exercise?.starter ??
     challengeStarter ??
     sharedCode ??
-    messagesFor(locale).playground.defaultCode;
+    coreMessagesFor(locale).playground.defaultCode;
   const draftKey = draftKeyFor(lesson?.slug);
   const draft = challenge
     ? readDraft(draftKey, challengeStarter ? hashStarter(challengeStarter) : undefined)
@@ -144,8 +144,8 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
   } catch {
     earlyStartEl?.removeEventListener('click', onEarlyStart);
     if (earlyStartEl) earlyStartEl.disabled = false;
-    showEditorLoadFailure(host, messagesFor(locale).playground, () => {
-      host.innerHTML = renderLeanMarkup(locale, 'full', messagesFor(locale).playground);
+    showEditorLoadFailure(host, coreMessagesFor(locale).playground, () => {
+      host.innerHTML = renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground);
       void mountPlayground(root, locale);
     });
     return;
@@ -188,11 +188,11 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     .querySelector<HTMLButtonElement>('[data-role="challenge-load"]')
     ?.addEventListener('click', () => {
       panel.setCode(playgroundStarter(challenge, locale), { focus: true });
-      if (statusEl) statusEl.textContent = messagesFor(locale).playground.challengeLoaded;
+      if (statusEl) statusEl.textContent = coreMessagesFor(locale).playground.challengeLoaded;
     });
   notice
     .querySelector<HTMLButtonElement>('[data-role="challenge-keep"]')
     ?.addEventListener('click', () => {
-      if (statusEl) statusEl.textContent = messagesFor(locale).playground.challengeNoticeKept;
+      if (statusEl) statusEl.textContent = coreMessagesFor(locale).playground.challengeNoticeKept;
     });
 };

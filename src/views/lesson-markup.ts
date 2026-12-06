@@ -1,8 +1,14 @@
 import type { LeanPanel, LspDiagnostic } from '../components/lean-panel';
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import { issueUrl } from '../feedback';
-import { lessonsFor, messagesFor, type Locale } from '../i18n';
-import type { LessonPage, LessonTrack } from '../i18n/types';
+import type { Locale } from '../i18n/core';
+import {
+  lessonMessagesFor,
+  lessonsFor,
+  type LessonMessages,
+  type LessonPage,
+  type LessonTrack,
+} from '../i18n/lessons';
 import { escapeHtml, renderInlineCode } from './html';
 import {
   extractStructuredGoalSteps,
@@ -93,7 +99,7 @@ export const resolveLiveLessonGoalPanelState = (
   diagnostics: readonly LspDiagnostic[],
   code: string,
   labels: Pick<
-    ReturnType<typeof messagesFor>['lesson'],
+    LessonMessages,
     'goalLive' | 'goalNoRemaining' | 'goalError' | 'goalOutput' | 'noOutput'
   >,
 ): LiveGoalPanelState => {
@@ -239,7 +245,7 @@ const renderBlocks = (
 };
 
 export const renderLesson = (locale: Locale, slug?: string): string => {
-  const t = messagesFor(locale).lesson;
+  const t = lessonMessagesFor(locale);
   const lessons = lessonsFor(locale);
   const { page, index } = pickLesson(lessons, slug);
   const prev = lessons[index - 1];
@@ -525,7 +531,7 @@ export const renderRunFailure = (
   output: HTMLElement,
   message: string,
   panel: LeanPanel | null,
-  t: ReturnType<typeof messagesFor>['lesson'],
+  t: LessonMessages,
   onRestarted: () => void,
 ) => {
   output.hidden = false;

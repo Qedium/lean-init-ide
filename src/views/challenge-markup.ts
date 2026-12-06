@@ -13,7 +13,8 @@ import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components
 import { draftKeyFor } from '../draft';
 import type { ChallengeMode } from '../exercise';
 import { issueUrl } from '../feedback';
-import { messagesFor, type Locale } from '../i18n';
+import { challengesMessagesFor } from '../i18n/challenges';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { renderNotFound } from '../page-meta';
 import { renderProgressBackup } from './challenge-progress-ui';
 import { escapeHtml } from './html';
@@ -57,7 +58,7 @@ export const SOLVED_CARD_CLASS = 'flex flex-col rounded-xl border border-ok/40 b
 export const DEFAULT_CARD_CLASS = 'flex flex-col rounded-xl border border-line bg-panel-soft p-4';
 
 const renderIntro = (locale: Locale, open = true): string => {
-  const t = messagesFor(locale).challenges.intro;
+  const t = challengesMessagesFor(locale).intro;
   const steps = t.steps
     .map(
       (step) => `
@@ -77,7 +78,7 @@ const renderIntro = (locale: Locale, open = true): string => {
 };
 
 const challengeCard = (locale: Locale, challenge: Challenge, index: number): string => {
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const style = SECTION_STYLE[challenge.mode];
   return `
     <article data-challenge-slug="${escapeHtml(challenge.slug)}" class="${DEFAULT_CARD_CLASS}">
@@ -97,7 +98,7 @@ const challengeCard = (locale: Locale, challenge: Challenge, index: number): str
 };
 
 export const renderChallenges = (locale: Locale): string => {
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const sections = MODE_ORDER.map((mode) => {
     const items = CHALLENGES.filter((challenge) => challenge.mode === mode);
     if (items.length === 0) return '';
@@ -180,11 +181,10 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
   const nextChallenge =
     index >= 0 && index + 1 < CHALLENGES.length ? CHALLENGES[index + 1] : undefined;
 
-  const messages = messagesFor(locale);
-  const t = messages.challenges;
+  const t = challengesMessagesFor(locale);
   const detail = t.detail;
   const panelMessages = {
-    ...messages.playground,
+    ...coreMessagesFor(locale).playground,
     title: t.editorTitle,
     hint: detail.starterNote,
   };

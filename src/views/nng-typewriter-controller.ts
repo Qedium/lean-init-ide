@@ -6,7 +6,8 @@ import { playArcadeSound } from '../challenge-fx';
 import type { InteractiveProofShell } from '../components/interactive-proof-shell';
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import type { gameLevelBySlug } from '../game-registry';
-import { messagesFor, type Locale } from '../i18n';
+import type { Locale } from '../i18n/core';
+import { nngMessagesFor } from '../i18n/nng';
 import type { NngTacticId } from '../nng-level-types';
 import { readNngRuntimeAck } from '../nng-progress';
 import {
@@ -55,7 +56,7 @@ export type NngTypewriterControllerOptions = {
 
 export const createNngTypewriterController = (options: NngTypewriterControllerOptions) => {
   const { root, locale, level, getShell, onCleared, onResetState, isSolved } = options;
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const header = extractTheoremHeader(level.starter[locale]);
   const byRole = <T extends HTMLElement>(role: string) =>
     root.querySelector<T>(`[data-role="${role}"]`);

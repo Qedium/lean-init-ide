@@ -4,8 +4,7 @@
  */
 import type { LeanRuntimeArch } from '../../device';
 import { isExerciseSolved, isExerciseStarter } from '../../exercise';
-import type { Locale } from '../../i18n';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages, Locale } from '../../i18n/core';
 import { explainDiagnostic } from '../../lean-diagnostic-hints';
 import {
   computeDiagnosticsLatencyMs,
@@ -35,7 +34,7 @@ export type DiagnosticsViewOptions = {
   readonly locale?: Locale;
   readonly starterCode: string;
   readonly lessonSlug?: string;
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly getCode: () => string;
   readonly setModelMarkers: (diagnostics: readonly LspDiagnostic[]) => void;
   readonly revealLocation: (lineNumber: number, column: number) => void;

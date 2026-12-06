@@ -14,7 +14,7 @@
  * 约束：所有代码只使用 Lean 4.36.0 `Init`，不得引入 Mathlib / Lake / Std。
  */
 import type { ChallengeMode } from './exercise';
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 
 export type LocalizedText = {
   zh: string;

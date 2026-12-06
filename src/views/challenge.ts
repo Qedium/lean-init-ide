@@ -13,7 +13,8 @@ import {
 } from '../components/interactive-proof-shell';
 import { renderLeanMarkup } from '../components/lean-markup';
 import { ghostButtonClass } from '../components/ui';
-import { messagesFor, type Locale } from '../i18n';
+import { challengesMessagesFor } from '../i18n/challenges';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { formatElapsedMs } from '../proof-tower';
 import {
   ACTIVE_VERDICT_CLASS,
@@ -49,7 +50,7 @@ const markChallengeOnboarded = (): void => {
 export const mountChallenges = (root: HTMLElement, locale: Locale): void => {
   mountProofTower(root, locale);
 
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const store = new ChallengeProgressStore();
   const slugs = CHALLENGES.map((challenge) => challenge.slug);
 
@@ -105,7 +106,7 @@ export const mountChallenge = async (
   const panelHost = root.querySelector<HTMLElement>('[data-role="challenge-panel"]');
   if (!challenge || !panelHost) return;
 
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const progressEl = root.querySelector<HTMLElement>('[data-role="goal-progress"]');
   const timerEl = root.querySelector<HTMLElement>('[data-role="challenge-timer"]');
   const sfx = bindSfxToggle(
@@ -142,7 +143,7 @@ export const mountChallenge = async (
   paintGoals('');
 
   const panelMessages = {
-    ...messagesFor(locale).playground,
+    ...coreMessagesFor(locale).playground,
     title: t.editorTitle,
     hint: t.detail.starterNote,
   };

@@ -15,7 +15,8 @@ import {
   solvedChallengeTiers,
   type ChallengeSpec,
 } from '../exercise';
-import { messagesFor, type Locale } from '../i18n';
+import { challengesMessagesFor } from '../i18n/challenges';
+import type { Locale } from '../i18n/core';
 import { computeChallengeRank, formatElapsedMs } from '../proof-tower';
 import { badgeLabel, formatRecordSummary } from './challenge-progress-ui';
 
@@ -39,7 +40,7 @@ export type ChallengeResultControllerOptions = {
 
 export const createChallengeResultController = (options: ChallengeResultControllerOptions) => {
   const { root, locale, challenge, startedAt, getCode, isSfxEnabled, onRefreshTimer } = options;
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const store = new ChallengeProgressStore();
   const spec = challengeSpec(challenge, locale);
   const solutionChars = analyzeProofStyle(challenge.solution[locale]).codeChars;
