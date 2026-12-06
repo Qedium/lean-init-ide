@@ -81,9 +81,9 @@ export const renderHome = (
     const ctaLabel = escapeHtml(`${t.courseCta}: ${lessonMsgs.tracks[track].title}`);
     return `
     <article class="rounded-2xl border border-line bg-panel p-6">
-      <h3 class="mt-0 mb-2 text-[17px] font-bold">${lessonMsgs.tracks[track].title}</h3>
-      <p class="mt-0 mb-3 text-sm text-muted">${lessonMsgs.tracks[track].lead}</p>
-      <p class="mt-0 mb-4 text-xs uppercase tracking-[0.08em] text-muted">${t.pathMeta(lessons.length)}</p>
+      <h3 class="mt-0 mb-2 text-[18px] font-bold">${lessonMsgs.tracks[track].title}</h3>
+      <p class="mt-0 mb-3 text-[15px] leading-relaxed text-muted">${lessonMsgs.tracks[track].lead}</p>
+      <p class="mt-0 mb-4 text-[13.5px] uppercase tracking-[0.08em] text-muted">${t.pathMeta(lessons.length)}</p>
       <a class="${buttonClass}" data-home-cta="${track}" href="/${locale}/learn/${href}" aria-label="${ctaLabel}">${t.courseCta}</a>
     </article>`;
   };
@@ -92,8 +92,8 @@ export const renderHome = (
     .map(
       (feature) => `
       <article class="rounded-[14px] border border-line bg-panel p-5">
-        <h3 class="mt-0 mb-2 text-[15px] font-bold">${feature.title}</h3>
-        <p class="m-0 text-sm text-muted">${feature.body}</p>
+        <h3 class="mt-0 mb-2 text-[16px] font-bold">${feature.title}</h3>
+        <p class="m-0 text-[15px] leading-relaxed text-muted">${feature.body}</p>
       </article>`,
     )
     .join('');
@@ -101,93 +101,95 @@ export const renderHome = (
   const demo = t.demo;
   const demoStep = demo.steps[0]!;
   const demoLabels = demo.steps.map((_, index) => demo.stepLabel(index + 1, demo.steps.length));
-  const demoSection = `
-    <section class="mt-[clamp(36px,5vw,56px)]">
+  const demoCard = `
       <div
-        class="rounded-2xl border border-accent bg-accent-soft p-6"
+        class="rounded-2xl border border-accent bg-accent-soft p-6 shadow-sm"
         data-role="home-demo"
         data-demo-step="0"
         data-demo-steps="${escapeHtml(JSON.stringify(demo.steps))}"
         data-demo-labels="${escapeHtml(JSON.stringify(demoLabels))}"
       >
         <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="m-0 text-[17px] font-bold">${demo.title}</h2>
-          <span data-role="demo-count" class="font-mono text-xs tabular-nums text-muted">${demo.stepLabel(1, demo.steps.length)}</span>
+          <h2 class="m-0 text-[18px] font-bold">${demo.title}</h2>
+          <span data-role="demo-count" class="font-mono text-[13.5px] tabular-nums text-muted">${demo.stepLabel(1, demo.steps.length)}</span>
         </div>
-        <p class="mt-2 mb-4 text-sm leading-relaxed text-muted">${demo.body}</p>
-        <pre data-role="demo-goal" class="m-0 overflow-auto rounded-lg border border-line bg-panel px-4 py-3 font-mono text-[13.5px] leading-[1.7] text-fg">${escapeHtml(demoStep.goal)}</pre>
-        <p data-role="demo-note" class="mt-2 mb-4 text-sm leading-relaxed text-muted">${escapeHtml(demoStep.note)}</p>
+        <p class="mt-2.5 mb-4 text-[15px] leading-relaxed text-muted">${demo.body}</p>
+        <pre data-role="demo-goal" class="m-0 overflow-auto rounded-lg border border-line bg-panel px-4 py-3.5 font-mono text-[15px] leading-[1.7] text-fg">${escapeHtml(demoStep.goal)}</pre>
+        <p data-role="demo-note" class="mt-3 mb-4 text-[15px] leading-relaxed text-muted">${escapeHtml(demoStep.note)}</p>
         <div class="flex flex-wrap gap-2">
           <button class="${buttonClass}" type="button" data-role="demo-next">${demo.next}</button>
-          <button class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line bg-panel px-3.5 text-sm text-muted hover:text-fg" type="button" data-role="demo-reset">${demo.reset}</button>
+          <button class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line bg-panel px-3.5 text-[14.5px] text-muted hover:text-fg" type="button" data-role="demo-reset">${demo.reset}</button>
         </div>
-      </div>
-    </section>`;
+      </div>`;
 
   return `
-    <section class="max-w-[760px]">
-      <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${t.eyebrow}</p>
-      <h1 class="mt-0 mb-4 text-[clamp(32px,5.4vw,52px)] tracking-[-0.02em]">${t.title}</h1>
-      <p class="mt-0 mb-3 max-w-[640px] text-[clamp(15px,1.6vw,18px)] text-muted">${t.lead}</p>
-      <p class="mt-0 mb-3 max-w-[640px] text-sm leading-relaxed text-muted">${t.heroNote}</p>
-      <p data-role="seo-facts" class="mt-0 mb-6.5 max-w-[640px] text-xs leading-relaxed text-muted">
-        ${escapeHtml(t.facts(LESSON_CATALOG.length))}
-        <a class="inline-flex min-h-7 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
-      </p>
-      <div class="flex flex-wrap gap-3">
-        <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-game" href="/${locale}/game">
-          <span>${escapeHtml(t.ctaArcade)}</span>
-          <span class="text-[11px] font-normal opacity-85">${escapeHtml(t.ctaArcadeSub)}</span>
-        </a>
-        <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 border-accent/45 bg-accent-soft py-2.5 leading-tight text-fg hover:border-accent" data-home-cta="primary" href="/${locale}/learn/${target}">
-          <span data-home-cta-label>${escapeHtml(cta)}</span>
-          <span class="text-[11px] font-normal text-muted">${escapeHtml(t.ctaPrimarySub)}</span>
-        </a>
-        <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" href="/${locale}/playground">
-          <span>${escapeHtml(t.ctaSecondary)}</span>
-          <span class="text-[11px] font-normal text-muted">${escapeHtml(t.ctaSecondarySub)}</span>
-        </a>
+    <section
+      data-role="home-hero"
+      class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(380px,0.88fr)] lg:items-center lg:gap-10"
+    >
+      <div class="min-w-0">
+        <p class="mt-0 mb-2.5 text-[13.5px] uppercase tracking-[0.12em] text-accent">${t.eyebrow}</p>
+        <h1 class="mt-0 mb-4 text-[clamp(32px,4.2vw,52px)] tracking-[-0.02em]">${t.title}</h1>
+        <p class="mt-0 mb-3.5 max-w-[700px] text-[clamp(16px,1.5vw,19px)] leading-relaxed text-muted">${t.lead}</p>
+        <p class="mt-0 mb-3.5 max-w-[700px] text-[15px] leading-relaxed text-muted">${t.heroNote}</p>
+        <p data-role="seo-facts" class="mt-0 mb-6 max-w-[700px] text-[13.5px] leading-relaxed text-muted">
+          ${escapeHtml(t.facts(LESSON_CATALOG.length))}
+          <a class="inline-flex min-h-7 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-game" href="/${locale}/game">
+            <span>${escapeHtml(t.ctaArcade)}</span>
+            <span class="text-xs font-normal opacity-85">${escapeHtml(t.ctaArcadeSub)}</span>
+          </a>
+          <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 border-accent/45 bg-accent-soft py-2.5 leading-tight text-fg hover:border-accent" data-home-cta="primary" href="/${locale}/learn/${target}">
+            <span data-home-cta-label>${escapeHtml(cta)}</span>
+            <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaPrimarySub)}</span>
+          </a>
+          <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" href="/${locale}/playground">
+            <span>${escapeHtml(t.ctaSecondary)}</span>
+            <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaSecondarySub)}</span>
+          </a>
+        </div>
       </div>
+      <div class="min-w-0">${demoCard}</div>
     </section>
 
-    ${demoSection}
-
-    <section class="mt-[clamp(40px,6vw,72px)]">
-      <h2 class="mt-0 mb-4.5 text-sm uppercase tracking-[0.08em] text-muted">${t.pathsTitle}</h2>
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">
+    <section class="mt-[clamp(40px,5vw,64px)]">
+      <h2 class="mt-0 mb-4.5 text-[14px] uppercase tracking-[0.08em] text-muted">${t.pathsTitle}</h2>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
         ${pathCard('intro', introLessons, introTarget)}
         ${mathTarget ? pathCard('math', mathLessons, mathTarget) : ''}
         ${engTarget ? pathCard('eng', engLessons, engTarget) : ''}
       </div>
     </section>
 
-    <section class="mt-[clamp(40px,6vw,72px)]">
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">
+    <section class="mt-[clamp(40px,5vw,64px)]">
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
         <article class="rounded-2xl border border-accent/45 bg-panel p-6">
-          <h2 class="mt-0 mb-2.5 text-[17px] font-bold">${escapeHtml(t.gameTitle)}</h2>
-          <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.gameBody)}</p>
+          <h2 class="mt-0 mb-2.5 text-[18px] font-bold">${escapeHtml(t.gameTitle)}</h2>
+          <p class="mt-0 mb-4 text-[15px] leading-relaxed text-muted">${escapeHtml(t.gameBody)}</p>
           <a class="${buttonClass}" data-home-cta="game" href="/${locale}/game">${escapeHtml(t.gameCta)}</a>
         </article>
         <article class="rounded-2xl border border-line bg-panel p-6">
-          <h2 class="mt-0 mb-2.5 text-[17px] font-bold">${escapeHtml(t.challengesTitle)}</h2>
-          <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.challengesBody)}</p>
+          <h2 class="mt-0 mb-2.5 text-[18px] font-bold">${escapeHtml(t.challengesTitle)}</h2>
+          <p class="mt-0 mb-4 text-[15px] leading-relaxed text-muted">${escapeHtml(t.challengesBody)}</p>
           <a class="${ghostButtonLgClass}" data-home-cta="challenges" href="/${locale}/challenges">${escapeHtml(t.challengesCta)}</a>
         </article>
       </div>
     </section>
 
-    <section class="mt-[clamp(40px,6vw,72px)]">
+    <section class="mt-[clamp(40px,5vw,64px)]">
       <div class="mb-4.5 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="m-0 text-sm uppercase tracking-[0.08em] text-muted">${t.featuresTitle}</h2>
-        <p class="m-0 font-mono text-xs text-muted">${escapeHtml(t.featuresLead)}</p>
+        <h2 class="m-0 text-[14px] uppercase tracking-[0.08em] text-muted">${t.featuresTitle}</h2>
+        <p class="m-0 font-mono text-[13.5px] text-muted">${escapeHtml(t.featuresLead)}</p>
       </div>
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3.5">${features}</div>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4">${features}</div>
     </section>
 
-    <section class="mt-[clamp(40px,6vw,72px)]">
+    <section class="mt-[clamp(40px,5vw,64px)]">
       <article class="rounded-2xl border border-line bg-panel p-6">
-        <h2 class="mt-0 mb-2.5 text-[17px] font-bold">${t.limitsTitle}</h2>
-        <p class="mt-0 mb-4 text-sm text-muted last:mb-0">${t.limitsBody}</p>
+        <h2 class="mt-0 mb-2.5 text-[18px] font-bold">${t.limitsTitle}</h2>
+        <p class="mt-0 mb-4 text-[15px] leading-relaxed text-muted last:mb-0">${t.limitsBody}</p>
       </article>
     </section>
   `;

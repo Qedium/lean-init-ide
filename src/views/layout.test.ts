@@ -103,12 +103,14 @@ describe('页面骨架渲染', () => {
     expect(document.body.querySelectorAll('img')).toHaveLength(0);
   });
 
-  it('playground 页面让主区域撑满宽度', () => {
+  it('playground 页面让主区域撑满宽度，其余内容页使用 1600px 宽屏自适应容器', () => {
     const playground = renderLayout('zh', 'playground', '');
     const home = renderLayout('zh', 'home', '');
 
     expect(playground).toContain('max-w-none');
     expect(home).not.toContain('max-w-none');
+    expect(home).toContain('max-w-[1600px]');
+    expect(home).not.toContain('max-w-[1160px]');
   });
 
   it('内容被原样注入主区域', () => {

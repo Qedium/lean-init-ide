@@ -255,18 +255,18 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
 
       <p data-role="runtime-notice" class="mt-4 mb-0 max-w-[760px] rounded-xl border border-line bg-panel px-3.5 py-2 text-xs leading-relaxed text-muted">${escapeHtml(detail.runtimeNotice)}</p>
 
-      <aside data-role="challenge-onboarding" class="mt-3 max-w-[760px] rounded-xl border border-accent/40 bg-accent-soft p-3.5" hidden>
+      <aside data-role="challenge-onboarding" class="mt-3 max-w-[960px] rounded-xl border border-accent/40 bg-accent-soft p-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="m-0 text-xs font-bold text-accent">${escapeHtml(detail.onboardingTitle)}</p>
+          <p class="m-0 text-[13.5px] font-bold text-accent">${escapeHtml(detail.onboardingTitle)}</p>
           <button type="button" data-role="dismiss-onboarding" class="${toolbarButtonClass}">${escapeHtml(detail.onboardingDismiss)}</button>
         </div>
-        <ol class="m-0 mt-2.5 grid list-none grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2 p-0">
+        <ol class="m-0 mt-2.5 grid list-none grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2.5 p-0">
           ${detail.onboardingSteps
             .map(
               (step) => `
               <li class="rounded-lg border border-line bg-panel px-3 py-2">
-                <p class="m-0 text-xs font-[650] text-fg">${escapeHtml(step.title)}</p>
-                <p class="mt-1 mb-0 text-[11.5px] leading-relaxed text-muted">${escapeHtml(step.text)}</p>
+                <p class="m-0 text-[13.5px] font-[650] text-fg">${escapeHtml(step.title)}</p>
+                <p class="mt-1 mb-0 text-[13px] leading-relaxed text-muted">${escapeHtml(step.text)}</p>
               </li>`,
             )
             .join('')}

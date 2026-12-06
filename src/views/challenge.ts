@@ -115,6 +115,21 @@ export const mountChallenge = async (
     { playClickOnEnable: true, setAriaPressed: true },
   );
 
+  const onboardingEl = root.querySelector<HTMLElement>('[data-role="challenge-onboarding"]');
+  if (onboardingEl) {
+    if (isChallengeOnboarded()) {
+      onboardingEl.hidden = true;
+    } else {
+      onboardingEl.hidden = false;
+      onboardingEl
+        .querySelector<HTMLButtonElement>('[data-role="dismiss-onboarding"]')
+        ?.addEventListener('click', () => {
+          markChallengeOnboarded();
+          onboardingEl.hidden = true;
+        });
+    }
+  }
+
   const startedAt = Date.now();
   const refreshTimer = () => {
     if (timerEl) {
@@ -173,17 +188,6 @@ export const mountChallenge = async (
 
   const panel = await shell.mount();
   if (!panel) return;
-
-  const onboardingEl = root.querySelector<HTMLElement>('[data-role="challenge-onboarding"]');
-  if (onboardingEl && !isChallengeOnboarded()) {
-    onboardingEl.hidden = false;
-    onboardingEl
-      .querySelector<HTMLButtonElement>('[data-role="dismiss-onboarding"]')
-      ?.addEventListener('click', () => {
-        markChallengeOnboarded();
-        onboardingEl.hidden = true;
-      });
-  }
 
   resultController = createChallengeResultController({
     root,

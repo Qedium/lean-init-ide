@@ -18,17 +18,17 @@ import {
 
 const codeBlockOpen = 'overflow-hidden rounded-xl border border-line bg-panel-soft';
 const codeBlockHead =
-  'flex items-center justify-between gap-3 border-b border-line py-1.5 pl-3.5 pr-2 text-xs uppercase tracking-[0.06em] text-muted';
+  'flex items-center justify-between gap-3 border-b border-line py-1.5 pl-3.5 pr-2 text-[13px] uppercase tracking-[0.06em] text-muted';
 
 const tocLink = (active: boolean) =>
   active
-    ? 'flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 items-center rounded-lg bg-accent-soft px-2.5 py-2 text-[13px] leading-snug text-fg no-underline'
-    : 'flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 items-center rounded-lg px-2.5 py-2 text-[13px] leading-snug text-muted no-underline hover:bg-panel-soft hover:text-fg';
+    ? 'flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 items-center rounded-lg bg-accent-soft px-3 py-2 text-[14px] leading-snug text-fg no-underline'
+    : 'flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 items-center rounded-lg px-3 py-2 text-[14px] leading-snug text-muted no-underline hover:bg-panel-soft hover:text-fg';
 
 const noteClass = (tone: 'info' | 'warn' | undefined) =>
   tone === 'warn'
-    ? 'my-5 rounded-lg border border-warn/45 bg-warn/10 px-4 py-3 text-[13.5px] leading-relaxed text-fg'
-    : 'my-5 rounded-lg border border-line bg-panel-soft px-4 py-3 text-[13.5px] leading-relaxed text-muted';
+    ? 'my-5 rounded-lg border border-warn/45 bg-warn/10 px-4 py-3 text-[14.5px] leading-relaxed text-fg'
+    : 'my-5 rounded-lg border border-line bg-panel-soft px-4 py-3 text-[14.5px] leading-relaxed text-muted';
 
 /** 定位当前课时；slug 无效时回退到第一节，避免出现空白页。 */
 export const pickLesson = (
@@ -146,7 +146,7 @@ export const codeLineClass = (linked: boolean, active: boolean): string => {
 
 export const goalTextBoxClass = (tone?: LiveGoalPanelTone): string => {
   const base =
-    'm-0 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-lg border px-3 py-2.5 font-mono text-[12.5px] leading-[1.65]';
+    'm-0 max-h-[280px] overflow-auto whitespace-pre-wrap break-words rounded-lg border px-3.5 py-2.5 font-mono text-[14.5px] leading-[1.65]';
   if (tone === 'ok') return `${base} border-ok/45 bg-ok/10 text-fg`;
   if (tone === 'error') return `${base} border-err/45 bg-err/10 text-err`;
   if (tone === 'live') return `${base} border-accent/40 bg-panel-soft text-fg`;
@@ -154,7 +154,7 @@ export const goalTextBoxClass = (tone?: LiveGoalPanelTone): string => {
 };
 
 export const goalBadgeClass = (tone?: LiveGoalPanelTone): string => {
-  const base = 'font-mono text-xs tabular-nums';
+  const base = 'font-mono text-[13px] tabular-nums';
   if (tone === 'ok') return `${base} text-ok`;
   if (tone === 'error') return `${base} text-err`;
   if (tone === 'info') return `${base} text-muted`;
@@ -182,22 +182,22 @@ const renderBlocks = (
   const html = page.blocks
     .map((block) => {
       if (block.kind === 'p') {
-        return `<p class="mt-0 mb-4 text-[15px] leading-[1.75] text-fg">${renderInlineCode(block.text)}</p>`;
+        return `<p class="mt-0 mb-4 text-[16px] leading-[1.8] text-fg">${renderInlineCode(block.text)}</p>`;
       }
 
       if (block.kind === 'goal') {
         return `
-          <div class="my-5 rounded-xl border border-line bg-panel-soft px-4 py-3">
-            <p class="m-0 mb-2 text-xs font-[650] uppercase tracking-[0.08em] text-muted">${escapeHtml(goalLabel)}</p>
-            <pre class="m-0 overflow-auto whitespace-pre-wrap font-mono text-[12.5px] leading-[1.7] text-fg"><code>${escapeHtml(block.text)}</code></pre>
+          <div class="my-5 rounded-xl border border-line bg-panel-soft px-4 py-3.5">
+            <p class="m-0 mb-2 text-[13px] font-[650] uppercase tracking-[0.08em] text-muted">${escapeHtml(goalLabel)}</p>
+            <pre class="m-0 overflow-auto whitespace-pre-wrap font-mono text-[14.5px] leading-[1.7] text-fg"><code>${escapeHtml(block.text)}</code></pre>
           </div>`;
       }
 
       if (block.kind === 'details') {
         return `
           <details class="my-4 rounded-lg border border-line bg-panel-soft px-4 py-3">
-            <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-[13px] font-semibold text-fg">${renderInlineCode(block.summary)}</summary>
-            <p class="mb-0 mt-2 text-[13.5px] leading-relaxed text-muted">${renderInlineCode(block.text)}</p>
+            <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-[14.5px] font-semibold text-fg">${renderInlineCode(block.summary)}</summary>
+            <p class="mb-0 mt-2 text-[14.5px] leading-relaxed text-muted">${renderInlineCode(block.text)}</p>
           </details>`;
       }
 
@@ -231,11 +231,11 @@ const renderBlocks = (
             <span>Lean 4</span>
             <button class="${ghostButtonClass}" type="button" data-run-index="${index}">${escapeHtml(runLabel)}</button>
           </div>
-          <pre class="m-0 overflow-auto py-3.5 font-mono text-[13.5px] leading-[1.65]"><code class="block">${linesHtml}</code></pre>
+          <pre class="m-0 overflow-auto py-3.5 font-mono text-[14.5px] leading-[1.7]"><code class="block">${linesHtml}</code></pre>
           <div
             data-output="${index}"
             hidden
-            class="border-t border-line bg-panel px-4 py-2.5 font-mono text-[12.5px] leading-[1.6] empty:hidden"
+            class="border-t border-line bg-panel px-4 py-2.5 font-mono text-[13.5px] leading-[1.6] empty:hidden"
           ></div>
         </div>`;
     })
@@ -386,17 +386,17 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
         data-goal-step="0"
         class="sticky top-[84px] overflow-hidden rounded-xl border border-line bg-panel max-[1040px]:static"
       >
-        <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-[11px]">
-          <h2 class="m-0 text-xs font-[650] uppercase tracking-[0.07em] text-muted">${escapeHtml(t.goalPanelTitle)}</h2>
+        <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+          <h2 class="m-0 text-[13.5px] font-[650] uppercase tracking-[0.07em] text-muted">${escapeHtml(t.goalPanelTitle)}</h2>
           <span data-role="lesson-goal-badge" class="${goalBadgeClass()}">${
             goalSteps.length > 0 ? escapeHtml(t.goalStepLabel(1, goalSteps.length)) : ''
           }</span>
         </div>
-        <div class="p-3.5">
+        <div class="p-4">
           <p
             data-role="lesson-goal-step-label"
             ${initialLocation ? '' : 'hidden'}
-            class="mt-0 mb-2 font-mono text-[11px] text-muted"
+            class="mt-0 mb-2 font-mono text-[13px] text-muted"
           >${escapeHtml(initialLocation)}</p>
           <pre
             data-role="lesson-goal-text"
@@ -405,46 +405,46 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
           <p
             data-role="lesson-goal-note"
             ${firstStep?.note ? '' : 'hidden'}
-            class="mt-2.5 mb-0 rounded-lg border border-line bg-panel-soft px-3 py-2 text-xs leading-relaxed text-muted"
+            class="mt-2.5 mb-0 rounded-lg border border-line bg-panel-soft px-3 py-2 text-[13.5px] leading-relaxed text-muted"
           >${escapeHtml(firstStep?.note ?? '')}</p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
             ${
               goalSteps.length > 1
-                ? `<button type="button" data-role="lesson-goal-prev" class="${ghostButtonClass} px-2.5 py-1 text-xs" disabled>${escapeHtml(t.goalPrev)}</button>
-                   <button type="button" data-role="lesson-goal-next" class="${ghostButtonClass} px-2.5 py-1 text-xs">${escapeHtml(t.goalNext)}</button>`
+                ? `<button type="button" data-role="lesson-goal-prev" class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]" disabled>${escapeHtml(t.goalPrev)}</button>
+                   <button type="button" data-role="lesson-goal-next" class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]">${escapeHtml(t.goalNext)}</button>`
                 : ''
             }
-            <button type="button" data-role="lesson-goal-reset" hidden class="${ghostButtonClass} px-2.5 py-1 text-xs">${escapeHtml(t.goalBackToSteps)}</button>
+            <button type="button" data-role="lesson-goal-reset" hidden class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]">${escapeHtml(t.goalBackToSteps)}</button>
           </div>
           ${
             hasLinkedLines
-              ? `<p data-role="lesson-goal-hint" class="mt-2.5 mb-0 text-[11.5px] leading-relaxed text-muted">${escapeHtml(t.goalClickHint)}</p>`
+              ? `<p data-role="lesson-goal-hint" class="mt-2.5 mb-0 text-[13.5px] leading-relaxed text-muted">${escapeHtml(t.goalClickHint)}</p>`
               : ''
           }
           ${
             page.exercise
-              ? `<a class="mt-3 inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full items-center justify-center rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs font-[650] text-accent no-underline transition hover:bg-accent hover:text-accent-contrast" href="/${locale}/playground?lesson=${page.slug}">${escapeHtml(t.goalOpenPlayground)} →</a>`
+              ? `<a class="mt-3 inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full items-center justify-center rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-[14px] font-[650] text-accent no-underline transition hover:bg-accent hover:text-accent-contrast" href="/${locale}/playground?lesson=${page.slug}">${escapeHtml(t.goalOpenPlayground)} →</a>`
               : ''
           }
         </div>
       </aside>`;
 
   return `
-    <div data-role="lesson-grid" class="grid grid-cols-[180px_minmax(0,1fr)_280px] items-start gap-6 max-[1040px]:grid-cols-1">
+    <div data-role="lesson-grid" class="grid grid-cols-[220px_minmax(0,1fr)_340px] items-start gap-8 xl:grid-cols-[240px_minmax(0,1fr)_380px] max-[1040px]:grid-cols-1">
       <nav data-embed-hide class="sticky top-[84px] max-h-[calc(100vh-100px)] overflow-auto max-[1040px]:hidden" aria-label="${escapeHtml(t.tocTitle)}">
-        <div class="mb-2 flex items-baseline justify-between gap-2 px-2.5">
-          <p class="m-0 text-xs uppercase tracking-[0.08em] text-muted">${escapeHtml(t.tocTitle)}</p>
-          <span data-role="toc-progress" class="font-mono text-xs tabular-nums text-muted"></span>
+        <div class="mb-2 flex items-baseline justify-between gap-2 px-3">
+          <p class="m-0 text-[13.5px] uppercase tracking-[0.08em] text-muted">${escapeHtml(t.tocTitle)}</p>
+          <span data-role="toc-progress" class="font-mono text-[13.5px] tabular-nums text-muted"></span>
         </div>
         <ol class="m-0 list-none space-y-0.5 p-0">${toc}</ol>
       </nav>
 
-      <article class="min-w-0 max-w-[820px]">
+      <article class="min-w-0 max-w-[920px]">
         ${mobileToc}
         <header>
-          <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${escapeHtml(t.tracks[trackOf(page)].title)}</p>
-          <h1 class="mt-0 mb-3 text-[clamp(28px,4.2vw,40px)] tracking-[-0.015em]">${renderInlineCode(page.title)}</h1>
-          <p class="mt-0 mb-4 text-base leading-relaxed text-muted">${renderInlineCode(page.lead)}</p>
+          <p class="mt-0 mb-2 text-[13.5px] uppercase tracking-[0.12em] text-accent">${escapeHtml(t.tracks[trackOf(page)].title)}</p>
+          <h1 class="mt-0 mb-3 text-[clamp(28px,3.8vw,42px)] tracking-[-0.015em]">${renderInlineCode(page.title)}</h1>
+          <p class="mt-0 mb-4 text-[17px] leading-relaxed text-muted">${renderInlineCode(page.lead)}</p>
           ${
             page.prerequisites?.length
               ? `<div data-role="lesson-prerequisites" class="mb-7 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel-soft px-3.5 py-2 text-xs">

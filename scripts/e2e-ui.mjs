@@ -387,11 +387,27 @@ const main = async () => {
 
     await ssgPage.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
     await ssgPage.waitForSelector('h1');
-    const root = await ssgPage.evaluate(() => ({
-      path: globalThis.location.pathname,
-      lang: globalThis.document.documentElement.lang,
-      canonical: globalThis.document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
-    }));
+    const root = await ssgPage.evaluate(() => {
+      const h1Rect = globalThis.document.querySelector('h1')?.getBoundingClientRect();
+      const demoRect = globalThis.document
+        .querySelector('[data-role="home-demo"]')
+        ?.getBoundingClientRect();
+      const mainRect = globalThis.document.querySelector('main')?.getBoundingClientRect();
+      const bodyFontSize = Number.parseFloat(
+        globalThis.getComputedStyle(globalThis.document.body).fontSize,
+      );
+      return {
+        path: globalThis.location.pathname,
+        lang: globalThis.document.documentElement.lang,
+        canonical: globalThis.document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+        vh: globalThis.window.innerHeight,
+        mainWidth: mainRect ? mainRect.width : 0,
+        bodyFontSize,
+        h1Left: h1Rect ? h1Rect.left : 0,
+        demoLeft: demoRect ? demoRect.left : 0,
+        demoBottom: demoRect ? demoRect.bottom : 0,
+      };
+    });
     if (root.path !== '/') {
       throw new Error(`根路径不应被改写，实际路径为 ${root.path}`);
     }
@@ -403,8 +419,21 @@ const main = async () => {
         `根路径 canonical 期望 https://criticalthinking.de5.net/，实际为 "${root.canonical}"`,
       );
     }
+    if (root.mainWidth <= 1200) {
+      throw new Error(`桌面宽屏主容器过窄: mainWidth=${root.mainWidth}px (期望 > 1200px)`);
+    }
+    if (root.bodyFontSize < 15) {
+      throw new Error(`全局基准字号偏小: bodyFontSize=${root.bodyFontSize}px (期望 >= 15px)`);
+    }
+    if (root.demoLeft <= root.h1Left + 200 || root.demoBottom > root.vh) {
+      throw new Error(
+        `首页宽屏 Split Hero 异常（演示卡应并排在右侧且落在首屏内）: ${JSON.stringify(root)}`,
+      );
+    }
     await ssgContext.close();
-    console.log(`[${stamp()}] SSG 标记 / 根路径规范入口 / CLS 校验通过`);
+    console.log(
+      `[${stamp()}] SSG 标记 / 根路径规范入口 / CLS / 宽屏 Split Hero 校验通过 (main=${Math.round(root.mainWidth)}px, body=${root.bodyFontSize}px, demoBottom=${Math.round(root.demoBottom)}px/${root.vh}px)`,
+    );
 
     // NNG 三栏桌面布局回归门禁：在 zero_mul（multiplication-2）展开 induction 说明书后，
     // 中间输入框必须紧贴当前目标正下方且留在首屏视口内，绝不被右侧栏撑到底部。

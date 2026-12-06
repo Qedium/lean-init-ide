@@ -145,9 +145,9 @@ const renderGameSections = (locale: Locale): string => {
             g.worldProgress(0, levels),
           )}</span>
         </div>
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)]">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
           <aside class="min-w-0">
-            <p class="mt-0 mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.multiGame.worldDirectoryTitle)}</p>
+            <p class="mt-0 mb-2 text-[13px] font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.multiGame.worldDirectoryTitle)}</p>
             <div role="tablist" class="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">${sidebarItems}</div>
           </aside>
           <div class="min-w-0">${worldPanels}</div>
