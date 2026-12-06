@@ -93,6 +93,7 @@ const E2E_HARNESS = '.github/actions/e2e-prepare/action.yml';
 const isRuntimeFile = (file) =>
   RUNTIME_EXACT.has(file) ||
   file.startsWith('scripts/e2e/') ||
+  file.startsWith('scripts/patch-lsp/') ||
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
   /^src\/lsp-/.test(file);
 
@@ -156,6 +157,7 @@ const isDeployableFile = (file) => {
     file.startsWith('scripts/assets/') ||
     file === 'scripts/fetch-assets.mjs' ||
     file === 'scripts/patch-lsp.mjs' ||
+    file.startsWith('scripts/patch-lsp/') ||
     file === 'scripts/generate-lsp-patch.mjs' ||
     (file.startsWith('scripts/') && !isNonDeployScript(file) && !SHIPPED_EXACT.has(file))
   );
