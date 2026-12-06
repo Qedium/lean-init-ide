@@ -876,4 +876,19 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
       'Imperial College',
     );
   });
+
+  it('NNG 三栏舞台在桌面端顶部对齐、侧栏独立视口滚动，且输入框紧贴当前目标（无 mt-auto 被撑底）', () => {
+    document.body.innerHTML = renderGameLevel('zh', 'multiplication-2');
+    const grid = document.body.querySelector<HTMLElement>('[data-role="nng-stage-grid"]')!;
+    const center = document.body.querySelector<HTMLElement>('[data-role="nng-center-pane"]')!;
+    const rightPane = document.body.querySelector<HTMLElement>('[data-role="nng-right-pane"]')!;
+    const panel = document.body.querySelector<HTMLElement>('[data-role="nng-typewriter-panel"]')!;
+    const form = document.body.querySelector<HTMLFormElement>('[data-role="nng-step-form"]')!;
+
+    expect(grid.className).toContain('lg:items-start');
+    expect(center.className).toContain('lg:sticky');
+    expect(rightPane.className).toContain('lg:overflow-y-auto');
+    expect(panel.className).not.toContain('flex-1');
+    expect(form.className).not.toContain('mt-auto');
+  });
 });
