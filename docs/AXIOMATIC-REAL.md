@@ -1,15 +1,15 @@
 # 公理化实数教学模块（Axiomatic ℝ）
 
 **何时读我**：想在 wasm32 默认运行时里零额外下载地讲「完备有序域、绝对值、上确界、ε-δ 极限」，或想确认教学版 `ℝ` 与 Mathlib 真实数构造边界时阅读。
-**单一事实来源**：模块源码见 `lean/AxiomaticReal.lean`；运行时体积与 wasm64 Mathlib 子集见 [MATHLIB-SUBSET](MATHLIB-SUBSET.md)。
+**单一事实来源**：模块源码见 `lean/AxiomaticReal.lean`；运行时体积与 wasm64 Mathlib 4 闭包开销见 [MATHLIB-SUBSET](MATHLIB-SUBSET.md)。
 **维护边界**：本模块只依赖 Lean 4.36.0 `Init`，不进入站点前端构建，也不是 Mathlib 替代品；编译 `.olean` 与资产发布属于 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
 
 简体中文 | [English](AXIOMATIC-REAL.en.md)
 
 ## 为什么需要它
 
-`Mathlib.Data.Real.Basic` 用有理数柯西序列构造 `ℝ`，传递依赖极重。当前 wasm64 的
-Mathlib 教学子集约 189 个 `.olean`，连同 Std 依赖合计约 **1.90 GiB 内存 / 368 MiB 下载**；
+`Mathlib.Data.Real.Basic` 用有理数柯西序列构造 `ℝ`，传递依赖极重：在实验性 wasm64 的全量
+Mathlib 4（`mathlib-full`）按需加载下，仅 `Mathlib.Data.Real.Basic` 的传递闭包就包含 **814 个模块 / 618 MiB 解压（约 418 MiB 压缩分片）**，且需先挂载约 335 MiB 的 `Std` 包；
 而中学与大一高数真正需要的只是「`ℝ` 是完备有序域」这一层公理。
 
 教学版把构造细节整体抽象掉，只保留：
@@ -66,7 +66,7 @@ example (c a : ℝ) : TendsTo (fun _ => c) a c := tendsTo_const c a
 | 完备有序域公理 | ✅ 直接公理化 | ✅ 从柯西序列证明 |
 | 构造细节（柯西序列、商、截断） | ❌ 刻意省略 | ✅ |
 | `simp` / 三角不等式 / ε-δ 模板 | ✅ 教学所需最小集 | ✅ 完整分析库 |
-| 额外下载 | 0（只依赖 `Init`） | wasm64 下约 368 MiB |
+| 额外下载 | 0（只依赖 `Init`） | wasm64 下约 418 MiB 分片（另需约 335 MiB `Std`） |
 | 适用场景 | 中学 / 大一高数、极限入门 | 完整数学形式化 |
 
 教学版里的 `axiom` 是**教学假设**，不是从更小公理集推导出的定理；它适合讲清

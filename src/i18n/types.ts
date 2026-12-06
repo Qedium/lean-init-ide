@@ -604,7 +604,7 @@ export type Messages = {
     errorsTitle: string;
     errorsLead: string;
     errors: Array<{ error: string; cause: string; fix: string }>;
-    /** 实验性 wasm64 的 Mathlib 教学子集支持范围：只做摘要，完整清单见仓库文档。 */
+    /** 实验性 wasm64 的全量 Mathlib 4 按需支持范围摘要，完整闭包开销见仓库文档。 */
     mathlib: {
       title: string;
       lead: string;

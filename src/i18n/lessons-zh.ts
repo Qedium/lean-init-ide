@@ -55,7 +55,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '本站默认带 Init，另外可以按需加载 Std 与 Batteries；没有 Lean / Lake / Mathlib。后面的课都在这个范围内。',
+        text: '默认运行时（wasm32）内置 Init，工程课按需加载 Std 与 Batteries，全部课程都在这个范围内；编辑器里的实验性 wasm64 运行时额外支持全量 Mathlib 4（10,035 模块）按需分片加载。',
       },
       {
         kind: 'p',
@@ -1366,7 +1366,7 @@ export const lessonsZh: LessonPage[] = [
     blocks: [
       {
         kind: 'p',
-        text: '本站像一台预装好基础库的浏览器 IDE：打开就能写，但只带 Init，外加可选的 Std 和 Batteries。等你需要集合、数论、代数、分析时，就该把代码搬到本地 Mathlib 项目。',
+        text: '本站默认（wasm32）预装了轻量的 Init，外加可选的 Std 与 Batteries；如果你在编辑器切到实验性 wasm64，还可以按具体模块 `import` 按需加载全量 Mathlib 4（10,035 模块）。当项目成长为多文件 Lake 工程或需要一次全量导入时，就该把代码搬到本地工具链。',
       },
       {
         kind: 'p',
@@ -1394,7 +1394,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：在本站写 `#check Nat.Prime`，看它是否存在；再到本地 Mathlib 项目里跑同一行，体会「标准库边界」到底在哪。',
+        text: '动手跑一次：默认 `wasm32` 下 `#check Nat.Prime` 会提示未定义；在完整编辑器里切到实验性 `wasm64` 并启用 Mathlib 后 `import Mathlib.Data.Nat.Prime.Basic` 即可在线按需加载体验，再对比本地 Lake 项目的工作流。',
         tone: 'warn',
       },
       {

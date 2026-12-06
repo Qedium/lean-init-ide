@@ -394,7 +394,9 @@ describe('createExtensionController', () => {
     await controller.drainExtensionSelections();
     expect(controller.getSelectedArch()).toBe('wasm64');
     expect(onArchChanged).toHaveBeenCalledWith('wasm64');
-    expect(controller.getActiveExtensions()).toEqual(expect.arrayContaining(['std', 'mathlib']));
+    expect(controller.getActiveExtensions()).toEqual(
+      expect.arrayContaining(['std', 'mathlib-full']),
+    );
     expect(onExtensionsChanged).toHaveBeenCalled();
     expect(row.hidden).toBe(true);
 
@@ -407,7 +409,9 @@ describe('createExtensionController', () => {
     controller.enableFromQuickFix('mathlib');
     await controller.drainExtensionSelections();
     expect(controller.getSelectedArch()).toBe('wasm64');
-    expect(controller.getActiveExtensions()).toEqual(expect.arrayContaining(['std', 'mathlib']));
+    expect(controller.getActiveExtensions()).toEqual(
+      expect.arrayContaining(['std', 'mathlib-full']),
+    );
     controller.dispose();
   });
 });

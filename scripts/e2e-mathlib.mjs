@@ -109,9 +109,15 @@ const main = async () => {
     const page = await context.newPage();
     const pageErrors = [];
     const mathlibNetworkRequests = [];
+    const mathlibPackChunksFetched = new Set();
+    let depIndexFetched = false;
     page.on('pageerror', (error) => pageErrors.push(error.message));
     page.on('request', (request) => {
-      if (/mathlib/i.test(request.url())) mathlibNetworkRequests.push(request.url());
+      const url = request.url();
+      if (/mathlib/i.test(url)) mathlibNetworkRequests.push(url);
+      if (url.includes('mathlib-ondemand-index.json.zst')) depIndexFetched = true;
+      const chunkMatch = /(lean-mathlib-full-64-\d+\.pack\.zst\.bin)/.exec(url);
+      if (chunkMatch) mathlibPackChunksFetched.add(chunkMatch[1]);
     });
 
     await ensureServiceWorkerReady(page);
@@ -237,6 +243,17 @@ const main = async () => {
       );
     }
 
+    if (loadedExtensionIds.includes('mathlib-full')) {
+      if (!depIndexFetched) {
+        throw new Error('启用 mathlib-full 但未请求 mathlib-ondemand-index.json.zst');
+      }
+      if (mathlibPackChunksFetched.size === 0 || mathlibPackChunksFetched.size > 30) {
+        throw new Error(
+          `mathlib-full 按需分片数异常：期望 1..30 个分片，实际请求 ${mathlibPackChunksFetched.size} 个`,
+        );
+      }
+    }
+
     const metrics = {
       extensions: loadedExtensionIds,
       compileMs,
@@ -247,6 +264,7 @@ const main = async () => {
       uaMemoryBytes,
       opfsFiles: opfs.dirs[0]?.files ?? 0,
       opfsBytes: opfs.dirs[0]?.bytes ?? 0,
+      mathlibOnDemandChunksFetched: mathlibPackChunksFetched.size,
       umbrellaBlocked: true,
     };
     console.log(`MATHLIB_MEMORY_E2E ${JSON.stringify(metrics)}`);
@@ -270,6 +288,7 @@ const main = async () => {
           `| Main-thread JS heap peak | ${formatMb(jsHeapPeakBytes)} |`,
           `| UA specific memory | ${formatMb(uaMemoryBytes)} |`,
           `| OPFS cached pack files | ${metrics.opfsFiles} files (${formatMb(metrics.opfsBytes)}) |`,
+          `| On-demand Mathlib chunks fetched | ${metrics.mathlibOnDemandChunksFetched} / 130 chunks |`,
           '',
         ].join('\n'),
       );

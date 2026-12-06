@@ -81,7 +81,7 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
   return [
     '# Lean Init IDE',
     '',
-    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE (pure WebAssembly, real LSP in a Web Worker, zero backend). Live: ${origin}. Source: ${REPO_URL}.`,
+    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE (pure WebAssembly, real LSP in a Web Worker, Init + Std + Batteries on wasm32, full Mathlib 4 with 10,035 modules on demand on experimental wasm64, zero backend). Live: ${origin}. Source: ${REPO_URL}.`,
     '',
     '## Organization & Source',
     '',

@@ -17,7 +17,7 @@
 从来没有离开过这台电脑。
 
 写错一步，它会立刻用红线拦住你；写对了，它只会冷冷地回一句 `no goals`。
-现在不仅内置 `Init`，还能按需挂载与释放 `Std` 与 `Batteries`，覆盖 **27 节双语课程**、**交互式证明游戏（自然数游戏 NNG4 / 集合论 / 逻辑）**、**趣味数学挑战**与**全屏编辑器**。
+现在不仅内置 `Init`、在 wasm32 下按需挂载与释放 `Std` 与 `Batteries`，还支持在实验性 wasm64 下按 `import` 闭包分片按需加载**全量 Mathlib 4（10,035 模块）**，覆盖 **27 节双语课程**、**交互式证明游戏（自然数游戏 NNG4 / 集合论 / 逻辑）**、**趣味数学挑战**与**全屏编辑器**。
 
 在线使用：<https://criticalthinking.de5.net>（备用：<https://lean-init-ide.pages.dev>）
 
@@ -41,9 +41,9 @@
 
 - **真编译器，不是模拟。** Lean 4.36.0 由软 Fork 编译成 WebAssembly，解析、精化与诊断全在浏览器本地 Web Worker 里完成，没有任何「用正则猜证明对不对」的捷径。
 - **全流程 Goal 与实时诊断。** 全部 27 节课程均配有右侧 **Goal 步骤演练面板**，运行页面代码块时还会将真实诊断与实时 `⊢` 状态同步回面板；从课后作业或趣味挑战进入编辑器时，顶部自动保留当前题干与折叠提示，不再切过去就忘题。
-- **Init + Std + Batteries 按需分包。** 默认只下载 `Init`；工程实战课与编辑器按需挂载 `Std`（约 68 MiB）与 `Batteries`（约 4.8 MiB），用完即可手动释放内存。
+- **Init + Std + Batteries + 全量 Mathlib 4 按需分包。** 默认只下载 `Init`；工程实战课与编辑器在 wasm32 下按需挂载 `Std`（约 68 MiB）与 `Batteries`（约 4.8 MiB），实验性 wasm64 则支持全量 **Mathlib 4（10,035 模块）** 按 `import` 闭包分片按需加载并配多层内存护栏，用完即可手动释放内存。
 - **27 节课 + 交互式证明游戏 + 趣味数学挑战。** 三条渐进路径从零基础一直讲到真实数据结构与状态机，外加开箱即玩的自然数游戏（NNG4）、集合论/逻辑证明游戏与经典数学挑战题。
-- **零下载公理化实数。** 分析课可用 `lean/AxiomaticReal.lean`：只依赖 `Init` 的完备有序域 `ℝ`，自带 `sSup`、绝对值与 ε-δ 模板，wasm32 无需为 368 MiB 的 Mathlib 构造买单。详见[模块说明](docs/AXIOMATIC-REAL.md)。
+- **零下载公理化实数。** 分析课可用 `lean/AxiomaticReal.lean`：只依赖 `Init` 的完备有序域 `ℝ`，自带 `sSup`、绝对值与 ε-δ 模板，wasm32 无需切到 wasm64 拉取 `Mathlib.Data.Real.Basic`（约 418 MiB 分片 + Std）即可开讲分析课。详见[模块说明](docs/AXIOMATIC-REAL.md)。
 
 ## 三条学习路径
 
@@ -119,8 +119,8 @@
 
 ## 限制
 
-- 默认（wasm32）只带 **Init**；Std 与 Batteries 是可选扩展包。
-- 实验性 wasm64 运行时可按需加载 **Std / Lean 核心** 与 **Mathlib 教学子集**（189 个 `.olean` 模块，含 `Mathlib.Order.Basic`、`Mathlib.Tactic.Spread`），不是完整 Mathlib；默认仍走 wasm32。具体带了哪些模块、缺哪些常用战术，见 [Mathlib 教学子集支持表](docs/MATHLIB-SUBSET.md)。
+- 默认（wasm32）只带 **Init**；`Std` 与 `Batteries` 是可选扩展包，wasm32 无 Mathlib 扩展。
+- 实验性 wasm64 运行时已支持 **Std / Lean 核心** 与 **全量 Mathlib 4（10,035 模块）** 按 `import` 闭包分片按需加载（`mathlib-full`），内置设备档位预算并拦截伞形导入 `import Mathlib` / `import Mathlib.Tactic`；默认仍走 wasm32。常用模块与战术闭包开销见 [Mathlib 4 按需支持表](docs/MATHLIB-SUBSET.md)。
 - 需要 cross-origin isolation（COOP/COEP）与 SharedArrayBuffer，Chromium 系浏览器体验最佳。
 
 ## 隐私

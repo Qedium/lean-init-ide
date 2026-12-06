@@ -85,8 +85,8 @@ to ranges.
 - **User-visible copy must be added in Chinese and English together**: the key set in `src/i18n/` is
   strictly enforced by the `locale-parity` test; adding only Chinese turns CI red.
 - **Lesson code must stay within what the runtime can load**: only `Init` by default; engineering lessons
-  may use `Std` / `Batteries`; Mathlib is mounted on demand only under experimental wasm64 as a teaching
-  subset.
+  may use `Std` / `Batteries`; full Mathlib 4 (10,035 modules) is loaded on demand by `import` closure
+  only under experimental wasm64.
 - **Do not write `simp` calls that blow the stack**: combinations such as
   `simp [Nat.succ_add, Nat.add_succ]` form rewrite loops and overflow the worker stack. Use
   `simp only [...]` / `rw [...]` in default examples. Details are in [AGENTS.md](AGENTS.md) and the

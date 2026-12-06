@@ -19,7 +19,7 @@
 | 单一事实来源 | 必须同步的消费者与注意点 |
 | --- | --- |
 | `config/lean4-runtime.json` | `src/sw.ts`、`functions/cdn/`、`scripts/fetch-assets.mjs`、`verify-manifest`、`pnpm run patch:lsp`、CI 缓存键 |
-| `config/lean4-wasm64-runtime.json` | `src/lean-wasm64-*.ts`、`src/runtime-extensions.ts`、`functions/cdn/` |
+| `config/lean4-wasm64-runtime.json` | `src/lean-wasm64-*.ts`、`src/runtime-extensions.ts`、`functions/cdn/`、`docs/MATHLIB-SUBSET*.md`、`README*.md`、`src/i18n/`（由 `verify:docs` 强制防漂移校验） |
 | `config/perf-baseline.json` | 性能实测唯一事实源（仅允许 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 写入）；改动后用 `pnpm run sync:perf-docs` 同步 `docs/OPERATIONS*.md` 并由 `verify:docs` 校验 |
 | `src/asset-sources.mjs` | `src/sw*.ts`、`src/asset-source.ts`、`src/runtime-extensions.ts`、`scripts/`（TypeScript 声明同步 `src/asset-sources.d.mts`） |
 | `src/cdn-range.ts` | `functions/cdn/[[path]].ts`、`src/cdn-range.test.ts` |

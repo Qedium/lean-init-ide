@@ -70,8 +70,8 @@ pnpm run e2e:ui      # 多视口无 WASM UI 契约
 ## 内容与文案
 
 - **用户可见文案必须中英同时补齐**：`src/i18n/` 的键集合由 `locale-parity` 测试强校验，只加中文会让 CI 变红。
-- **课程代码只能在运行时可加载的范围内**：默认只有 `Init`，工程实战课可用 `Std` / `Batteries`；Mathlib 只在实验性
-  wasm64 下按需挂载教学子集。
+- **课程代码只能在运行时可加载的范围内**：默认只有 `Init`，工程实战课可用 `Std` / `Batteries`；全量 Mathlib 4（10,035 模块）仅在实验性
+  wasm64 下按 `import` 闭包分片按需加载。
 - **别写会炸栈的 `simp`**：`simp [Nat.succ_add, Nat.add_succ]` 这类叠加会形成循环重写并撑爆工作栈，
   默认示例统一用 `simp only [...]` / `rw [...]`。细节见 [AGENTS.md](AGENTS.md) 与 [架构决策记录](docs/DECISIONS.md)。
 - **改课程先读** [课程与 i18n 指南](src/i18n/AGENTS.md)。
