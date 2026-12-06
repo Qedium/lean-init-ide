@@ -23,10 +23,11 @@ Beyond `Init`, it mounts `Std` and `Batteries` on demand across **27 bilingual i
 Live: <https://criticalthinking.de5.net> (fallback: <https://lean-init-ide.pages.dev>)
 
 > **Roadmap & public TODO**: [Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74) —
-> version targets for P0 / P1, the current blockers
-> ([#76](https://github.com/Qedium/lean-init-ide/issues/76) wasm32 unified kernel,
-> [#77](https://github.com/Qedium/lean-init-ide/issues/77) wasm64 Mathlib dependencies), and the tasks
-> marked as claimable. Read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before you start coding.
+> P0 / P1 milestones and claimable tasks. Ongoing community tracks also live in Discussions:
+> [i18n Translations (#154)](https://github.com/Qedium/lean-init-ide/discussions/154),
+> [Lesson Testing & Pedagogy (#155)](https://github.com/Qedium/lean-init-ide/discussions/155), and
+> [Proof Arcade Challenges (#75)](https://github.com/Qedium/lean-init-ide/discussions/75). Read
+> [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before you start coding.
 
 ## Start in 30 seconds
 
@@ -193,15 +194,17 @@ Here is how to make it better:
 Please use the public channels first, so others can find the answer and maintainers do not repeat
 themselves:
 
-- **Discussions & community roadmap ([Discussions](https://github.com/Qedium/lean-init-ide/discussions))** →
+- **Discussions & community tracks ([Discussions](https://github.com/Qedium/lean-init-ide/discussions))** →
   follow the [Public Roadmap & TODO (#74)](https://github.com/Qedium/lean-init-ide/discussions/74),
-  submit puzzles in [Proof Arcade Community Challenges (#75)](https://github.com/Qedium/lean-init-ide/discussions/75),
-  or share proposals in [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas).
-- **Found a bug, a wrong lesson, or tracking planned work** → open or pick up an
-  [Issue](https://github.com/Qedium/lean-init-ide/issues) (e.g.
-  [`wasm32 v4.36.0` upgrade #76](https://github.com/Qedium/lean-init-ide/issues/76),
-  [`wasm64` Mathlib dependencies #77](https://github.com/Qedium/lean-init-ide/issues/77)) with
-  reproduction steps or a page link.
+  claim translations in [Community i18n (#154)](https://github.com/Qedium/lean-init-ide/discussions/154),
+  share pedagogy feedback in [Lesson Testing & Review (#155)](https://github.com/Qedium/lean-init-ide/discussions/155),
+  submit puzzles in [Proof Arcade Challenges (#75)](https://github.com/Qedium/lean-init-ide/discussions/75),
+  ask usage questions in [Q&A](https://github.com/Qedium/lean-init-ide/discussions/categories/q-a),
+  or pitch proposals in [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas).
+- **Reproducible bugs & PR-closable engineering work** → open or pick up an
+  [Issue](https://github.com/Qedium/lean-init-ide/issues) with reproduction steps or a page link
+  (for WASM runtime, LSP worker, or build-chain work, use
+  [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)).
 - **Already know how to fix it** → send a [Pull Request](https://github.com/Qedium/lean-init-ide/pulls);
   read [AGENTS.md](AGENTS.md) before you start.
 - **Anything else** (partnerships, licensing, security reports and other things that should not be

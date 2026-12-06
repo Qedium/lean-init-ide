@@ -12,11 +12,11 @@
 
 | What you want to do | Where to go |
 | --- | --- |
-| Report a site bug, a wrong lesson or a translation issue | Open an [Issue](https://github.com/Qedium/lean-init-ide/issues) with the matching template (Bug / Lesson bug / Translation & i18n) |
+| Report a reproducible site bug, broken lesson snippet or concrete mistranslation | Open an [Issue](https://github.com/Qedium/lean-init-ide/issues) with the matching template (Bug / Lesson bug / Translation & i18n) |
 | WASM runtime, LSP or build-chain issue | [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues) |
-| Share an idea, ask how something works, fix lesson wording | The Ideas category in [Discussions](https://github.com/Qedium/lean-init-ide/discussions); roadmap: #74, puzzle call: #75 |
+| Ask usage questions, share ideas, sign up for i18n, review lesson pedagogy or pitch puzzles | [Discussions](https://github.com/Qedium/lean-init-ide/discussions): [Q&A](https://github.com/Qedium/lean-init-ide/discussions/categories/q-a) · [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) · [Roadmap #74](https://github.com/Qedium/lean-init-ide/discussions/74) · [i18n #154](https://github.com/Qedium/lean-init-ide/discussions/154) · [Lesson Pedagogy #155](https://github.com/Qedium/lean-init-ide/discussions/155) · [Puzzle Call #75](https://github.com/Qedium/lean-init-ide/discussions/75) |
 | Change code, add lessons, fix docs | Branch from the latest `origin/main` and open a PR; see the workflow below |
-| Claim a task | Comment on an item marked "claimable" in [#74](https://github.com/Qedium/lean-init-ide/discussions/74) with your plan |
+| Claim an engineering task | Comment on a claimable item in [#74](https://github.com/Qedium/lean-init-ide/discussions/74) or an open [Issue](https://github.com/Qedium/lean-init-ide/issues) with your plan |
 
 The runtime and compiler toolchain (wasm32 / wasm64 builds, explicit-stack patches, five-layer
 consistency gates, R2 / ModelScope release scripts) live in

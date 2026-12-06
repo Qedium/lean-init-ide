@@ -10,11 +10,11 @@
 
 | 想做的事 | 去哪 |
 | --- | --- |
-| 反馈站点 Bug、课程内容有误、翻译问题 | [Issues](https://github.com/Qedium/lean-init-ide/issues) 选对应模板（Bug / 课程问题 / 翻译与文案） |
+| 反馈可复现的站点 Bug、课程代码报错、具体错译 | [Issues](https://github.com/Qedium/lean-init-ide/issues) 选对应模板（Bug / 课程问题 / 翻译与文案） |
 | WASM 运行时、LSP、构建链问题 | [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues) |
-| 提想法、问用法、改课程表述 | [Discussions](https://github.com/Qedium/lean-init-ide/discussions) 的 Ideas 分类；路线图见 #74，题库征集见 #75 |
+| 提问用法、提想法、认领翻译、课程教学法讨论与题库共创 | [Discussions](https://github.com/Qedium/lean-init-ide/discussions)：[Q&A](https://github.com/Qedium/lean-init-ide/discussions/categories/q-a) · [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) · [路线图 #74](https://github.com/Qedium/lean-init-ide/discussions/74) · [多语言翻译 #154](https://github.com/Qedium/lean-init-ide/discussions/154) · [课程体检 #155](https://github.com/Qedium/lean-init-ide/discussions/155) · [题库征集 #75](https://github.com/Qedium/lean-init-ide/discussions/75) |
 | 改代码、补课程、修文档 | 直接从最新 `origin/main` 开分支提 PR，流程见下 |
-| 认领任务 | [#74](https://github.com/Qedium/lean-init-ide/discussions/74) 里标了「可认领」的条目，评论一句说明打算怎么做即可 |
+| 认领工程任务 | [#74](https://github.com/Qedium/lean-init-ide/discussions/74) 里标了「可认领」的条目或开放中的 [Issues](https://github.com/Qedium/lean-init-ide/issues)，评论说明打算怎么做即可 |
 
 运行时与编译器工具链（wasm32 / wasm64 构建、显式栈改造、5 层一致性门禁、R2 / 魔搭发布脚本）在
 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。**运行时 / LSP / 构建链问题请直接在该仓

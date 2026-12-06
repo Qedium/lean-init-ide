@@ -5,7 +5,8 @@
  * 2. 幽灵 pnpm run <cmd> 命令拦截；
  * 3. 工作流列表（.github/workflows <-> docs/CI.md）、Lean 版本与课时总数 SSOT 强同步；
  * 4. docs 定位头校验（首个 H2 之前或前 25 行内）；
- * 5. 已废弃过期表述与旧组织名黑名单拦截。
+ * 5. 已废弃过期表述与旧组织名黑名单拦截；
+ * 6. README / CONTRIBUTING / AGENTS / ISSUE_TEMPLATE 与 Discussions 入口强联动（双语对齐 + 拦截已关闭/已迁移工单回流）。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -71,10 +72,41 @@ const collectSubAgents = (dir, out) => {
   }
 };
 
+/** 已关闭或已迁移到 Discussions 的历史 Issue / Discussion，禁止在公开入口文档与模板中继续作为开放入口引用。 */
+const FORBIDDEN_CLOSED_COMMUNITY_REFS = [
+  'https://github.com/Qedium/lean-init-ide/issues/76',
+  'https://github.com/Qedium/lean-init-ide/issues/77',
+  'https://github.com/Qedium/lean-init-ide/issues/96',
+  'https://github.com/Qedium/lean-init-ide/issues/97',
+  'https://github.com/Qedium/lean4-wasm/issues/7',
+  'https://github.com/Qedium/lean-init-ide/discussions/81',
+  'https://github.com/Qedium/lean-init-ide/discussions/84',
+];
+
+const ROADMAP_DISCUSSION_URL = 'https://github.com/Qedium/lean-init-ide/discussions/74';
+
+const COMMUNITY_ENTRY_DOCS = [
+  'README.md',
+  'README.zh-CN.md',
+  'CONTRIBUTING.md',
+  'CONTRIBUTING.en.md',
+];
+
+const COMMUNITY_BILINGUAL_PAIRS = [
+  ['README.md', 'README.zh-CN.md'],
+  ['CONTRIBUTING.md', 'CONTRIBUTING.en.md'],
+];
+
 /** 收集受 Docs-as-Code 校验的活文档（相对路径，正斜杠，排除 docs/archive）。 */
 export const collectLiveDocs = (rootDir) => {
   const files = [];
-  for (const name of ['AGENTS.md', 'README.md', 'README.zh-CN.md']) {
+  for (const name of [
+    'AGENTS.md',
+    'README.md',
+    'README.zh-CN.md',
+    'CONTRIBUTING.md',
+    'CONTRIBUTING.en.md',
+  ]) {
     const full = resolve(rootDir, name);
     if (existsSync(full)) files.push(full);
   }
@@ -97,7 +129,9 @@ export const collectLiveDocs = (rootDir) => {
 
 const isIgnoredRepoPath = (candidate) => {
   if (!REPO_PATH_PREFIX.test(candidate)) return true;
-  if (/[*<>{}$|]/.test(candidate) || candidate.includes('...')) return true;
+  if (/[*<>{}$|]/.test(candidate) || candidate.includes('...') || candidate.includes('…')) {
+    return true;
+  }
   return GENERATED_PREFIXES.some(
     (prefix) => candidate === prefix.replace(/\/$/, '') || candidate.startsWith(prefix),
   );
@@ -187,8 +221,86 @@ const checkWorkflowsParity = (rootDir, readDoc, errors) => {
   }
 };
 
+const extractDiscussionUrls = (text) => {
+  const prose = stripCodeFences(text);
+  const urls = new Set();
+  for (const match of prose.matchAll(
+    /https:\/\/github\.com\/Qedium\/lean-init-ide\/discussions(?:\/(?:categories\/[A-Za-z0-9_-]+|\d+))?/g,
+  )) {
+    urls.add(match[0]);
+  }
+  return urls;
+};
+
+const checkCommunityChannelSync = (rootDir, readDoc, errors) => {
+  const templateDir = resolve(rootDir, '.github/ISSUE_TEMPLATE');
+  const templateFiles = [];
+  if (existsSync(templateDir)) {
+    for (const entry of readdirSync(templateDir, { withFileTypes: true })) {
+      if (entry.isFile() && /\.ya?ml$/i.test(entry.name)) {
+        templateFiles.push(`.github/ISSUE_TEMPLATE/${entry.name}`);
+      }
+    }
+    templateFiles.sort();
+  }
+
+  for (const relPath of [...COMMUNITY_ENTRY_DOCS, 'AGENTS.md', ...templateFiles]) {
+    const content = readDoc(relPath);
+    if (content === null) continue;
+    for (const forbidden of FORBIDDEN_CLOSED_COMMUNITY_REFS) {
+      if (content.includes(forbidden)) {
+        errors.push(`${relPath}: 仍引用已关闭或已迁移的历史工单/讨论 ${forbidden}`);
+      }
+    }
+    if (relPath.startsWith('.github/ISSUE_TEMPLATE/') && content.includes('lean-online')) {
+      errors.push(`${relPath}: 仍包含已废弃表述「lean-online」`);
+    }
+  }
+
+  for (const [docA, docB] of COMMUNITY_BILINGUAL_PAIRS) {
+    const textA = readDoc(docA);
+    const textB = readDoc(docB);
+    if (textA === null || textB === null) continue;
+    const urlsA = extractDiscussionUrls(textA);
+    const urlsB = extractDiscussionUrls(textB);
+    for (const url of urlsA) {
+      if (!urlsB.has(url)) {
+        errors.push(`${docB}: 缺少与 ${docA} 对齐的 Discussion 链接 ${url}`);
+      }
+    }
+    for (const url of urlsB) {
+      if (!urlsA.has(url)) {
+        errors.push(`${docA}: 缺少与 ${docB} 对齐的 Discussion 链接 ${url}`);
+      }
+    }
+  }
+
+  const issueConfig = readDoc('.github/ISSUE_TEMPLATE/config.yml');
+  if (issueConfig !== null) {
+    const requiredDiscussions = new Set([ROADMAP_DISCUSSION_URL]);
+    for (const match of issueConfig.matchAll(
+      /https:\/\/github\.com\/Qedium\/lean-init-ide\/discussions\/\d+\b/g,
+    )) {
+      requiredDiscussions.add(match[0]);
+    }
+    for (const docPath of COMMUNITY_ENTRY_DOCS) {
+      const content = readDoc(docPath);
+      if (content === null) continue;
+      const docUrls = extractDiscussionUrls(content);
+      for (const required of [...requiredDiscussions].sort()) {
+        if (!docUrls.has(required)) {
+          errors.push(
+            `${docPath}: 缺少与 .github/ISSUE_TEMPLATE/config.yml 同步的 Discussion 入口 ${required}`,
+          );
+        }
+      }
+    }
+  }
+};
+
 const checkSingleSourcesOfTruth = (rootDir, readDoc, errors) => {
   checkWorkflowsParity(rootDir, readDoc, errors);
+  checkCommunityChannelSync(rootDir, readDoc, errors);
 
   const runtimePath = resolve(rootDir, 'config/lean4-runtime.json');
   if (existsSync(runtimePath)) {
