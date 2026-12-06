@@ -16,13 +16,13 @@ import { parseGoalCards, type ParsedSubgoalCard, type TimelineEntry } from '../n
 import { escapeHtml } from './html';
 
 export const TACTIC_PILL_INACTIVE_CLASS =
-  'min-h-8 cursor-pointer rounded-full border border-accent/40 bg-accent-soft px-2.5 py-1 font-mono text-xs font-semibold text-accent transition hover:border-accent hover:bg-accent hover:text-bg max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11';
+  'min-h-8 cursor-pointer rounded-full border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-[13.5px] font-semibold text-accent transition hover:border-accent hover:bg-accent hover:text-bg max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11';
 export const TACTIC_PILL_ACTIVE_CLASS =
-  'min-h-8 cursor-pointer rounded-full border border-accent bg-accent px-2.5 py-1 font-mono text-xs font-bold text-bg shadow-sm transition max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11';
+  'min-h-8 cursor-pointer rounded-full border border-accent bg-accent px-3 py-1 font-mono text-[13.5px] font-bold text-bg shadow-sm transition max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11';
 export const LEMMA_PILL_INACTIVE_CLASS =
-  'min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-fg transition hover:border-accent hover:bg-accent-soft hover:text-accent max-[1024px]:min-h-11 touch:min-h-11';
+  'min-h-8 cursor-pointer rounded-full border border-line bg-panel-soft px-2.5 py-1 font-mono text-[13px] font-semibold text-fg transition hover:border-accent hover:bg-accent-soft hover:text-accent max-[1024px]:min-h-11 touch:min-h-11';
 export const LEMMA_PILL_ACTIVE_CLASS =
-  'min-h-7 cursor-pointer rounded-full border border-accent bg-accent px-2.5 py-1 font-mono text-[11px] font-bold text-bg shadow-sm transition max-[1024px]:min-h-11 touch:min-h-11';
+  'min-h-8 cursor-pointer rounded-full border border-accent bg-accent px-2.5 py-1 font-mono text-[13px] font-bold text-bg shadow-sm transition max-[1024px]:min-h-11 touch:min-h-11';
 
 export type TimelineVictoryCta = {
   readonly href: string;
@@ -114,7 +114,7 @@ export const renderGameMarkdown = (text: string): string => {
       }
       i += 1;
       blocks.push(
-        `<pre class="my-3 overflow-auto rounded-xl border border-line bg-panel-soft p-3 font-mono text-xs leading-relaxed text-fg"><code>${escapeHtml(
+        `<pre class="my-3 overflow-auto rounded-xl border border-line bg-panel-soft p-3 font-mono text-[13.5px] leading-relaxed text-fg"><code>${escapeHtml(
           code.join('\n'),
         )}</code></pre>`,
       );
@@ -201,7 +201,7 @@ export const renderGameMarkdown = (text: string): string => {
       i += 1;
     }
     blocks.push(
-      `<p class="my-2 text-sm leading-relaxed text-fg first:mt-0">${inlineMarkdown(
+      `<p class="my-2 text-[15px] leading-relaxed text-fg first:mt-0">${inlineMarkdown(
         paragraph.join(' '),
       )}</p>`,
     );
@@ -342,17 +342,17 @@ export const renderInventoryDocPanel = (
   const examplesHtml = doc.examples
     .map(
       (item) => `
-      <li class="flex flex-col gap-0.5 rounded-lg border border-line bg-panel-soft px-2.5 py-1.5">
+      <li class="flex flex-col gap-0.5 rounded-lg border border-line bg-panel-soft px-2.5 py-2">
         <div class="flex items-center justify-between gap-2">
-          <code class="font-mono text-xs font-bold text-accent">${escapeHtml(item.code)}</code>
+          <code class="font-mono text-[13.5px] font-bold text-accent">${escapeHtml(item.code)}</code>
           <button
             type="button"
             data-nng-doc-example="${escapeHtml(item.code)}"
             ${disabledAttr}
-            class="shrink-0 cursor-pointer rounded-md border border-line bg-panel px-1.5 py-0.5 text-[10px] font-semibold text-muted transition hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45"
+            class="shrink-0 cursor-pointer rounded-md border border-line bg-panel px-2 py-0.5 text-[11.5px] font-semibold text-muted transition hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45"
           >${escapeHtml(g.inventoryDoc.exampleInsertHint)}</button>
         </div>
-        <span class="text-[11px] leading-snug text-muted">${renderInlineCode(item.note[locale])}</span>
+        <span class="text-[13px] leading-snug text-muted">${renderInlineCode(item.note[locale])}</span>
       </li>`,
     )
     .join('');
@@ -370,11 +370,11 @@ export const renderInventoryDocPanel = (
         class="shrink-0 cursor-pointer rounded-md border border-line bg-panel-soft px-1.5 py-0.5 font-mono text-xs leading-none text-muted transition hover:border-accent hover:text-fg"
       >×</button>
     </div>
-    <div class="mb-2 rounded-lg border border-line bg-bg px-2.5 py-1.5">
-      <div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-muted">${escapeHtml(g.inventoryDoc.signatureLabel)}</div>
-      <code class="block whitespace-pre-wrap font-mono text-xs font-semibold text-accent">${escapeHtml(doc.signature)}</code>
+    <div class="mb-2 rounded-lg border border-line bg-bg px-2.5 py-2">
+      <div class="mb-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-muted">${escapeHtml(g.inventoryDoc.signatureLabel)}</div>
+      <code class="block whitespace-pre-wrap font-mono text-[13.5px] font-semibold text-accent">${escapeHtml(doc.signature)}</code>
     </div>
-    <p class="mt-0 mb-2.5 text-xs leading-relaxed text-fg">${renderInlineCode(doc.summary[locale])}</p>
+    <p class="mt-0 mb-2.5 text-[13.5px] leading-relaxed text-fg">${renderInlineCode(doc.summary[locale])}</p>
     <div class="mb-3">
       <div class="mb-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-muted">${escapeHtml(g.inventoryDoc.examplesLabel)}</div>
       <ul class="m-0 flex list-none flex-col gap-1.5 p-0">${examplesHtml}</ul>
@@ -450,11 +450,11 @@ const renderSubgoalFields = (
     const objectsHtml =
       plain.objects.length > 0
         ? `<div class="mb-2">
-            <div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.objectsLabel)}</div>
+            <div class="mb-0.5 text-[11.5px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.objectsLabel)}</div>
             <ul class="m-0 flex list-none flex-col gap-1 p-0">${plain.objects
               .map(
                 (item) =>
-                  `<li class="text-xs leading-snug text-fg"><span>${escapeHtml(item.plain)}</span> <code class="ml-1 font-mono text-[10px] text-muted">${escapeHtml(item.raw)}</code></li>`,
+                  `<li class="text-[13.5px] leading-snug text-fg"><span>${escapeHtml(item.plain)}</span> <code class="ml-1 font-mono text-xs text-muted">${escapeHtml(item.raw)}</code></li>`,
               )
               .join('')}</ul>
           </div>`
@@ -463,11 +463,11 @@ const renderSubgoalFields = (
     const assumptionsHtml =
       plain.assumptions.length > 0
         ? `<div class="mb-2">
-            <div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.assumptionsLabel)}</div>
+            <div class="mb-0.5 text-[11.5px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.assumptionsLabel)}</div>
             <ul class="m-0 flex list-none flex-col gap-1 p-0">${plain.assumptions
               .map(
                 (item) =>
-                  `<li class="rounded-lg border border-line/70 bg-panel px-2 py-1 text-xs leading-snug text-fg"><div>${escapeHtml(item.plain)}</div><code class="block font-mono text-[10px] text-muted">${escapeHtml(item.raw)}</code></li>`,
+                  `<li class="rounded-lg border border-line/70 bg-panel px-2.5 py-1.5 text-[13.5px] leading-snug text-fg"><div>${escapeHtml(item.plain)}</div><code class="block font-mono text-xs text-muted">${escapeHtml(item.raw)}</code></li>`,
               )
               .join('')}</ul>
           </div>`
@@ -476,11 +476,11 @@ const renderSubgoalFields = (
     const targetHtml = `<div>
         ${
           primary
-            ? `<div class="mb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-accent">${escapeHtml(g.activeGoalLabel)}</div>`
+            ? `<div class="mb-1 text-[11.5px] font-bold uppercase tracking-[0.07em] text-accent">${escapeHtml(g.activeGoalLabel)}</div>`
             : ''
         }
-        <p class="m-0 mb-1 ${primary ? 'text-[14px]' : 'text-xs'} font-bold leading-snug text-fg">${escapeHtml(plain.target.plain)}</p>
-        <pre class="m-0 whitespace-pre-wrap font-mono ${primary ? 'text-xs' : 'text-[11px]'} leading-relaxed text-muted"><span class="text-accent">⊢ </span>${escapeHtml(safeTarget)}</pre>
+        <p class="m-0 mb-1 ${primary ? 'text-[15.5px]' : 'text-[13.5px]'} font-bold leading-snug text-fg">${escapeHtml(plain.target.plain)}</p>
+        <pre class="m-0 whitespace-pre-wrap font-mono ${primary ? 'text-[14.5px]' : 'text-[13px]'} leading-relaxed text-muted"><span class="text-accent">⊢ </span>${escapeHtml(safeTarget)}</pre>
       </div>`;
 
     return `${caseBadgeHtml}${objectsHtml}${assumptionsHtml}${targetHtml}`;
@@ -488,33 +488,33 @@ const renderSubgoalFields = (
 
   const caseBadgeHtml = parsed.caseName
     ? `<div class="mb-2">
-        <span class="inline-block rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(parsed.caseName)}</span>
+        <span class="inline-block rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-xs font-bold text-accent">${escapeHtml(parsed.caseName)}</span>
       </div>`
     : '';
 
   const objectsHtml =
     parsed.objects.length > 0
       ? `<div class="mb-2">
-          <div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.objectsLabel)}</div>
-          <pre class="m-0 whitespace-pre-wrap font-mono text-xs leading-relaxed text-fg">${escapeHtml(parsed.objects.join('\n'))}</pre>
+          <div class="mb-0.5 text-[11.5px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.objectsLabel)}</div>
+          <pre class="m-0 whitespace-pre-wrap font-mono text-[13.5px] leading-relaxed text-fg">${escapeHtml(parsed.objects.join('\n'))}</pre>
         </div>`
       : '';
 
   const assumptionsHtml =
     parsed.assumptions.length > 0
       ? `<div class="mb-2">
-          <div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.assumptionsLabel)}</div>
-          <pre class="m-0 whitespace-pre-wrap font-mono text-xs leading-relaxed text-fg">${escapeHtml(parsed.assumptions.join('\n'))}</pre>
+          <div class="mb-0.5 text-[11.5px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(g.assumptionsLabel)}</div>
+          <pre class="m-0 whitespace-pre-wrap font-mono text-[13.5px] leading-relaxed text-fg">${escapeHtml(parsed.assumptions.join('\n'))}</pre>
         </div>`
       : '';
 
   const targetHtml = `<div>
       ${
         primary
-          ? `<div class="mb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-accent">${escapeHtml(g.activeGoalLabel)}</div>`
+          ? `<div class="mb-1 text-[11.5px] font-bold uppercase tracking-[0.07em] text-accent">${escapeHtml(g.activeGoalLabel)}</div>`
           : ''
       }
-      <pre class="m-0 whitespace-pre-wrap font-mono ${primary ? 'text-[15px]' : 'text-[13px]'} font-semibold leading-relaxed text-fg"><span class="text-accent">⊢ </span>${escapeHtml(safeTarget)}</pre>
+      <pre class="m-0 whitespace-pre-wrap font-mono ${primary ? 'text-[16px]' : 'text-[14px]'} font-semibold leading-relaxed text-fg"><span class="text-accent">⊢ </span>${escapeHtml(safeTarget)}</pre>
     </div>`;
 
   return `${caseBadgeHtml}${objectsHtml}${assumptionsHtml}${targetHtml}`;
@@ -596,11 +596,11 @@ export type ProofTimelineRenderOptions = {
 };
 
 const TAB_INACTIVE_CLASS =
-  'inline-flex max-w-[180px] cursor-pointer items-center gap-1 rounded-full border border-line bg-panel-soft px-2.5 py-1 font-mono text-[11px] font-medium text-muted transition hover:border-accent hover:text-fg';
+  'inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-[13px] font-medium text-muted transition hover:border-accent hover:text-fg';
 const TAB_ACTIVE_CLASS =
-  'inline-flex max-w-[180px] cursor-pointer items-center gap-1 rounded-full border border-accent bg-accent px-2.5 py-1 font-mono text-[11px] font-bold text-bg shadow-sm transition';
+  'inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-accent bg-accent px-3 py-1 font-mono text-[13px] font-bold text-bg shadow-sm transition';
 const TAB_CLEARED_CLASS =
-  'inline-flex max-w-[180px] cursor-pointer items-center gap-1 rounded-full border border-ok bg-ok/15 px-2.5 py-1 font-mono text-[11px] font-bold text-ok shadow-sm transition';
+  'inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-[13px] font-bold text-ok shadow-sm transition';
 
 export const renderProofTimeline = (
   initialGoal: string,

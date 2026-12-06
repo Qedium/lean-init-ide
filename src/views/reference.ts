@@ -5,13 +5,13 @@ import { FIRST_LESSON_SLUG } from '../router';
 import { escapeHtml } from './html';
 
 const chip = (value: string): string =>
-  `<code class="inline-block rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[11px] leading-relaxed text-fg">${escapeHtml(value)}</code>`;
+  `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-fg">${escapeHtml(value)}</code>`;
 
 const chipList = (values: readonly string[]): string =>
-  `<span class="flex flex-wrap gap-1">${values.map(chip).join('')}</span>`;
+  `<span class="flex flex-wrap gap-1.5">${values.map(chip).join('')}</span>`;
 
 const mutedChip = (value: string): string =>
-  `<code class="inline-block rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[11px] leading-relaxed text-muted">${escapeHtml(value)}</code>`;
+  `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-muted">${escapeHtml(value)}</code>`;
 
 export const renderReference = (locale: Locale): string => {
   const t = coreMessagesFor(locale).reference;
@@ -20,9 +20,9 @@ export const renderReference = (locale: Locale): string => {
     .map(
       (tactic) => `
       <article class="rounded-2xl border border-line bg-panel p-5">
-        <code class="font-mono text-[14px] font-[650] text-accent">${escapeHtml(tactic.name)}</code>
-        <p class="mb-0 mt-2 text-sm leading-relaxed text-muted">${escapeHtml(tactic.body)}</p>
-        <pre class="mt-3 overflow-auto whitespace-pre-wrap rounded-lg bg-panel-soft px-3 py-2 font-mono text-[12px] leading-relaxed text-fg">${escapeHtml(tactic.example)}</pre>
+        <code class="font-mono text-[15px] font-[650] text-accent">${escapeHtml(tactic.name)}</code>
+        <p class="mb-0 mt-2 text-[15px] leading-relaxed text-muted">${escapeHtml(tactic.body)}</p>
+        <pre class="mt-3 overflow-auto whitespace-pre-wrap rounded-lg bg-panel-soft px-3.5 py-2.5 font-mono text-[14px] leading-relaxed text-fg">${escapeHtml(tactic.example)}</pre>
       </article>`,
     )
     .join('');
@@ -30,11 +30,11 @@ export const renderReference = (locale: Locale): string => {
   const symbols = t.symbols
     .map(
       (item) => `
-      <div class="flex items-center gap-3 rounded-xl border border-line bg-panel px-3 py-2">
-        <span class="w-10 shrink-0 text-center font-mono text-lg text-fg">${escapeHtml(item.symbol)}</span>
+      <div class="flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5">
+        <span class="w-10 shrink-0 text-center font-mono text-xl text-fg">${escapeHtml(item.symbol)}</span>
         <div class="min-w-0 flex-1">
-          <code class="block font-mono text-xs text-accent">${escapeHtml(item.abbreviation)}</code>
-          <p class="mb-0 mt-0.5 break-words text-xs leading-snug text-muted">${escapeHtml(item.meaning)}</p>
+          <code class="block font-mono text-[13.5px] text-accent">${escapeHtml(item.abbreviation)}</code>
+          <p class="mb-0 mt-0.5 break-words text-[13.5px] leading-snug text-muted">${escapeHtml(item.meaning)}</p>
         </div>
       </div>`,
     )
@@ -44,9 +44,9 @@ export const renderReference = (locale: Locale): string => {
     .map(
       (item) => `
       <article class="rounded-2xl border border-line bg-panel p-5">
-        <code class="font-mono text-[13px] font-[650] text-err">${escapeHtml(item.error)}</code>
-        <p class="mb-0 mt-2 text-sm leading-relaxed text-muted">${escapeHtml(item.cause)}</p>
-        <p class="mb-0 mt-2 text-sm leading-relaxed text-fg">${escapeHtml(item.fix)}</p>
+        <code class="font-mono text-[14.5px] font-[650] text-err">${escapeHtml(item.error)}</code>
+        <p class="mb-0 mt-2 text-[15px] leading-relaxed text-muted">${escapeHtml(item.cause)}</p>
+        <p class="mb-0 mt-2 text-[15px] leading-relaxed text-fg">${escapeHtml(item.fix)}</p>
       </article>`,
     )
     .join('');
@@ -77,10 +77,10 @@ export const renderReference = (locale: Locale): string => {
   const mathlibDocHref = `${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${locale === 'en' ? '.en' : ''}.md`;
 
   return `
-    <section class="max-w-[820px]">
-      <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${escapeHtml(t.eyebrow)}</p>
-      <h1 class="mt-0 mb-4 text-[clamp(28px,4.2vw,40px)] tracking-[-0.015em]">${escapeHtml(t.title)}</h1>
-      <p class="mt-0 mb-0 text-base leading-relaxed text-muted">${escapeHtml(t.lead)}</p>
+    <section class="max-w-[960px]">
+      <p class="mt-0 mb-2 text-[13.5px] uppercase tracking-[0.12em] text-accent">${escapeHtml(t.eyebrow)}</p>
+      <h1 class="mt-0 mb-4 text-[clamp(28px,3.8vw,42px)] tracking-[-0.015em]">${escapeHtml(t.title)}</h1>
+      <p class="mt-0 mb-0 text-[17px] leading-relaxed text-muted">${escapeHtml(t.lead)}</p>
     </section>
 
     <section class="mt-[clamp(36px,5vw,56px)]">
