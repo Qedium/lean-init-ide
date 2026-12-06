@@ -44,6 +44,7 @@ export const scopeForGateFile = (file) => {
     file === 'scripts/verify-build.mjs' ||
     file === 'scripts/verify-manifest.mjs' ||
     file === 'scripts/patch-lsp.mjs' ||
+    file.startsWith('scripts/patch-lsp/') ||
     file === 'scripts/generate-lsp-patch.mjs' ||
     file === 'src/architecture-invariants.test.ts'
   ) {
