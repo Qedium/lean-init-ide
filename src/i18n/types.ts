@@ -626,6 +626,8 @@ export type Messages = {
     continueLevel: (levelTitle: string) => string;
     startFirstLevel: string;
     resetProgress: string;
+    /** 首次点击「重置进度」后的二次确认文案，避免误触清空全部存档。 */
+    resetProgressConfirm: string;
     worldProgress: (cleared: number, total: number) => string;
     clearedBadge: string;
     recommendedBadge: string;
@@ -649,8 +651,6 @@ export type Messages = {
     };
     storyLabel: string;
     goalPreviewLabel: string;
-    chipsTitle: string;
-    chipsHint: string;
     lemmasTitle: string;
     tacticsTitle: string;
     newUnlocksTitle: string;
@@ -666,6 +666,8 @@ export type Messages = {
     modeEditor: string;
     modeHint: string;
     liveGoalTitle: string;
+    subgoalCounter: (current: number, total: number) => string;
+    pendingSubgoalsTitle: (count: number) => string;
     stepPlaceholder: string;
     stepSubmit: string;
     stepChecking: string;
@@ -693,6 +695,31 @@ export type Messages = {
     statusCleared: string;
     statusForbidden: (tactic: string) => string;
     statusLocked: (tactic: string) => string;
+    /** 多游戏大厅、跨游戏统计与单关辅助的共享文案。 */
+    multiGame: {
+      tabs: {
+        nng: string;
+        'set-theory': string;
+        logic: string;
+      };
+      sectionMeta: (worlds: number, levels: number) => string;
+      allGamesProgress: (cleared: number, total: number) => string;
+      prerequisite: (worldTitle: string) => string;
+      prerequisiteDone: string;
+      achievementsTitle: string;
+      achievementsLead: string;
+      achievementProgress: (cleared: number, total: number) => string;
+      achievementLocked: string;
+      exportProgress: string;
+      importProgress: string;
+      importSucceeded: string;
+      importFailed: string;
+      inventorySearchPlaceholder: string;
+      inventoryTagAll: string;
+      inventoryNoMatch: string;
+      symbolBarTitle: string;
+      shortcutsHint: string;
+    };
     victory: {
       badge: string;
       title: string;

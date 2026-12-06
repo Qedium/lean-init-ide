@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHALLENGES } from './challenges';
+import { ALL_GAME_LEVELS } from './game-registry';
 import { LESSON_CATALOG, lessonsFor, messagesFor } from './i18n';
-import { NNG_LEVELS } from './nng-levels';
 import {
   allStaticRoutes,
   injectPrerenderedHtml,
@@ -34,12 +34,21 @@ describe('SSG 预渲染', () => {
   it('覆盖中英文全部公开静态路由并映射正确的输出路径', () => {
     const routes = allStaticRoutes(['zh', 'en']);
     const expectedLessons = LESSON_CATALOG.length;
-    expect(routes.length).toBe(2 * (6 + expectedLessons + CHALLENGES.length + NNG_LEVELS.length));
+    expect(routes.length).toBe(
+      2 * (6 + expectedLessons + CHALLENGES.length + ALL_GAME_LEVELS.length),
+    );
+    expect(ALL_GAME_LEVELS).toHaveLength(121);
     expect(outputRelPath({ page: 'home', locale: 'en' })).toBe('index.html');
     expect(outputRelPath({ page: 'home', locale: 'zh' })).toBe('zh/index.html');
     expect(outputRelPath({ page: 'game', locale: 'zh' })).toBe('zh/game.html');
     expect(outputRelPath({ page: 'gameLevel', locale: 'en', slug: 'power-10' })).toBe(
       'en/game/power-10.html',
+    );
+    expect(outputRelPath({ page: 'gameLevel', locale: 'zh', slug: 'stg-union-comm' })).toBe(
+      'zh/game/stg-union-comm.html',
+    );
+    expect(outputRelPath({ page: 'gameLevel', locale: 'en', slug: 'logic-forall-imp' })).toBe(
+      'en/game/logic-forall-imp.html',
     );
     expect(outputRelPath({ page: 'playground', locale: 'en' })).toBe('en/playground.html');
     expect(outputRelPath({ page: 'lesson', locale: 'zh', slug: 'what-is-lean' })).toBe(

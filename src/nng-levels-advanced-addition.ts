@@ -228,8 +228,8 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
       'theorem add_left_eq_self (x y : ℕ) : x + y = y → x = 0 := by\n  intro h\n  exact add_right_cancel x 0 y (by rw [h, zero_add]; rfl)\n',
     ),
     conclusion: nngText(
-      '你对 `y` 使用归纳法了吗？\n下面是用 `add_right_cancel` 证明 `add_left_eq_self` 的两行证明。\n如果你想查看它，可以点击左上角的 `>_` 进入“原始代码”模式，\n然后直接剪切粘贴这段证明并移动光标，\n就能随时查看假设和目标\n（不过这样会丢失你自己的证明）。点击 `>_` 可以\n回到“打字机”模式。\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
-      'Did you use induction on `y`?\nHere\'s a two-line proof of `add_left_eq_self` which uses `add_right_cancel`.\nIf you want to inspect it, you can go into "Raw code" mode by clicking `>_` in the top left\nand then just cut and paste the proof and move your cursor around it\nto see the hypotheses and goal at any given point\n(although you\'ll lose your own proof this way). Click `>_` to get\nback to "Typewriter" mode.\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
+      '你对 `y` 使用归纳法了吗？\n下面是用 `add_right_cancel` 证明 `add_left_eq_self` 的两行证明。\n如果你想查看它，可以点击中栏顶部的「自由编辑模式」，\n然后粘贴这段证明并移动光标，\n就能随时查看假设和目标\n（不过这样会重设你当前的步骤）。再次点击「单步护航模式」即可切换回来。\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
+      'Did you use induction on `y`?\nHere\'s a two-line proof of `add_left_eq_self` which uses `add_right_cancel`.\nIf you want to inspect it, you can switch to "Free Editor Mode" at the top of the center pane\nand then paste the proof and move your cursor around it\nto see the hypotheses and goal at any given point\n(although you\'ll lose your own proof this way). Click "Step-by-Step Mode" to switch back.\n```\nnth_rewrite 2 [← zero_add y]\nexact add_right_cancel x 0 y\n```\n',
     ),
     allowedTactics: [
       'rfl',
@@ -520,8 +520,8 @@ export const NNG_ADVADDITION_LEVELS: readonly NngLevel[] = [
       'theorem add_left_eq_zero (a b : ℕ) : a + b = 0 → b = 0 := by\n  rw [add_comm]\n  exact add_right_eq_zero b a\n',
     ),
     conclusion: nngText(
-      '这个证明怎么样：\n\n```\nrw [add_comm]\nexact add_right_eq_zero b a\n```\n\n这里就是高级加法世界的结尾了！你将带着这些定理\n进入下一个世界，`≤` 世界。点击“离开世界”来访问它。',
-      'How about this for a proof:\n\n```\nrw [add_comm]\nexact add_right_eq_zero b a\n```\n\nThat\'s the end of Advanced Addition World! You\'ll need these theorems\nfor the next world, `≤` World. Click on "Home" to access it.\n',
+      '这个证明怎么样：\n\n```\nrw [add_comm]\nexact add_right_eq_zero b a\n```\n\n这里就是高级加法世界的结尾了！你将带着这些定理\n进入下一个世界，`≤` 世界。点击「← 返回世界地图」即可前往。',
+      'How about this for a proof:\n\n```\nrw [add_comm]\nexact add_right_eq_zero b a\n```\n\nThat\'s the end of Advanced Addition World! You\'ll need these theorems\nfor the next world, `≤` World. Click "← Back to World Map" to access it.\n',
     ),
     allowedTactics: [
       'rfl',

@@ -7,16 +7,54 @@
 import { messagesFor, type Locale } from '../i18n';
 import type { Messages } from '../i18n/types';
 import { getLemmaDoc } from '../nng-lemma-docs';
-import type { NngLevel } from '../nng-levels';
-import { parseGoalCard, type TimelineEntry } from '../nng-typewriter';
+import type { GameLevelEntry } from '../nng-level-types';
+import { parseGoalCards, type ParsedSubgoalCard, type TimelineEntry } from '../nng-typewriter';
 import { escapeHtml } from './html';
 
-/** 先转义 HTML，再将成对反引号 `` `...` `` 渲染为行内等宽代码标签。 */
-export const renderInlineCode = (text: string): string =>
-  escapeHtml(text).replace(
-    /`([^`]+)`/g,
-    '<code class="rounded bg-panel-soft px-1 py-0.5 font-mono text-[0.9em] text-accent">$1</code>',
+const formatInlineLatex = (escapedMath: string): string =>
+  escapedMath
+    .replace(/\\implies\b/g, '⇒')
+    .replace(/\\neq\b|\\not\s*=/g, '≠')
+    .replace(/\\leq\b|\\le\b/g, '≤')
+    .replace(/\\geq\b|\\ge\b/g, '≥')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\cdot\b/g, '·')
+    .replace(/\^{([^}]+)}/g, '<sup>$1</sup>')
+    .replace(/\^([A-Za-z0-9])/g, '<sup>$1</sup>')
+    .trim();
+
+const renderMathSpans = (escapedSegment: string): string =>
+  escapedSegment.replace(
+    /\$([^$\n]+)\$/g,
+    (_m, expr: string) =>
+      `<span class="rounded bg-panel-soft px-1 py-0.5 font-serif italic text-[0.96em] text-fg">${formatInlineLatex(
+        expr,
+      )}</span>`,
   );
+
+/**
+ * 先转义 HTML，再安全渲染行内反引号 `` `...` `` 与行内 LaTeX `$...$`，零 XSS。
+ * 反引号片段按分段切分保护，避免代码示例中的 `$` 被误当成数学公式。
+ */
+export const renderInlineCode = (text: string): string => {
+  const escaped = escapeHtml(text);
+  const out: string[] = [];
+  let cursor = 0;
+  for (const match of escaped.matchAll(/`([^`\n]+)`/g)) {
+    const start = match.index ?? 0;
+    if (start > cursor) {
+      out.push(renderMathSpans(escaped.slice(cursor, start)));
+    }
+    out.push(
+      `<code class="rounded bg-panel-soft px-1 py-0.5 font-mono text-[0.9em] text-accent">${match[1] ?? ''}</code>`,
+    );
+    cursor = start + match[0].length;
+  }
+  if (cursor < escaped.length) {
+    out.push(renderMathSpans(escaped.slice(cursor)));
+  }
+  return out.join('');
+};
 
 const inlineMarkdown = (text: string): string =>
   renderInlineCode(text)
@@ -152,7 +190,7 @@ export const renderGameMarkdown = (text: string): string => {
   return blocks.join('');
 };
 
-export const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
+export const renderUnlockLines = (locale: Locale, level: GameLevelEntry): string => {
   const g = messagesFor(locale).game;
   const parts: string[] = [];
   for (const tactic of level.unlocksTactics) {
@@ -173,7 +211,7 @@ export const renderUnlockLines = (locale: Locale, level: NngLevel): string => {
   return parts.join('');
 };
 
-export const renderInventoryTactics = (level: NngLevel): string =>
+export const renderInventoryTactics = (level: GameLevelEntry): string =>
   level.allowedTactics
     .map((tac) => {
       const label = tac === 'rw_rev' ? 'rw [← ...]' : tac;
@@ -181,35 +219,83 @@ export const renderInventoryTactics = (level: NngLevel): string =>
       <button
         type="button"
         data-nng-tactic="${escapeHtml(tac)}"
-        class="min-h-8 cursor-pointer rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-1 font-mono text-xs font-semibold text-accent transition hover:border-accent hover:bg-accent hover:text-bg disabled:cursor-not-allowed disabled:opacity-45"
+        class="min-h-8 cursor-pointer rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-1 font-mono text-xs font-semibold text-accent transition hover:border-accent hover:bg-accent hover:text-bg disabled:cursor-not-allowed disabled:opacity-45 max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11"
       >${escapeHtml(label)}</button>`;
     })
     .join('');
 
-export const renderInventoryLemmas = (locale: Locale, level: NngLevel): string => {
+/** 定理库标签：取定理名前缀（add / mul / pow / succ / le …），用于右侧快速过滤。 */
+export const nngLemmaTags = (lemma: string): string[] => {
+  const prefix = lemma.split('_')[0]?.trim();
+  return prefix ? [prefix] : [];
+};
+
+export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): string => {
+  if (level.unlockedLemmas.length === 0) return '';
+  const g = messagesFor(locale).game;
+  const tags = [...new Set(level.unlockedLemmas.flatMap(nngLemmaTags))].sort();
+  const tagButtons = tags
+    .map(
+      (tag) => `
+      <button
+        type="button"
+        data-nng-lemma-tag="${escapeHtml(tag)}"
+        aria-pressed="false"
+        class="min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg max-[1024px]:min-h-10 touch:min-h-10"
+      >${escapeHtml(tag)}</button>`,
+    )
+    .join('');
+  return `
+    <div data-role="nng-lemma-filter" class="mb-2 flex flex-col gap-2">
+      <input
+        type="search"
+        data-role="nng-lemma-search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="${escapeHtml(g.multiGame.inventorySearchPlaceholder)}"
+        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-xs text-fg focus:border-accent focus:outline-none max-[1024px]:min-h-11 touch:min-h-11"
+      />
+      <div class="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          data-nng-lemma-tag="all"
+          aria-pressed="true"
+          class="min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition max-[1024px]:min-h-10 touch:min-h-10"
+        >${escapeHtml(g.multiGame.inventoryTagAll)}</button>
+        ${tagButtons}
+      </div>
+    </div>`;
+};
+
+export const renderInventoryLemmas = (locale: Locale, level: GameLevelEntry): string => {
   if (level.unlockedLemmas.length === 0) {
     return '<p class="m-0 text-xs text-muted">—</p>';
   }
   return level.unlockedLemmas
     .map((lemma) => {
       const doc = getLemmaDoc(lemma);
+      const tags = nngLemmaTags(lemma);
+      const searchText = [lemma, doc.sig, doc.note[locale], ...tags].join(' ').toLowerCase();
       return `
       <button
         type="button"
         data-nng-lemma="${escapeHtml(lemma)}"
-        title="${escapeHtml(doc.note[locale])}"
+        data-nng-lemma-card
+        data-nng-lemma-tags="${escapeHtml(tags.join(' '))}"
+        data-nng-lemma-search="${escapeHtml(searchText)}"
+        title="${escapeHtml(doc.note[locale].replace(/`/g, ''))}"
         class="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-xl border border-line bg-panel-soft px-3 py-2 text-left transition hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
       >
         <span class="font-mono text-xs font-bold text-fg">${escapeHtml(lemma)}</span>
         <span class="font-mono text-[11px] text-accent">${escapeHtml(doc.sig)}</span>
-        <span class="text-[11px] leading-snug text-muted">${escapeHtml(doc.note[locale])}</span>
+        <span class="text-[11px] leading-snug text-muted">${renderInlineCode(doc.note[locale])}</span>
       </button>`;
     })
     .join('');
 };
 
 /** 右侧「本关新解锁」卡片：战术 / 定理 / 定义的上游 NNG4 文档。 */
-export const renderNewUnlockCards = (locale: Locale, level: NngLevel): string => {
+export const renderNewUnlockCards = (locale: Locale, level: GameLevelEntry): string => {
   const g = messagesFor(locale).game;
   const cards: string[] = [];
   for (const tactic of level.unlocksTactics) {
@@ -237,16 +323,16 @@ export const renderNewUnlockCards = (locale: Locale, level: NngLevel): string =>
   return cards.join('');
 };
 
-export const renderGoalCard = (
-  goalText: string,
-  title: string,
-  active: boolean,
+const renderSubgoalFields = (
+  parsed: ParsedSubgoalCard,
+  primary: boolean,
   g: Messages['game'],
 ): string => {
-  const parsed = parseGoalCard(goalText);
-  const cardTone = active
-    ? 'border-accent/60 bg-panel-soft shadow-sm'
-    : 'border-line bg-panel-soft/60 opacity-65';
+  const caseBadgeHtml = parsed.caseName
+    ? `<div class="mb-2">
+        <span class="inline-block rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(parsed.caseName)}</span>
+      </div>`
+    : '';
 
   const objectsHtml =
     parsed.objects.length > 0
@@ -265,21 +351,66 @@ export const renderGoalCard = (
       : '';
 
   const targetHtml = `<div>
-      <div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-accent">${escapeHtml(g.activeGoalLabel)}</div>
+      ${
+        primary
+          ? `<div class="mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-accent">${escapeHtml(g.activeGoalLabel)}</div>`
+          : ''
+      }
       <pre class="m-0 whitespace-pre-wrap font-mono text-[13px] font-semibold leading-relaxed text-fg"><span class="text-accent">⊢ </span>${escapeHtml(parsed.target)}</pre>
     </div>`;
+
+  return `${caseBadgeHtml}${objectsHtml}${assumptionsHtml}${targetHtml}`;
+};
+
+export const renderGoalCard = (
+  goalText: string,
+  title: string,
+  active: boolean,
+  g: Messages['game'],
+): string => {
+  const goals = parseGoalCards(goalText);
+  const primaryGoal: ParsedSubgoalCard = goals[0] ?? { objects: [], assumptions: [], target: '' };
+  const remainingGoals = goals.slice(1);
+
+  const cardTone = active
+    ? 'border-accent/60 bg-panel-soft shadow-sm'
+    : 'border-line bg-panel-soft/60 opacity-65';
+
+  const pendingHtml =
+    remainingGoals.length > 0
+      ? `<div${active ? ' data-role="nng-pending-subgoals"' : ''} class="mt-3 flex flex-col gap-2 border-t border-line pt-2.5">
+          <div class="text-[10px] font-bold uppercase tracking-[0.07em] text-muted">${escapeHtml(
+            g.pendingSubgoalsTitle(remainingGoals.length),
+          )}</div>
+          ${remainingGoals
+            .map(
+              (subgoal) => `<div class="rounded-lg border border-line bg-panel px-2.5 py-2">
+                  ${renderSubgoalFields(subgoal, false, g)}
+                </div>`,
+            )
+            .join('')}
+        </div>`
+      : '';
 
   return `
   <div class="rounded-xl border p-3 transition ${cardTone}">
     <div class="mb-2 flex items-center justify-between gap-2">
-      <span class="font-mono text-[11px] font-bold uppercase tracking-[0.06em] ${active ? 'text-accent' : 'text-muted'}">${escapeHtml(title)}</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-mono text-[11px] font-bold uppercase tracking-[0.06em] ${active ? 'text-accent' : 'text-muted'}">${escapeHtml(title)}</span>
+        ${
+          goals.length > 1
+            ? `<span class="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[10px] font-semibold text-muted">${escapeHtml(
+                g.subgoalCounter(1, goals.length),
+              )}</span>`
+            : ''
+        }
+      </div>
       ${active ? '<span class="h-2 w-2 rounded-full bg-accent"></span>' : ''}
     </div>
     <div${active ? ' data-role="nng-live-goal"' : ''}>
-      ${objectsHtml}
-      ${assumptionsHtml}
-      ${targetHtml}
+      ${renderSubgoalFields(primaryGoal, true, g)}
     </div>
+    ${pendingHtml}
   </div>`;
 };
 

@@ -820,7 +820,12 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
     };
 
     void ensurePanel()
-      .then((panel) => panel.run(code).then((list) => ({ panel, list })))
+      // 低内存设备默认不自动下载运行时，但用户点「运行」本身就是明确授权：
+      // 必须先启动再执行，否则 run 会一直等待一个永远不会到来的 ready 状态。
+      .then(async (panel) => {
+        if (!panel.isReady()) await panel.start();
+        return panel.run(code).then((list) => ({ panel, list }));
+      })
       .then(({ list }) => {
         const filtered = anchorImportDiagnostics(dropSpuriousRedeclarations(list, code), code);
         renderOutput(output, filtered, looksLikeProof(code) ? t.proofAccepted : t.noOutput);

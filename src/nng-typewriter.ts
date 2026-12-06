@@ -7,7 +7,7 @@
 import type { DiagnosticLike } from './exercise';
 import type { Locale } from './i18n';
 import type { NngLevel, NngTacticId } from './nng-levels';
-import { validateNngProof } from './nng-validator';
+import { validateNngProof, type ProofLevel } from './nng-validator';
 
 export type TimelineEntry = {
   readonly tactic: string;
@@ -18,6 +18,10 @@ export type ParsedGoalCard = {
   readonly objects: string[];
   readonly assumptions: string[];
   readonly target: string;
+};
+
+export type ParsedSubgoalCard = ParsedGoalCard & {
+  readonly caseName?: string;
 };
 
 export type TacticInventoryAction =
@@ -46,29 +50,23 @@ export const extractTheoremHeader = (starterCode: string): string => {
 
 const PROP_SYNTAX_RE = /[=≠≤<→↔∀∃∧∨¬]|\b(?:Prop|True|False)\b/;
 
-/** 将 Lean Goal 文本拆分为 NNG4 卡片所需的 Objects / Assumptions / Active Target。 */
-export const parseGoalCard = (goalText: string): ParsedGoalCard => {
-  const trimmed = goalText.trim();
-  if (!trimmed) return { objects: [], assumptions: [], target: '' };
-
-  const lines = trimmed.split(/\r?\n/);
-  const turnstileIndex = lines.findIndex((line) => line.trimStart().startsWith('⊢'));
-  if (turnstileIndex < 0) {
-    return { objects: [], assumptions: [], target: trimmed };
-  }
-
-  const contextLines = lines.slice(0, turnstileIndex);
-  const targetLines = lines.slice(turnstileIndex);
-  targetLines[0] = (targetLines[0] ?? '').trimStart().replace(/^⊢\s*/, '');
-  const target = targetLines.join('\n').trim();
-
+const classifyContextLines = (
+  contextLines: readonly string[],
+  extractCaseHeading: boolean,
+): { caseName?: string; objects: string[]; assumptions: string[] } => {
+  let caseName: string | undefined;
   const objects: string[] = [];
   const assumptions: string[] = [];
+
   for (const raw of contextLines) {
     const line = raw.trim();
     if (!line) continue;
     if (/^case\s+/.test(line)) {
-      assumptions.push(line);
+      if (extractCaseHeading && !caseName) {
+        caseName = line;
+      } else {
+        assumptions.push(line);
+      }
       continue;
     }
     const colonIdx = line.indexOf(':');
@@ -81,13 +79,76 @@ export const parseGoalCard = (goalText: string): ParsedGoalCard => {
     assumptions.push(line);
   }
 
-  return { objects, assumptions, target };
+  return caseName ? { caseName, objects, assumptions } : { objects, assumptions };
 };
+
+const parseSingleGoalBlock = (
+  blockText: string,
+  extractCaseHeading: boolean,
+): ParsedSubgoalCard => {
+  const trimmed = blockText.trim();
+  if (!trimmed) return { objects: [], assumptions: [], target: '' };
+
+  const lines = trimmed.split(/\r?\n/);
+  const turnstileIndex = lines.findIndex((line) => line.trimStart().startsWith('⊢'));
+  if (turnstileIndex < 0) {
+    return { objects: [], assumptions: [], target: trimmed };
+  }
+
+  const contextLines = lines.slice(0, turnstileIndex);
+  const targetLines = lines.slice(turnstileIndex);
+  targetLines[0] = (targetLines[0] ?? '').trimStart().replace(/^⊢\s*/, '');
+  const target = targetLines.join('\n').trim();
+  const { caseName, objects, assumptions } = classifyContextLines(contextLines, extractCaseHeading);
+
+  return caseName ? { caseName, objects, assumptions, target } : { objects, assumptions, target };
+};
+
+/** 将 Lean Goal 文本（含 `induction`/`cases` 多分支输出）拆分为独立的子目标卡片数组。 */
+export const parseGoalCards = (goalText: string): ParsedSubgoalCard[] => {
+  const trimmed = goalText.trim();
+  if (!trimmed) return [];
+
+  const blocks: string[][] = [];
+  let current: string[] = [];
+  let seenTurnstile = false;
+
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    const t = rawLine.trim();
+    if (!t) {
+      if (seenTurnstile && current.length > 0) {
+        blocks.push(current);
+        current = [];
+        seenTurnstile = false;
+      }
+      continue;
+    }
+
+    if (seenTurnstile && (/^case\s+/.test(t) || t.startsWith('⊢'))) {
+      blocks.push(current);
+      current = [rawLine];
+      seenTurnstile = t.startsWith('⊢');
+      continue;
+    }
+
+    if (t.startsWith('⊢')) seenTurnstile = true;
+    current.push(rawLine);
+  }
+
+  if (current.length > 0) blocks.push(current);
+  return blocks
+    .map((lines) => parseSingleGoalBlock(lines.join('\n'), true))
+    .filter((card) => Boolean(card.target || card.objects.length || card.assumptions.length));
+};
+
+/** 将 Lean Goal 文本拆分为 NNG4 卡片所需的 Objects / Assumptions / Active Target。 */
+export const parseGoalCard = (goalText: string): ParsedGoalCard =>
+  parseSingleGoalBlock(goalText, false);
 
 /** 决定右侧 Tactics 图鉴按钮点击后的直接执行、反向切换或预填输入框动作。 */
 export const resolveTacticInventoryAction = (
   tactic: NngTacticId,
-  level: NngLevel,
+  level: Pick<NngLevel, 'quickChips'>,
 ): TacticInventoryAction => {
   if (tactic === 'rw_rev') return { mode: 'toggle-reverse' };
   if (tactic === 'rw') return { mode: 'prefill', value: 'rw []' };
@@ -238,7 +299,7 @@ export const explainNngStepError = (
 };
 
 const hasForbiddenOrLocked = (
-  level: NngLevel,
+  level: ProofLevel,
   candidateCode: string,
   locale: Locale,
 ): { reason: 'forbidden-tactic' | 'locked-tactic'; token?: string } | null => {
@@ -255,7 +316,7 @@ const hasForbiddenOrLocked = (
 
 /** 判定一次单步试探结果：通关、推进中（保留步骤）、或温和拒收并回滚。 */
 export const evaluateTypewriterStep = (
-  level: NngLevel,
+  level: ProofLevel,
   candidate: string,
   candidateCode: string,
   diagnostics: readonly DiagnosticLike[],

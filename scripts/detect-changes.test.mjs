@@ -56,10 +56,25 @@ describe('CI 变更分类', () => {
     expect(result.nng).toBe(false);
   });
 
-  it('改动 NNG 关卡、单测或真 Lean 校验脚本时触发 nng 门禁', () => {
+  it('改动 NNG / 扩展游戏关卡、单测或真 Lean 校验脚本时触发 nng 门禁', () => {
     expect(flags(['src/nng-levels-addition.ts']).nng).toBe(true);
     expect(flags(['src/nng-levels.test.ts']).nng).toBe(true);
     expect(flags(['scripts/verify-nng-lean.mjs']).nng).toBe(true);
+    expect(flags(['src/games-set-theory.ts']).nng).toBe(true);
+    expect(flags(['src/games-logic.ts']).nng).toBe(true);
+    expect(flags(['src/game-registry.ts']).nng).toBe(true);
+    const gamesGate = flags(['scripts/verify-games-lean.mjs']);
+    expect(gamesGate.nng).toBe(true);
+    expect(gamesGate.deployable).toBe(false);
+  });
+
+  it('改动 scripts/e2e/ 子模块与 scripts/e2e-lean.mjs 同等触发运行时冒烟且不触发部署', () => {
+    for (const file of ['scripts/e2e/browser.mjs', 'scripts/e2e/perf.mjs']) {
+      const result = flags([file]);
+      expect(result.runtime, file).toBe(true);
+      expect(result.smoke, file).toBe(true);
+      expect(result.deployable, file).toBe(false);
+    }
   });
 
   it('改动 docs 校验或分类脚本会触发静态检查与单测，但不触发构建和部署', () => {

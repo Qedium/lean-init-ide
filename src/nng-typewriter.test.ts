@@ -10,6 +10,7 @@ import {
   extractTheoremHeader,
   extractUnsolvedGoal,
   parseGoalCard,
+  parseGoalCards,
   resolveTacticInventoryAction,
   safeApplyEditorSnippet,
 } from './nng-typewriter';
@@ -175,5 +176,19 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
       mode: 'prefill',
       value: 'induction n with d hd',
     });
+
+    expect(
+      parseGoalCards(
+        'case zero\n⊢ 0 + 0 = 0\n\ncase succ\nd : ℕ\nhd : 0 + d = d\n⊢ 0 + d.succ = d.succ',
+      ),
+    ).toEqual([
+      { caseName: 'case zero', objects: [], assumptions: [], target: '0 + 0 = 0' },
+      {
+        caseName: 'case succ',
+        objects: ['d : ℕ'],
+        assumptions: ['hd : 0 + d = d'],
+        target: '0 + d.succ = d.succ',
+      },
+    ]);
   });
 });

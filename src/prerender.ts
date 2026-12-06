@@ -1,8 +1,8 @@
 import { CHALLENGES } from './challenges';
 import { REPO_URL } from './feedback';
+import { ALL_GAME_LEVELS } from './game-registry';
 import { LESSON_CATALOG, type Locale } from './i18n';
 import { SITE_ORIGIN, swapLocalePath } from './meta';
-import { NNG_LEVELS } from './nng-levels';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 import { renderChallenge, renderChallenges } from './views/challenge';
@@ -116,7 +116,7 @@ export const allStaticRoutes = (locales: readonly Locale[] = ['zh', 'en']): Rout
     for (const lesson of LESSON_CATALOG) {
       routes.push({ page: 'lesson', locale, slug: lesson.slug });
     }
-    for (const level of NNG_LEVELS) {
+    for (const level of ALL_GAME_LEVELS) {
       routes.push({ page: 'gameLevel', locale, slug: level.slug });
     }
     for (const challenge of CHALLENGES) {
@@ -147,7 +147,7 @@ export const outputRelPath = (route: Route): string => {
     case 'game':
       return `${route.locale}/game.html`;
     case 'gameLevel':
-      return `${route.locale}/game/${route.slug ?? NNG_LEVELS[0]!.slug}.html`;
+      return `${route.locale}/game/${route.slug ?? ALL_GAME_LEVELS[0]!.slug}.html`;
     default:
       return 'index.html';
   }
