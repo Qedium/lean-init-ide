@@ -17,6 +17,7 @@ Lean Init IDE docs are organized by "what to read first", so you do not have to 
 | [DECISIONS](DECISIONS.en.md) | Architecture decision records (ADR-01 to ADR-07: why the system is designed this way and which alternatives must not come back) | [中文](DECISIONS.md) |
 | [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md) | The actual wasm64 Mathlib teaching-subset module list, available tactics and gaps | [中文](MATHLIB-SUBSET.md) |
 | [AXIOMATIC-REAL](AXIOMATIC-REAL.en.md) | An Init-only axiomatic real teaching module with complete-ordered-field axioms and ε-δ templates | [中文](AXIOMATIC-REAL.md) |
+| [BROWSER-QA](BROWSER-QA.en.md) | Executable Browser Agent QA playbook (Game Hub / NNG4 / bilingual / zero-error checks) | [中文](BROWSER-QA.md) |
 
 Other entry points:
 

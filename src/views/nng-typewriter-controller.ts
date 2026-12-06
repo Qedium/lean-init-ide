@@ -95,10 +95,8 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   const modeEditorBtn = byRole<HTMLButtonElement>('nng-mode-editor');
   const undoBtn = byRole<HTMLButtonElement>('nng-undo');
   const resetBtn = byRole<HTMLButtonElement>('nng-reset');
-  const replayBtn = byRole<HTMLButtonElement>('nng-replay-btn');
   const timelineEl = byRole('nng-timeline');
   const stepFormEl = byRole<HTMLFormElement>('nng-step-form');
-  const clearedBarEl = byRole('nng-cleared-bar');
   const stepInputEl = byRole<HTMLInputElement>('nng-step-input');
   const stepSubmitBtn = byRole<HTMLButtonElement>('nng-step-submit');
   const stepFeedbackEl = byRole('nng-step-feedback');
@@ -259,7 +257,6 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     }
     if (stepInputEl) stepInputEl.disabled = isBusy || solved;
     if (stepFormEl) stepFormEl.hidden = solved;
-    if (clearedBarEl) clearedBarEl.hidden = !solved;
     if (solved || isBusy) hideAutocomplete();
     syncGoalModeButton();
     syncInventorySelectionUi();
@@ -727,7 +724,6 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       if (timelineEntries.length > 0) void rewindToLength(timelineEntries.length - 1);
     });
     resetBtn?.addEventListener('click', resetLevel);
-    replayBtn?.addEventListener('click', resetLevel);
   };
 
   return {

@@ -289,8 +289,12 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(timelineNextCta?.textContent).toContain('进入下一关');
     expect(timelineNextCta?.getAttribute('href')).toBe('/zh/game/tutorial-2');
 
-    const clearedBar = document.body.querySelector<HTMLElement>('[data-role="nng-cleared-bar"]');
-    expect(clearedBar?.hidden).toBe(false);
+    // 通关区合并为唯一绿卡，严禁同时渲染重复的 nng-cleared-bar 卡片
+    expect(document.body.querySelectorAll('[data-role="nng-timeline-cleared"]')).toHaveLength(1);
+    expect(document.body.querySelector('[data-role="nng-cleared-bar"]')).toBeNull();
+    expect(document.body.querySelector<HTMLElement>('[data-role="nng-step-form"]')?.hidden).toBe(
+      true,
+    );
 
     const runBtn = document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')!;
     expect(runBtn.disabled).toBe(true);
@@ -303,7 +307,10 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
 
     document.body.querySelector<HTMLButtonElement>('[data-role="nng-timeline-replay"]')?.click();
     await flush();
-    expect(clearedBar?.hidden).toBe(true);
+    expect(document.body.querySelector('[data-role="nng-timeline-cleared"]')).toBeNull();
+    expect(document.body.querySelector<HTMLElement>('[data-role="nng-step-form"]')?.hidden).toBe(
+      false,
+    );
     expect(
       document.body.querySelector<HTMLButtonElement>('[data-role="nng-doc-run"]')?.disabled,
     ).toBe(false);

@@ -17,6 +17,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 | [DECISIONS](DECISIONS.md) | 架构决策记录（ADR-01~07：为什么这样设计、禁止回退哪些方案） | [EN](DECISIONS.en.md) |
 | [MATHLIB-SUBSET](MATHLIB-SUBSET.md) | wasm64 Mathlib 教学子集的实际模块清单、可用战术与缺口 | [EN](MATHLIB-SUBSET.en.md) |
 | [AXIOMATIC-REAL](AXIOMATIC-REAL.md) | 只依赖 Init 的公理化实数教学模块、完备有序域公理与 ε-δ 模板 | [EN](AXIOMATIC-REAL.en.md) |
+| [BROWSER-QA](BROWSER-QA.md) | 面向浏览器 Agent 的端到端 QA 验收清单（游戏大厅 / NNG4 / 双语 / 零报错） | [EN](BROWSER-QA.en.md) |
 
 其他入口：
 

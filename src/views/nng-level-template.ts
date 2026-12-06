@@ -227,18 +227,6 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             </div>
             <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0 disabled:opacity-50">${escapeHtml(g.stepSubmit)}</button>
           </form>
-
-          <div
-            data-role="nng-cleared-bar"
-            hidden
-            class="mt-auto flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3.5 py-2.5"
-          >
-            <span class="text-xs font-medium text-ok">${escapeHtml(g.clearedLockedBanner)}</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <a href="${escapeHtml(victoryPrimaryCta.href)}" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(victoryPrimaryCta.label)}</a>
-              <button type="button" data-role="nng-replay-btn" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.replayButton)}</button>
-            </div>
-          </div>
         </div>
 
         <div data-role="nng-editor-panel" hidden class="flex flex-col gap-2">
