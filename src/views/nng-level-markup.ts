@@ -4,8 +4,8 @@
  * - 渲染 NNG4 标志性 Proof Timeline（初始 Goal 卡片 → 已通过步骤胶囊 + 跳回按钮 → 收缩后的 Active Goal 卡片 → 通关绿卡）；
  * - 渲染右侧 clickable Tactics 战术区、已解锁定理卡片与胜利解锁条目。
  */
-import { messagesFor, type Locale } from '../i18n';
-import type { Messages } from '../i18n/types';
+import type { Locale } from '../i18n/core';
+import { nngMessagesFor, type NngMessages } from '../i18n/nng';
 import { getLemmaDoc } from '../nng-lemma-docs';
 import type { GameLevelEntry } from '../nng-level-types';
 import { parseGoalCards, type ParsedSubgoalCard, type TimelineEntry } from '../nng-typewriter';
@@ -191,7 +191,7 @@ export const renderGameMarkdown = (text: string): string => {
 };
 
 export const renderUnlockLines = (locale: Locale, level: GameLevelEntry): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const parts: string[] = [];
   for (const tactic of level.unlocksTactics) {
     parts.push(
@@ -232,7 +232,7 @@ export const nngLemmaTags = (lemma: string): string[] => {
 
 export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): string => {
   if (level.unlockedLemmas.length === 0) return '';
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const tags = [...new Set(level.unlockedLemmas.flatMap(nngLemmaTags))].sort();
   const tagButtons = tags
     .map(
@@ -296,7 +296,7 @@ export const renderInventoryLemmas = (locale: Locale, level: GameLevelEntry): st
 
 /** 右侧「本关新解锁」卡片：战术 / 定理 / 定义的上游 NNG4 文档。 */
 export const renderNewUnlockCards = (locale: Locale, level: GameLevelEntry): string => {
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const cards: string[] = [];
   for (const tactic of level.unlocksTactics) {
     if (tactic.hidden) continue;
@@ -326,7 +326,7 @@ export const renderNewUnlockCards = (locale: Locale, level: GameLevelEntry): str
 const renderSubgoalFields = (
   parsed: ParsedSubgoalCard,
   primary: boolean,
-  g: Messages['game'],
+  g: NngMessages,
 ): string => {
   const caseBadgeHtml = parsed.caseName
     ? `<div class="mb-2">
@@ -366,7 +366,7 @@ export const renderGoalCard = (
   goalText: string,
   title: string,
   active: boolean,
-  g: Messages['game'],
+  g: NngMessages,
 ): string => {
   const goals = parseGoalCards(goalText);
   const primaryGoal: ParsedSubgoalCard = goals[0] ?? { objects: [], assumptions: [], target: '' };
@@ -418,7 +418,7 @@ export const renderProofTimeline = (
   initialGoal: string,
   entries: readonly TimelineEntry[],
   cleared: boolean,
-  g: Messages['game'],
+  g: NngMessages,
 ): string => {
   const blocks: string[] = [
     renderGoalCard(initialGoal, g.initialGoalTitle, entries.length === 0 && !cleared, g),

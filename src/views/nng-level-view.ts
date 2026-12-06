@@ -20,7 +20,8 @@ import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-mark
 import type { LeanPanel } from '../components/lean-panel';
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import { draftKeyFor } from '../draft';
-import { messagesFor, type Locale } from '../i18n';
+import { coreMessagesFor, type Locale } from '../i18n/core';
+import { nngMessagesFor } from '../i18n/nng';
 import type { LspDiagnostic } from '../lean-session';
 import {
   buildGamePreludeForLevel,
@@ -73,8 +74,8 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const level = gameLevelBySlug(slug);
   if (!level) return renderNotFound(locale);
   const world = gameWorldById(level.world)!;
-  const g = messagesFor(locale).game;
-  const tPlay = messagesFor(locale).playground;
+  const g = nngMessagesFor(locale);
+  const tPlay = coreMessagesFor(locale).playground;
   const prev = prevGameLevel(level.slug);
   const next = nextGameLevel(level.slug);
   const supportsReverse = level.allowedTactics.includes('rw_rev');
@@ -333,7 +334,7 @@ export const mountGameLevel = async (
   const level = gameLevelBySlug(slug);
   if (!level) return;
 
-  const g = messagesFor(locale).game;
+  const g = nngMessagesFor(locale);
   const store = new NngProgressStore();
   const header = extractTheoremHeader(level.starter[locale]);
   const startedAt = Date.now();
@@ -940,7 +941,7 @@ export const mountGameLevel = async (
       if (dismissedBarEl) dismissedBarEl.hidden = true;
     }
   } catch {
-    showEditorLoadFailure(editorHost, messagesFor(locale).playground, () => {
+    showEditorLoadFailure(editorHost, coreMessagesFor(locale).playground, () => {
       void mountGameLevel(root, locale, slug);
     });
   }

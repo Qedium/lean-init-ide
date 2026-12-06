@@ -3,7 +3,7 @@
  * 注册 Hover / Completion / Definition，维护当前声明签名条与 `$/lean/plainGoal` 防抖重试轮询。
  */
 import type * as monaco from 'monaco-editor/editor/editor.api';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages } from '../../i18n/core';
 import { findDeclaration } from '../../lean-declaration';
 import { isGoalMethodNotFound, isTransientGoalError, stripGoalFence } from '../../lean-goal';
 import { LEAN_LANGUAGE_ID } from '../../lean-language';
@@ -25,7 +25,7 @@ type LocationResult = {
 
 export type LspProvidersOptions = {
   readonly uri: string;
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly monacoApi: typeof monaco;
   readonly model: monaco.editor.ITextModel;
   readonly editor: monaco.editor.IStandaloneCodeEditor;

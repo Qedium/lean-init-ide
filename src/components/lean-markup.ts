@@ -1,9 +1,9 @@
-import { LESSON_CATALOG, type Locale } from '../i18n';
+import type { CoreMessages, Locale } from '../i18n/core';
+import { LESSON_CATALOG } from '../i18n/lessons';
 import runtimeManifest from '../../config/lean4-runtime.json';
 import { REPO_URL } from '../feedback';
 import { QUICK_SYMBOLS } from '../lean-abbreviations';
 import { runtimeExtensions } from '../runtime-extensions';
-import type { Messages } from '../i18n/types';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from './ui';
 
 const runtimeLabel = `${runtimeManifest.runtime.replace(/ Init$/, '')} · WebAssembly · Init + Std + Batteries`;
@@ -54,7 +54,7 @@ export const diagnosticMessageClass =
  */
 export const showEditorLoadFailure = (
   host: HTMLElement,
-  t: Messages['playground'],
+  t: CoreMessages['playground'],
   onRetry: () => void,
 ): void => {
   const statusEl = host.querySelector<HTMLElement>('[data-role="status"]');
@@ -83,7 +83,7 @@ export const showEditorLoadFailure = (
   loadingEl.append(card);
 };
 
-const renderWorkspace = (t: Messages['playground'], compact: boolean) => `
+const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
   <div
     data-role="workspace"
     class="${
@@ -251,7 +251,7 @@ export type LeanMarkupOptions = {
 export const renderLeanMarkup = (
   locale: Locale,
   variant: LeanPanelVariant,
-  t: Messages['playground'],
+  t: CoreMessages['playground'],
   lessonSlug?: string,
   options: LeanMarkupOptions = {},
 ) => {

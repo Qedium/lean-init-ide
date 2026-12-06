@@ -1,12 +1,20 @@
 // @vitest-environment node
 /// <reference types="node" />
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { challengesEn } from './challenges/en';
+import { challengesZh } from './challenges/zh';
+import { coreEn } from './core/en';
+import { coreZh } from './core/zh';
 import { en } from './en';
+import { lessonEn } from './lessons/en';
+import { lessonZh } from './lessons/zh';
 import { lessonsEn } from './lessons-en';
 import { lessonsZh } from './lessons-zh';
+import { nngEn } from './nng/en';
+import { nngZh } from './nng/zh';
 import type { LessonBlock, LessonPage } from './types';
 import { zh } from './zh';
 
@@ -93,5 +101,68 @@ describe('i18n 不变量', () => {
         stripLeanComments(zhLesson.exercise.starter),
       );
     }
+  });
+
+  it('四个分域词典（core / nng / challenges / lessons）各自中英文结构完全一致', () => {
+    expect(shapeOf(coreEn)).toEqual(shapeOf(coreZh));
+    expect(shapeOf(nngEn)).toEqual(shapeOf(nngZh));
+    expect(shapeOf(challengesEn)).toEqual(shapeOf(challengesZh));
+    expect(shapeOf(lessonEn)).toEqual(shapeOf(lessonZh));
+  });
+
+  it('各玩法视图只依赖自身分域词典与 i18n/core，根聚合 src/i18n 仅限全站装配入口', () => {
+    const srcRoot = resolve(REPO_ROOT, 'src');
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (full === I18N_DIR) continue;
+          out.push(...walkTs(full));
+        } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+
+    const allowedRootImporters = new Set([
+      'src/main.ts',
+      'src/page-meta.ts',
+      'src/prerender.ts',
+      'src/seo.ts',
+      'src/test-setup.ts',
+      'src/views/layout.ts',
+    ]);
+    const rootBarrelRe = /from\s+['"](?:\.{1,2}\/)+i18n(?:\/index)?['"]/;
+    const rawTypesRe = /from\s+['"](?:\.{1,2}\/)+i18n\/types['"]/;
+
+    const actualRootImporters: string[] = [];
+    for (const file of walkTs(srcRoot)) {
+      const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+      const content = readFileSync(file, 'utf8');
+      if (rootBarrelRe.test(content)) actualRootImporters.push(rel);
+      expect(content, `${rel} 应从分域入口导入类型而非直连 i18n/types`).not.toMatch(rawTypesRe);
+
+      if (/^src\/views\/nng/.test(rel)) {
+        expect(content, `${rel} 不得跨域引用 challenges/lessons`).not.toMatch(
+          /i18n\/(?:challenges|lessons)/,
+        );
+      } else if (/^src\/views\/(?:challenge|proof-tower)/.test(rel)) {
+        expect(content, `${rel} 不得跨域引用 nng/lessons`).not.toMatch(/i18n\/(?:nng|lessons)/);
+      } else if (/^src\/views\/lesson/.test(rel)) {
+        expect(content, `${rel} 不得跨域引用 nng/challenges`).not.toMatch(
+          /i18n\/(?:nng|challenges)/,
+        );
+      }
+    }
+
+    for (const importer of actualRootImporters) {
+      expect(
+        allowedRootImporters.has(importer),
+        `${importer} 不应直接导入聚合根 src/i18n，请改用 i18n/{core,nng,challenges,lessons}`,
+      ).toBe(true);
+    }
+    expect(actualRootImporters.length).toBeLessThanOrEqual(allowedRootImporters.size);
   });
 });

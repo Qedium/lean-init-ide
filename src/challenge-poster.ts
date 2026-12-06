@@ -3,7 +3,7 @@
  * 不引入外链字体与外部图片资源，完全兼容严格 CSP（img-src 'self' data:）。
  */
 import type { ChallengeMode } from './exercise';
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 import type { ArcadeRank } from './proof-tower';
 
 export type VictoryPosterInput = {

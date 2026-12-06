@@ -4,7 +4,7 @@
  */
 import { createMessageConnection } from 'vscode-jsonrpc/browser';
 import { currentMemoryTier } from '../device';
-import { messagesFor, type Locale } from '../i18n';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { normalizePrefix } from '../lean-prefix';
 import type { LspDiagnostic } from '../lean-session';
 import type { RuntimeExtensionId } from '../runtime-extensions';
@@ -82,7 +82,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   } = options;
   const hiddenLineOffset = normalizePrefix(hiddenPrefix).lineCount;
 
-  const t = messagesFor(locale).playground;
+  const t = coreMessagesFor(locale).playground;
   const memoryTier = currentMemoryTier();
   const hasPrerendered =
     !lessonSlug &&

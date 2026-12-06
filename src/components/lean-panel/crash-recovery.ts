@@ -3,7 +3,7 @@
  * 管理 60s 单次自动重启阈值、崩溃提示横幅，以及源切换重试逻辑。
  */
 import { setSourcePreference, type AssetSourcePreference } from '../../asset-source';
-import type { Messages } from '../../i18n/types';
+import type { CoreMessages } from '../../i18n/core';
 import { decideCrashRecovery, nextAutoRestartDelayMs } from '../../lean-recovery';
 import { reportError } from '../../telemetry';
 import type { LeanPanelVariant } from '../lean-markup';
@@ -12,7 +12,7 @@ type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 
 export type CrashRecoveryOptions = {
   readonly host: HTMLElement;
-  readonly t: Messages['playground'];
+  readonly t: CoreMessages['playground'];
   readonly variant: LeanPanelVariant;
   readonly getCode: () => string;
   readonly log: (message: string) => void;

@@ -1,6 +1,7 @@
 import { buttonClass, ghostButtonLgClass } from '../components/ui';
 import { REPO_URL } from '../feedback';
-import { LESSON_CATALOG, messagesFor, type Locale } from '../i18n';
+import { coreMessagesFor, type Locale } from '../i18n/core';
+import { LESSON_CATALOG, lessonMessagesFor } from '../i18n/lessons';
 import { firstUncompletedLesson } from '../progress';
 import { FIRST_LESSON_SLUG } from '../router';
 import { escapeHtml } from './html';
@@ -10,8 +11,8 @@ const computeHomeState = (
   visited: ReadonlySet<string> = new Set(),
   completed: ReadonlySet<string> = new Set(),
 ) => {
-  const t = messagesFor(locale).home;
-  const lessonMsgs = messagesFor(locale).lesson;
+  const t = coreMessagesFor(locale).home;
+  const lessonMsgs = lessonMessagesFor(locale);
   const lessonSlugs = LESSON_CATALOG.map((lesson) => lesson.slug);
   const target = firstUncompletedLesson(lessonSlugs, completed) ?? FIRST_LESSON_SLUG;
   const targetIndex = Math.max(0, lessonSlugs.indexOf(target)) + 1;

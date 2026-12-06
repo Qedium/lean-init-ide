@@ -35,7 +35,8 @@ import {
   type ChallengeSpec,
 } from '../exercise';
 import { issueUrl } from '../feedback';
-import { messagesFor, type Locale } from '../i18n';
+import { challengesMessagesFor } from '../i18n/challenges';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { renderNotFound } from '../page-meta';
 import { computeChallengeRank, formatElapsedMs } from '../proof-tower';
 import { getAutoStart } from '../settings';
@@ -118,7 +119,7 @@ const DEFAULT_CARD_CLASS = 'flex flex-col rounded-xl border border-line bg-panel
  * 列表页默认展开；详情页默认折叠，把首屏让给题面与真实编辑器。
  */
 const renderIntro = (locale: Locale, open = true): string => {
-  const t = messagesFor(locale).challenges.intro;
+  const t = challengesMessagesFor(locale).intro;
   const steps = t.steps
     .map(
       (step) => `
@@ -138,7 +139,7 @@ const renderIntro = (locale: Locale, open = true): string => {
 };
 
 const challengeCard = (locale: Locale, challenge: Challenge, index: number): string => {
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const style = SECTION_STYLE[challenge.mode];
   return `
     <article data-challenge-slug="${escapeHtml(challenge.slug)}" class="${DEFAULT_CARD_CLASS}">
@@ -158,7 +159,7 @@ const challengeCard = (locale: Locale, challenge: Challenge, index: number): str
 };
 
 export const renderChallenges = (locale: Locale): string => {
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const sections = MODE_ORDER.map((mode) => {
     const items = CHALLENGES.filter((challenge) => challenge.mode === mode);
     if (items.length === 0) return '';
@@ -236,7 +237,7 @@ export const renderChallenges = (locale: Locale): string => {
 export const mountChallenges = (root: HTMLElement, locale: Locale): void => {
   mountProofTower(root, locale);
 
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const store = new ChallengeProgressStore();
   const slugs = CHALLENGES.map((challenge) => challenge.slug);
 
@@ -292,11 +293,10 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
   const nextChallenge =
     index >= 0 && index + 1 < CHALLENGES.length ? CHALLENGES[index + 1] : undefined;
 
-  const messages = messagesFor(locale);
-  const t = messages.challenges;
+  const t = challengesMessagesFor(locale);
   const detail = t.detail;
   const panelMessages = {
-    ...messages.playground,
+    ...coreMessagesFor(locale).playground,
     title: t.editorTitle,
     hint: detail.starterNote,
   };
@@ -489,7 +489,7 @@ export const mountChallenge = async (
   const panelHost = root.querySelector<HTMLElement>('[data-role="challenge-panel"]');
   if (!challenge || !panelHost) return;
 
-  const t = messagesFor(locale).challenges;
+  const t = challengesMessagesFor(locale);
   const progressEl = root.querySelector<HTMLElement>('[data-role="goal-progress"]');
   const timerEl = root.querySelector<HTMLElement>('[data-role="challenge-timer"]');
   const sfxBtn = root.querySelector<HTMLButtonElement>('[data-role="toggle-sfx"]');
@@ -545,7 +545,7 @@ export const mountChallenge = async (
     startRequested = true;
     if (earlyStartEl) earlyStartEl.disabled = true;
     if (earlyStatusEl) {
-      earlyStatusEl.textContent = messagesFor(locale).playground.statusLoading;
+      earlyStatusEl.textContent = coreMessagesFor(locale).playground.statusLoading;
       earlyStatusEl.dataset.state = 'loading';
     }
   };
@@ -561,7 +561,7 @@ export const mountChallenge = async (
     earlyStartEl?.removeEventListener('click', onEarlyStart);
     if (earlyStartEl) earlyStartEl.disabled = false;
     const panelMessages = {
-      ...messagesFor(locale).playground,
+      ...coreMessagesFor(locale).playground,
       title: t.editorTitle,
       hint: t.detail.starterNote,
     };

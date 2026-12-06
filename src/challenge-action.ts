@@ -1,5 +1,5 @@
 import type { ChallengeTactic } from './challenges';
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 
 /**
  * 把 Lean 源码里的注释替换成空格（换行保留），

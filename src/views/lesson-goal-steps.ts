@@ -1,4 +1,4 @@
-import type { LessonPage } from '../i18n/types';
+import type { LessonPage } from '../i18n/lessons';
 
 /** 课程右侧 Goal 面板与左侧代码块逐行联动的单步结构。 */
 export type LessonGoalStep = {

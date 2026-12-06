@@ -2,7 +2,7 @@
  * 新手诊断人话提示层：在 Lean 4 原生英文报错上方匹配常见入门坑，给出通俗中文/英文引导。
  * 纯函数实现，无副作用、零运行时依赖。
  */
-import type { Locale } from './i18n';
+import type { Locale } from './i18n/core';
 
 export type DiagnosticHintInput = {
   readonly message: string;

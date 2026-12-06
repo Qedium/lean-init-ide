@@ -3,8 +3,15 @@ import { anchorImportDiagnostics } from '../lean-session';
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import { currentMemoryTier, shouldAutoStart } from '../device';
 import { issueUrl } from '../feedback';
-import { lessonsFor, messagesFor, type Locale } from '../i18n';
-import type { LessonLibrary, LessonPage, LessonTrack } from '../i18n/types';
+import { coreMessagesFor, type Locale } from '../i18n/core';
+import {
+  lessonMessagesFor,
+  lessonsFor,
+  type LessonLibrary,
+  type LessonMessages,
+  type LessonPage,
+  type LessonTrack,
+} from '../i18n/lessons';
 import { markLessonVisited, readCompleted } from '../progress';
 import { escapeHtml, renderInlineCode } from './html';
 import {
@@ -87,7 +94,7 @@ export const resolveLiveLessonGoalPanelState = (
   diagnostics: readonly LspDiagnostic[],
   code: string,
   labels: Pick<
-    ReturnType<typeof messagesFor>['lesson'],
+    LessonMessages,
     'goalLive' | 'goalNoRemaining' | 'goalError' | 'goalOutput' | 'noOutput'
   >,
 ): LiveGoalPanelState => {
@@ -233,7 +240,7 @@ const renderBlocks = (
 };
 
 export const renderLesson = (locale: Locale, slug?: string): string => {
-  const t = messagesFor(locale).lesson;
+  const t = lessonMessagesFor(locale);
   const lessons = lessonsFor(locale);
   const { page, index } = pickLesson(lessons, slug);
   const prev = lessons[index - 1];
@@ -537,7 +544,7 @@ const renderRunFailure = (
   output: HTMLElement,
   message: string,
   panel: LeanPanel | null,
-  t: ReturnType<typeof messagesFor>['lesson'],
+  t: LessonMessages,
   onRestarted: () => void,
 ) => {
   output.hidden = false;
@@ -589,7 +596,7 @@ const renderRunFailure = (
 };
 
 export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => {
-  const t = messagesFor(locale).lesson;
+  const t = lessonMessagesFor(locale);
   const lessons = lessonsFor(locale);
   const { page } = pickLesson(lessons, slug);
 
@@ -792,7 +799,7 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
 
   const runCode = (code: string, output: HTMLElement) => {
     const initial = loadedPanel?.getProgress() ?? {
-      label: messagesFor(locale).playground.statusLoading,
+      label: coreMessagesFor(locale).playground.statusLoading,
       kind: 'loading' as const,
       ratio: null,
     };
