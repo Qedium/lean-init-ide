@@ -40,12 +40,16 @@ const normalizeExtendedWorld = (world: ExtendedGameWorld): GameWorldEntry => ({
   id: world.id as GameWorldId,
 });
 
-const normalizeExtendedLevel = (level: ExtendedGameLevel): GameLevelEntry => ({
+const normalizeExtendedLevel = (
+  level: ExtendedGameLevel,
+  index: number,
+  allLevels: readonly ExtendedGameLevel[],
+): GameLevelEntry => ({
   ...level,
   world: level.world as GameWorldId,
   allowedTactics: level.allowedTactics as readonly NngTacticId[],
   theoremTab: level.game === 'set-theory' ? 'STG' : 'LOGIC',
-  unlockedLemmas: [],
+  unlockedLemmas: allLevels.slice(0, index).map((prev) => prev.theoremName),
   unlocksTactics: [],
   unlocksTheorems: [],
   unlocksDefinitions: [],

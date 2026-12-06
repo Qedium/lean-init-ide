@@ -26,19 +26,31 @@ const ROUTES = [
   '/zh/game',
   '/en/game',
   '/zh/game/tutorial-1',
+  '/zh/game/stg-empty-subset',
+  '/zh/game/logic-and-comm',
   '/zh/learn/what-is-lean',
   '/zh/challenges',
+  '/en/challenges',
+  '/zh/challenges/add-comm',
   '/zh/playground',
+  '/en/playground',
   '/zh/reference',
   '/en/reference',
+  '/zh/privacy',
+  '/en/privacy',
 ];
 
 const SSG_CHECK_PATHS = [
   '/zh/game',
+  '/zh/game/stg-empty-subset',
+  '/zh/game/logic-and-comm',
+  '/zh/challenges/add-comm',
   '/zh/learn/what-is-lean',
   '/zh/playground',
+  '/zh/privacy',
   '/en/learn/what-is-lean',
   '/en/playground',
+  '/en/privacy',
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

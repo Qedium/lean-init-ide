@@ -28,6 +28,9 @@ describe('PR 分级刷新与门禁新鲜度单源策略', () => {
   it('精确映射各类门禁变更的作用域', () => {
     expect(classifyGateFiles(['scripts/e2e-ui.mjs']).scopes).toEqual(['e2eUi']);
     expect(classifyGateFiles(['scripts/e2e-lean.mjs']).scopes).toEqual(['e2eSmoke']);
+    expect(classifyGateFiles(['scripts/e2e/browser.mjs', 'scripts/e2e/perf.mjs']).scopes).toEqual([
+      'e2eSmoke',
+    ]);
     expect(classifyGateFiles(['scripts/e2e-lessons.mjs']).scopes).toEqual(['e2eLessons']);
     expect(classifyGateFiles(['scripts/verify-docs.mjs']).scopes).toEqual(['docs']);
     expect(classifyGateFiles(['eslint.config.js', 'vitest.config.ts']).scopes).toEqual(['code']);

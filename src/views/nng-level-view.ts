@@ -114,7 +114,6 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
     <section
       data-role="nng-runtime-prompt"
-      hidden
       class="mb-4 rounded-2xl border border-accent bg-accent-soft p-4"
     >
       <p class="m-0 mb-1 text-xs font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(g.runtimePrompt.badge)}</p>

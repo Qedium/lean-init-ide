@@ -426,3 +426,7 @@ jobs:
         env:
           LEAN_BIN: /tmp/lean-4.36.0/bin/lean
         run: pnpm run verify:nng-lean
+      - name: 运行集合论与逻辑游戏全量真 Lean 编译门禁
+        env:
+          LEAN_BIN: /tmp/lean-4.36.0/bin/lean
+        run: pnpm run verify:games-lean

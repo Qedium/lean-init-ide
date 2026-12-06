@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { dirname, extname, resolve } from 'node:path';
+import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 
@@ -326,6 +326,79 @@ if (await exists(sitemapPath)) {
       }
     }
   }
+
+  // 全站预渲染 HTML 与 sitemap.xml 1:1 闭环 + 双向 hreflang (zh / en / x-default) 对称校验
+  const SITE_ORIGIN = 'https://criticalthinking.de5.net';
+  const htmlFiles = (await walk(dist)).filter((entry) => extname(entry.path) === '.html');
+  const expectedLocs = new Set();
+  const hreflangByLoc = new Map();
+  for (const entry of htmlFiles) {
+    const rel = relative(dist, entry.path).split('\\').join('/');
+    if (rel === '404.html') continue;
+    let routePath;
+    if (rel === 'index.html') routePath = '/';
+    else if (rel.endsWith('/index.html')) routePath = `/${rel.slice(0, -'index.html'.length)}`;
+    else routePath = `/${rel.slice(0, -'.html'.length)}`;
+    const expectedLoc = `${SITE_ORIGIN}${routePath}`;
+    expectedLocs.add(expectedLoc);
+    if (!locSet.has(expectedLoc)) {
+      fail(`sitemap.xml 缺少预渲染页面 URL ${expectedLoc} (dist/${rel})`);
+    }
+    const html = await readFile(entry.path, 'utf8');
+    const canonical = /<link\s+rel="canonical"\s+href="([^"]+)"/.exec(html)?.[1] ?? '';
+    if (canonical !== expectedLoc) {
+      fail(`dist/${rel} canonical 期望 ${expectedLoc}，实际为 "${canonical}"`);
+    }
+    if ((html.match(/<h1\b/g) ?? []).length !== 1) {
+      fail(`dist/${rel} 的 <h1> 数量不是恰好 1 个`);
+    }
+    const alternates = new Map();
+    for (const match of html.matchAll(
+      /<link\s+rel="alternate"\s+hreflang="([^"]+)"\s+href="([^"]+)"/g,
+    )) {
+      alternates.set(match[1], match[2]);
+    }
+    for (const lang of ['zh', 'en', 'x-default']) {
+      const href = alternates.get(lang);
+      if (!href) {
+        fail(`dist/${rel} 缺少 hreflang="${lang}" 声明`);
+      } else if (!locSet.has(href)) {
+        fail(`dist/${rel} 的 hreflang="${lang}" 指向不在 sitemap 中的 URL: ${href}`);
+      }
+    }
+    if (
+      alternates.get('x-default') &&
+      alternates.get('en') &&
+      alternates.get('x-default') !== alternates.get('en')
+    ) {
+      fail(
+        `dist/${rel} 的 x-default (${alternates.get('x-default')}) 与 en (${alternates.get('en')}) 不一致`,
+      );
+    }
+    hreflangByLoc.set(expectedLoc, alternates);
+  }
+  for (const loc of locSet) {
+    if (!expectedLocs.has(loc)) {
+      fail(`sitemap.xml 存在无对应预渲染 HTML 的孤立 URL：${loc}`);
+    }
+  }
+  for (const [loc, alternates] of hreflangByLoc) {
+    const zhTarget = alternates.get('zh');
+    const enTarget = alternates.get('en');
+    if (zhTarget && enTarget) {
+      const zhBack = hreflangByLoc.get(zhTarget);
+      const enBack = hreflangByLoc.get(enTarget);
+      if (zhBack && zhBack.get('en') !== enTarget) {
+        fail(`hreflang 非对称：${loc} 指向 zh=${zhTarget}，但后者回指 en=${zhBack.get('en')}`);
+      }
+      if (enBack && enBack.get('zh') !== zhTarget) {
+        fail(`hreflang 非对称：${loc} 指向 en=${enTarget}，但后者回指 zh=${enBack.get('zh')}`);
+      }
+    }
+  }
+  console.log(
+    `全站 SEO / hreflang 闭环校验：${expectedLocs.size} 个预渲染页面与 sitemap.xml 1:1 对齐`,
+  );
 }
 
 if (await exists(robotsPath)) {
