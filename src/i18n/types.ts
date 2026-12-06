@@ -649,6 +649,14 @@ export type Messages = {
       dismissedHint: string;
       reopenButton: string;
     };
+    runtimeStatus: {
+      loadingBadge: string;
+      readyBadge: string;
+      slowHint: string;
+      switchCdnButton: string;
+      retryButton: string;
+      startFailedToast: (reason: string) => string;
+    };
     storyLabel: string;
     goalPreviewLabel: string;
     lemmasTitle: string;
@@ -738,6 +746,11 @@ export type Messages = {
       inventoryNoMatch: string;
       symbolBarTitle: string;
       shortcutsHint: string;
+      attributionByGame: {
+        nng: string;
+        'set-theory': string;
+        logic: string;
+      };
     };
     victory: {
       badge: string;

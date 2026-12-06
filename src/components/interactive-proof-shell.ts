@@ -58,9 +58,11 @@ export type InteractiveProofShell = {
   insert: (text: string) => void;
   /** 判断运行时是否已就绪。 */
   isReady: () => boolean;
-  /** 主动启动运行时（若面板已挂载）。 */
+  /** 主动启动运行时（若面板未挂载则先挂载再启动）。 */
   start: () => Promise<boolean>;
-  /** 等待运行时就绪（若面板已挂载）。 */
+  /** 重启运行时（例如切换下载源或从错误中恢复）。 */
+  restart: () => Promise<boolean>;
+  /** 等待运行时就绪（若面板未挂载则先等待挂载完成）。 */
   whenReady: () => Promise<boolean>;
   /** 执行一段 Lean 代码；autoStartIfNeeded=true 时会在未就绪时先启动运行时。 */
   run: (code: string, options?: { autoStartIfNeeded?: boolean }) => Promise<LspDiagnostic[]>;
@@ -149,8 +151,20 @@ export const createInteractiveProofShell = (
       loadedPanel?.insert(text);
     },
     isReady: () => loadedPanel?.isReady() ?? false,
-    start: async () => (loadedPanel ? loadedPanel.start() : false),
-    whenReady: async () => (loadedPanel ? loadedPanel.whenReady() : false),
+    start: async () => {
+      startRequested = true;
+      const panel = loadedPanel ?? (await ensureMounted());
+      return panel ? panel.start() : false;
+    },
+    restart: async () => {
+      startRequested = true;
+      const panel = loadedPanel ?? (await ensureMounted());
+      return panel ? panel.restart() : false;
+    },
+    whenReady: async () => {
+      const panel = loadedPanel ?? (await ensureMounted());
+      return panel ? panel.whenReady() : false;
+    },
     run: (code, runOptions) => {
       if (loadedPanel && (!runOptions?.autoStartIfNeeded || loadedPanel.isReady())) {
         return loadedPanel.run(code);

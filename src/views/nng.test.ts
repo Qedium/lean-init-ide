@@ -738,4 +738,142 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(input.value).toBe('rw [add_succ]');
     expect(panel.run).not.toHaveBeenCalled();
   });
+
+  it('单步模式展示实时 Lean 下载进度条、错误切换站点 CDN 按钮，且就绪前不假装 Ready', async () => {
+    const level = nngLevelBySlug('tutorial-1')!;
+    const panel = makeFakePanel(level.starter.en, { ready: false });
+    let capturedOnProgress:
+      | ((p: {
+          label: string;
+          kind: 'idle' | 'loading' | 'ready' | 'error';
+          ratio: number | null;
+        }) => void)
+      | undefined;
+    createLeanPanel.mockImplementation(
+      (_host: HTMLElement, opts: { onProgress?: typeof capturedOnProgress }) => {
+        capturedOnProgress = opts.onProgress;
+        return panel;
+      },
+    );
+
+    document.body.innerHTML = renderGameLevel('en', level.slug);
+    await mountGameLevel(document.body, 'en', level.slug);
+
+    const runtimeStatus = document.body.querySelector<HTMLElement>(
+      '[data-role="nng-runtime-status"]',
+    )!;
+    const runtimeLabel = document.body.querySelector<HTMLElement>(
+      '[data-role="nng-runtime-status-label"]',
+    )!;
+    const runtimeMeta = document.body.querySelector<HTMLElement>(
+      '[data-role="nng-runtime-status-meta"]',
+    )!;
+    const runtimeBar = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-bar"]')!;
+    const runtimeActions = document.body.querySelector<HTMLElement>(
+      '[data-role="nng-runtime-actions"]',
+    )!;
+    const goalStatus = document.body.querySelector<HTMLElement>('[data-role="nng-goal-status"]')!;
+
+    // 点击「下载并启动 Lean」后立即显示进度条，顶部状态胶囊同步变为加载态
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-start"]')?.click();
+    expect(runtimeStatus.hidden).toBe(false);
+    expect(runtimeStatus.dataset.state).toBe('loading');
+    expect(goalStatus.textContent).not.toContain('Ready:');
+
+    // 推送 40% 分片下载进度
+    capturedOnProgress?.({ label: 'Downloading 41.0 / 102.4 MB', kind: 'loading', ratio: 0.4 });
+    expect(runtimeLabel.textContent).toBe('Downloading 41.0 / 102.4 MB');
+    expect(runtimeMeta.textContent).toBe('40%');
+    expect(runtimeBar.style.width).toBe('40%');
+
+    // 推送错误态：展示一键切换 Site CDN 按钮，点击后重启运行时
+    capturedOnProgress?.({ label: 'Mirror stalled', kind: 'error', ratio: null });
+    expect(runtimeStatus.dataset.state).toBe('error');
+    expect(runtimeActions.hidden).toBe(false);
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-switch-cdn"]')?.click();
+    await flush();
+    expect(panel.restart).toHaveBeenCalledTimes(1);
+
+    // 推送就绪态：隐藏进度条，顶部状态胶囊恢复 Ready
+    capturedOnProgress?.({ label: 'Lean 4.36 ready', kind: 'ready', ratio: 1 });
+    expect(runtimeStatus.hidden).toBe(true);
+    expect(goalStatus.textContent).toBe(messagesFor('en').game.statusWaiting);
+  });
+
+  it('冷启动晚到的 sorry 诊断不会把刚通过的 rfl 静默回滚回 Start', async () => {
+    setNngRuntimeAck('accepted');
+    const level = nngLevelBySlug('tutorial-1')!;
+    const panel = makeFakePanel(level.starter.en);
+    let capturedOnDiagnostics:
+      ((diags: Array<{ severity?: number; message: string }>) => void) | undefined;
+    createLeanPanel.mockImplementation(
+      (_host: HTMLElement, opts: { onDiagnostics?: typeof capturedOnDiagnostics }) => {
+        capturedOnDiagnostics = opts.onDiagnostics;
+        return panel;
+      },
+    );
+
+    document.body.innerHTML = renderGameLevel('en', level.slug);
+    await mountGameLevel(document.body, 'en', level.slug);
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const form = document.body.querySelector<HTMLFormElement>('[data-role="nng-step-form"]')!;
+    input.value = 'rfl';
+    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await flush();
+
+    expect(document.body.querySelectorAll('[data-role="nng-timeline-cleared"]')).toHaveLength(1);
+
+    // 模拟冷启动初始模板晚到的 sorry 诊断到达：不应撤销通关或复位回 Start
+    capturedOnDiagnostics?.([{ severity: 1, message: "declaration uses 'sorry'" }]);
+    expect(document.body.querySelectorAll('[data-role="nng-timeline-cleared"]')).toHaveLength(1);
+    expect(
+      document.body.querySelector('[data-role="nng-victory-card"]')?.hasAttribute('hidden'),
+    ).toBe(false);
+  });
+
+  it('已解锁引理数显示真实数量、非 NNG4 游戏不显示帝国理工署名、首关指南不剧透未解锁战术且补全无反引号', async () => {
+    // 1. NNG tutorial-1：引理数为 0（不再显示 012），含 NNG4 署名，rfl 指南不剧透 rw [add_zero]
+    const nngHtml = renderGameLevel('en', 'tutorial-1');
+    document.body.innerHTML = nngHtml;
+    expect(document.body.querySelector('[data-role="nng-lemma-count"]')?.textContent).toBe('0');
+    expect(document.body.querySelector('[data-role="nng-attribution"]')?.textContent).toContain(
+      'Imperial College London',
+    );
+    expect(renderGameLevel('en', 'tutorial-2')).toContain('The rw tactic');
+
+    setNngRuntimeAck('accepted');
+    const panel = makeFakePanel(nngLevelBySlug('tutorial-1')!.starter.en);
+    createLeanPanel.mockReturnValue(panel);
+    await mountGameLevel(document.body, 'en', 'tutorial-1');
+    openInventoryAndAct('[data-nng-tactic="rfl"]', 'inspect');
+    const docText =
+      document.body.querySelector('[data-role="nng-inventory-doc"]')?.textContent ?? '';
+    expect(docText).not.toContain('rw [add_zero]');
+
+    // 自动补全说明不暴露原始 markdown 反引号（如 `=`）
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const acList = document.body.querySelector<HTMLUListElement>(
+      '[data-role="nng-step-autocomplete"]',
+    )!;
+    input.value = 'rf';
+    input.setSelectionRange(2, 2);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(acList.hidden).toBe(false);
+    expect(acList.textContent).not.toContain('`');
+
+    // 2. Logic / Set Theory 关卡：引理数为 0（不再显示 LOGIC），且不显示帝国理工 NNG4 署名
+    const logicHtml = renderGameLevel('en', 'logic-and-comm');
+    document.body.innerHTML = logicHtml;
+    expect(document.body.querySelector('[data-role="nng-lemma-count"]')?.textContent).toBe('0');
+    expect(document.body.querySelector('[data-role="nng-attribution"]')?.textContent).not.toContain(
+      'Imperial College',
+    );
+
+    const setHtml = renderGameLevel('en', 'stg-empty-subset');
+    document.body.innerHTML = setHtml;
+    expect(document.body.querySelector('[data-role="nng-attribution"]')?.textContent).not.toContain(
+      'Imperial College',
+    );
+  });
 });

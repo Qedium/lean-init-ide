@@ -78,6 +78,24 @@ describe('InteractiveProofShell', () => {
     expect(stub.run).toHaveBeenCalledWith('#eval 1');
   });
 
+  it('start / restart / whenReady 在面板尚未挂载时先自动挂载再转发，不会静默返回 false', async () => {
+    const stub = makeStubPanel();
+    createLeanPanelMock.mockReturnValue(stub);
+
+    const shell = createInteractiveProofShell({
+      host: document.createElement('div'),
+      locale: 'en',
+      panelOptions: { variant: 'compact', code: '', autoStart: false },
+    });
+
+    await expect(shell.start()).resolves.toBe(true);
+    await expect(shell.whenReady()).resolves.toBe(true);
+    await expect(shell.restart()).resolves.toBe(true);
+    expect(stub.start).toHaveBeenCalledTimes(1);
+    expect(stub.whenReady).toHaveBeenCalledTimes(1);
+    expect(stub.restart).toHaveBeenCalledTimes(1);
+  });
+
   it('bindSfxToggle 同步 localStorage、文案与 aria-pressed', () => {
     const btn = document.createElement('button');
     const sfx = bindSfxToggle(

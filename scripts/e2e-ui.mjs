@@ -14,6 +14,7 @@ const executablePath = process.env.LEAN_E2E_EXECUTABLE || undefined;
 
 const VIEWPORTS = [
   { name: 'mobile', width: 390, height: 844, hasTouch: true },
+  { name: 'tablet-narrow', width: 780, height: 1024, hasTouch: true },
   { name: 'tablet-portrait', width: 820, height: 1180, hasTouch: true },
   { name: 'tablet-landscape', width: 1024, height: 768, hasTouch: true },
   { name: 'tablet-landscape-wide', width: 1180, height: 820, hasTouch: true },
@@ -102,11 +103,31 @@ const assertRootLayout = async (page, label) => {
   const layout = await page.evaluate(() => {
     const doc = globalThis.document;
     const h1s = [...doc.querySelectorAll('h1')];
+    const nav = doc.querySelector('header nav');
+    const vw = globalThis.window.innerWidth;
+    const toBox = (el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        text: el.textContent?.trim() ?? '',
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+      };
+    };
+    const navLinks = [...doc.querySelectorAll('header nav a')].map(toBox);
+    const controls = [...doc.querySelectorAll('#lang-switch, #theme-toggle, #settings-toggle')].map(
+      toBox,
+    );
     return {
       scrollWidth: doc.documentElement.scrollWidth,
-      innerWidth: globalThis.window.innerWidth,
+      innerWidth: vw,
       h1Count: h1s.length,
       h1Text: h1s[0]?.textContent?.trim() ?? '',
+      navScrollWidth: nav ? nav.scrollWidth : 0,
+      navClientWidth: nav ? nav.clientWidth : 0,
+      navLinks,
+      controls,
     };
   });
   if (layout.scrollWidth > layout.innerWidth + 1) {
@@ -116,6 +137,30 @@ const assertRootLayout = async (page, label) => {
   }
   if (layout.h1Count !== 1 || !layout.h1Text) {
     throw new Error(`${label} 主标题异常: ${JSON.stringify(layout)}`);
+  }
+  if (layout.navScrollWidth > layout.navClientWidth + 1) {
+    throw new Error(
+      `${label} 顶部导航栏出现水平裁切: navScrollWidth=${layout.navScrollWidth} > navClientWidth=${layout.navClientWidth}`,
+    );
+  }
+  for (const link of layout.navLinks) {
+    if (link.left < -1 || link.right > layout.innerWidth + 1) {
+      throw new Error(
+        `${label} 导航项 "${link.text}" 越出视口: ${JSON.stringify(link)} (vw=${layout.innerWidth})`,
+      );
+    }
+    for (const ctrl of layout.controls) {
+      const overlaps =
+        link.left < ctrl.right - 1 &&
+        link.right > ctrl.left + 1 &&
+        link.top < ctrl.bottom - 1 &&
+        link.bottom > ctrl.top + 1;
+      if (overlaps) {
+        throw new Error(
+          `${label} 导航项 "${link.text}" 与顶部控件 "${ctrl.text}" 重叠: ${JSON.stringify({ link, ctrl })}`,
+        );
+      }
+    }
   }
 };
 

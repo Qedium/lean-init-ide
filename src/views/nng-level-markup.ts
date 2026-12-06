@@ -745,7 +745,7 @@ export const renderAutocompleteList = (
           </span>
           <span class="truncate font-mono text-[11px] ${
             active ? 'text-bg/85' : 'text-muted'
-          }">${escapeHtml(item.detail)}</span>
+          }">${escapeHtml(item.detail.replace(/`([^`\n]+)`/g, '$1'))}</span>
         </button>
       </li>`;
     })

@@ -81,8 +81,8 @@ export const renderLayout = (
 
   const navLink = (isActive: boolean) =>
     isActive
-      ? 'inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg bg-accent-soft px-3 py-1.5 text-sm text-fg no-underline min-[1025px]:min-h-9 min-[1025px]:px-2.5 touch:min-h-11'
-      : 'inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-muted no-underline hover:bg-panel-soft hover:text-fg min-[1025px]:min-h-9 min-[1025px]:px-2.5 touch:min-h-11';
+      ? 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg bg-accent-soft px-2.5 py-1.5 text-[13px] text-fg no-underline max-[1024px]:min-h-10 min-[1025px]:text-sm touch:min-h-11'
+      : 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] text-muted no-underline hover:bg-panel-soft hover:text-fg max-[1024px]:min-h-10 min-[1025px]:text-sm touch:min-h-11';
 
   const nav = navItems
     .map(
@@ -102,13 +102,13 @@ export const renderLayout = (
 
   return `
     <header class="sticky top-0 z-20 border-b border-line bg-bg/82 backdrop-blur-md max-[1024px]:relative">
-      <div class="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-4 gap-y-2 gutter-x py-2.5 min-[1025px]:py-3.5">
-        <a class="inline-flex min-h-9 min-w-0 items-center gap-2.5 whitespace-nowrap font-[650] text-fg no-underline max-[1024px]:min-h-11 touch:min-h-11" href="${homeHref}">
+      <div class="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-3 gap-y-2 gutter-x py-2.5 min-[1025px]:flex-nowrap min-[1025px]:gap-x-4 min-[1025px]:py-3.5">
+        <a class="order-1 inline-flex min-h-9 min-w-0 items-center gap-2.5 whitespace-nowrap font-[650] text-fg no-underline max-[1024px]:min-h-11 touch:min-h-11" href="${homeHref}">
           <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-accent text-[17px] font-bold text-accent-contrast">λ</span>
           <span class="truncate">Lean Init IDE</span>
         </a>
-        <nav class="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-[640px]:order-3 max-[640px]:w-full min-[641px]:ml-2 min-[641px]:flex-1 min-[641px]:pb-0">${nav}</nav>
-        <div class="order-2 ml-auto flex shrink-0 items-center gap-1.5 max-[400px]:gap-1 min-[641px]:order-none min-[641px]:ml-0 min-[1025px]:gap-2">
+        <nav class="order-3 flex w-full min-w-0 flex-wrap items-center gap-1 min-[1025px]:order-2 min-[1025px]:ml-2 min-[1025px]:w-auto min-[1025px]:flex-1 min-[1025px]:flex-nowrap">${nav}</nav>
+        <div class="order-2 ml-auto flex shrink-0 items-center gap-1.5 max-[400px]:gap-1 min-[1025px]:order-3 min-[1025px]:ml-0 min-[1025px]:gap-2">
           <a
             id="lang-switch"
             class="${ghostButtonClass} max-[1024px]:size-11 max-[1024px]:px-0 touch:min-h-11"

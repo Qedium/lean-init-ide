@@ -36,6 +36,15 @@ export const nngEn: NngMessages = {
       'Auto-download dismissed: browse levels freely and click Start Lean whenever you are ready to run live checks.',
     reopenButton: '⚡ Download & Start Lean now',
   },
+  runtimeStatus: {
+    loadingBadge: 'Starting local Lean 4.36 runtime…',
+    readyBadge: 'Lean 4.36 ready',
+    slowHint: 'Taking longer than expected? Switch directly to Site CDN:',
+    switchCdnButton: 'Switch to Site CDN & Retry',
+    retryButton: 'Retry',
+    startFailedToast: (reason) =>
+      `Lean runtime did not start (${reason}). Try “Switch to Site CDN & Retry” above.`,
+  },
   storyLabel: 'Level Objective',
   goalPreviewLabel: 'Initial Goal (Target)',
   lemmasTitle: 'Unlocked Lemmas',
@@ -128,6 +137,13 @@ export const nngEn: NngMessages = {
     inventoryNoMatch: 'No matching lemmas—try another keyword or tag.',
     symbolBarTitle: 'Lean symbol shortcuts',
     shortcutsHint: 'Shortcuts: Ctrl/⌘+Enter apply step · Ctrl/⌘+Z undo · Alt+← back to map',
+    attributionByGame: {
+      nng: 'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36 browser prelude.',
+      'set-theory':
+        'Original Qedium interactive Set Theory proof game built for the browser-native Lean 4.36 Init WebAssembly runtime (Apache-2.0 / MulanPSL-2.0).',
+      logic:
+        'Original Qedium interactive Propositional Logic proof game built for the browser-native Lean 4.36 Init WebAssembly runtime (Apache-2.0 / MulanPSL-2.0).',
+    },
   },
   victory: {
     badge: 'LEVEL CLEARED · 0 GOALS LEFT',

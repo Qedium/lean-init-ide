@@ -36,7 +36,7 @@ export const coreZh: CoreMessages = {
   home: {
     eyebrow: '零安装 · 浏览器里的交互式数学证明',
     title: '不用装环境，像打牌一样写出你的第一行数学证明',
-    lead: '不是模拟演示，也不是把代码发到云端：完整 Lean 4 证明检查器就在浏览器里运行。先看 5 秒示例或玩一把爬塔，随时切入第一课。',
+    lead: '不是模拟演示，也不是把代码发到云端：完整 Lean 4 证明检查器就在浏览器里运行。先看 5 秒示例或玩一把自然数游戏，随时切入第一课。',
     seoDescription:
       '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init，Std 与 Batteries 按需加载，零后端，代码不会上传，同时提供双语课程、速查表与在线编辑器。',
     facts: (lessonCount) =>

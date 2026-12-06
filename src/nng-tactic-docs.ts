@@ -12,6 +12,9 @@ import { buildLemmaRewrite, resolveTacticInventoryAction } from './nng-typewrite
 export type InventoryDocExample = {
   readonly code: string;
   readonly note: LocalizedText;
+  /** 可选前置条件：仅当本关已解锁对应战术与引理时才展示，防止早期关卡剧透未解锁指令。 */
+  readonly requiresTactics?: readonly NngTacticId[];
+  readonly requiresLemmas?: readonly string[];
 };
 
 export type InventoryInspectorDoc = {
@@ -36,9 +39,15 @@ type TacticDocEntry = {
   readonly directRun?: boolean;
 };
 
-const ex = (code: string, zh: string, en: string): InventoryDocExample => ({
+const ex = (
+  code: string,
+  zh: string,
+  en: string,
+  requires?: Pick<InventoryDocExample, 'requiresTactics' | 'requiresLemmas'>,
+): InventoryDocExample => ({
   code,
   note: { zh, en },
+  ...(requires ?? {}),
 });
 
 const td = (
@@ -71,6 +80,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
         'rw [add_zero]; rfl',
         '先改写化简，再以 `rfl` 收尾',
         'Rewrite first, then finish with `rfl`',
+        { requiresTactics: ['rw'], requiresLemmas: ['add_zero'] },
       ),
     ],
     'rfl',
@@ -545,10 +555,11 @@ const extractSignatureVars = (sig: string): string[] => {
   return unique;
 };
 
-/** 为右侧战术药丸生成极简用法说明书。 */
+/** 为右侧战术药丸生成极简用法说明书（自动隐藏依赖未解锁战术/引理的示例）。 */
 export const getTacticInspectorDoc = (
   tactic: NngTacticId,
-  level: Pick<GameLevelEntry, 'quickChips'>,
+  level: Pick<GameLevelEntry, 'quickChips'> &
+    Partial<Pick<GameLevelEntry, 'allowedTactics' | 'unlockedLemmas'>>,
 ): InventoryInspectorDoc => {
   const entry = NNG_TACTIC_DOCS[tactic];
   const action = resolveTacticInventoryAction(tactic, level);
@@ -566,13 +577,33 @@ export const getTacticInspectorDoc = (
     if (action.value === 'rw []') cursorOffset = 4;
   }
 
+  const allowedSet = level.allowedTactics ? new Set(level.allowedTactics) : null;
+  const unlockedSet = level.unlockedLemmas ? new Set(level.unlockedLemmas) : null;
+  const filteredExamples = entry.examples.filter((example) => {
+    if (
+      allowedSet &&
+      example.requiresTactics &&
+      !example.requiresTactics.every((req) => allowedSet.has(req))
+    ) {
+      return false;
+    }
+    if (
+      unlockedSet &&
+      example.requiresLemmas &&
+      !example.requiresLemmas.every((req) => unlockedSet.has(req))
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   return {
     kind: 'tactic',
     id: tactic,
     title: entry.title ?? tactic,
     signature: entry.signature,
     summary: entry.summary,
-    examples: entry.examples,
+    examples: filteredExamples.length > 0 ? filteredExamples : entry.examples.slice(0, 1),
     insertSnippet,
     ...(cursorOffset !== undefined ? { cursorOffset } : {}),
     ...(runSnippet ? { runSnippet } : entry.directRun ? { runSnippet: insertSnippet } : {}),
