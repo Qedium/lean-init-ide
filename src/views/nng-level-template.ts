@@ -88,20 +88,20 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const newUnlockCards = renderNewUnlockCards(locale, level);
 
   return `
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.backToMap)}</a>
+        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.backToMap)}</a>
         <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.title[locale])}</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-role="nng-sfx-toggle" class="${ghostButtonClass} text-xs">${escapeHtml(g.sfxOn)}</button>
-        ${prev ? `<a href="${gameLevelPath(locale, prev.slug)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.prevLevel)}</a>` : ''}
-        ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${ghostButtonClass} text-xs">${escapeHtml(g.nextLevel)}</a>` : ''}
+        <button type="button" data-role="nng-sfx-toggle" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.sfxOn)}</button>
+        ${prev ? `<a href="${gameLevelPath(locale, prev.slug)}" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.prevLevel)}</a>` : ''}
+        ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.nextLevel)}</a>` : ''}
       </div>
     </div>
 
-    <section class="mb-4">
-      <h1 class="m-0 mb-2 text-[clamp(22px,3vw,30px)] tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
+    <section class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 class="m-0 text-[clamp(20px,2.6vw,28px)] leading-tight tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
       <div class="flex flex-wrap items-center gap-2">
         <span data-role="nng-goal-status" class="${IDLE_STATUS_CLASS}">${escapeHtml(g.statusWaiting)}</span>
       </div>
@@ -123,7 +123,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
     <section
       data-role="nng-dismissed-bar"
       hidden
-      class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-4 py-2.5 text-xs text-muted"
+      class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-xs text-muted"
     >
       <span>${escapeHtml(g.runtimePrompt.dismissedHint)}</span>
       <button type="button" data-role="nng-runtime-reopen" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimePrompt.reopenButton)}</button>
@@ -192,8 +192,8 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <img data-role="nng-poster-img" class="mt-3 max-w-full rounded-xl border border-line" alt="NNG Victory Poster" hidden />
     </section>
 
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(230px,280px)_minmax(0,1fr)_minmax(240px,300px)]">
-      <aside class="flex min-w-0 flex-col gap-3">
+    <div data-role="nng-stage-grid" class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(230px,280px)_minmax(0,1fr)_minmax(240px,300px)] lg:items-start">
+      <aside data-role="nng-left-pane" class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
         <article class="rounded-2xl border border-line bg-panel p-4">
           <h2 class="m-0 mb-2 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.storyLabel)}</h2>
           <div data-role="nng-story" class="m-0 mb-3 text-sm leading-relaxed text-fg">${renderGameMarkdown(level.story[locale])}</div>
@@ -205,8 +205,8 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
         ${hintsOrSolutionBoxHtml}
       </aside>
 
-      <section class="flex min-w-0 flex-col rounded-2xl border border-accent/40 bg-panel p-4">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+      <section data-role="nng-center-pane" class="flex min-w-0 flex-col rounded-2xl border border-accent/40 bg-panel p-3.5 lg:sticky lg:top-20">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
@@ -232,17 +232,17 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
           </div>
         </div>
-        <p class="mt-0 mb-3 text-xs leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
+        <p class="mt-0 mb-2 text-xs leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
 
-        <div data-role="nng-typewriter-panel" class="flex flex-1 flex-col gap-3">
+        <div data-role="nng-typewriter-panel" class="flex flex-col gap-2.5">
           <div
             data-role="nng-timeline"
-            class="flex flex-col gap-3"
+            class="flex flex-col gap-2.5"
           >${renderProofTimeline(level.goalPreview, [], false, g, { victoryCta: victoryPrimaryCta, locale, goalMode: 'plain' })}</div>
 
           <div data-role="nng-step-feedback" hidden class="rounded-xl border px-3 py-2 text-xs leading-relaxed"></div>
 
-          <form data-role="nng-step-form" class="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <form data-role="nng-step-form" class="mt-1 flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <span class="font-mono text-sm font-bold text-accent" aria-hidden="true">&gt;</span>
             <div class="relative min-w-0 flex-1">
               <ul
@@ -286,7 +286,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
         </div>
       </section>
 
-      <aside class="flex min-w-0 flex-col gap-3">
+      <aside data-role="nng-right-pane" class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
         <article class="rounded-2xl border border-line bg-panel p-4">
           <h2 class="m-0 mb-1 text-xs font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.tacticsTitle)}</h2>
           <p class="mt-0 mb-2.5 text-[11px] leading-relaxed text-muted">${escapeHtml(g.tacticsClickHint)}</p>

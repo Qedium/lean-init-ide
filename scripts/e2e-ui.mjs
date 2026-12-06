@@ -405,6 +405,60 @@ const main = async () => {
     }
     await ssgContext.close();
     console.log(`[${stamp()}] SSG 标记 / 根路径规范入口 / CLS 校验通过`);
+
+    // NNG 三栏桌面布局回归门禁：在 zero_mul（multiplication-2）展开 induction 说明书后，
+    // 中间输入框必须紧贴当前目标正下方且留在首屏视口内，绝不被右侧栏撑到底部。
+    const nngLayoutContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: 'zh-CN',
+      timezoneId: 'UTC',
+      extraHTTPHeaders: { 'Accept-Language': 'zh-CN,zh;q=0.9' },
+    });
+    await nngLayoutContext.addInitScript(() => {
+      try {
+        globalThis.localStorage.setItem('lean-nng-runtime-ack', 'dismissed');
+      } catch {
+        // 忽略不可写存储
+      }
+    });
+    const nngLayoutPage = await nngLayoutContext.newPage();
+    await nngLayoutPage.goto(`${origin}/zh/game/multiplication-2`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await nngLayoutPage.waitForSelector('[data-nng-tactic="induction"]');
+    await nngLayoutPage.click('[data-nng-tactic="induction"]');
+    await nngLayoutPage.waitForSelector('[data-role="nng-inventory-doc"]:not([hidden])');
+    const nngMetrics = await nngLayoutPage.evaluate(() => {
+      const timeline = globalThis.document
+        .querySelector('[data-role="nng-timeline"]')
+        ?.getBoundingClientRect();
+      const form = globalThis.document
+        .querySelector('[data-role="nng-step-form"]')
+        ?.getBoundingClientRect();
+      const rightPane = globalThis.document
+        .querySelector('[data-role="nng-right-pane"]')
+        ?.getBoundingClientRect();
+      return {
+        vh: globalThis.window.innerHeight,
+        gap: timeline && form ? form.top - timeline.bottom : null,
+        formBottom: form ? form.bottom : null,
+        rightHeight: rightPane ? rightPane.height : null,
+      };
+    });
+    await nngLayoutContext.close();
+    if (nngMetrics.gap === null || nngMetrics.gap > 48) {
+      throw new Error(
+        `NNG 中间输入框被右侧栏撑离当前目标卡片: gap=${nngMetrics.gap}px (${JSON.stringify(nngMetrics)})`,
+      );
+    }
+    if (nngMetrics.formBottom === null || nngMetrics.formBottom > nngMetrics.vh) {
+      throw new Error(
+        `NNG 中间输入框掉出桌面首屏视口: formBottom=${nngMetrics.formBottom}px > vh=${nngMetrics.vh}px`,
+      );
+    }
+    console.log(
+      `[${stamp()}] NNG 三栏首屏布局门禁通过 (gap=${Math.round(nngMetrics.gap)}px, formBottom=${Math.round(nngMetrics.formBottom)}px/${nngMetrics.vh}px)`,
+    );
   } finally {
     await browser.close();
   }
