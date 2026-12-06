@@ -48,7 +48,7 @@
 - **严禁手工填报性能/内存基线数据**：禁止 Agent 用本机测试或估算结果直接改写 `config/perf-baseline.json` 或 `docs/OPERATIONS.md` / `docs/OPERATIONS.en.md` 中 `<!-- PERF-FACTS:START -->` 托管区块内的数字；公开文档中的实测基线只能由 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 在标准 `ubuntu-latest` + Chrome 环境下自动泵入并由 `verify:docs` 强制验真。
 - **用户可见文本双语同步**：任何前端文案、课程或挑战必须同步更新 `src/i18n/`（通过 `locale-parity.test.ts` 与 `curriculum-invariants.test.ts`）。
 - **文档改动同步触发 `verify:docs`**：修改架构、工作流、脚本、版本、课时数或 ADR 时，同步对应唯一的权威文档。
-- **公开协作入口**：路线图见 [Qedium 组织主页](https://github.com/Qedium)，题库征集见 [Discussion #75](https://github.com/Qedium/lean-init-ide/discussions/75)；本仓 [Issues](https://github.com/Qedium/lean-init-ide/issues) 接收 IDE 前端 Bug、Lesson Testing & Pedagogy 与 i18n 反馈；WASM 运行时 / LSP Worker / 内存与构建链问题走 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)；代码合入走 [Pull Requests](https://github.com/Qedium/lean-init-ide/pulls)。
+- **公开协作入口**：路线图见 [Qedium 组织主页](https://github.com/Qedium) 与 [Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74)，多语言翻译认领见 [Discussion #154](https://github.com/Qedium/lean-init-ide/discussions/154)，课程体检与教学法讨论见 [Discussion #155](https://github.com/Qedium/lean-init-ide/discussions/155)，题库征集见 [Discussion #75](https://github.com/Qedium/lean-init-ide/discussions/75)；本仓 [Issues](https://github.com/Qedium/lean-init-ide/issues) 仅接收可复现的 IDE 前端/课程缺陷与可由 PR 关闭的工程任务；WASM 运行时 / LSP Worker / 内存与构建链问题走 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)；代码合入走 [Pull Requests](https://github.com/Qedium/lean-init-ide/pulls)。
 - **面向人类的完整流程**（本地开发、门禁档位、分支与提交规范、Issue/PR 模板约定）写在 [CONTRIBUTING.md](CONTRIBUTING.md)；本文件只保留 Agent 必须遵守的硬约束。
 
 ## 5. 自动化 Agent 执行边界（工具中立）

@@ -21,9 +21,10 @@
 
 在线使用：<https://criticalthinking.de5.net>（备用：<https://lean-init-ide.pages.dev>）
 
-> **路线图与公开待办**：[Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74) —— P0 / P1 的版本节点、
-> 当前阻塞项（[#76](https://github.com/Qedium/lean-init-ide/issues/76) 默认 wasm32 内核同源、
-> [#77](https://github.com/Qedium/lean-init-ide/issues/77) wasm64 Mathlib 依赖）以及标注了「可认领」的任务都在那里。
+> **路线图与公开待办**：[Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74) —— P0 / P1 版本节点与可认领任务均在其中；
+> 长期社区共建入口同步在 Discussions 维护：[多语言翻译征集（#154）](https://github.com/Qedium/lean-init-ide/discussions/154)、
+> [课程体检与教学法反馈（#155）](https://github.com/Qedium/lean-init-ide/discussions/155)、
+> [Proof Arcade 题库共创（#75）](https://github.com/Qedium/lean-init-ide/discussions/75)。
 > 准备动手改代码前先读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 30 秒上手
@@ -156,8 +157,8 @@ pnpm run smoke       # 线上冒烟，发版后跑
 
 反馈与协作请优先走公开渠道，这样别人也能搜到答案，维护者也不用重复回答：
 
-- **公开讨论与社区共创（[Discussions](https://github.com/Qedium/lean-init-ide/discussions)）**：查看/参与[项目路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)、[Proof Arcade 题库共创征集（#75）](https://github.com/Qedium/lean-init-ide/discussions/75)，或在 [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) 提出想法。
-- **发现 Bug、课程内容有误、追踪已知待办** → 去 [Issues](https://github.com/Qedium/lean-init-ide/issues) 提交或认领（如 `wasm32 v4.36.0` 升级 [#76](https://github.com/Qedium/lean-init-ide/issues/76)、`wasm64` Mathlib 扩展依赖 [#77](https://github.com/Qedium/lean-init-ide/issues/77)），附上复现步骤或页面链接。
+- **公开讨论与社区共创（[Discussions](https://github.com/Qedium/lean-init-ide/discussions)）**：查看/参与[项目路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)、[多语言翻译征集（#154）](https://github.com/Qedium/lean-init-ide/discussions/154)、[课程体检与教学法反馈（#155）](https://github.com/Qedium/lean-init-ide/discussions/155)、[Proof Arcade 题库共创征集（#75）](https://github.com/Qedium/lean-init-ide/discussions/75)，或在 [Q&A](https://github.com/Qedium/lean-init-ide/discussions/categories/q-a) 提问、[Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) 提出想法。
+- **可复现 Bug 与明确可由 PR 关闭的工程任务** → 去 [Issues](https://github.com/Qedium/lean-init-ide/issues) 提交或认领，附上复现步骤或页面链接（WASM 运行时、LSP Worker 与构建链问题请前往 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)）。
 - **已经想好怎么改** → 直接开 [Pull Request](https://github.com/Qedium/lean-init-ide/pulls)，先读 [AGENTS.md](AGENTS.md) 再动手。
 - **别的正经事情**（合作、授权、安全问题等不方便公开的内容）→ 发邮件到 <sumingkai1@outlook.com>。
 

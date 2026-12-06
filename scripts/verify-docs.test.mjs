@@ -195,4 +195,41 @@ describe('verify-docs 文档不变量门禁', () => {
     });
     expect(verifyDocs(localFakeRoot).some((e) => e.includes('github-actions'))).toBe(true);
   });
+
+  it('拦截 README / CONTRIBUTING / ISSUE_TEMPLATE 与 Discussions 失步或引用已关闭工单', () => {
+    const syncedDiscussions = [
+      'https://github.com/Qedium/lean-init-ide/discussions/74',
+      'https://github.com/Qedium/lean-init-ide/discussions/154',
+    ].join('\n');
+
+    const okRoot = makeFixture({
+      '.github/ISSUE_TEMPLATE/config.yml':
+        'contact_links:\n  - url: https://github.com/Qedium/lean-init-ide/discussions/154\n',
+      'README.md': `# Project\n\nLean 4.35.0 · 1\n\n${syncedDiscussions}\n`,
+      'README.zh-CN.md': `# 项目\n\nLean 4.35.0 · 1\n\n${syncedDiscussions}\n`,
+      'CONTRIBUTING.md': `# 贡献\n\n${syncedDiscussions}\n`,
+      'CONTRIBUTING.en.md': `# Contributing\n\n${syncedDiscussions}\n`,
+    });
+    expect(verifyDocs(okRoot)).toEqual([]);
+
+    const badRoot = makeFixture({
+      '.github/ISSUE_TEMPLATE/config.yml':
+        'contact_links:\n  - url: https://github.com/Qedium/lean-init-ide/discussions/154\n',
+      'README.md':
+        '# Project\n\nLean 4.35.0 · 1\n\nhttps://github.com/Qedium/lean-init-ide/discussions/74\nhttps://github.com/Qedium/lean-init-ide/issues/76\n',
+      'README.zh-CN.md':
+        '# 项目\n\nLean 4.35.0 · 1\n\nhttps://github.com/Qedium/lean-init-ide/discussions/74\nhttps://github.com/Qedium/lean-init-ide/discussions/75\n',
+      'CONTRIBUTING.md': '# 贡献\n\nhttps://github.com/Qedium/lean-init-ide/discussions/74\n',
+      'CONTRIBUTING.en.md':
+        '# Contributing\n\nhttps://github.com/Qedium/lean-init-ide/discussions/74\n',
+    });
+
+    const errors = verifyDocs(badRoot);
+    expect(errors.some((e) => e.includes('issues/76'))).toBe(true);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('discussions/154'))).toBe(true);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('discussions/75'))).toBe(true);
+    expect(errors.some((e) => e.includes('CONTRIBUTING.md') && e.includes('discussions/154'))).toBe(
+      true,
+    );
+  });
 });
