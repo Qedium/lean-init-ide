@@ -1047,4 +1047,213 @@ describe('loadWasm64Runtime', () => {
     expect(runtime.library['lean-init-64-01.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
     runtime.dispose();
   });
+
+  it('on-demand Mathlib 扩展只按 import 闭包下载所需分片并裁剪 PackIndex，跳过未引用分片', async () => {
+    const glue = new TextEncoder().encode('export default () => ({});');
+    const wasmRaw = new Uint8Array([0x00, 0x61, 0x73, 0x6d]);
+    const wasmZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 11]);
+    const initIndex = new TextEncoder().encode(JSON.stringify({ chunks: [], files: [] }));
+    const initPackRaw = new Uint8Array([1, 2, 3, 4]);
+    const initPackZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 12]);
+
+    const mathlibPack0Raw = new Uint8Array(100);
+    const mathlibPack0Zst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 20]);
+    const mathlibPack1Raw = new Uint8Array(100);
+    const mathlibPack1Zst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 21]);
+
+    const mathlibIndex = new TextEncoder().encode(
+      JSON.stringify({
+        chunks: [
+          {
+            path: 'lean-mathlib-full-64-00.pack.zst.bin',
+            offset: 0,
+            uncompressedBytes: mathlibPack0Raw.byteLength,
+          },
+          {
+            path: 'lean-mathlib-full-64-01.pack.zst.bin',
+            offset: 100,
+            uncompressedBytes: mathlibPack1Raw.byteLength,
+          },
+        ],
+        files: [
+          { path: 'Mathlib/Init.olean', offset: 0, bytes: 40 },
+          { path: 'Mathlib/Data/Set/Defs.olean', offset: 40, bytes: 40 },
+          { path: 'Mathlib/Analysis/SpecialFunctions.olean', offset: 110, bytes: 60 },
+        ],
+      }),
+    );
+
+    const depIndexRaw = new TextEncoder().encode(
+      JSON.stringify({
+        schema: 1,
+        modules: {
+          'Mathlib.Init': { chunk: 'chunk-0', imports: [], bytes: 40, depth: 0 },
+          'Mathlib.Data.Set.Defs': {
+            chunk: 'chunk-0',
+            imports: ['Mathlib.Init'],
+            bytes: 40,
+            depth: 1,
+          },
+          'Mathlib.Analysis.SpecialFunctions': {
+            chunk: 'chunk-1',
+            imports: ['Mathlib.Init'],
+            bytes: 60,
+            depth: 1,
+          },
+        },
+        chunks: [
+          {
+            id: 'chunk-0',
+            modules: ['Mathlib.Init', 'Mathlib.Data.Set.Defs'],
+            bytes: 80,
+            dependsOn: [],
+          },
+          {
+            id: 'chunk-1',
+            modules: ['Mathlib.Analysis.SpecialFunctions'],
+            bytes: 60,
+            dependsOn: ['chunk-0'],
+          },
+        ],
+      }),
+    );
+    const depIndexZst = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 22]);
+
+    const manifest: Wasm64Manifest = {
+      cacheKey: 'w64-ondemand',
+      leanVersion: '4.36.0',
+      runtime: 'test',
+      assets: [
+        {
+          name: WASM64_GLUE,
+          key: `wasm-lean4/4.36.0-wasm64/${WASM64_GLUE}`,
+          bytes: glue.byteLength,
+          sha256: await sha256Hex(glue),
+        },
+        {
+          name: WASM64_WASM,
+          key: `wasm-lean4/4.36.0-wasm64/${WASM64_WASM}`,
+          bytes: wasmZst.byteLength,
+          sha256: await sha256Hex(wasmZst),
+          encoding: 'zstd',
+          uncompressedBytes: wasmRaw.byteLength,
+          uncompressedSha256: await sha256Hex(wasmRaw),
+        },
+        {
+          name: WASM64_INDEX,
+          key: `wasm-lean4/4.36.0-wasm64/${WASM64_INDEX}`,
+          bytes: initIndex.byteLength,
+          sha256: await sha256Hex(initIndex),
+        },
+        {
+          name: 'lean-init-64-00.pack.zst.bin',
+          key: 'wasm-lean4/4.36.0-wasm64/lean-init-64-00.pack.zst.bin',
+          bytes: initPackZst.byteLength,
+          sha256: await sha256Hex(initPackZst),
+          encoding: 'zstd',
+          uncompressedBytes: initPackRaw.byteLength,
+          uncompressedSha256: await sha256Hex(initPackRaw),
+        },
+      ],
+      extensions: [
+        {
+          id: 'mathlib-full',
+          label: 'Mathlib (On-demand)',
+          mode: 'on-demand',
+          depIndexAsset: {
+            name: 'mathlib-ondemand-index.json.zst',
+            key: 'wasm-lean4/4.36.0-wasm64/mathlib-ondemand-index.json.zst',
+            bytes: depIndexZst.byteLength,
+            sha256: await sha256Hex(depIndexZst),
+            encoding: 'zstd',
+            uncompressedBytes: depIndexRaw.byteLength,
+            uncompressedSha256: await sha256Hex(depIndexRaw),
+          },
+          assets: [
+            {
+              name: 'lean-mathlib-full-64.index.json',
+              key: 'wasm-lean4/4.36.0-wasm64/lean-mathlib-full-64.index.json',
+              bytes: mathlibIndex.byteLength,
+              sha256: await sha256Hex(mathlibIndex),
+            },
+            {
+              name: 'lean-mathlib-full-64-00.pack.zst.bin',
+              key: 'wasm-lean4/4.36.0-wasm64/lean-mathlib-full-64-00.pack.zst.bin',
+              bytes: mathlibPack0Zst.byteLength,
+              sha256: await sha256Hex(mathlibPack0Zst),
+              encoding: 'zstd',
+              uncompressedBytes: mathlibPack0Raw.byteLength,
+              uncompressedSha256: await sha256Hex(mathlibPack0Raw),
+            },
+            {
+              name: 'lean-mathlib-full-64-01.pack.zst.bin',
+              key: 'wasm-lean4/4.36.0-wasm64/lean-mathlib-full-64-01.pack.zst.bin',
+              bytes: mathlibPack1Zst.byteLength,
+              sha256: await sha256Hex(mathlibPack1Zst),
+              encoding: 'zstd',
+              uncompressedBytes: mathlibPack1Raw.byteLength,
+              uncompressedSha256: await sha256Hex(mathlibPack1Raw),
+            },
+          ],
+        },
+      ],
+    };
+
+    const requested: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const name = String(input).split('/').pop()?.split('?')[0] ?? '';
+      requested.push(name);
+      if (name === WASM64_GLUE) return new Response(glue, { status: 200 });
+      if (name === WASM64_WASM) return new Response(wasmZst, { status: 200 });
+      if (name === WASM64_INDEX) return new Response(initIndex, { status: 200 });
+      if (name === 'lean-init-64-00.pack.zst.bin')
+        return new Response(initPackZst, { status: 200 });
+      if (name === 'lean-mathlib-full-64.index.json')
+        return new Response(mathlibIndex, { status: 200 });
+      if (name === 'mathlib-ondemand-index.json.zst')
+        return new Response(depIndexZst, { status: 200 });
+      if (name === 'lean-mathlib-full-64-00.pack.zst.bin')
+        return new Response(mathlibPack0Zst, { status: 200 });
+      if (name === 'lean-mathlib-full-64-01.pack.zst.bin')
+        return new Response(mathlibPack1Zst, { status: 200 });
+      return new Response('missing', { status: 404 });
+    };
+
+    const plans: Array<{ modules: number; chunks: number; heaviestImport?: string }> = [];
+    const runtime = await loadWasm64Runtime({
+      manifest,
+      extensions: ['mathlib-full'],
+      onDemandImports: ['Mathlib.Data.Set.Defs'],
+      storageFreeBytes: 1024 * 1024 * 1024,
+      onMathlibPlan: (plan) => plans.push(plan),
+      fetchImpl,
+      createZstd: async () => ({
+        decode: (bytes) => {
+          const tag = bytes[4];
+          if (tag === 11) return wasmRaw;
+          if (tag === 12) return initPackRaw;
+          if (tag === 20) return mathlibPack0Raw;
+          if (tag === 21) return mathlibPack1Raw;
+          return depIndexRaw;
+        },
+      }),
+    });
+
+    // 只下载 chunk-00，绝对不碰未引用的 chunk-01
+    expect(requested).toContain('lean-mathlib-full-64-00.pack.zst.bin');
+    expect(requested).not.toContain('lean-mathlib-full-64-01.pack.zst.bin');
+    expect(plans).toEqual([{ modules: 2, chunks: 1, heaviestImport: 'Mathlib.Data.Set.Defs' }]);
+
+    const filteredIndex = JSON.parse(
+      new TextDecoder().decode(new Uint8Array(runtime.library['lean-mathlib-full-64.index.json']!)),
+    ) as { chunks: Array<{ path: string }>; files: Array<{ path: string }> };
+    expect(filteredIndex.chunks.map((c) => c.path)).toEqual([
+      'lean-mathlib-full-64-00.pack.zst.bin',
+    ]);
+    expect(filteredIndex.files.map((f) => f.path)).toEqual([
+      'Mathlib/Init.olean',
+      'Mathlib/Data/Set/Defs.olean',
+    ]);
+    runtime.dispose();
+  });
 });

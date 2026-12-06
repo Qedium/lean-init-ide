@@ -156,6 +156,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
       await sessionCtrl.restartForExtensions();
     },
     onArchChanged: (arch) => sessionCtrl.setArchCeiling(arch),
+    onExtensionsChanged: () => sessionCtrl.setArchCeiling(extensions.getSelectedArch()),
   });
   if (extensions.wasAutoSwitchedFromWasm64()) log(t.logRuntimeAutoStable);
 
@@ -254,6 +255,10 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     cancelAutoStart: sessionCtrl.cancelAutoStart,
     showLoadFailure: (msg) => diagnosticsView.showLoadFailure(msg),
     hideLoadFailure: diagnosticsView.hideLoadFailure,
+    onReleaseLibrariesAndRestart: async () => {
+      await extensions.releaseAllExtensions();
+      if (!sessionCtrl.isActive()) await sessionCtrl.start();
+    },
   });
   crashRecoveryRef.current = crashRecovery;
 

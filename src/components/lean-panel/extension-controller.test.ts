@@ -341,4 +341,73 @@ describe('createExtensionController', () => {
     controller.dispose();
     expect(controller.getExtensionPacks()).toEqual({});
   });
+
+  it('在 wasm32 下点击库菜单 Mathlib 按需入口或 Quick-Fix 会自动切到 wasm64 并启用 Mathlib', async () => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <span data-role="runtime-arch-label"></span>
+      <span data-role="runtime-arch-note"></span>
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <div data-extension-row>
+        <input type="checkbox" data-library-default="std" data-extension-arch="wasm32" />
+        <button data-library="std" data-extension-arch="wasm32"></button>
+      </div>
+      <div data-extension-row>
+        <input type="checkbox" data-library-default="std" data-extension-arch="wasm64" />
+        <button data-library="std" data-extension-arch="wasm64"></button>
+      </div>
+      <div data-extension-row>
+        <input type="checkbox" data-library-default="mathlib" data-extension-arch="wasm64" />
+        <button data-library="mathlib" data-extension-arch="wasm64"></button>
+      </div>
+      <div data-role="mathlib-ondemand-row" hidden>
+        <button data-role="mathlib-ondemand-enable"></button>
+      </div>
+      <button data-role="release-all-libraries"></button>
+    `;
+    const loadPacks = vi.fn().mockResolvedValue({});
+    const onArchChanged = vi.fn();
+    const onExtensionsChanged = vi.fn();
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      onArchChanged,
+      onExtensionsChanged,
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    const row = host.querySelector<HTMLElement>('[data-role="mathlib-ondemand-row"]')!;
+    const btn = host.querySelector<HTMLButtonElement>('[data-role="mathlib-ondemand-enable"]')!;
+    expect(row.hidden).toBe(false);
+    expect(btn.disabled).toBe(false);
+
+    btn.click();
+    await controller.drainExtensionSelections();
+    expect(controller.getSelectedArch()).toBe('wasm64');
+    expect(onArchChanged).toHaveBeenCalledWith('wasm64');
+    expect(controller.getActiveExtensions()).toEqual(expect.arrayContaining(['std', 'mathlib']));
+    expect(onExtensionsChanged).toHaveBeenCalled();
+    expect(row.hidden).toBe(true);
+
+    await controller.releaseAllExtensions();
+    expect(controller.getActiveExtensions()).toEqual([]);
+
+    // 切回 wasm32 后用 Quick-Fix 也能一键切回 wasm64 并启用 Mathlib
+    host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!.click();
+    expect(controller.getSelectedArch()).toBe('wasm32');
+    controller.enableFromQuickFix('mathlib');
+    await controller.drainExtensionSelections();
+    expect(controller.getSelectedArch()).toBe('wasm64');
+    expect(controller.getActiveExtensions()).toEqual(expect.arrayContaining(['std', 'mathlib']));
+    controller.dispose();
+  });
 });

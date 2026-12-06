@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
-import { onRequest } from './[[path]]';
+import { collectManifestAssets, onRequest } from './[[path]]';
 
 type Asset = { key: string; bytes: number; contentType: string; sha256: string };
 type Ctx = Parameters<typeof onRequest>[0];
@@ -342,5 +342,19 @@ describe('边缘缓存', () => {
     const expectedSha = `sha=${entry.sha256.slice(0, 12)}`;
     expect(cache.match.mock.calls[0]?.[0].url).toContain(expectedSha);
     expect(cache.put.mock.calls[0]?.[0].url).toContain(expectedSha);
+  });
+
+  it('collectManifestAssets 同时收集扩展的 depIndexAsset', () => {
+    const depAsset: Asset = {
+      key: 'wasm-lean4/4.36.0-wasm64/mathlib-ondemand-index.json.zst',
+      bytes: 1024,
+      contentType: 'application/octet-stream',
+      sha256: 'a'.repeat(64),
+    };
+    const collected = collectManifestAssets({
+      assets: [sample],
+      extensions: [{ assets: [], depIndexAsset: depAsset }],
+    });
+    expect(collected).toContainEqual(depAsset);
   });
 });

@@ -9,6 +9,7 @@ const buildHost = () => {
       <div data-role="crash-title"></div>
       <div data-role="crash-detail"></div>
       <button data-role="crash-restart"></button>
+      <button data-role="crash-release-libs" hidden></button>
       <button data-role="crash-copy"></button>
     </div>
     <button data-source="mirror"></button>
@@ -134,6 +135,38 @@ describe('createCrashRecoveryController', () => {
     expect(crashEl.hidden).toBe(false);
     expect(restartBtn.disabled).toBe(false);
     expect(controller.getLastCrashMessage()).toContain('Maximum call stack size exceeded');
+    controller.dispose();
+  });
+
+  it('内存硬限横幅展示「释放扩展库并重启」按钮并在点击后触发释放重启', async () => {
+    const host = buildHost();
+    const onReleaseLibrariesAndRestart = vi.fn(async () => {});
+    const controller = createCrashRecoveryController({
+      host,
+      t,
+      variant: 'full',
+      getCode: () => 'import Mathlib.Data.Set.Defs',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      onCrashTeardown: () => {},
+      onStartSession: async () => true,
+      cancelAutoStart: () => {},
+      showLoadFailure: () => {},
+      hideLoadFailure: () => {},
+      onReleaseLibrariesAndRestart,
+    });
+
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '2900 / 3072 MB', true);
+    const crashEl = host.querySelector<HTMLElement>('[data-role="crash"]')!;
+    const releaseBtn = host.querySelector<HTMLButtonElement>('[data-role="crash-release-libs"]')!;
+    expect(crashEl.hidden).toBe(false);
+    expect(releaseBtn.hidden).toBe(false);
+
+    releaseBtn.click();
+    await Promise.resolve();
+    expect(onReleaseLibrariesAndRestart).toHaveBeenCalledTimes(1);
+    expect(crashEl.hidden).toBe(true);
     controller.dispose();
   });
 });

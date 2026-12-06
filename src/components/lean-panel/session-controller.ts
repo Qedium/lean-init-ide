@@ -20,8 +20,20 @@ import {
   type LeanSessionServer,
   type LspDiagnostic,
 } from '../../lean-session';
+import {
+  isMathlibExtensionId,
+  isMathlibImport,
+  isUmbrellaMathlibImport,
+  MathlibBudgetExceededError,
+  parseLeanImports,
+  type MathlibBudgetDecision,
+} from '../../mathlib-on-demand';
 import { clearRuntimeCache } from '../../runtime-cache';
-import type { ExtensionPacks, RuntimeExtensionId } from '../../runtime-extensions';
+import {
+  extensionById,
+  type ExtensionPacks,
+  type RuntimeExtensionId,
+} from '../../runtime-extensions';
 import { reportError, track } from '../../telemetry';
 import { formatWorkerError } from '../../wasm64-error';
 import type { CrashRecoveryController } from './crash-recovery';
@@ -84,6 +96,56 @@ export const createSessionController = (options: SessionControllerOptions) => {
   let freshHandled = false;
   let lastStartError: string | null = null;
   let lastSyncedImports = extractImportLines(options.getCode());
+  let loadedMathlibImports = new Set<string>();
+  let lastHeaviestMathlibImport: string | null = null;
+
+  const hasMathlibActive = (
+    exts: readonly RuntimeExtensionId[] = options.getActiveExtensions(),
+  ): boolean => exts.some((id) => isMathlibExtensionId(id));
+
+  const hasOnDemandMathlibActive = (
+    arch: LeanRuntimeArch = options.getSelectedArch(),
+    exts: readonly RuntimeExtensionId[] = options.getActiveExtensions(),
+  ): boolean =>
+    arch === 'wasm64' &&
+    exts.some((id) => {
+      const ext = extensionById(id, 'wasm64');
+      return ext?.mode === 'on-demand' || isMathlibExtensionId(id);
+    });
+
+  const refreshMemoryProfile = (
+    arch: LeanRuntimeArch = options.getSelectedArch(),
+    exts: readonly RuntimeExtensionId[] = options.getActiveExtensions(),
+  ) => {
+    memoryGuard.setMemoryProfile(
+      resolveRuntimeMemoryProfile(arch, memoryTier, {
+        mathlibActive: hasMathlibActive(exts),
+      }),
+    );
+  };
+
+  const formatBudgetDecision = (decision: MathlibBudgetDecision): string => {
+    switch (decision.reason) {
+      case 'umbrella-import':
+        return t.mathlibUmbrellaBlocked((decision.umbrellaImports ?? ['Mathlib']).join(', '));
+      case 'too-many-modules':
+      case 'raw-bytes-exceeded':
+        return t.mathlibClosureTooLarge(
+          decision.moduleCount,
+          decision.maxModules,
+          formatMb(decision.estimatedBytes),
+          formatMb(decision.maxBytes),
+          decision.heaviestImport?.module,
+        );
+      case 'insufficient-storage':
+        return t.mathlibStorageLow(
+          formatMb(decision.requiredStorageBytes ?? 0),
+          formatMb(decision.availableStorageBytes ?? 0),
+        );
+      default:
+        return t.mathlibBudgetTitle;
+    }
+  };
 
   const cancelAutoStart = () => {
     window.clearTimeout(autoStartTimer);
@@ -91,14 +153,21 @@ export const createSessionController = (options: SessionControllerOptions) => {
   };
 
   const memoryGuard = createLeanMemoryGuard({
-    ...resolveRuntimeMemoryProfile(options.getSelectedArch(), memoryTier),
+    ...resolveRuntimeMemoryProfile(options.getSelectedArch(), memoryTier, {
+      mathlibActive: hasMathlibActive(),
+    }),
     sampleMemoryBytes: async () =>
       (await activeRuntime?.sampleMemoryBytes()) ?? sampleBrowserMemoryBytes(),
     onPollError: (error) => {
       options.log(t.logRuntimeError(error instanceof Error ? error.message : String(error)));
     },
     onWarning: ({ bytes, maxBytes }) => {
-      options.log(t.logMemoryWarning(formatMb(bytes), formatMb(maxBytes)));
+      const mb = formatMb(bytes);
+      const limitMb = formatMb(maxBytes);
+      options.log(t.logMemoryWarning(mb, limitMb));
+      if (hasMathlibActive() && session.isReady && !diagnosticsView.isFileProcessing()) {
+        options.setStatus(t.statusMemoryWarning(mb, limitMb), 'loading');
+      }
       track('memory_warning', {
         mb: Math.round(bytes / (1024 * 1024)),
         limit_mb: Math.round(maxBytes / (1024 * 1024)),
@@ -121,11 +190,30 @@ export const createSessionController = (options: SessionControllerOptions) => {
       void beginStart({ restore: false, drain: false });
     },
     onHardLimit: ({ bytes, maxBytes }) => {
-      options.log(t.logMemoryHardLimit(formatMb(bytes), formatMb(maxBytes)));
-      reportError('memory-limit', `${formatMb(bytes)}/${formatMb(maxBytes)} MB`);
+      const mb = formatMb(bytes);
+      const limitMb = formatMb(maxBytes);
+      const activeExts = options.getActiveExtensions();
+      const hadExtensions = activeExts.length > 0;
+      const currentMathlibImports = parseLeanImports(toSessionCode(options.getCode())).filter(
+        isMathlibImport,
+      );
+      const culprit =
+        lastHeaviestMathlibImport && currentMathlibImports.includes(lastHeaviestMathlibImport)
+          ? lastHeaviestMathlibImport
+          : currentMathlibImports.length > 0
+            ? currentMathlibImports.slice(0, 2).join(', ')
+            : null;
+      const detail =
+        culprit && hasMathlibActive(activeExts)
+          ? t.memoryLimitDetailWithImport(mb, limitMb, culprit)
+          : t.memoryLimitDetail(mb, limitMb);
+      options.log(t.logMemoryHardLimit(mb, limitMb));
+      if (culprit && hasMathlibActive(activeExts)) options.log(detail);
+      reportError('memory-limit', `${mb}/${limitMb} MB${culprit ? ` (${culprit})` : ''}`);
       options.onReleaseMemory?.();
       stop();
       options.setStatus(t.statusMemoryLimit, 'error');
+      options.getCrashRecovery().showMemoryLimitBanner?.(t.memoryLimitTitle, detail, hadExtensions);
     },
   });
 
@@ -161,16 +249,41 @@ export const createSessionController = (options: SessionControllerOptions) => {
 
   const session: LeanSession = new LeanSession({
     createServer: async () => {
+      const arch = options.getSelectedArch();
+      const activeExtensions = options.getActiveExtensions();
+      refreshMemoryProfile(arch, activeExtensions);
+      const startImports = parseLeanImports(toSessionCode(options.getCode())).filter(
+        isMathlibImport,
+      );
+      const umbrella = startImports.filter(isUmbrellaMathlibImport);
+      if (arch === 'wasm64' && hasMathlibActive(activeExtensions) && umbrella.length > 0) {
+        throw new MathlibBudgetExceededError({
+          allowed: false,
+          reason: 'umbrella-import',
+          moduleCount: 0,
+          maxModules: 0,
+          estimatedBytes: 0,
+          maxBytes: 0,
+          umbrellaImports: umbrella,
+        });
+      }
+      loadedMathlibImports = new Set(startImports);
+      lastHeaviestMathlibImport = null;
       const handle = await createRuntime({
-        arch: options.getSelectedArch(),
+        arch,
         memoryTier,
         extensionPacks: options.getExtensionPacks(),
-        activeExtensions: options.getActiveExtensions(),
+        activeExtensions,
+        ...(startImports.length > 0 ? { onDemandImports: startImports } : {}),
         onStatus: handleEngineStatus,
         onMemoryBytes: (bytes) => memoryGuard.reportBytes(bytes, 'event'),
         onWasm64FallbackLog: () => options.log(t.runtimeWasm64NotPublished),
         onWasm64LoadingLog: () => options.log(t.logWasm64Loading),
         onWasm64Stage: (stage) => options.log(t.logWasm64Stage(stage)),
+        onMathlibPlan: ({ modules, chunks, heaviestImport }) => {
+          lastHeaviestMathlibImport = heaviestImport ?? null;
+          options.log(t.logMathlibOnDemandResolve(modules, chunks));
+        },
       });
       activeRuntime = handle;
       return handle.server;
@@ -193,6 +306,41 @@ export const createSessionController = (options: SessionControllerOptions) => {
     const nextImports = extractImportLines(nextCode);
     if (nextImports !== lastSyncedImports) {
       lastSyncedImports = nextImports;
+      const arch = options.getSelectedArch();
+      const activeExtensions = options.getActiveExtensions();
+      if (hasOnDemandMathlibActive(arch, activeExtensions)) {
+        const nextMathlibImports = parseLeanImports(nextCode).filter(isMathlibImport);
+        const umbrella = nextMathlibImports.filter(isUmbrellaMathlibImport);
+        if (umbrella.length > 0) {
+          const detail = t.mathlibUmbrellaBlocked(umbrella.join(', '));
+          options.log(detail);
+          options.setStatus(t.mathlibBudgetTitle, 'error');
+          options
+            .getCrashRecovery()
+            .showMemoryLimitBanner?.(t.mathlibBudgetTitle, detail, activeExtensions.length > 0);
+          return;
+        }
+        const nextSet = new Set(nextMathlibImports);
+        const newlyAdded = nextMathlibImports.filter((mod) => !loadedMathlibImports.has(mod));
+        const removed = [...loadedMathlibImports].filter((mod) => !nextSet.has(mod));
+        const ext = activeExtensions
+          .map((id) => extensionById(id, 'wasm64'))
+          .find((item) => item?.mode === 'on-demand');
+        // 新增 Mathlib import（按需扩展）或移除/切换了旧 Mathlib import（防 MEMFS 残留堆积，兼顾非 Chromium 浏览器）：
+        // 立刻重建 Worker 释放旧 MEMFS 挂载，OPFS 磁盘分片缓存保持不变，实现快速无残留切换。
+        if (ext && newlyAdded.length > 0) {
+          options.log(t.logMathlibImportReload(newlyAdded.join(', ')));
+          stop();
+          void beginStart({ restore: false, drain: false });
+          return;
+        }
+        if (removed.length > 0) {
+          options.log(t.logMathlibMemfsClean(removed.join(', ')));
+          stop();
+          void beginStart({ restore: false, drain: false });
+          return;
+        }
+      }
       if (memoryGuard.shouldRecycleOnImportChange()) {
         options.log(t.logMemoryImportRecycle(formatMb(memoryGuard.getSnapshot().peakBytes)));
         stop();
@@ -286,6 +434,21 @@ export const createSessionController = (options: SessionControllerOptions) => {
       return true;
     } catch (error) {
       if (token !== startToken) return false;
+      if (error instanceof MathlibBudgetExceededError) {
+        const detail = formatBudgetDecision(error.decision);
+        lastStartError = detail;
+        options.persistSession(false);
+        options.log(detail);
+        options.setStatus(t.mathlibBudgetTitle, 'error');
+        options
+          .getCrashRecovery()
+          .showMemoryLimitBanner?.(
+            t.mathlibBudgetTitle,
+            detail,
+            options.getActiveExtensions().length > 0,
+          );
+        return false;
+      }
       const message =
         error instanceof Error ? `${error.name}: ${error.message}` : formatWorkerError(error);
       lastStartError = message;
@@ -389,8 +552,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     getMemorySnapshot: () => memoryGuard.getSnapshot(),
     request: <T>(method: string, params: unknown) => session.request<T>(method, params),
     setProcessing: (active: boolean) => memoryGuard.setProcessing(active),
-    setArchCeiling: (arch: LeanRuntimeArch) =>
-      memoryGuard.setMemoryProfile(resolveRuntimeMemoryProfile(arch, memoryTier)),
+    setArchCeiling: (arch: LeanRuntimeArch) => refreshMemoryProfile(arch),
     scheduleAutoStart: () => {
       autoStartTimer = window.setTimeout(() => {
         autoStartTimer = undefined;

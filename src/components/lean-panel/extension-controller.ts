@@ -6,9 +6,11 @@
 import { DEFAULT_RUNTIME_ARCH, probeMemory64Support, type LeanRuntimeArch } from '../../device';
 import type { CoreMessages } from '../../i18n/core';
 import { wasm64Available } from '../../lean-wasm64-available';
+import { isMathlibExtensionId } from '../../mathlib-on-demand';
 import {
   extensionById,
   loadExtensionPacks,
+  preferredMathlibExtensionId,
   resolveExtensionIds,
   runtimeExtensions,
   runtimeExtensionsFor,
@@ -37,6 +39,7 @@ export type ExtensionControllerOptions = {
   readonly isSessionActive: () => boolean;
   readonly restartSession: () => Promise<void>;
   readonly onArchChanged?: (arch: LeanRuntimeArch) => void;
+  readonly onExtensionsChanged?: (extensions: readonly RuntimeExtensionId[]) => void;
   readonly hasExtensionOnArch?: (arch: RuntimeArch, id: RuntimeExtensionId) => boolean;
   readonly resolveIds?: typeof resolveExtensionIds;
   readonly loadPacks?: typeof loadExtensionPacks;
@@ -126,6 +129,12 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
 
   const libraryButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-library]')];
   const defaultCheckboxes = [...host.querySelectorAll<HTMLInputElement>('[data-library-default]')];
+  const mathlibOnDemandRowEl = host.querySelector<HTMLElement>(
+    '[data-role="mathlib-ondemand-row"]',
+  );
+  const mathlibOnDemandBtnEl = host.querySelector<HTMLButtonElement>(
+    '[data-role="mathlib-ondemand-enable"]',
+  );
   const releaseAllEl = host.querySelector<HTMLButtonElement>('[data-role="release-all-libraries"]');
   const runtimeArchLabelEl = host.querySelector<HTMLElement>('[data-role="runtime-arch-label"]');
   const runtimeArchNoteEl = host.querySelector<HTMLElement>('[data-role="runtime-arch-note"]');
@@ -149,6 +158,15 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         extension.id !== id && set.has(extension.id) && extension.requires.includes(id),
     );
 
+  const resolveWasm64MathlibId = (): RuntimeExtensionId | undefined => {
+    const preferred = preferredMathlibExtensionId('wasm64');
+    if (preferred && extensionAvailableOn('wasm64', preferred)) return preferred;
+    for (const candidate of ['mathlib-full', 'mathlib-core-tactics', 'mathlib'] as const) {
+      if (extensionAvailableOn('wasm64', candidate)) return candidate;
+    }
+    return undefined;
+  };
+
   const syncLibraryButtons = () => {
     for (const button of libraryButtons) {
       const id = button.dataset.library as RuntimeExtensionId;
@@ -167,6 +185,14 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       }
       button.disabled =
         librariesUnavailable() || !visible || !extensionAvailable(id) || dependents.length > 0;
+    }
+    if (mathlibOnDemandRowEl && mathlibOnDemandBtnEl) {
+      const mathlibId = resolveWasm64MathlibId();
+      const showCrossArch = selectedArch === 'wasm32' && mathlibId !== undefined;
+      mathlibOnDemandRowEl.hidden = !showCrossArch;
+      const blockedReason = wasm64Note();
+      mathlibOnDemandBtnEl.disabled = !showCrossArch || blockedReason !== '';
+      mathlibOnDemandBtnEl.title = blockedReason || t.mathlibOnDemandSwitchHint;
     }
     if (releaseAllEl) releaseAllEl.disabled = activeExtensions.size === 0;
   };
@@ -240,6 +266,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     activeExtensions.clear();
     for (const id of list) activeExtensions.add(id);
     desiredExtensions = new Set(activeExtensions);
+    options.onExtensionsChanged?.(list);
   };
 
   const prunePackCache = (keep: ReadonlySet<RuntimeExtensionId>) => {
@@ -421,11 +448,48 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     });
   }
 
+  const activateWasm64Mathlib = (requestedId?: RuntimeExtensionId) => {
+    const blockedReason = wasm64Note();
+    const targetId =
+      requestedId && extensionAvailableOn('wasm64', requestedId)
+        ? requestedId
+        : resolveWasm64MathlibId();
+    if (blockedReason || !targetId) {
+      log(blockedReason || t.mathlibQuickFixUnsupported);
+      syncRuntimeArchUi();
+      return;
+    }
+    if (selectedArch !== 'wasm64') {
+      selectedArch = 'wasm64';
+      setRuntimeArch('wasm64');
+      clearPackCache();
+      pendingSelection = null;
+      activeExtensions.clear();
+      desiredExtensions = new Set();
+      options.onArchChanged?.('wasm64');
+      syncRuntimeArchUi();
+      log(t.logRuntimeArchSelected(t.runtimeWasm64));
+      log(t.runtimeWasm64AssetNote);
+    }
+    closeMenus();
+    enqueueExtensionSelection(new Set([...desiredExtensions, targetId]));
+  };
+
+  mathlibOnDemandBtnEl?.addEventListener('click', () => {
+    activateWasm64Mathlib();
+  });
+
   releaseAllEl?.addEventListener('click', () => {
     if (librariesUnavailable()) return;
     enqueueExtensionSelection(new Set());
   });
   syncLibraryButtons();
+
+  const releaseAllExtensions = async (): Promise<void> => {
+    clearPackCache();
+    enqueueExtensionSelection(new Set());
+    await drainExtensionSelections();
+  };
 
   return {
     getSelectedArch: () => selectedArch,
@@ -435,12 +499,17 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     wasAutoSwitchedFromWasm64: () => autoStableFromWasm64,
     restoreSavedExtensions,
     drainExtensionSelections,
+    releaseAllExtensions,
     clearPackCache,
     dispose: () => {
       pendingSelection = null;
       clearPackCache();
     },
     enableFromQuickFix: (id: RuntimeExtensionId) => {
+      if (isMathlibExtensionId(id)) {
+        activateWasm64Mathlib(id);
+        return;
+      }
       if (selectedArch === 'wasm64' && !extensionAvailableOn('wasm64', id)) {
         selectedArch = DEFAULT_RUNTIME_ARCH;
         setRuntimeArch(selectedArch);

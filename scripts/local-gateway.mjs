@@ -25,7 +25,10 @@ const verbose = process.env.LEAN_GATEWAY_VERBOSE === '1';
 
 const collectAssets = (input) => [
   ...(input.assets ?? []),
-  ...(input.extensions ?? []).flatMap((extension) => extension.assets ?? []),
+  ...(input.extensions ?? []).flatMap((extension) => [
+    ...(extension.assets ?? []),
+    ...(extension.depIndexAsset ? [extension.depIndexAsset] : []),
+  ]),
 ];
 
 const assetsByKey = new Map(

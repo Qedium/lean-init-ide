@@ -236,8 +236,33 @@ end
     crashRestartFailed: '自动重启失败，请检查网络或缓存后手动重试。',
     crashDiagnostics: 'Lean 进程已崩溃，暂未收到诊断',
     restartLean: '重启 Lean',
+    crashReleaseLibraries: '释放扩展库并重启',
     copyError: '复制错误',
     copyErrorDone: '已复制',
+    memoryLimitTitle: '内存护栏已触发保护性停止',
+    memoryLimitDetail: (mb, limitMb) =>
+      `当前堆内存达到 ${mb} / ${limitMb} MB，已主动停止引擎以防标签页崩溃。建议减少宽泛 import，或点击「释放扩展库并重启」。`,
+    memoryLimitDetailWithImport: (mb, limitMb, culprit) =>
+      `当前堆内存达到 ${mb} / ${limitMb} MB，已主动停止引擎以防标签页崩溃。本次可能由重型导入（${culprit}）引起，建议缩小该 import 范围，或点击「释放扩展库并重启」。`,
+    mathlibBudgetTitle: 'Mathlib 按需加载已被内存预算拦截',
+    mathlibUmbrellaBlocked: (imports) =>
+      `已拦截全量伞形导入（${imports}）：一次导入全量 Mathlib 容易导致浏览器 OOM，请改为按具体模块导入（例如 import Mathlib.Data.Set.Defs 或 import Mathlib.Tactic.SimpRw）。`,
+    mathlibClosureTooLarge: (modules, maxModules, mb, limitMb, culprit) =>
+      `当前 Mathlib 依赖闭包包含 ${modules} 个模块（约 ${mb} MB），超出当前设备安全预算（上限 ${maxModules} 个模块 / ${limitMb} MB）${culprit ? `，主要来自 ${culprit}` : ''}，请改用更细粒度的子模块。`,
+    mathlibStorageLow: (needMb, freeMb) =>
+      `浏览器可用存储不足：按需下载本次 Mathlib 分片约需 ${needMb} MB，当前剩余约 ${freeMb} MB。请先清理缓存或减少导入模块。`,
+    mathlibOnDemandEntry: 'Mathlib（wasm64 · 按需）',
+    mathlibOnDemandSwitchHint:
+      '点击后将自动切换至实验性 wasm64 运行时并启用 Mathlib（不预下载全量包）',
+    mathlibQuickFix: '启用 Mathlib（wasm64 · 按需）',
+    mathlibQuickFixUnsupported: '当前浏览器不支持 Memory64，无法启用 wasm64 Mathlib 扩展',
+    logMathlibOnDemandResolve: (modules, chunks) =>
+      `Mathlib 按需解析：命中 ${modules} 个模块，准备加载 ${chunks} 个分片…`,
+    logMathlibImportReload: (imports) =>
+      `检测到新增 Mathlib 导入（${imports}），正在按需拉取分片并重启引擎…`,
+    logMathlibMemfsClean: (removed) =>
+      `检测到移除或切换 Mathlib 导入（${removed}），正在重建 Worker 清理旧 MEMFS 挂载（OPFS 缓存保留）…`,
+    statusMemoryWarning: (mb, limitMb) => `内存预警 ${mb}/${limitMb} MB`,
     loadFailureTitle: '运行时资产下载失败',
     startFailureTitle: 'Lean 启动失败',
     loadFailureDetail:

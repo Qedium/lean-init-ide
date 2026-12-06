@@ -17,6 +17,18 @@
 
 > `omega`、`grind`、`simp`、`decide`、`rw` 来自 Init，不属于这个子集，也不需要加载 Mathlib。
 
+## 按需加载引擎与内存护栏
+
+- **零首屏影响**：Mathlib 在编辑器「库」下拉菜单中默认关闭，不会预下载任何 Mathlib 资产，不影响首页、自然数游戏或标准 `Init` / `Std` / `Batteries` 的启动速度。
+- **一键入口与 Quick-Fix**：在默认 `wasm32` 模式下，库菜单底部提供「Mathlib（wasm64 · 按需）」入口；输入 `import Mathlib.*` 出现缺库报错时，诊断面板也会直接提供一键启用按钮，自动切到实验性 `wasm64` 并挂载当前可用的 Mathlib 扩展。
+- **按 `import` 闭包分片加载（schema = 1）**：`src/mathlib-on-demand.ts` 兼容上游 `Qedium/lean4-wasm` 的 `mathlib-loader.mjs` 协议（`schema = 1`）。当清单元数据声明 `mode: "on-demand"` 与 `depIndexAsset` 时，运行时只解析用户代码顶部的 `import` 依赖闭包，仅下载并 OPFS 持久化对应分片，同时自动裁剪 `PackIndex` 供 Worker 0 字节懒挂载。
+- **多层内存防爆保护**：
+  - **伞形导入拦截**：在启动或编辑前直接拦截 `import Mathlib` / `import Mathlib.Tactic`，提示改为具体模块导入；
+  - **事前设备档位预算**：下载/解压前即用 239 KiB 索引计算精确闭包模块数与解压体积，按移动端（`low`，≤ 300 MiB）与桌面端（`standard`，≤ 1,200 MiB）档位拦截超标导入并指出最重模块，同时检查浏览器剩余存储空间；
+  - **防 MEMFS 残留堆积**：用户切换或移除 Mathlib `import` 时，自动重建 Worker 清空旧 MEMFS 挂载并保留 OPFS 磁盘缓存（不依赖 Chromium 专属 `measureUserAgentSpecificMemory()`）；
+  - **90% 硬限归因停机**：挂载 Mathlib 时自动将预警 / 软回收 / 硬限阈值收紧至 `75% / 83% / 90%`，触达硬限时归因提示最重 `import` 并展示带「释放扩展库并重启」按钮的恢复横幅。
+- **当前 R2 资产状态**：生产 R2 目前已上线 189 模块教学子集（`mathlib`）；`Qedium/lean4-wasm` 已构建完成的 `mathlib-core-tactics` 与 `mathlib-full`（10,035 模块）归档在发布到 R2 并登记到 [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json) 后，即可直接自动启用全量按需分片加载，无需再改前端逻辑。
+
 ## 支持矩阵
 
 | 范围 | 数量 | 已包含（可 `import`） | 未包含 |

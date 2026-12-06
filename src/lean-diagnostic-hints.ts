@@ -89,7 +89,7 @@ export const explainDiagnostic = (
   locale: Locale = 'zh',
 ): string | null => {
   const message = diagnostic.message ?? '';
-  if (!message || /unknown (?:module prefix|package) '(Std|Batteries)'/i.test(message)) {
+  if (!message || /unknown (?:module prefix|package) '(Std|Batteries|Mathlib)'/i.test(message)) {
     return null;
   }
   const lines = code.split('\n');

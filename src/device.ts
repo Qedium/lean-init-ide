@@ -46,6 +46,17 @@ export const WASM64_MEMORY_THRESHOLDS = {
 } as const;
 
 /**
+ * 挂载 Mathlib 时的 wasm64 加强护栏：
+ * Mathlib 模块解压与类型检查峰值波动更大，提前预警并在 90% 触发硬停机归因保护，防止 V8/标签页静默 OOM。
+ */
+export const WASM64_MATHLIB_MEMORY_THRESHOLDS = {
+  warningThresholdRatio: 0.75,
+  softThresholdRatio: 0.83,
+  hardThresholdRatio: 0.9,
+  idleRecycleDelayMs: 20_000,
+} as const;
+
+/**
  * ============================================================================
  * EXPERIMENTAL: Lean WebAssembly 运行时架构选择（默认仍为稳定的 wasm32）
  * ----------------------------------------------------------------------------
@@ -96,16 +107,26 @@ export type RuntimeMemoryProfile = {
   readonly idleRecycleDelayMs?: number;
 };
 
+export type RuntimeMemoryProfileOptions = {
+  /** 是否已启用 Mathlib 扩展：启用时收紧 wasm64 护栏留出更多 OOM 安全缓冲。 */
+  readonly mathlibActive?: boolean;
+};
+
 /**
  * 按运行时架构给出内存护栏配置：wasm32 继续沿用 1 GiB + 默认三级阈值；
- * wasm64 使用更高的 warning / soft / hard 线，并在空闲后延迟回收。
+ * wasm64 使用更高的 warning / soft / hard 线，并在空闲后延迟回收；
+ * 挂载 Mathlib 时进一步收紧硬限与空闲回收宽限期。
  */
 export const resolveRuntimeMemoryProfile = (
   arch: LeanRuntimeArch,
   tier: MemoryTier,
+  options: RuntimeMemoryProfileOptions = {},
 ): RuntimeMemoryProfile =>
   arch === 'wasm64'
-    ? { maxBytes: wasm64MaxMemoryBytes(tier), ...WASM64_MEMORY_THRESHOLDS }
+    ? {
+        maxBytes: wasm64MaxMemoryBytes(tier),
+        ...(options.mathlibActive ? WASM64_MATHLIB_MEMORY_THRESHOLDS : WASM64_MEMORY_THRESHOLDS),
+      }
     : {
         maxBytes: WASM32_MEMORY_BYTES,
         warningThresholdRatio: DEFAULT_WARNING_THRESHOLD_RATIO,
@@ -113,6 +134,33 @@ export const resolveRuntimeMemoryProfile = (
         hardThresholdRatio: DEFAULT_HARD_THRESHOLD_RATIO,
         idleRecycleDelayMs: 0,
       };
+
+/** 查询浏览器持久存储剩余配额（字节）；不可用或受限时返回 null。 */
+export const probeStorageFreeBytes = async (
+  storage?: Pick<StorageManager, 'estimate'> | null,
+): Promise<number | null> => {
+  const manager =
+    storage !== undefined
+      ? storage
+      : typeof navigator === 'undefined'
+        ? null
+        : (navigator.storage ?? null);
+  if (!manager || typeof manager.estimate !== 'function') return null;
+  try {
+    const estimate = await manager.estimate();
+    if (
+      typeof estimate.quota === 'number' &&
+      Number.isFinite(estimate.quota) &&
+      typeof estimate.usage === 'number' &&
+      Number.isFinite(estimate.usage)
+    ) {
+      return Math.max(0, estimate.quota - estimate.usage);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
 
 type MemoryProbeScope = {
   Memory?: typeof WebAssembly.Memory;

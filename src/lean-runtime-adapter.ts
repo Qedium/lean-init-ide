@@ -30,9 +30,16 @@ export type LeanRuntimeHandle = {
 export type Wasm32ServerLoader = typeof import('@wasm-idle/lsp/lean4').getLean4LanguageServer;
 export type Wasm64ServerLoader = (options: {
   extensions?: readonly string[];
+  onDemandImports?: readonly string[];
+  memoryTier?: MemoryTier;
   onMemoryBytes?: (bytes: number) => void;
   onError?: (message: string) => void;
   onStage?: (stage: string) => void;
+  onMathlibPlan?: (plan: {
+    readonly modules: number;
+    readonly chunks: number;
+    readonly heaviestImport?: string;
+  }) => void;
   startupTimeoutMs?: number;
 }) => Promise<Wasm64SessionServer>;
 
@@ -41,6 +48,7 @@ export type CreateLeanRuntimeOptions = {
   readonly memoryTier: MemoryTier;
   readonly extensionPacks: ExtensionPacks;
   readonly activeExtensions: readonly RuntimeExtensionId[];
+  readonly onDemandImports?: readonly string[];
   readonly startupTimeoutMs?: number;
   readonly assetTimeoutMs?: number;
   readonly onStatus: (status: EngineStatus) => void;
@@ -48,6 +56,11 @@ export type CreateLeanRuntimeOptions = {
   readonly onWasm64FallbackLog?: () => void;
   readonly onWasm64LoadingLog?: () => void;
   readonly onWasm64Stage?: (stage: string) => void;
+  readonly onMathlibPlan?: (plan: {
+    readonly modules: number;
+    readonly chunks: number;
+    readonly heaviestImport?: string;
+  }) => void;
   readonly isWasm64Available?: () => boolean;
   readonly getWasm32Server?: Wasm32ServerLoader;
   readonly createWasm64Server?: Wasm64ServerLoader;
@@ -79,9 +92,12 @@ export const createLeanRuntime = async (
       options.onWasm64LoadingLog?.();
       const server = await loadWasm64({
         extensions: [...options.activeExtensions],
+        ...(options.onDemandImports ? { onDemandImports: options.onDemandImports } : {}),
+        memoryTier: options.memoryTier,
         onMemoryBytes: options.onMemoryBytes,
         onError: (message) => options.onStatus({ state: 'error', message }),
         ...(options.onWasm64Stage ? { onStage: options.onWasm64Stage } : {}),
+        ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
         startupTimeoutMs,
       });
       options.onStatus({ state: 'ready' });

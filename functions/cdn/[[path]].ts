@@ -28,13 +28,14 @@ type Context = {
 
 type RuntimeManifestShape = {
   assets?: RuntimeAsset[];
-  extensions?: Array<{ assets?: RuntimeAsset[] }>;
+  extensions?: Array<{ assets?: RuntimeAsset[]; depIndexAsset?: RuntimeAsset }>;
 };
 
 export const collectManifestAssets = (input: RuntimeManifestShape): RuntimeAsset[] => {
   const collected = [...(input.assets ?? [])];
   for (const extension of input.extensions ?? []) {
     collected.push(...(extension.assets ?? []));
+    if (extension.depIndexAsset) collected.push(extension.depIndexAsset);
   }
   return collected;
 };

@@ -3,10 +3,12 @@ import {
   CACHE_BUDGET_BYTES,
   DEFAULT_RUNTIME_ARCH,
   WASM32_MEMORY_BYTES,
+  WASM64_MATHLIB_MEMORY_THRESHOLDS,
   WASM64_MEMORY_BUDGET_BYTES,
   cacheBudgetBytes,
   detectMemoryTier,
   probeMemory64Support,
+  probeStorageFreeBytes,
   readMemorySignals,
   resolveRuntimeMemoryCeiling,
   resolveRuntimeMemoryProfile,
@@ -157,5 +159,38 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
     expect(wasm64.maxBytes * wasm64.warningThresholdRatio!).toBeGreaterThan(
       1.9 * 1024 * 1024 * 1024,
     );
+
+    const wasm64Mathlib = resolveRuntimeMemoryProfile('wasm64', 'standard', {
+      mathlibActive: true,
+    });
+    expect(wasm64Mathlib).toEqual({
+      maxBytes: 3072 * 1024 * 1024,
+      ...WASM64_MATHLIB_MEMORY_THRESHOLDS,
+    });
+    expect(wasm64Mathlib.hardThresholdRatio!).toBeLessThan(wasm64.hardThresholdRatio!);
+    expect(wasm64Mathlib.maxBytes * wasm64Mathlib.warningThresholdRatio!).toBeGreaterThan(
+      1.9 * 1024 * 1024 * 1024,
+    );
+  });
+
+  it('probeStorageFreeBytes 读取剩余配额并在异常时返回 null', async () => {
+    expect(
+      await probeStorageFreeBytes({
+        estimate: async () => ({ quota: 2_000_000_000, usage: 500_000_000 }),
+      }),
+    ).toBe(1_500_000_000);
+    expect(
+      await probeStorageFreeBytes({
+        estimate: async () => ({ quota: 100, usage: 200 }),
+      }),
+    ).toBe(0);
+    expect(
+      await probeStorageFreeBytes({
+        estimate: async () => {
+          throw new Error('blocked');
+        },
+      }),
+    ).toBeNull();
+    expect(await probeStorageFreeBytes(null)).toBeNull();
   });
 });
