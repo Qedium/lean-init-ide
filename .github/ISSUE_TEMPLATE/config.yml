@@ -1,12 +1,18 @@
 blank_issues_enabled: true
 contact_links:
-  - name: 路线图与公开待办 / Roadmap & Public TODO
-    url: https://github.com/Qedium
-    about: 先看这里：Qedium 组织路线图、Help Wanted 任务与跨仓入口
-  - name: 提问与想法 / Questions & ideas
+  - name: 提问与用法咨询 / Q&A & Help
+    url: https://github.com/Qedium/lean-init-ide/discussions/categories/q-a
+    about: 使用疑问、Lean 语法求助，以及不确定算不算 Bug 的问题请发在 Discussions Q&A
+  - name: 想法与功能建议 / Ideas & Feature Discussions
     url: https://github.com/Qedium/lean-init-ide/discussions/categories/ideas
-    about: 用法疑问、方案讨论，以及不确定算不算 Bug 的情况
-  - name: Proof Arcade 题库共创 / Puzzle ideas
+    about: 开放式想法、交互优化提案与路线图讨论（Issues 仅用于明确可由 PR 关闭的工程工单）
+  - name: 社区多语言翻译认领 / Community i18n Translations
+    url: https://github.com/Qedium/lean-init-ide/discussions/154
+    about: 认领新语种翻译或校对中英文 UI / 27 课 / 互动游戏文案
+  - name: 课程体检与教学法讨论 / Lesson Testing & Pedagogy Review
+    url: https://github.com/Qedium/lean-init-ide/discussions/155
+    about: 反馈课程体验、教学顺序、习题难度与形式化证明严谨性建议
+  - name: Proof Arcade 题库共创 / Puzzle Ideas
     url: https://github.com/Qedium/lean-init-ide/discussions/75
     about: 投稿趣味挑战题目，或认领题库任务
   - name: WASM 运行时 / LSP / 构建链问题 / lean4-wasm
