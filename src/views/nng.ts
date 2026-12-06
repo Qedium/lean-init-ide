@@ -1,7 +1,9 @@
 /**
- * 多游戏大厅（自然数 / 集合论 / 逻辑）纯渲染与浏览器挂载：
- * - `renderGameHub` / `mountGameHub`：游戏 Tab、全部世界地图、跨游戏总进度、前置世界提示与进度备份；
- * - 单关互动舞台与防呆单步护航实现见 `nng-level-view.ts` 并由此统一重导出。
+ * 多游戏大厅（自然数 / 集合论 / 逻辑）1-2-3 级聚焦导航纯渲染与浏览器挂载：
+ * - 1 级（顶部）：选游戏（自然数游戏 / 集合论 / 逻辑游戏）；
+ * - 2 级（左侧目录 / 移动端横向）：只列当前游戏的世界列表与进度条，默认聚焦当前正在玩的 1 个世界；
+ * - 3 级（右侧主区）：只展示当前选中这 1 个世界的 5–10 关与醒目「继续当前关」按钮，一屏看完不眼花；
+ * - 全部 16 世界 / 121 关链接仍输出在静态 HTML 中（非活跃项 `hidden`），兼顾 SEO/SSG 与零瀑布流清爽体验。
  */
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import {
@@ -19,27 +21,66 @@ import {
 } from '../game-registry';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
-import type { GameWorldEntry } from '../nng-level-types';
+import type { GameId, GameWorldEntry, GameWorldId } from '../nng-level-types';
 import { NngProgressStore, type NngProgressData } from '../nng-progress';
 import { escapeHtml } from './html';
 import { renderGameMarkdown } from './nng-level-markup';
 
 export { applyNngChipSnippet, mountGameLevel, renderGameLevel } from './nng-level-view';
 
-const renderWorldCard = (
+const GAME_TAB_INACTIVE_CLASS =
+  'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-panel-soft px-3.5 py-1.5 text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11';
+const GAME_TAB_ACTIVE_CLASS =
+  'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-accent bg-accent px-3.5 py-1.5 text-xs font-bold text-bg shadow-sm transition max-[1024px]:min-h-11 touch:min-h-11';
+
+const WORLD_TAB_INACTIVE_CLASS =
+  'flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-xl border border-line bg-panel-soft px-3 py-2 text-left transition hover:border-accent hover:bg-accent-soft max-lg:w-auto max-lg:min-w-[155px]';
+const WORLD_TAB_ACTIVE_CLASS =
+  'flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-xl border border-accent bg-accent-soft px-3 py-2 text-left shadow-sm transition max-lg:w-auto max-lg:min-w-[155px]';
+
+const renderWorldSidebarButton = (
   locale: Locale,
   world: GameWorldEntry,
+  active: boolean,
+): string => {
+  const g = nngMessagesFor(locale);
+  const levels = gameLevelsInWorld(world.id);
+  return `
+    <button
+      type="button"
+      role="tab"
+      data-nng-world-tab="${escapeHtml(world.id)}"
+      data-nng-world-tab-game="${escapeHtml(world.game)}"
+      aria-selected="${active ? 'true' : 'false'}"
+      class="${active ? WORLD_TAB_ACTIVE_CLASS : WORLD_TAB_INACTIVE_CLASS}"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="rounded border border-accent/35 bg-panel px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent">${escapeHtml(world.badge)}</span>
+        <span data-nng-world-tab-progress="${escapeHtml(world.id)}" class="font-mono text-[10px] text-muted">${escapeHtml(g.worldProgress(0, levels.length))}</span>
+      </div>
+      <span class="truncate text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</span>
+      <div class="h-1 w-full overflow-hidden rounded-full bg-panel">
+        <div data-nng-world-tab-bar="${escapeHtml(world.id)}" class="h-full rounded-full bg-ok transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </button>`;
+};
+
+const renderWorldPanel = (
+  locale: Locale,
+  world: GameWorldEntry,
+  active: boolean,
   prerequisite?: GameWorldEntry,
 ): string => {
   const g = nngMessagesFor(locale);
   const levels = gameLevelsInWorld(world.id);
+  const firstWorldLevel = levels[0]!;
   const pills = levels
     .map(
       (level, idx) => `
       <a
         href="/${locale}/game/${encodeURIComponent(level.slug)}"
         data-nng-level-link="${escapeHtml(level.slug)}"
-        class="inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
+        class="inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
       >
         <span class="truncate" title="${escapeHtml(level.theoremName)}">${idx + 1}. ${escapeHtml(level.title[locale])}</span>
         <span data-nng-level-badge="${escapeHtml(level.slug)}" class="shrink-0 font-mono text-[11px] text-muted">·</span>
@@ -48,40 +89,51 @@ const renderWorldCard = (
     .join('');
 
   const prerequisiteHtml = prerequisite
-    ? `<p data-nng-world-prereq="${escapeHtml(world.id)}" class="mt-0 mb-2 text-[11px] font-medium text-muted">${escapeHtml(
+    ? `<p data-nng-world-prereq="${escapeHtml(world.id)}" class="mt-0 mb-2.5 text-[11px] font-medium text-muted">${escapeHtml(
         g.multiGame.prerequisite(prerequisite.title[locale]),
       )}</p>`
     : '';
 
   return `
-    <article data-nng-world="${world.id}" class="flex flex-col rounded-2xl border border-line bg-panel p-5">
+    <article data-nng-world="${world.id}"${active ? '' : ' hidden'} class="flex flex-col rounded-2xl border border-line bg-panel p-5 shadow-sm">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.badge)}</span>
-        <span data-nng-world-progress="${world.id}" class="font-mono text-xs text-muted">${escapeHtml(g.worldProgress(0, levels.length))}</span>
+        <div class="flex items-center gap-2">
+          <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.badge)}</span>
+          <span data-nng-world-progress="${world.id}" class="font-mono text-xs text-muted">${escapeHtml(g.worldProgress(0, levels.length))}</span>
+        </div>
+        <a
+          data-nng-world-cta="${escapeHtml(world.id)}"
+          href="/${locale}/game/${encodeURIComponent(firstWorldLevel.slug)}"
+          class="${buttonClass} min-h-9 px-3.5 py-1.5 text-xs"
+        >${escapeHtml(g.multiGame.continueWorldLevel(firstWorldLevel.title[locale]))}</a>
       </div>
-      <h3 class="m-0 text-[18px] font-bold">${escapeHtml(world.title[locale])}</h3>
-      <p class="mt-1 mb-2 text-xs font-semibold text-accent">${escapeHtml(world.subtitle[locale])}</p>
+      <h3 class="m-0 text-[20px] font-bold text-fg">${escapeHtml(world.title[locale])}</h3>
+      <p class="mt-1 mb-2.5 text-xs font-semibold text-accent">${escapeHtml(world.subtitle[locale])}</p>
       ${prerequisiteHtml}
-      <details class="mb-3 rounded-xl border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-muted">
+      <details class="mb-4 rounded-xl border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-muted">
         <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</summary>
         <div class="mt-2">${renderGameMarkdown(world.summary[locale])}</div>
       </details>
-      <div class="mt-auto grid grid-cols-1 gap-2 sm:grid-cols-2">${pills}</div>
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">${pills}</div>
     </article>`;
 };
 
-const renderGameSection = (locale: Locale): string => {
+const renderGameSections = (locale: Locale): string => {
   const g = nngMessagesFor(locale);
-  return GAME_REGISTRY.map((game) => {
+  return GAME_REGISTRY.map((game, gameIndex) => {
+    const isDefaultGame = gameIndex === 0;
     const levels = game.levels.length;
     const worlds = worldsForGame(game.id);
-    const cards = worlds
+    const sidebarItems = worlds
+      .map((world, index) => renderWorldSidebarButton(locale, world, index === 0))
+      .join('');
+    const worldPanels = worlds
       .map((world, index) =>
-        renderWorldCard(locale, world, index > 0 ? worlds[index - 1] : undefined),
+        renderWorldPanel(locale, world, index === 0, index > 0 ? worlds[index - 1] : undefined),
       )
       .join('');
     return `
-      <section id="${gameAnchorId(game.id)}" data-nng-game-section="${game.id}" class="scroll-mt-24">
+      <section id="${gameAnchorId(game.id)}" data-nng-game-section="${game.id}"${isDefaultGame ? '' : ' hidden'} class="scroll-mt-24">
         <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 class="m-0 text-[20px] font-bold">${escapeHtml(g.multiGame.tabs[game.id])}</h2>
@@ -93,7 +145,13 @@ const renderGameSection = (locale: Locale): string => {
             g.worldProgress(0, levels),
           )}</span>
         </div>
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">${cards}</div>
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)]">
+          <aside class="min-w-0">
+            <p class="mt-0 mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.multiGame.worldDirectoryTitle)}</p>
+            <div role="tablist" class="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">${sidebarItems}</div>
+          </aside>
+          <div class="min-w-0">${worldPanels}</div>
+        </div>
       </section>`;
   }).join('');
 };
@@ -101,15 +159,17 @@ const renderGameSection = (locale: Locale): string => {
 const renderGameTabs = (locale: Locale): string => {
   const g = nngMessagesFor(locale);
   return GAME_REGISTRY.map(
-    (game) => `
-      <a
-        href="#${gameAnchorId(game.id)}"
+    (game, idx) => `
+      <button
+        type="button"
+        role="tab"
         data-nng-game-tab="${game.id}"
-        class="inline-flex min-h-9 items-center gap-2 rounded-full border border-line bg-panel-soft px-3 py-1.5 text-xs font-semibold text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
+        aria-selected="${idx === 0 ? 'true' : 'false'}"
+        class="${idx === 0 ? GAME_TAB_ACTIVE_CLASS : GAME_TAB_INACTIVE_CLASS}"
       >
         <span>${escapeHtml(g.multiGame.tabs[game.id])}</span>
-        <span data-nng-game-tab-progress="${game.id}" class="font-mono text-[11px] text-muted">·</span>
-      </a>`,
+        <span data-nng-game-tab-progress="${game.id}" class="font-mono text-[11px] opacity-80">0/${game.levels.length}</span>
+      </button>`,
   ).join('');
 };
 
@@ -172,11 +232,11 @@ export const renderGameHub = (locale: Locale): string => {
   const firstLevel = ALL_GAME_LEVELS[0]!;
 
   return `
-    <section class="max-w-[780px]">
+    <section class="max-w-[920px]">
       <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${escapeHtml(g.eyebrow)}</p>
-      <h1 class="mt-0 mb-3 text-[clamp(28px,4.5vw,44px)] tracking-[-0.02em]">${escapeHtml(g.title)}</h1>
-      <p class="mt-0 mb-5 max-w-[660px] text-[clamp(15px,1.6vw,17px)] leading-relaxed text-muted">${escapeHtml(g.lead)}</p>
-      <div class="mb-5 rounded-2xl border border-line bg-panel p-4">
+      <h1 class="mt-0 mb-2 text-[clamp(26px,4vw,40px)] tracking-[-0.02em]">${escapeHtml(g.title)}</h1>
+      <p class="mt-0 mb-4 max-w-[680px] text-sm leading-relaxed text-muted">${escapeHtml(g.lead)}</p>
+      <div class="mb-4 rounded-2xl border border-line bg-panel p-4">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
           <span data-role="nng-total-progress" class="text-sm font-bold text-fg">${escapeHtml(
             g.multiGame.allGamesProgress(0, ALL_GAME_LEVELS.length),
@@ -186,7 +246,7 @@ export const renderGameHub = (locale: Locale): string => {
         <div class="h-2 w-full overflow-hidden rounded-full bg-panel-soft">
           <div data-role="nng-total-bar" class="h-full rounded-full bg-ok transition-all duration-300" style="width: 0%"></div>
         </div>
-        <div class="mt-4 flex flex-wrap gap-3">
+        <div class="mt-3.5 flex flex-wrap gap-2.5">
           <a data-role="nng-continue-cta" href="/${locale}/game/${encodeURIComponent(firstLevel.slug)}" class="${buttonClass}">${escapeHtml(g.startFirstLevel)}</a>
           <button type="button" data-role="nng-export-progress" class="${ghostButtonClass} text-xs">${escapeHtml(g.multiGame.exportProgress)}</button>
           <label class="${ghostButtonClass} cursor-pointer text-xs">
@@ -196,11 +256,11 @@ export const renderGameHub = (locale: Locale): string => {
         </div>
         <p data-role="nng-import-status" hidden class="mt-3 mb-0 text-xs font-medium"></p>
       </div>
-      <nav class="mb-5 flex flex-wrap gap-2" aria-label="${escapeHtml(g.multiGame.tabs.nng)}">${renderGameTabs(locale)}</nav>
+      <nav role="tablist" class="mb-4 flex flex-wrap gap-2" aria-label="${escapeHtml(g.multiGame.tabs.nng)}">${renderGameTabs(locale)}</nav>
     </section>
 
-    <div class="mt-6 flex flex-col gap-8">
-      ${renderGameSection(locale)}
+    <div class="mt-4">
+      ${renderGameSections(locale)}
     </div>
 
     <section class="mt-8 rounded-2xl border border-line bg-panel p-5">
@@ -211,7 +271,7 @@ export const renderGameHub = (locale: Locale): string => {
       </div>
     </section>
 
-    <section class="mt-8 rounded-2xl border border-line bg-panel p-5">
+    <section class="mt-6 rounded-2xl border border-line bg-panel p-5">
       <h2 class="m-0 mb-2 text-[16px] font-bold">${escapeHtml(g.devSectionTitle)}</h2>
       <p class="mt-0 mb-3 text-sm leading-relaxed text-muted">${escapeHtml(g.devSectionBody)}</p>
       <a href="/${locale}/challenges" data-role="nng-dev-link" class="${ghostButtonClass}">${escapeHtml(g.devSectionCta)}</a>
@@ -231,9 +291,57 @@ const readImportedFile = (file: File): Promise<string> =>
         reader.readAsText(file);
       });
 
+const gameIdFromHash = (): GameId | null => {
+  if (typeof location === 'undefined') return null;
+  const hash = location.hash.replace(/^#/, '');
+  for (const game of GAME_REGISTRY) {
+    if (hash === gameAnchorId(game.id)) return game.id;
+  }
+  return null;
+};
+
 export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
   const g = nngMessagesFor(locale);
   const store = new NngProgressStore();
+
+  const defaultWorldForGame = (gameId: GameId): GameWorldId => {
+    const game = GAME_REGISTRY.find((entry) => entry.id === gameId) ?? GAME_REGISTRY[0]!;
+    const recommendedSlug = store.nextRecommendedSlug(game.levels);
+    const recommended = gameLevelBySlug(recommendedSlug);
+    return recommended?.world ?? worldsForGame(game.id)[0]!.id;
+  };
+
+  let activeGame: GameId = gameIdFromHash() ?? GAME_REGISTRY[0]!.id;
+  const activeWorldByGame = new Map<GameId, GameWorldId>(
+    GAME_REGISTRY.map((game) => [game.id, defaultWorldForGame(game.id)]),
+  );
+
+  const syncNavigationVisibility = () => {
+    for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-nng-game-tab]')) {
+      const selected = tab.dataset.nngGameTab === activeGame;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.className = selected ? GAME_TAB_ACTIVE_CLASS : GAME_TAB_INACTIVE_CLASS;
+    }
+    for (const section of root.querySelectorAll<HTMLElement>('[data-nng-game-section]')) {
+      section.hidden = section.dataset.nngGameSection !== activeGame;
+    }
+
+    const activeWorld = activeWorldByGame.get(activeGame) ?? defaultWorldForGame(activeGame);
+    for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-nng-world-tab]')) {
+      if (tab.dataset.nngWorldTabGame !== activeGame) continue;
+      const selected = tab.dataset.nngWorldTab === activeWorld;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.className = selected ? WORLD_TAB_ACTIVE_CLASS : WORLD_TAB_INACTIVE_CLASS;
+    }
+    const activeSection = root.querySelector<HTMLElement>(
+      `[data-nng-game-section="${activeGame}"]`,
+    );
+    if (activeSection) {
+      for (const panel of activeSection.querySelectorAll<HTMLElement>('[data-nng-world]')) {
+        panel.hidden = panel.dataset.nngWorld !== activeWorld;
+      }
+    }
+  };
 
   const paint = () => {
     const cleared = store.clearedCount(ALL_GAME_LEVELS);
@@ -255,10 +363,29 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
     }
 
     for (const game of GAME_REGISTRY) {
-      for (const [index, world] of worldsForGame(game.id).entries()) {
+      const worlds = worldsForGame(game.id);
+      for (const [index, world] of worlds.entries()) {
         const stats = store.worldStats(game.levels, world.id);
+        const worldPct = stats.total > 0 ? Math.round((stats.cleared / stats.total) * 100) : 0;
         const wpEl = root.querySelector<HTMLElement>(`[data-nng-world-progress="${world.id}"]`);
         if (wpEl) wpEl.textContent = g.worldProgress(stats.cleared, stats.total);
+        const tabProgressEl = root.querySelector<HTMLElement>(
+          `[data-nng-world-tab-progress="${world.id}"]`,
+        );
+        if (tabProgressEl) tabProgressEl.textContent = g.worldProgress(stats.cleared, stats.total);
+        const tabBarEl = root.querySelector<HTMLElement>(`[data-nng-world-tab-bar="${world.id}"]`);
+        if (tabBarEl) tabBarEl.style.width = `${worldPct}%`;
+
+        const worldLevels = gameLevelsInWorld(world.id);
+        const nextInWorld =
+          worldLevels.find((lvl) => !store.get(lvl.slug).cleared) ?? worldLevels[0]!;
+        const worldCtaEl = root.querySelector<HTMLAnchorElement>(
+          `[data-nng-world-cta="${world.id}"]`,
+        );
+        if (worldCtaEl) {
+          worldCtaEl.href = `/${locale}/game/${encodeURIComponent(nextInWorld.slug)}`;
+          worldCtaEl.textContent = g.multiGame.continueWorldLevel(nextInWorld.title[locale]);
+        }
 
         const prereqEl = root.querySelector<HTMLElement>(`[data-nng-world-prereq="${world.id}"]`);
         if (!prereqEl) continue;
@@ -266,7 +393,7 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
           prereqEl.hidden = true;
           continue;
         }
-        const previous = worldsForGame(game.id)[index - 1]!;
+        const previous = worlds[index - 1]!;
         const previousStats = store.worldStats(game.levels, previous.id);
         const done = previousStats.cleared >= previousStats.total;
         prereqEl.hidden = done;
@@ -300,22 +427,44 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
       if (!linkEl || !badgeEl) continue;
       if (rec.cleared) {
         linkEl.className =
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3 py-2 text-xs font-semibold text-fg no-underline transition hover:border-ok max-[1024px]:min-h-11 touch:min-h-11';
+          'inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-ok/45 bg-ok/10 px-3 py-2 text-xs font-semibold text-fg no-underline transition hover:border-ok max-[1024px]:min-h-11 touch:min-h-11';
         badgeEl.textContent = g.clearedBadge;
         badgeEl.className = 'shrink-0 font-mono text-[11px] font-bold text-ok';
       } else if (level.slug === recommendedSlug) {
         linkEl.className =
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-fg no-underline transition max-[1024px]:min-h-11 touch:min-h-11';
+          'inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-fg no-underline transition max-[1024px]:min-h-11 touch:min-h-11';
         badgeEl.textContent = g.recommendedBadge;
         badgeEl.className = 'shrink-0 font-mono text-[11px] font-bold text-accent';
       } else {
         linkEl.className =
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11';
+          'inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11';
         badgeEl.textContent = `#${level.order}`;
         badgeEl.className = 'shrink-0 font-mono text-[11px] text-muted';
       }
     }
+
+    syncNavigationVisibility();
   };
+
+  for (const gameTab of root.querySelectorAll<HTMLButtonElement>('[data-nng-game-tab]')) {
+    gameTab.addEventListener('click', () => {
+      const nextGame = gameTab.dataset.nngGameTab as GameId | undefined;
+      if (!nextGame) return;
+      activeGame = nextGame;
+      syncNavigationVisibility();
+    });
+  }
+
+  for (const worldTab of root.querySelectorAll<HTMLButtonElement>('[data-nng-world-tab]')) {
+    worldTab.addEventListener('click', () => {
+      const worldId = worldTab.dataset.nngWorldTab as GameWorldId | undefined;
+      const gameId = worldTab.dataset.nngWorldTabGame as GameId | undefined;
+      if (!worldId || !gameId) return;
+      activeGame = gameId;
+      activeWorldByGame.set(gameId, worldId);
+      syncNavigationVisibility();
+    });
+  }
 
   const statusEl = root.querySelector<HTMLElement>('[data-role="nng-import-status"]');
   const showStatus = (message: string, ok: boolean) => {
@@ -349,6 +498,9 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
     }
     disarmReset();
     store.reset();
+    for (const game of GAME_REGISTRY) {
+      activeWorldByGame.set(game.id, defaultWorldForGame(game.id));
+    }
     if (statusEl) statusEl.hidden = true;
     paint();
   });
@@ -374,6 +526,9 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
       try {
         const result = store.importProgressJson(await readImportedFile(file));
         if (result.ok) {
+          for (const game of GAME_REGISTRY) {
+            activeWorldByGame.set(game.id, defaultWorldForGame(game.id));
+          }
           showStatus(g.multiGame.importSucceeded, true);
           paint();
         } else {

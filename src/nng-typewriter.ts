@@ -38,7 +38,9 @@ export type TypewriterOutcome =
       readonly message: string;
     };
 
-const UNSOLVED_GOALS_RE = /^unsolved goals\s*\n?([\s\S]*)$/i;
+const UNSOLVED_GOALS_RE = /^unsolved goals\b\s*\n?([\s\S]*)$/i;
+const TACTIC_ERROR_SIGNAL_RE =
+  /\b(?:tactic\s+[`'"]?[A-Za-z0-9_]+[`'"]?\s+failed|unknown identifier|unknown constant|unknown tactic|type mismatch|failed to synthesize|expected token|unexpected token|unexpected end of input)\b/i;
 const INDENT_STEP_RE = /\n/g;
 
 /** 从关卡 starter 提取定理头（到 `:= by` 为止）。 */
@@ -82,6 +84,9 @@ const classifyContextLines = (
   return caseName ? { caseName, objects, assumptions } : { objects, assumptions };
 };
 
+const TURNSTILE_PREFIX_RE = /^(?:⊢|\|-)\s*/;
+const isTurnstileLine = (trimmedLine: string): boolean => TURNSTILE_PREFIX_RE.test(trimmedLine);
+
 const parseSingleGoalBlock = (
   blockText: string,
   extractCaseHeading: boolean,
@@ -90,21 +95,21 @@ const parseSingleGoalBlock = (
   if (!trimmed) return { objects: [], assumptions: [], target: '' };
 
   const lines = trimmed.split(/\r?\n/);
-  const turnstileIndex = lines.findIndex((line) => line.trimStart().startsWith('⊢'));
+  const turnstileIndex = lines.findIndex((line) => isTurnstileLine(line.trimStart()));
   if (turnstileIndex < 0) {
     return { objects: [], assumptions: [], target: trimmed };
   }
 
   const contextLines = lines.slice(0, turnstileIndex);
   const targetLines = lines.slice(turnstileIndex);
-  targetLines[0] = (targetLines[0] ?? '').trimStart().replace(/^⊢\s*/, '');
+  targetLines[0] = (targetLines[0] ?? '').trimStart().replace(TURNSTILE_PREFIX_RE, '');
   const target = targetLines.join('\n').trim();
   const { caseName, objects, assumptions } = classifyContextLines(contextLines, extractCaseHeading);
 
   return caseName ? { caseName, objects, assumptions, target } : { objects, assumptions, target };
 };
 
-/** 将 Lean Goal 文本（含 `induction`/`cases` 多分支输出）拆分为独立的子目标卡片数组。 */
+/** 将 Lean Goal 文本（含 `induction`/`cases` 多分支与跨行 `⊢` 输出）拆分为独立的子目标卡片数组。 */
 export const parseGoalCards = (goalText: string): ParsedSubgoalCard[] => {
   const trimmed = goalText.trim();
   if (!trimmed) return [];
@@ -112,26 +117,38 @@ export const parseGoalCards = (goalText: string): ParsedSubgoalCard[] => {
   const blocks: string[][] = [];
   let current: string[] = [];
   let seenTurnstile = false;
+  let seenTargetContent = false;
 
   for (const rawLine of trimmed.split(/\r?\n/)) {
     const t = rawLine.trim();
     if (!t) {
-      if (seenTurnstile && current.length > 0) {
+      // 只有在 `⊢` 后面已经读到非空目标表达式后，空行才代表子目标分隔；
+      // 防止 `⊢\n\n<expr>` 被误切成空目标卡（光秃秃 `⊢`）。
+      if (seenTurnstile && seenTargetContent && current.length > 0) {
         blocks.push(current);
         current = [];
         seenTurnstile = false;
+        seenTargetContent = false;
       }
       continue;
     }
 
-    if (seenTurnstile && (/^case\s+/.test(t) || t.startsWith('⊢'))) {
+    if (seenTurnstile && seenTargetContent && (/^case\s+/.test(t) || isTurnstileLine(t))) {
       blocks.push(current);
       current = [rawLine];
-      seenTurnstile = t.startsWith('⊢');
+      seenTurnstile = isTurnstileLine(t);
+      seenTargetContent = seenTurnstile && t.replace(TURNSTILE_PREFIX_RE, '').trim().length > 0;
       continue;
     }
 
-    if (t.startsWith('⊢')) seenTurnstile = true;
+    if (isTurnstileLine(t)) {
+      seenTurnstile = true;
+      if (t.replace(TURNSTILE_PREFIX_RE, '').trim().length > 0) {
+        seenTargetContent = true;
+      }
+    } else if (seenTurnstile) {
+      seenTargetContent = true;
+    }
     current.push(rawLine);
   }
 
@@ -236,16 +253,26 @@ export const applyCandidateStep = (
   };
 };
 
-/** 判断一条诊断是否仅仅是 Lean 的「还有剩余目标尚未证完」。 */
-export const isUnsolvedGoalsDiagnostic = (message?: string): boolean =>
-  UNSOLVED_GOALS_RE.test((message ?? '').trim());
+/** 判断一条诊断是否仅仅是 Lean 的「还有剩余目标尚未证完」（且不含策略失败错误）。 */
+export const isUnsolvedGoalsDiagnostic = (message?: string): boolean => {
+  const trimmed = (message ?? '').trim();
+  if (!UNSOLVED_GOALS_RE.test(trimmed)) return false;
+  return !TACTIC_ERROR_SIGNAL_RE.test(trimmed);
+};
 
-/** 从诊断中抽出剩余待证 Goal 文本（用于推进后即时刷新界面目标板）。 */
+/** 从诊断中抽出剩余待证 Goal 文本（必须至少解析出 1 个非空 `⊢` 目标，绝不返回空目标卡）。 */
 export const extractUnsolvedGoal = (diagnostics: readonly DiagnosticLike[]): string | null => {
   for (const diag of diagnostics) {
     if ((diag.severity ?? 1) !== 1) continue;
-    const match = UNSOLVED_GOALS_RE.exec((diag.message ?? '').trim());
-    if (match?.[1]?.trim()) return match[1].trim();
+    const trimmed = (diag.message ?? '').trim();
+    if (!isUnsolvedGoalsDiagnostic(trimmed)) continue;
+    const match = UNSOLVED_GOALS_RE.exec(trimmed);
+    const body = match?.[1]?.trim();
+    if (!body) continue;
+    const cards = parseGoalCards(body);
+    if (cards.some((card) => card.target.trim().length > 0)) {
+      return body;
+    }
   }
   return null;
 };
@@ -257,15 +284,23 @@ export const explainNngStepError = (
   locale: Locale = 'zh',
   allowedTactics?: readonly NngTacticId[],
 ): string => {
-  const firstError = diagnostics.find((d) => (d.severity ?? 1) === 1)?.message ?? '';
+  const firstError =
+    diagnostics.find((d) => (d.severity ?? 1) === 1 && !isUnsolvedGoalsDiagnostic(d.message))
+      ?.message ??
+    diagnostics.find((d) => (d.severity ?? 1) === 1)?.message ??
+    '';
   const msg = firstError.trim();
 
-  if (/tactic 'rewrite' failed|did not find instance of the pattern/i.test(msg)) {
+  if (
+    /tactic\s+[`'"]?rewrite[`'"]?\s+failed|did not find (?:an )?(?:instance|occurrence) of the pattern/i.test(
+      msg,
+    )
+  ) {
     return locale === 'zh'
-      ? `策略「${candidate}」未在当前目标里找到可替换的模式；可以试试点上方切换「← 反向」方向，或换一条右侧引理。`
-      : `“${candidate}” did not match any term in the current goal. Try flipping Forward/Reverse ← or picking another lemma.`;
+      ? `策略「${candidate}」未在当前目标里找到可替换的模式；可以试试点上方切换「← 反向」方向，或换一条右侧定理。`
+      : `“${candidate}” did not match any term in the current goal. Try flipping Forward/Reverse ← or picking another theorem.`;
   }
-  if (/tactic 'rfl' failed|not definitionally equal|the left-hand side/i.test(msg)) {
+  if (/tactic\s+[`'"]?rfl[`'"]?\s+failed|not definitionally equal|the left-hand side/i.test(msg)) {
     const canRw = !allowedTactics || allowedTactics.includes('rw');
     if (locale === 'zh') {
       return canRw
@@ -346,6 +381,16 @@ export const evaluateTypewriterStep = (
   }
 
   const errors = diagnostics.filter((d) => (d.severity ?? 1) === 1);
+  // 任何诊断里只要夹杂了显式策略失败/未知标识符，一律绝不误判为推进或通关。
+  const explicitFailure = diagnostics.some((d) => TACTIC_ERROR_SIGNAL_RE.test(d.message ?? ''));
+  if (explicitFailure) {
+    return {
+      kind: 'rejected',
+      reason: 'tactic-error',
+      message: explainNngStepError(diagnostics, candidate, locale, level.allowedTactics),
+    };
+  }
+
   // 若玩家插入了 `induction ... | succ d hd => sorry` 框架，只要零 syntax/type 错误就允许落盘进入分支填充。
   if (/\bsorry\b/.test(candidate)) {
     if (errors.length === 0) {
@@ -358,7 +403,7 @@ export const evaluateTypewriterStep = (
     };
   }
 
-  // 非 sorry 步：只有当全部 Error 均仅为 `unsolved goals`（代表本步策略本身执行成功，只是还有剩余目标）才推进。
+  // 非 sorry 步：只有当全部 Error 均仅为纯粹的 `unsolved goals` 才推进。
   if (errors.length > 0 && errors.every((d) => isUnsolvedGoalsDiagnostic(d.message))) {
     return { kind: 'progressed', goalText: extractUnsolvedGoal(errors) };
   }

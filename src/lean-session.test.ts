@@ -476,6 +476,39 @@ describe('LeanSession', () => {
     });
   });
 
+  it('$/lean/fileProgress 仍报告处理中时，run 不会抢跑返回空诊断', async () => {
+    const h = makeHarness({ diagnosticSettleMs: 300, diagnosticTimeoutMs: 5000 });
+    await h.session.start('initial');
+
+    const running = h.session.run('theorem t : True := by\n  rw [bad]', vi.fn());
+    let settled = false;
+    void running.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    h.emitFileProgress({
+      textDocument: { uri: 'file:///workspace/Main.lean', version: 2 },
+      processing: [{ range: {} }],
+    });
+    h.completeRun();
+
+    // 超过原本的 1000ms 静默上限但仍在处理中，绝不能抢跑返回 []
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(settled).toBe(false);
+
+    // 处理结束并发布错误诊断后，静默窗口结束正常返回真实诊断
+    const errDiag = diagnostic('Tactic `rewrite` failed');
+    h.publish({ uri: 'file:///workspace/Main.lean', version: 2, diagnostics: [errDiag] });
+    h.emitFileProgress({
+      textDocument: { uri: 'file:///workspace/Main.lean', version: 2 },
+      processing: [],
+    });
+    await vi.advanceTimersByTimeAsync(350);
+
+    await expect(running).resolves.toEqual([errDiag]);
+  });
+
   it('whenReady 在就绪后立即返回 true，在启动失败后返回 false', async () => {
     const ok = makeHarness();
     await ok.session.start('initial');

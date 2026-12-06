@@ -659,6 +659,7 @@ export type Messages = {
     hintsTitle: (count: number) => string;
     nextHint: string;
     hintCountLabel: (shown: number, total: number) => string;
+    solutionFallbackTitle: string;
     showSolution: string;
     hideSolution: string;
     editorHeading: string;
@@ -681,11 +682,27 @@ export type Messages = {
     rwDirForward: string;
     rwDirReverse: string;
     inventoryHint: string;
+    inventoryDoc: {
+      tacticBadge: string;
+      lemmaBadge: string;
+      signatureLabel: string;
+      examplesLabel: string;
+      insertButton: string;
+      runButton: string;
+      closeLabel: string;
+      exampleInsertHint: string;
+    };
     objectsLabel: string;
     assumptionsLabel: string;
     activeGoalLabel: string;
     initialGoalTitle: string;
     stepGoalTitle: (stepNum: number) => string;
+    stepTabStart: string;
+    stepHistoryBanner: (label: string) => string;
+    stepJumpLatest: string;
+    goalModePlain: string;
+    goalModeLean: string;
+    autocompleteHint: string;
     rewindStep: string;
     replayButton: string;
     tacticsClickHint: string;
@@ -703,6 +720,8 @@ export type Messages = {
         logic: string;
       };
       sectionMeta: (worlds: number, levels: number) => string;
+      worldDirectoryTitle: string;
+      continueWorldLevel: (levelTitle: string) => string;
       allGamesProgress: (cleared: number, total: number) => string;
       prerequisite: (worldTitle: string) => string;
       prerequisiteDone: string;
@@ -727,6 +746,7 @@ export type Messages = {
       unlockedLemma: (name: string) => string;
       unlockedDefinition: (name: string, notation: string) => string;
       nextButton: string;
+      allClearCta: string;
       allClearTitle: string;
       allClearBody: string;
       posterButton: string;
