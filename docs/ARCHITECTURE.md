@@ -87,7 +87,7 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 - FileWorker 以退出码 2 请求重启时重放 initialize + didOpen；启动后 15s 内反复退出
   会触发重启风暴保护，避免无限重挂上百 MB 的库。
 - wasm64 默认加载 Init，支持按需挂载 `Std / Lean` 与全量 **Mathlib 4**（`mathlib-full`，10,035 模块，按 `import` 依赖闭包分片按需加载；闭包开销与边界见 [Mathlib 4 按需支持表](MATHLIB-SUBSET.md)）；需要独立 `Batteries` 包的课程（wasm64 暂未提供独立 Batteries 扩展按钮）会自动回退 wasm32。
-- wasm64 使用独立的内存护栏档位：常规 wasm64（仅 Init / Std）预警 / 软回收 / 硬限阈值为 `85% / 90% / 97%`（空闲 30s 软回收）；启用 Mathlib 时自动收紧至 `75% / 83% / 90%`（空闲 20s 软回收），叠加事前闭包预算拦截、跨浏览器 MEMFS Worker 重建与硬限重型 `import` 归因提示。
+- wasm64 使用独立的内存护栏档位：桌面端（`standard`）守卫上限 8 GiB（低内存/移动端 `low` 维持保守 2.5 GiB）；常规 wasm64（仅 Init / Std）预警 / 软回收 / 硬限阈值为 `80% / 90% / 97%`（空闲 30s 软回收）；启用 Mathlib 时自动收紧至 `75% / 83% / 90%`（空闲 20s 软回收），叠加事前闭包预算拦截、跨浏览器 MEMFS Worker 重建与硬限重型 `import` 归因提示。
 - wasm64 扩展包优先落 OPFS 供 Worker 懒读；遇到无痕模式 / 存储配额不足（QuotaExceededError）时停止预落盘，由 Worker 纯内存流式挂载，不再阻断加载。
 - 扩展包分片的 zstd 解压、SHA-256 与 OPFS 落盘在浏览器里下沉到 `src/asset-loader-worker.ts`（由 `src/asset-loader-pool.ts` 调度 2 个 Worker），主线程只负责下载与进度；无 Worker 时回退到共享的 `src/asset-loader-core.ts` 主线程路径。
 - Service Worker 先对魔搭等跨源源做 1 字节 Range + CORS 预检探测（`probeRangeSupport`），支持时并发分片，否则回退单流；组装结果以 `ReadableStream` 交还页面，避免在 SW 内再复制一个大 Blob。

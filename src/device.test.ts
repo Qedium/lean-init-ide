@@ -97,7 +97,7 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
   it('低内存与标准档位返回对应的 wasm64 堆上限', () => {
     // wasm64 基线（Std + Mathlib）约 1.9 GiB，低档位也必须高于基线。
     expect(wasm64MaxMemoryBytes('low')).toBe(2560 * 1024 * 1024);
-    expect(wasm64MaxMemoryBytes('standard')).toBe(3072 * 1024 * 1024);
+    expect(wasm64MaxMemoryBytes('standard')).toBe(8192 * 1024 * 1024);
     expect(WASM64_MEMORY_BUDGET_BYTES.low).toBeLessThan(WASM64_MEMORY_BUDGET_BYTES.standard);
   });
 
@@ -134,7 +134,7 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
     expect(resolveRuntimeMemoryCeiling('wasm32', 'low')).toBe(WASM32_MEMORY_BYTES);
     expect(resolveRuntimeMemoryCeiling('wasm32', 'standard')).toBe(1024 * 1024 * 1024);
     expect(resolveRuntimeMemoryCeiling('wasm64', 'low')).toBe(2560 * 1024 * 1024);
-    expect(resolveRuntimeMemoryCeiling('wasm64', 'standard')).toBe(3072 * 1024 * 1024);
+    expect(resolveRuntimeMemoryCeiling('wasm64', 'standard')).toBe(8192 * 1024 * 1024);
   });
 
   it('wasm64 使用更高的三级阈值与空闲回收宽限期，wasm32 保持默认', () => {
@@ -149,7 +149,7 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
 
     const wasm64 = resolveRuntimeMemoryProfile('wasm64', 'standard');
     expect(wasm64).toEqual({
-      maxBytes: 3072 * 1024 * 1024,
+      maxBytes: 8192 * 1024 * 1024,
       warningThresholdRatio: 0.8,
       softThresholdRatio: 0.9,
       hardThresholdRatio: 0.97,
@@ -164,13 +164,19 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
       mathlibActive: true,
     });
     expect(wasm64Mathlib).toEqual({
-      maxBytes: 3072 * 1024 * 1024,
+      maxBytes: 8192 * 1024 * 1024,
       ...WASM64_MATHLIB_MEMORY_THRESHOLDS,
     });
     expect(wasm64Mathlib.hardThresholdRatio!).toBeLessThan(wasm64.hardThresholdRatio!);
+    // 桌面端同时导入多组 Mathlib 战术（~2.7 GiB）不得再被旧 3 GiB 天花板误杀。
     expect(wasm64Mathlib.maxBytes * wasm64Mathlib.warningThresholdRatio!).toBeGreaterThan(
-      1.9 * 1024 * 1024 * 1024,
+      3 * 1024 * 1024 * 1024,
     );
+
+    const wasm64LowMathlib = resolveRuntimeMemoryProfile('wasm64', 'low', {
+      mathlibActive: true,
+    });
+    expect(wasm64LowMathlib.maxBytes).toBe(2560 * 1024 * 1024);
   });
 
   it('probeStorageFreeBytes 读取剩余配额并在异常时返回 null', async () => {

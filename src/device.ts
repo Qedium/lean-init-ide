@@ -24,13 +24,15 @@ export const CACHE_BUDGET_BYTES: Record<MemoryTier, number> = {
 };
 
 /**
- * wasm64 运行时的单实例线性内存上限：按设备内存档位限制，给浏览器标签页留安全余量。
- * 注意：wasm64 仅加载 Std + Mathlib 基线就要约 1.9 GiB，低档位若沿用 1.5 GiB
- * 会在刚挂载完就触发硬限，因此低档位也必须高于基线。
+ * wasm64 运行时的单实例线性内存守卫上限：按设备内存档位区分。
+ * - 低内存/移动端（`low`）保持保守的 2.5 GiB（2560 MiB），高于 Std + 基础 Mathlib 基线（约 1.9 GiB）
+ *   同时避免撑爆移动设备标签页；
+ * - 桌面端（`standard`）放宽至 8 GiB（8192 MiB），发挥 Memory64 突破 4 GiB 寻址上限的能力，
+ *   允许同时加载 `Ring` + `Linarith` + `NormNum` + `Nat.Prime` 等多战术组合而不被过紧的 3 GiB 天花板误杀。
  */
 export const WASM64_MEMORY_BUDGET_BYTES: Record<MemoryTier, number> = {
   low: 2560 * MIB,
-  standard: 3072 * MIB,
+  standard: 8192 * MIB,
 };
 
 /**

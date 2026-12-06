@@ -157,7 +157,7 @@ describe('createCrashRecoveryController', () => {
       onReleaseLibrariesAndRestart,
     });
 
-    controller.showMemoryLimitBanner(t.memoryLimitTitle, '2900 / 3072 MB', true);
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
     const crashEl = host.querySelector<HTMLElement>('[data-role="crash"]')!;
     const releaseBtn = host.querySelector<HTMLButtonElement>('[data-role="crash-release-libs"]')!;
     expect(crashEl.hidden).toBe(false);
