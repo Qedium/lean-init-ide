@@ -92,13 +92,14 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 | 项 | 值 |
 | --- | --- |
 | 匹配表达式 | `starts_with(http.request.uri.path, "/cdn/") or eq(http.request.uri.path, "/api/telemetry")` |
-| 速率 | 每 IP 每分钟 300 次 |
+| 速率 | 单 IP 常规 ≥ 300 次/分钟；高并发发布或公司/高校 NAT 共享出口建议 600–1000 次/分钟 |
 | 动作 | 限流，返回 429 |
 
-单次冷加载约 33 个请求（30 个 4 MiB Range 分片 + 3 个整文件），300 次/分钟留了约 9 倍余量，正常用户不会触发，但能挡住脚本刷取。
-客户端也做了防放大：跨资产全局并发上限 6 条 Range 请求；命中 `429/503` 时按 `Retry-After`
-或指数退避 + 抖动等待，不再二分拆分，重试耗尽后直接换源。
-`/api/telemetry` 另外在 Function 内有单 IP 30 次/分钟的兜底，所以即使没有可用的 WAF 规则也不会被单个来源打满。
+- **单次请求量基准**：`wasm32` 基础冷加载约 33 次（30 个 4 MiB Range 分片 + 3 个整文件）；实验性 `wasm64` 基础 33 次 + `Std` 38 次 + 典型 Mathlib 战术闭包（如 `Ring` / `Linarith`）约 40–45 次 ≈ **115 次**（全量 130 分片上限 203 次）。单独立 IP 下 300 次/分钟足够日常使用，但社区发布高峰期若同一公司/高校 NAT 下 3 名以上访客同时冷启动 Mathlib，建议放宽至 600–1000 次/分钟/IP。
+- **Cloudflare Pages Functions 配额提示**：`/cdn/*` 经由 Pages Functions 转发 R2；免费计划每日 100,000 次 Functions 调用约覆盖 1,000–2,500 名全新冷访客，大型外部发布（如 Hacker News / 课程集中上机）前请确认已启用 Workers/Pages Paid 额度。
+- 客户端也做了防放大：跨资产全局并发上限 6 条 Range 请求；命中 `429/503` 时按 `Retry-After`
+  或指数退避 + 抖动等待，不再二分拆分，重试耗尽后直接换源。
+- `/api/telemetry` 另外在 Function 内有单 IP 30 次/分钟的兜底，所以即使没有可用的 WAF 规则也不会被单个来源打满。
 
 **R2 凭据保持最小权限**：运行时只依赖 binding，不需要任何 S3 兼容密钥；上传脚本用的 token
 只给这个桶的读写，不要使用账号级 Global API Key。

@@ -75,8 +75,7 @@ to ranges.
 2. **Commit message**: `<type>(<scope>): one-line conclusion`, for example
    `fix(panel): stop diagnostics from being squeezed into one line by logs`.
 3. **Do not push directly to `main`**, and do not merge PRs on someone else's behalf without permission.
-4. **Fill in the PR template**: change summary, related Issue / Discussion, verification method and
-   red-line self-check.
+4. **Fill in the bilingual PR template**: place the `<details><summary>简体中文</summary>` fold **at the top** before the English `## Summary` (enforced by CI `PR Body Gate`), followed by related Issue / Discussion links, verification checkboxes and red-line self-check.
 5. **Wait for `CI · 应用` to be fully green** before asking for review; docs-only changes take the
    5-second `docs-check` tier.
 

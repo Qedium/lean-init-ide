@@ -583,6 +583,35 @@ const checkSingleSourcesOfTruth = (rootDir, liveDocs, readDoc, errors) => {
   }
 };
 
+const ZH_FOLD_RE = /<details>\s*<summary>[^<\n]*简体中文[^<\n]*<\/summary>/i;
+
+const stripHtmlComments = (raw) => raw.replace(/<!--[\s\S]*?-->/g, ' ');
+
+const stripInlineNonProse = (text) =>
+  text
+    .replace(/`[^`\n]+`/g, ' ')
+    .replace(/https?:\/\/[^\s)>]+/g, ' ')
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*\b[^>]*>/g, ' ');
+
+/** 多语言折叠块（如 `<details><summary>简体中文</summary>`）必须置顶，不得塞在正文下方。 */
+const checkBilingualFoldPlacement = (liveDocs, readDoc, errors) => {
+  const candidates = [...new Set([...liveDocs, '.github/PULL_REQUEST_TEMPLATE.md'])];
+  for (const relPath of candidates) {
+    const content = readDoc(relPath);
+    if (content === null) continue;
+    const cleaned = stripHtmlComments(stripCodeFences(content)).replace(/`[^`\n]+`/g, ' ');
+    const match = ZH_FOLD_RE.exec(cleaned);
+    if (!match) continue;
+    const before = cleaned.slice(0, match.index);
+    const beforeEnWords = stripInlineNonProse(before).match(/\b[A-Za-z]{3,}\b/g) ?? [];
+    if (/^##\s+/m.test(before) || beforeEnWords.length >= 3) {
+      errors.push(
+        `${relPath}: 多语言折叠块 <details><summary>简体中文</summary> 必须置顶，不得塞在正文下方`,
+      );
+    }
+  }
+};
+
 /** 校验仓内文档不变量，返回人类可读的错误列表。 */
 export const verifyDocs = (rootDir) => {
   const errors = [];
@@ -627,6 +656,7 @@ export const verifyDocs = (rootDir) => {
     }
   }
 
+  checkBilingualFoldPlacement(liveDocs, readDoc, errors);
   checkSingleSourcesOfTruth(rootDir, liveDocs, readDoc, errors);
   return errors;
 };

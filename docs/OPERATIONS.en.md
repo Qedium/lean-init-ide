@@ -107,15 +107,13 @@ paths in one expression:
 | Item | Value |
 | --- | --- |
 | Match expression | `starts_with(http.request.uri.path, "/cdn/") or eq(http.request.uri.path, "/api/telemetry")` |
-| Rate | 300 requests per IP per minute |
+| Rate | ≥ 300 req/min/IP baseline; raise to 600–1000 req/min/IP for launch spikes or shared office/campus NATs |
 | Action | Rate limit, return 429 |
 
-A single load makes about 33 requests, so 300/minute leaves roughly a 9× margin; normal users never hit
-it, but scripted scraping is blocked. The client also prevents amplification: a global cap of 6 Range
-requests across assets; on `429/503` it waits according to `Retry-After` or an exponential backoff with
-jitter, does not split ranges further, and switches source after retries are exhausted.
-`/api/telemetry` additionally has a per-Function fallback of 30 requests per minute per IP, so a single
-source cannot saturate it even without a WAF rule.
+- **Per-visit request budget**: a cold `wasm32` load makes ~33 requests; experimental `wasm64` makes 33 base + 38 `Std` + ~40–45 for a typical Mathlib tactic closure (`Ring` / `Linarith`) ≈ **115 requests** (203 ceiling if fetching all 130 Mathlib chunks). 300/min/IP suffices for single residential IPs, while 600–1000/min/IP avoids false 429s when multiple readers share an office/university NAT during launch traffic.
+- **Cloudflare Pages Functions quota note**: `/cdn/*` serves R2 via Pages Functions. The free-tier daily cap of 100,000 Function invocations covers roughly 1,000–2,500 cold visitors; verify Workers/Pages Paid is enabled before high-traffic launches (e.g. Hacker News or classroom sessions).
+- The client also prevents amplification: a global cap of 6 Range requests across assets; on `429/503` it waits according to `Retry-After` or an exponential backoff with jitter, does not split ranges further, and switches source after retries are exhausted.
+- `/api/telemetry` additionally has a per-Function fallback of 30 requests per minute per IP, so a single source cannot saturate it even without a WAF rule.
 
 **Keep R2 credentials least-privileged**: the runtime only depends on the binding and needs no S3-compatible
 keys; the upload token only needs read/write on this bucket, and you should not use an account-level
