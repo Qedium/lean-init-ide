@@ -340,4 +340,21 @@ describe('verify-docs 文档不变量门禁', () => {
     );
     expect(errors.some((e) => e.includes('src/i18n/nng/zh.ts') && e.includes('3'))).toBe(true);
   });
+
+  it('校验 PR 模板与活文档中的简体中文多语言折叠块必须置顶', () => {
+    const okRoot = makeFixture({
+      '.github/PULL_REQUEST_TEMPLATE.md':
+        '<!-- comment -->\n<details>\n<summary>简体中文</summary>\n中文摘要\n</details>\n\n## Summary\nEnglish summary\n',
+    });
+    expect(verifyDocs(okRoot)).toEqual([]);
+
+    const badRoot = makeFixture({
+      '.github/PULL_REQUEST_TEMPLATE.md':
+        '## Summary\nEnglish summary text here.\n\n<details>\n<summary>简体中文</summary>\n中文摘要\n</details>\n',
+    });
+    const errors = verifyDocs(badRoot);
+    expect(
+      errors.some((e) => e.includes('.github/PULL_REQUEST_TEMPLATE.md') && e.includes('必须置顶')),
+    ).toBe(true);
+  });
 });

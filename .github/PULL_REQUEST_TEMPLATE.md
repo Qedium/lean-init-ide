@@ -1,15 +1,15 @@
 <!-- PR Title: use English Conventional Commits, e.g. fix(panel): keep diagnostics visible above log stream -->
 
-## Summary
-
-<!-- Describe what changed, why it matters, and any user-visible impact in English. -->
-
 <details>
 <summary>简体中文</summary>
 
 <!-- 用简体中文简述改了什么、为什么改、用户能感知到什么变化，方便维护者快速审阅拍板 -->
 
 </details>
+
+## Summary
+
+<!-- Describe what changed, why it matters, and any user-visible impact in English. -->
 
 ## Related Issues / Discussions
 

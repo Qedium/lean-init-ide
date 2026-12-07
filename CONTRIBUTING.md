@@ -64,7 +64,7 @@ pnpm run e2e:ui      # 多视口无 WASM UI 契约
 1. **从最新 `origin/main` 拉干净分支**，一件改动一个 PR。分支名建议 `fix/…`、`feat/…`、`docs/…`。
 2. **提交信息**：`<type>(<scope>): 一句话结论`，例如 `fix(panel): 诊断面板不再被日志挤成一条`。
 3. **不要直接 push `main`**，也不要在没被授权时代为合并 PR。
-4. **填完 PR 模板**：变更摘要、关联的 Issue / Discussion、验证方式、红线自查。
+4. **填完双语 PR 模板**：变更摘要（`<details><summary>简体中文</summary>` 折叠块须**置顶**在英文 `## Summary` 之前，由 CI `PR Body Gate` 强制校验）、关联的 Issue / Discussion、验证方式、红线自查。
 5. **等 `CI · 应用` 全绿**再请人 review；纯文档改动会走 5 秒的 `docs-check` 档。
 
 ## 内容与文案
