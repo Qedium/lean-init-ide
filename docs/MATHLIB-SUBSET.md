@@ -1,7 +1,7 @@
 # Mathlib 4 按需支持表与内存预算（Wasm 64 运行时）
 
 **何时读我**：想知道浏览器里实验性 wasm64 运行时如何按需加载全量 **Mathlib 4（10,035 模块）**、常用战术与数学库（`ring`、`linarith`、`norm_num`、`Nat.Prime`、`Real` 等）的实际依赖闭包开销，以及内存护栏和伞形导入限制时阅读。
-**单一事实来源**：清单与哈希来自 [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json)（扩展 `mathlib-full`，`mode: "on-demand"`，`cacheKey: w64-eabd1224` / Lean 4.36.0），模块依赖图来自 `mathlib-ondemand-index.json.zst`（schema = 1），打包分片索引来自 `lean-mathlib-full-64.index.json`。
+**单一事实来源**：清单与哈希来自 [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json)（扩展 `mathlib-full`，`mode: "on-demand"`，`cacheKey: w64-627bedde` / Lean 4.36.0），模块依赖图来自 `mathlib-ondemand-index.json.zst`（schema = 1），打包分片索引来自 `lean-mathlib-full-64.index.json`。
 **维护边界**：只描述实验性 wasm64 的全量 Mathlib 4 按需扩展包；默认 wasm32 运行时（无 Mathlib 扩展）与本地 Lake 项目不在范围内。
 
 简体中文 | [English](MATHLIB-SUBSET.en.md)
