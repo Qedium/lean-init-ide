@@ -3,7 +3,7 @@
   "experimental": true,
   "arch": "wasm64",
   "leanVersion": "4.36.0",
-  "cacheKey": "w64-eabd1224",
+  "cacheKey": "w64-627bedde",
   "runtime": "Lean 4.36.0 Init (wasm64 experimental)",
   "bucket": "lean4-ide-releases",
   "primary": {
@@ -24,21 +24,21 @@
       "name": "lean-lsp-adapted.mjs",
       "key": "wasm-lean4/4.36.0-wasm64/lean-lsp-adapted.mjs",
       "source": "lean-lsp-adapted.mjs",
-      "bytes": 111484,
-      "sha256": "ed565d4ced67be1786585431b34082a014cacd7e71a8926c5ea2b58e93a1eeea",
+      "bytes": 113754,
+      "sha256": "398ae7f4a6a0f6caec1df3b93a2673f6cde47c4dfb4e47de62e576171212a2e9",
       "contentType": "text/javascript"
     },
     {
       "name": "lean-lsp.wasm.zst",
       "key": "wasm-lean4/4.36.0-wasm64/lean-lsp.wasm.zst",
       "source": "lean-lsp.wasm.zst",
-      "bytes": 11372602,
-      "sha256": "b13c083dbd1aa120c027b89fc37bd5b2563fa8de8f02b3f622807c6f1d3f50bd",
+      "bytes": 11368929,
+      "sha256": "fe45f1f3fc318fb390c66dc2c45aadd90327242bf282eb9ba9577bdd024cc652",
       "contentType": "application/octet-stream",
       "ranged": true,
       "encoding": "zstd",
-      "uncompressedBytes": 119474799,
-      "uncompressedSha256": "1864fac6596c18f88ac933f54b678dead81ea3b35df31e892a9f7d834fabfc3e"
+      "uncompressedBytes": 119511648,
+      "uncompressedSha256": "084146fad1d3da8119ecfd670b6b0186b779dc30dbb8c9fa2645f0237e873d79"
     },
     {
       "name": "lean-init-64.index.json",

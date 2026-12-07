@@ -1,7 +1,7 @@
 # Mathlib 4 on-demand support matrix & memory budget (Wasm 64 runtime)
 
 **Read this when**: you want to know how the experimental wasm64 runtime loads full **Mathlib 4 (10,035 modules)** on demand in the browser, what closure cost common tactics and libraries (`ring`, `linarith`, `norm_num`, `Nat.Prime`, `Real`, etc.) incur, and how the memory guard and umbrella-import limits work.
-**Single source of truth**: manifest entries and hashes come from [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json) (extension `mathlib-full`, `mode: "on-demand"`, `cacheKey: w64-eabd1224` / Lean 4.36.0), dependency graph from `mathlib-ondemand-index.json.zst` (schema = 1), and pack layout from `lean-mathlib-full-64.index.json`.
+**Single source of truth**: manifest entries and hashes come from [lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json) (extension `mathlib-full`, `mode: "on-demand"`, `cacheKey: w64-627bedde` / Lean 4.36.0), dependency graph from `mathlib-ondemand-index.json.zst` (schema = 1), and pack layout from `lean-mathlib-full-64.index.json`.
 **Maintenance boundary**: covers the experimental wasm64 on-demand full Mathlib 4 extension pack; the default wasm32 runtime (no Mathlib pack) and local Lake projects are out of scope.
 
 [简体中文](MATHLIB-SUBSET.md) | English
