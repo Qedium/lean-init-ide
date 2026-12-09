@@ -611,7 +611,9 @@ const checkToolchainSync = (rootDir, pkg, readDoc, errors) => {
     if (existsSync(nodeVersionPath)) {
       const pinned = readFileSync(nodeVersionPath, 'utf8').trim();
       if (pinned !== nodeMajor) {
-        errors.push(`.node-version: 版本 ${pinned} 与 package.json engines.node (${nodeMajor}) 不一致`);
+        errors.push(
+          `.node-version: 版本 ${pinned} 与 package.json engines.node (${nodeMajor}) 不一致`,
+        );
       }
     }
 
