@@ -23,8 +23,8 @@ pnpm run smoke       # 线上冒烟，发版后跑
 依赖由 pnpm 12 管理：`pnpm-lock.yaml` 固定版本，`pnpm-workspace.yaml` 里放 overrides、
 `allowBuilds` 和 `patchedDependencies`。不要再用 npm 生成 `package-lock.json`。
 
-构建机需要 **Node 24+**：`fetch:assets` 会把上游 gzip 重新压成 zstd，用的是 Node 内置的
-`zlib.zstdCompressSync`。CI 的三个 workflow 都已固定 `node-version: 24`。
+构建机需要 **Node 24+**（根目录 `.node-version` 已固定为 `24`）：`fetch:assets` 会把上游 gzip 重新压成 zstd，用的是 Node 内置的
+`zlib.zstdCompressSync`。CI 中所有使用 Node 的工作流均通过共享动作 `node-pnpm` 或 `node-version: 24` 统一固定为 Node 24（详见 [CI.md](CI.md)）。
 
 改动后**不要在本地硬跑完整门禁或 E2E**，优先推送分支并提 PR，利用 PR 的 GitHub Actions（`CI · 应用`）算力跑完完整检查；本地仅在需要快速确认时按需运行轻量单测或静态检查即可。
 

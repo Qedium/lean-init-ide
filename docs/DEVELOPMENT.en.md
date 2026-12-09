@@ -24,8 +24,9 @@ pnpm run smoke       # production smoke test, after a release
 Dependencies are managed by pnpm 12: `pnpm-lock.yaml` pins versions, and `pnpm-workspace.yaml` holds
 overrides, `allowBuilds` and `patchedDependencies`. Do not generate a `package-lock.json` with npm.
 
-The build machine needs **Node 24+**: `fetch:assets` recompresses the upstream gzip into zstd with Node's
-built-in `zlib.zstdCompressSync`. All three CI workflows pin `node-version: 24`.
+The build machine needs **Node 24+** (pinned in `.node-version`): `fetch:assets` recompresses the upstream
+gzip into zstd with Node's built-in `zlib.zstdCompressSync`. All Node-based CI workflows pin Node 24 via
+the shared `node-pnpm` action or `node-version: 24` (see [CI.en.md](CI.en.md)).
 
 **Do not run the full gate or E2E locally after a change.** Push a branch and open a PR so the GitHub
 Actions `CI · 应用` gate can do the heavy lifting; run only lightweight unit tests or static checks

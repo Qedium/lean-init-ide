@@ -47,6 +47,8 @@ const STALE_PHRASES = [
   '11 assets',
   '34 个请求',
   '34 requests',
+  '三个 workflow',
+  'All three CI workflows',
 ];
 
 const DOC_HEADER_MARKERS = {
@@ -56,6 +58,24 @@ const DOC_HEADER_MARKERS = {
 
 /** README 与文档索引需要与运行时版本、课时总数保持同步的文件。 */
 const SYNC_DOCS = ['README.md', 'README.zh-CN.md', 'docs/README.md', 'docs/README.en.md'];
+
+/** 需要与 package.json engines.node / packageManager 保持主版本一致的工具链文档。 */
+const TOOLCHAIN_NODE_DOCS = [
+  'README.md',
+  'README.zh-CN.md',
+  'CONTRIBUTING.md',
+  'CONTRIBUTING.en.md',
+  'docs/DEVELOPMENT.md',
+  'docs/DEVELOPMENT.en.md',
+  'AGENTS.md',
+];
+
+const TOOLCHAIN_PNPM_DOCS = [
+  'README.md',
+  'README.zh-CN.md',
+  'docs/DEVELOPMENT.md',
+  'docs/DEVELOPMENT.en.md',
+];
 
 /** 面向用户展示边界、能力矩阵与版本信息的站内文案文件，纳入 Mathlib / 数量防漂移检查。 */
 const UI_COPY_FILES = [
@@ -583,6 +603,60 @@ const checkSingleSourcesOfTruth = (rootDir, liveDocs, readDoc, errors) => {
   }
 };
 
+/** 以 package.json 的 engines.node 与 packageManager 为 SSOT，校验 .node-version、工作流与核心文档。 */
+const checkToolchainSync = (rootDir, pkg, readDoc, errors) => {
+  const nodeMajor = /\b(\d+)\b/.exec(String(pkg.engines?.node ?? ''))?.[1];
+  if (nodeMajor) {
+    const nodeVersionPath = resolve(rootDir, '.node-version');
+    if (existsSync(nodeVersionPath)) {
+      const pinned = readFileSync(nodeVersionPath, 'utf8').trim();
+      if (pinned !== nodeMajor) {
+        errors.push(
+          `.node-version: 版本 ${pinned} 与 package.json engines.node (${nodeMajor}) 不一致`,
+        );
+      }
+    }
+
+    const wfDir = resolve(rootDir, '.github/workflows');
+    if (existsSync(wfDir)) {
+      const wfFiles = readdirSync(wfDir)
+        .filter((f) => /\.ya?ml$/.test(f))
+        .sort();
+      for (const name of wfFiles) {
+        const rel = `.github/workflows/${name}`;
+        const wfText = readDoc(rel);
+        if (wfText === null) continue;
+        for (const match of wfText.matchAll(/^\s*node-version:\s*['"]?(\d+)['"]?\s*(?:#.*)?$/gm)) {
+          if (match[1] !== nodeMajor) {
+            errors.push(
+              `${rel}: node-version (${match[1]}) 与 package.json engines.node (${nodeMajor}) 不一致`,
+            );
+          }
+        }
+      }
+    }
+
+    const nodeRe = new RegExp(`Node\\s*(?:>=\\s*)?${nodeMajor}\\b`, 'i');
+    for (const relPath of TOOLCHAIN_NODE_DOCS) {
+      const text = readDoc(relPath);
+      if (text !== null && !nodeRe.test(text)) {
+        errors.push(`${relPath}: 未与 package.json engines.node (Node ${nodeMajor}+) 同步`);
+      }
+    }
+  }
+
+  const pnpmMajor = /^pnpm@(\d+)\b/.exec(String(pkg.packageManager ?? ''))?.[1];
+  if (pnpmMajor) {
+    const pnpmRe = new RegExp(`\\bpnpm\\s*${pnpmMajor}\\b`, 'i');
+    for (const relPath of TOOLCHAIN_PNPM_DOCS) {
+      const text = readDoc(relPath);
+      if (text !== null && !pnpmRe.test(text)) {
+        errors.push(`${relPath}: 未与 package.json packageManager (pnpm ${pnpmMajor}) 同步`);
+      }
+    }
+  }
+};
+
 const ZH_FOLD_RE = /<details>\s*<summary>[^<\n]*简体中文[^<\n]*<\/summary>/i;
 
 const stripHtmlComments = (raw) => raw.replace(/<!--[\s\S]*?-->/g, ' ');
@@ -656,7 +730,13 @@ export const verifyDocs = (rootDir) => {
     }
   }
 
+  const prTemplate = readDoc('.github/PULL_REQUEST_TEMPLATE.md');
+  if (prTemplate !== null) {
+    checkCommands('.github/PULL_REQUEST_TEMPLATE.md', prTemplate, knownScripts, errors);
+  }
+
   checkBilingualFoldPlacement(liveDocs, readDoc, errors);
+  checkToolchainSync(rootDir, pkg, readDoc, errors);
   checkSingleSourcesOfTruth(rootDir, liveDocs, readDoc, errors);
   return errors;
 };

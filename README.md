@@ -184,6 +184,8 @@ builder, stack patches and asset publisher live in
 
 ## Local development
 
+Requires **Node 24+** and **pnpm 12** (see [.node-version](.node-version) and [package.json](package.json)).
+
 ```bash
 pnpm install         # install dependencies and apply the @wasm-idle/lsp patches
 pnpm run dev         # dev server (downloads and verifies the runtime on first run)
