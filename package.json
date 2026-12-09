@@ -35,6 +35,7 @@
     "verify:nng-lean": "node scripts/verify-nng-lean.mjs",
     "verify:games-lean": "node scripts/verify-games-lean.mjs",
     "check:anti-tamper": "node scripts/check-anti-tamper.mjs",
+    "check:agent-guard": "node scripts/check-agent-guard.mjs",
     "check:pr-body": "node scripts/check-pr-body.mjs",
     "sync:issue-checklist": "node scripts/sync-issue-checklist.mjs",
     "sync:perf-docs": "node scripts/sync-perf-docs.mjs",

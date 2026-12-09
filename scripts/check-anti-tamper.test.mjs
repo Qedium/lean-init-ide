@@ -12,6 +12,7 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(isProtectedGatePath('config/perf-baseline.json')).toBe(true);
     expect(isProtectedGatePath('scripts/verify-docs.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/check-anti-tamper.mjs')).toBe(true);
+    expect(isProtectedGatePath('scripts/check-agent-guard.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/trae-hook-guard.mjs')).toBe(true);
 
     expect(isProtectedGatePath('src/nng-levels-implication.ts')).toBe(false);

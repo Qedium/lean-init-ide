@@ -22,6 +22,7 @@ Actions 里按职责划分工作流：应用 CI / 性能 A/B / PR 刷新、安�
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | 每天 01:00 UTC、手动 | 首页、COOP/COEP、`sw.js`、`/cdn/` Range、白名单 404 巡检 | 只读 |
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | 分支保护变更、push `main`、每周一 04:23 UTC、手动 | OpenSSF 供应链安全评分、发布结果并上传 SARIF | OpenSSF Scorecard / SARIF |
+| [agent-mention-guard.yml](../.github/workflows/agent-mention-guard.yml) `Security · Agent 外部 @ 分诊` | `issue_comment` (`created`) | 监听 `@androidpoeple-agent-bot` 提及，基于服务端 `author_association` 划分 `external-request` / `maintainer-request` 并打标入队（不碰 Secrets、不检出外部 PR 代码）；配合 `CI · 应用` 中的 [check-agent-guard.mjs](../scripts/check-agent-guard.mjs) 拦截凭据泄露与外部越权改门禁 | 信任分级标签与透明边界回复 |
 
 > `CI · 应用` 对外的 required check 固定为：`静态检查` / `单元测试` / `构建产物` / `浏览器端到端`（内部已将轻量 `docs-check`、`actionlint`、`audit` 收敛为 `静态检查` 内的按需 step，减少并发槽位占用）。纯文档改动不运行 `pnpm install`；`浏览器端到端` 聚合 `e2e-ui`、`e2e-smoke`、`e2e-lessons-full`（分片并行）、`e2e-lessons-changed`，保留重型测试并发提速。
 
