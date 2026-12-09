@@ -76,6 +76,13 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: node scripts/check-pr-body.mjs
+      - name: Agent 凭据防泄露与外部边界门禁（Agent Guard）
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node scripts/check-agent-guard.mjs --check-pr --base "$BASE"
       - name: 分类改动
         id: detect
         env:

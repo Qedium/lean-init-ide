@@ -24,6 +24,7 @@ action so similar runs do not get mixed up.
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | daily 01:00 UTC, manual | Inspects the home page, COOP/COEP, `sw.js`, `/cdn/` Range, and allow-list 404s | Read-only |
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`, every Monday 03:17 UTC, manual | `javascript-typescript` SAST static security analysis and SARIF upload | GitHub Security alerts |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | branch-protection changes, push `main`, every Monday 04:23 UTC, manual | OpenSSF supply-chain security scoring, result publication and SARIF upload | OpenSSF Scorecard / SARIF |
+| [agent-mention-guard.yml](../.github/workflows/agent-mention-guard.yml) `Security · Agent 外部 @ 分诊` | `issue_comment` (`created`) | Listens for `@androidpoeple-agent-bot` mentions, classifies `external-request` vs `maintainer-request` from server-side `author_association`, and labels/queues without touching secrets or untrusted PR code; paired with [check-agent-guard.mjs](../scripts/check-agent-guard.mjs) in `CI · 应用` to block credential leaks and external gate edits | Trust-tier labels & transparency reply |
 
 > The externally required checks of `CI · 应用` are fixed as: `静态检查` / `单元测试` / `构建产物` /
 > `浏览器端到端` (the lightweight `docs-check`, `actionlint`, and `audit` checks are folded as conditional steps

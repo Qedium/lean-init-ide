@@ -1,0 +1,66 @@
+name: Security · Agent 外部 @ 分诊
+run-name: Security · Agent Triage #${{ github.event.issue.number }}
+
+on:
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: agent-mention-guard-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    name: 外部 @ 信任分级与入队
+    if: >-
+      github.actor != 'github-actions[bot]' &&
+      github.actor != 'androidpoeple-agent-bot' &&
+      contains(github.event.comment.body, '@androidpoeple-agent-bot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # issue_comment 默认检出默认分支 main，绝不检出不可信外部 PR 代码，且禁用持久凭据。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+
+      - name: 信任分级判定（无 Shell 插值）
+        id: classify
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: node scripts/check-agent-guard.mjs --triage-mention
+
+      - name: 打标入队并回复透明边界说明
+        if: steps.classify.outputs.should_queue == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          QUEUE_LABEL: ${{ steps.classify.outputs.queue_label }}
+          TIER_LABEL: ${{ steps.classify.outputs.tier_label }}
+          REPLY_BODY: ${{ steps.classify.outputs.reply_body }}
+        run: |
+          set -euo pipefail
+          gh label create "$QUEUE_LABEL" --repo "$REPO" --color "0E8A16" --description "Queued for @androidpoeple-agent-bot" --force >/dev/null
+          if [ "$TIER_LABEL" = "external-request" ]; then
+            gh label create "$TIER_LABEL" --repo "$REPO" --color "D93F0B" --description "Triggered by external user; PR-only, no gate edits" --force >/dev/null
+          else
+            gh label create "$TIER_LABEL" --repo "$REPO" --color "1D76DB" --description "Triggered by repository maintainer" --force >/dev/null
+          fi
+          gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --add-label "$QUEUE_LABEL" --add-label "$TIER_LABEL"
+          if [ -n "$REPLY_BODY" ]; then
+            gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body "$REPLY_BODY"
+          fi
