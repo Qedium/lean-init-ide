@@ -53,7 +53,7 @@
     "@types/node": "^25.9.12",
     "@vitest/coverage-v8": "^5.1.0",
     "esbuild": "^0.28.2",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "playwright-core": "^1.65.1",
