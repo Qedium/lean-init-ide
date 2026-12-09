@@ -357,4 +357,54 @@ describe('verify-docs 文档不变量门禁', () => {
       errors.some((e) => e.includes('.github/PULL_REQUEST_TEMPLATE.md') && e.includes('必须置顶')),
     ).toBe(true);
   });
+
+  it('以 package.json engines.node 与 packageManager 为 SSOT 校验工具链版本与 PR 模板命令', () => {
+    const syncedRoot = makeFixture({
+      'package.json': JSON.stringify({
+        engines: { node: '>=24' },
+        packageManager: 'pnpm@12.18.0',
+        scripts: { lint: 'eslint .', test: 'vitest run' },
+      }),
+      '.node-version': '24\n',
+      '.github/workflows/ci.yml':
+        'name: CI\njobs:\n  a:\n    steps:\n      - with:\n          node-version: 24\n',
+      '.github/PULL_REQUEST_TEMPLATE.md':
+        '<details><summary>简体中文</summary>摘要</details>\n\n## Summary\n- [x] `pnpm run lint`\n',
+      'AGENTS.md': '# AGENTS\n\nNode >= 24\n`src/i18n/lesson-catalog.ts`\n',
+      'README.md': '# Project\n\nLean 4.35.0 · 1 lesson · Node 24+ · pnpm 12\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课 · Node 24+ · pnpm 12\n',
+    });
+    expect(verifyDocs(syncedRoot)).toEqual([]);
+
+    const driftedRoot = makeFixture({
+      'package.json': JSON.stringify({
+        engines: { node: '>=24' },
+        packageManager: 'pnpm@12.18.0',
+        scripts: { lint: 'eslint .' },
+      }),
+      '.node-version': '20\n',
+      '.github/workflows/ci.yml':
+        'name: CI\njobs:\n  a:\n    steps:\n      - with:\n          node-version: 20\n',
+      '.github/PULL_REQUEST_TEMPLATE.md':
+        '<details><summary>简体中文</summary>摘要</details>\n\n## Summary\n- [x] `pnpm run ghost-cmd`\n',
+      'AGENTS.md': '# AGENTS\n\nNode >= 24\n`src/i18n/lesson-catalog.ts`\n',
+      'README.md': '# Project\n\nLean 4.35.0 · 1 lesson\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课 · 三个 workflow\n',
+    });
+    const errors = verifyDocs(driftedRoot);
+    expect(errors.some((e) => e.includes('.node-version') && e.includes('20'))).toBe(true);
+    expect(errors.some((e) => e.includes('.github/workflows/ci.yml') && e.includes('20'))).toBe(
+      true,
+    );
+    expect(errors.some((e) => e.includes('README.md') && e.includes('Node 24+'))).toBe(true);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('pnpm 12'))).toBe(true);
+    expect(errors.some((e) => e.includes('README.zh-CN.md') && e.includes('三个 workflow'))).toBe(
+      true,
+    );
+    expect(
+      errors.some(
+        (e) => e.includes('.github/PULL_REQUEST_TEMPLATE.md') && e.includes('pnpm run ghost-cmd'),
+      ),
+    ).toBe(true);
+  });
 });

@@ -141,6 +141,8 @@ wasm32 / wasm64 编译器构建与资产发布工具链已拆分为独立仓库 
 
 ## 本地开发
 
+前置环境：**Node 24+** 与 **pnpm 12**（版本基线见 [.node-version](.node-version) 与 [package.json](package.json)）。
+
 ```bash
 pnpm install         # 安装依赖并应用 patches/ 里的 @wasm-idle/lsp 补丁
 pnpm run dev         # 开发服务器（首次会下载并校验运行时资产）
