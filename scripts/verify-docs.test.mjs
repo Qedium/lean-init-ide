@@ -407,4 +407,49 @@ describe('verify-docs 文档不变量门禁', () => {
       ),
     ).toBe(true);
   });
+  it('校验 docs/ 下全部专题文档的中英配对、顶部互链与 README 索引闭环', () => {
+    const badRoot = makeFixture({
+      'docs/README.md':
+        '**何时读我**：索引\n**单一事实来源**：清单\n**维护边界**：目录\n\nLean 4.35.0 · 1\n[CI](CI.md)\n',
+      'docs/README.en.md':
+        '**Read this when**: index\n**Single source of truth**: manifest\n**Maintenance boundary**: index\n\nLean 4.35.0 · 1\n[CI](CI.en.md)\n',
+      'docs/CI.md':
+        '**何时读我**：CI\n**单一事实来源**：[ci.yml](../.github/workflows/ci.yml)\n**维护边界**：CI\n\n简体中文 | [English](CI.en.md)\n',
+      'docs/CI.en.md':
+        '**Read this when**: CI\n**Single source of truth**: [ci.yml](../.github/workflows/ci.yml)\n**Maintenance boundary**: CI\n\n[简体中文](CI.md) | English\n',
+      'docs/NEW_GUIDE.md':
+        '**何时读我**：指南\n**单一事实来源**：代码\n**维护边界**：指南\n\n# 新指南\n',
+    });
+
+    const errors = verifyDocs(badRoot);
+    expect(errors.some((e) => e.includes('docs/NEW_GUIDE.en.md'))).toBe(true);
+    expect(errors.some((e) => e.includes('docs/README.md') && e.includes('NEW_GUIDE.md'))).toBe(
+      true,
+    );
+  });
+
+  it('拦截 package.json 中新增的 verify:* / check:* 门禁脚本未在开发文档双语登记', () => {
+    const badRoot = makeFixture({
+      'package.json': JSON.stringify({
+        scripts: {
+          lint: 'eslint .',
+          test: 'vitest run',
+          'verify:docs': 'node scripts/verify-docs.mjs',
+          'check:new-gate': 'node scripts/check-new-gate.mjs',
+        },
+      }),
+      'docs/DEVELOPMENT.md':
+        '**何时读我**：开发\n**单一事实来源**：pkg\n**维护边界**：开发\n\n`pnpm run verify:docs`\n',
+      'docs/DEVELOPMENT.en.md':
+        '**Read this when**: dev\n**Single source of truth**: pkg\n**Maintenance boundary**: dev\n\n`pnpm run verify:docs`\n',
+    });
+
+    const errors = verifyDocs(badRoot);
+    expect(
+      errors.some((e) => e.includes('docs/DEVELOPMENT.md') && e.includes('check:new-gate')),
+    ).toBe(true);
+    expect(
+      errors.some((e) => e.includes('docs/DEVELOPMENT.en.md') && e.includes('check:new-gate')),
+    ).toBe(true);
+  });
 });

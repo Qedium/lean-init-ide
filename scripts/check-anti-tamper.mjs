@@ -29,10 +29,11 @@ export const PROTECTED_GATE_EXACT = new Set([
   'scripts/check-agent-guard.mjs',
   'scripts/check-pr-body.mjs',
   'scripts/sync-issue-checklist.mjs',
+  'scripts/sync-perf-docs.mjs',
   'scripts/trae-hook-guard.mjs',
 ]);
 
-const PROTECTED_GATE_REGEXES = [/^scripts\/verify-[^/]+\.mjs$/];
+const PROTECTED_GATE_REGEXES = [/^scripts\/verify-[^/]+\.mjs$/, /(?:^|\/)AGENTS\.md$/];
 
 export const normalizeRepoPath = (rawPath) =>
   String(rawPath ?? '')

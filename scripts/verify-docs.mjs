@@ -152,6 +152,7 @@ const FORBIDDEN_CLOSED_COMMUNITY_REFS = [
   'https://github.com/Qedium/lean-init-ide/issues/77',
   'https://github.com/Qedium/lean-init-ide/issues/96',
   'https://github.com/Qedium/lean-init-ide/issues/97',
+  'https://github.com/Qedium/lean-init-ide/issues/117',
   'https://github.com/Qedium/lean4-wasm/issues/7',
   'https://github.com/Qedium/lean-init-ide/discussions/81',
   'https://github.com/Qedium/lean-init-ide/discussions/84',
@@ -520,6 +521,80 @@ const checkContentCountsSync = (rootDir, readDoc, errors) => {
   }
 };
 
+/** 当 docs/README.md 与 docs/README.en.md 同时存在时，强制校验 docs/ 下全部专题文档的中英配对、顶部互链与索引登记。 */
+const checkDocsBilingualParityAndIndex = (rootDir, readDoc, errors) => {
+  const docsDir = resolve(rootDir, 'docs');
+  if (!existsSync(docsDir)) return;
+  const zhIndex = readDoc('docs/README.md');
+  const enIndex = readDoc('docs/README.en.md');
+  if (zhIndex === null || enIndex === null) return;
+
+  const docNames = readdirSync(docsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => entry.name)
+    .sort();
+  const docSet = new Set(docNames);
+
+  for (const name of docNames) {
+    if (name === 'README.md' || name === 'README.en.md') continue;
+    if (name.endsWith('.en.md')) {
+      const zhName = name.slice(0, -'.en.md'.length) + '.md';
+      if (!docSet.has(zhName)) {
+        errors.push(`docs/${name}: 缺少配对的中文文档 docs/${zhName}`);
+      }
+      if (!enIndex.includes(name)) {
+        errors.push(`docs/README.en.md: 未登记英文专题文档 ${name}`);
+      }
+      const text = readDoc(`docs/${name}`);
+      if (text !== null && docSet.has(zhName) && !text.includes(`(${zhName})`)) {
+        errors.push(`docs/${name}: 缺少指向中文配对文档 (${zhName}) 的互链`);
+      }
+    } else {
+      const enName = name.slice(0, -'.md'.length) + '.en.md';
+      if (!docSet.has(enName)) {
+        errors.push(`docs/${name}: 缺少配对的英文文档 docs/${enName}`);
+      }
+      if (!zhIndex.includes(name)) {
+        errors.push(`docs/README.md: 未登记中文专题文档 ${name}`);
+      }
+      const text = readDoc(`docs/${name}`);
+      if (text !== null && docSet.has(enName) && !text.includes(`(${enName})`)) {
+        errors.push(`docs/${name}: 缺少指向英文配对文档 (${enName}) 的互链`);
+      }
+    }
+  }
+};
+
+/** 校验 package.json 中全部 verify:* / check:* 门禁脚本均已在开发或 CI 文档中双语登记，防止 AI 新增门禁漏同步文档。 */
+const checkGateScriptsDocumented = (pkg, readDoc, errors) => {
+  const gateScripts = Object.keys(pkg.scripts ?? {})
+    .filter((name) => /^(?:verify|check):/.test(name))
+    .sort();
+  if (gateScripts.length === 0) return;
+
+  const zhDocs = [readDoc('docs/DEVELOPMENT.md'), readDoc('docs/CI.md')].filter((v) => v !== null);
+  const enDocs = [readDoc('docs/DEVELOPMENT.en.md'), readDoc('docs/CI.en.md')].filter(
+    (v) => v !== null,
+  );
+
+  if (zhDocs.length > 0 && readDoc('docs/DEVELOPMENT.md') !== null) {
+    const combinedZh = zhDocs.join('\n');
+    for (const script of gateScripts) {
+      if (!combinedZh.includes(script)) {
+        errors.push(`docs/DEVELOPMENT.md: 未登记 package.json 门禁脚本 \`pnpm run ${script}\``);
+      }
+    }
+  }
+  if (enDocs.length > 0 && readDoc('docs/DEVELOPMENT.en.md') !== null) {
+    const combinedEn = enDocs.join('\n');
+    for (const script of gateScripts) {
+      if (!combinedEn.includes(script)) {
+        errors.push(`docs/DEVELOPMENT.en.md: 未登记 package.json 门禁脚本 \`pnpm run ${script}\``);
+      }
+    }
+  }
+};
+
 const checkSingleSourcesOfTruth = (rootDir, liveDocs, readDoc, errors) => {
   checkWorkflowsParity(rootDir, readDoc, errors);
   checkCommunityChannelSync(rootDir, readDoc, errors);
@@ -737,6 +812,8 @@ export const verifyDocs = (rootDir) => {
 
   checkBilingualFoldPlacement(liveDocs, readDoc, errors);
   checkToolchainSync(rootDir, pkg, readDoc, errors);
+  checkDocsBilingualParityAndIndex(rootDir, readDoc, errors);
+  checkGateScriptsDocumented(pkg, readDoc, errors);
   checkSingleSourcesOfTruth(rootDir, liveDocs, readDoc, errors);
   return errors;
 };

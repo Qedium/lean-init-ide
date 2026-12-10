@@ -80,7 +80,13 @@ CI runs the following commands; any failure blocks the merge (local runs are onl
 | `pnpm run typecheck` | Three tsconfigs: app, Service Worker, Pages Functions |
 | `pnpm test` | Vitest + coverage thresholds |
 | `pnpm run verify:manifest` | Asset manifest structure: unique keys, sha256 format, same-origin baseUrl, positive byte counts |
-| `pnpm run verify:docs` | Docs-as-Code invariants: broken links, ghost commands/paths, workflow/version/lesson-count sync |
+| `pnpm run verify:docs` | Docs-as-Code invariants: broken links, ghost commands/paths, workflow/version/lesson-count sync, bilingual doc pairing & gate-script indexing |
+| `pnpm run verify:nng-lean` | Real Lean 4.36.0 verification of all Natural Number Game (NNG4) level starters & solutions |
+| `pnpm run verify:games-lean` | Real Lean 4.36.0 verification of all Set Theory & Logic game level starters & solutions |
+| `pnpm run check:anti-tamper` | CI anti-tamper gate blocking unauthorized edits to workflows, gate scripts, and `AGENTS.md` without `allow-gate-edit` |
+| `pnpm run check:agent-guard` | Zero-trust external `@`-mention triage and PR secret/privilege-escalation guard |
+| `pnpm run check:pr-body` | Bilingual PR body gate (enforces top-placed Chinese fold, non-empty summary, and verification checklist) |
+| `pnpm run sync:perf-docs` | Renders bilingual `PERF-FACTS` managed blocks from `config/perf-baseline.json` |
 | `pnpm run build:web` | Production build (skips runtime asset download) |
 | `pnpm run verify:build` | Artifact contract: `#app` mount point, `sw.js`, `_routes.json` allow-list (`/cdn/*` + `/api/telemetry`), COOP/COEP, JS size budget |
 | `pnpm run e2e:ui` | Multi-viewport WASM-free UI contract (phone / portrait and landscape tablet / desktop); requires `pnpm run gateway` |

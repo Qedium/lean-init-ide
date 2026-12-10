@@ -65,7 +65,13 @@ CI 跑下列命令，任一失败即阻断合并（本地仅作按需参考）�
 | `pnpm run typecheck` | 三份 tsconfig：应用、Service Worker、Pages Functions |
 | `pnpm test` | Vitest + 覆盖率阈值 |
 | `pnpm run verify:manifest` | 资产清单结构：key 唯一、sha256 格式、同源 baseUrl、bytes 为正 |
-| `pnpm run verify:docs` | Docs-as-Code 不变量：断链、幽灵命令/路径、工作流/版本/课时数同步 |
+| `pnpm run verify:docs` | Docs-as-Code 不变量：断链、幽灵命令/路径、工作流/版本/课时数同步、双语文档配对与门禁脚本登记 |
+| `pnpm run verify:nng-lean` | 用真实 Lean 4.36.0 逐关校验自然数游戏（NNG4）关卡 `starter` 与 `solution` |
+| `pnpm run verify:games-lean` | 用真实 Lean 4.36.0 逐关校验集合论与逻辑游戏关卡 `starter` 与 `solution` |
+| `pnpm run check:anti-tamper` | CI 防篡改门禁：拦截未经 `allow-gate-edit` 授权修改工作流、校验脚本与 `AGENTS.md` |
+| `pnpm run check:agent-guard` | 外部 `@` 提及零信任分诊与 PR 凭据/越权泄露守卫 |
+| `pnpm run check:pr-body` | PR 模板防摆设校验（强制顶置中文折叠块、非空摘要与验证复选框） |
+| `pnpm run sync:perf-docs` | 从 `config/perf-baseline.json` 渲染双语 `PERF-FACTS` 性能实测托管区块 |
 | `pnpm run build:web` | 生产构建（跳过运行时资产下载） |
 | `pnpm run verify:build` | 产物契约：`#app` 挂载点、`sw.js`、`_routes.json` 白名单（`/cdn/*` + `/api/telemetry`）、COOP/COEP、JS 体积预算 |
 | `pnpm run e2e:ui` | 多视口无 WASM UI 契约（手机 / 竖横屏平板 / 桌面），需先起 `pnpm run gateway` |
