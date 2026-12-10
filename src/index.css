@@ -130,7 +130,11 @@
   }
 
   button:focus-visible,
-  a:focus-visible {
+  a:focus-visible,
+  summary:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -218,6 +222,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .run-bar-indeterminate,
   .arcade-stamp,
   .arcade-confetti-piece,
   .tower-boss-hit {

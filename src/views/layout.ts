@@ -85,16 +85,16 @@ export const renderLayout = (
       : 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] text-muted no-underline hover:bg-panel-soft hover:text-fg max-[1024px]:min-h-10 min-[1025px]:px-3 min-[1025px]:text-[15px] touch:min-h-11';
 
   const nav = navItems
-    .map(
-      (item) =>
-        `<a class="${navLink(
-          item.page === 'game'
-            ? active === 'game' || active === 'gameLevel'
-            : item.page === 'challenges'
-              ? active === 'challenges' || active === 'challenge'
-              : item.page === active,
-        )}" href="${item.href}">${item.label}</a>`,
-    )
+    .map((item) => {
+      const isActive =
+        item.page === 'game'
+          ? active === 'game' || active === 'gameLevel'
+          : item.page === 'challenges'
+            ? active === 'challenges' || active === 'challenge'
+            : item.page === active;
+      const ariaCurrent = isActive ? ' aria-current="page"' : '';
+      return `<a class="${navLink(isActive)}" href="${item.href}"${ariaCurrent}>${item.label}</a>`;
+    })
     .join('');
 
   const isPlayground = active === 'playground';
@@ -102,6 +102,11 @@ export const renderLayout = (
 
   return `
     <header class="sticky top-0 z-20 border-b border-line bg-bg/82 backdrop-blur-md max-[1024px]:relative">
+      <a
+        href="#main"
+        data-role="skip-link"
+        class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-3.5 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-contrast focus:no-underline focus:shadow-[var(--shadow)]"
+      >${escapeHtml(t.nav.skipToContent)}</a>
       <div class="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 gutter-x py-2.5 min-[1025px]:flex-nowrap min-[1025px]:gap-x-4 min-[1025px]:py-3.5">
         <a class="order-1 inline-flex min-h-9 min-w-0 items-center gap-2.5 whitespace-nowrap font-[650] text-fg no-underline max-[1024px]:min-h-11 touch:min-h-11" href="${homeHref}">
           <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-accent text-[17px] font-bold text-accent-contrast">λ</span>
@@ -188,7 +193,8 @@ export const renderLayout = (
     </header>
     <main
       id="main"
-      class="${isPlayground ? 'w-full max-w-none p-0' : 'mx-auto w-full max-w-[1600px] gutter-x pb-12 pt-[clamp(20px,3vw,40px)]'} flex-1"
+      tabindex="-1"
+      class="${isPlayground ? 'w-full max-w-none p-0' : 'mx-auto w-full max-w-[1600px] gutter-x pb-12 pt-[clamp(20px,3vw,40px)]'} flex-1 outline-none"
     >${content}</main>
     <footer
       class="mx-auto flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-2 gutter-x pb-6 pt-4 text-[13.5px] text-muted ${isPlayground ? 'max-w-none' : 'max-w-[1600px]'}"

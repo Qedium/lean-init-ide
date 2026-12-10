@@ -9,6 +9,7 @@ export const coreZh: CoreMessages = {
     github: 'GitHub',
     reference: '速查表',
     challenges: '开发中',
+    skipToContent: '跳到主内容',
   },
   theme: {
     label: '主题',
@@ -23,12 +24,12 @@ export const coreZh: CoreMessages = {
     label: '设置',
     title: '偏好设置',
     autoStart: '打开编辑器页时自动下载 Lean',
-    autoStartHint: '关闭后需要手动点「启动 Lean」。首次下载约 102MB，只在你的浏览器里缓存。',
+    autoStartHint: '关闭后需要手动点「启动 Lean」。首次下载约 102 MB，只在你的浏览器里缓存。',
     assetSource: 'Lean 运行时下载源',
     assetSourceHint:
       '自动会按浏览器语言与时区就近选择：中文或国内环境优先国内镜像，其他优先站点 CDN。修改后下次启动 Lean 生效。',
     clearCache: '清理运行时缓存',
-    clearCacheHint: '删除已下载的 Lean 运行时（约 102MB），下次启动会重新下载。',
+    clearCacheHint: '删除已下载的 Lean 运行时（约 102 MB），下次启动会重新下载。',
     clearCacheBusy: '清理中…',
     clearCacheDone: '已清理，下次启动会重新下载运行时。',
     clearCacheFailed: '清理失败，请稍后重试。',
@@ -334,6 +335,11 @@ end
     eyebrow: 'Lean 4 · 速查',
     title: '策略与符号速查',
     lead: '写证明时最常用的策略、符号和报错，集中在一页。忘了就回来扫一眼，不用翻完整课程。',
+    searchPlaceholder: '筛选策略、符号、报错或 Mathlib 模块…',
+    searchClear: '清空',
+    searchNoMatch: '没有匹配的条目，换个关键词试试。',
+    copyLabel: '复制',
+    copiedLabel: '已复制',
     tacticsTitle: '常用策略',
     tacticsLead: '按「我想做什么」查，而不是背名字。',
     tactics: [
@@ -466,7 +472,7 @@ end
           missing: ['禁止全量伞形 import Mathlib（受内存护栏拦截）'],
         },
         {
-          scope: '自动化与常用战术',
+          scope: '自动化与常用策略',
           included: [
             'ring / ring_nf',
             'linarith / nlinarith',
@@ -511,8 +517,8 @@ end
         },
       ],
       tactics: {
-        title: 'Wasm 64 运行时常用 Mathlib 4 战术入口',
-        lead: '下列战术均已随全量 Mathlib 4（mathlib-full）提供，在实验性 wasm64 下按对应模块 import 即可按需加载（首次下载后持久化于 OPFS）。',
+        title: 'Wasm 64 运行时常用 Mathlib 4 策略入口',
+        lead: '下列策略均已随全量 Mathlib 4（mathlib-full）提供，在实验性 wasm64 下按对应模块 import 即可按需加载（首次下载后持久化于 OPFS）。',
         availableTitle: '可用（wasm64 启用 Mathlib 后按模块 import）',
         unavailableTitle: '浏览器拦截 / 不可用',
         available: [
@@ -590,7 +596,7 @@ end
         heading: '本地存储',
         paragraphs: [
           '主题、语言、自动启动偏好、课程阅读进度与练习草稿保存在 localStorage；草稿只留在本机，不会上传。',
-          'Lean 运行时和诊断用的来源选择保存在 CacheStorage / IndexedDB，用于避免重复下载约 102MB。',
+          'Lean 运行时和诊断用的来源选择保存在 CacheStorage / IndexedDB，用于避免重复下载约 102 MB。',
           '这些数据都可以在浏览器设置里随时清除，清除后站点仍可正常使用。',
         ],
       },

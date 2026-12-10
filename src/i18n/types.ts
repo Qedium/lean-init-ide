@@ -54,6 +54,8 @@ export type Messages = {
     reference: string;
     /** 开发中 / 实验原型与经典挑战存档入口。 */
     challenges: string;
+    /** 键盘无障碍：跳过导航直达主内容。 */
+    skipToContent: string;
   };
   theme: {
     label: string;
@@ -595,6 +597,11 @@ export type Messages = {
     eyebrow: string;
     title: string;
     lead: string;
+    searchPlaceholder: string;
+    searchClear: string;
+    searchNoMatch: string;
+    copyLabel: string;
+    copiedLabel: string;
     tacticsTitle: string;
     tacticsLead: string;
     tactics: Array<{ name: string; body: string; example: string }>;

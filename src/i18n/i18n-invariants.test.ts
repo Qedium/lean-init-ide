@@ -165,4 +165,42 @@ describe('i18n 不变量', () => {
     }
     expect(actualRootImporters.length).toBeLessThanOrEqual(allowedRootImporters.size);
   });
+
+  it('英文词典无英式拼写漂移、无中文残留，中文核心速查与 NNG 统一使用「策略」', () => {
+    const collectStrings = (value: unknown, path = ''): Array<{ path: string; text: string }> => {
+      if (typeof value === 'string') return [{ path, text: value }];
+      if (Array.isArray(value)) {
+        return value.flatMap((item, idx) => collectStrings(item, `${path}[${idx}]`));
+      }
+      if (value !== null && typeof value === 'object') {
+        return Object.entries(value as Record<string, unknown>).flatMap(([key, val]) =>
+          collectStrings(val, path ? `${path}.${key}` : key),
+        );
+      }
+      return [];
+    };
+
+    const britishSpellingRe =
+      /\b(?:memorising|practising|grey|colour|favour|behaviour|normalise|normalised|optimise|optimised|standardise|initialise|customise)\b/i;
+    const cjkRe = /[\u4e00-\u9fff]/;
+
+    for (const [bundleName, bundle] of [
+      ['coreEn', coreEn],
+      ['nngEn', nngEn],
+      ['challengesEn', challengesEn],
+      ['lessonEn', lessonEn],
+    ] as const) {
+      for (const { path, text } of collectStrings(bundle)) {
+        expect(text, `${bundleName}.${path} 出现英式拼写漂移`).not.toMatch(britishSpellingRe);
+        expect(text, `${bundleName}.${path} 出现中文字符泄漏`).not.toMatch(cjkRe);
+      }
+    }
+
+    for (const { path, text } of collectStrings(nngZh)) {
+      expect(text, `nngZh.${path} 应统一使用「策略」而非「战术」`).not.toContain('战术');
+    }
+    for (const { path, text } of collectStrings(coreZh.reference)) {
+      expect(text, `coreZh.reference.${path} 应统一使用「策略」而非「战术」`).not.toContain('战术');
+    }
+  });
 });
