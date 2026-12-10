@@ -167,7 +167,7 @@ Page views and Core Web Vitals are collected by Cloudflare Web Analytics.
 
 ## Under the hood
 
-- **Language layer**: Monaco + `@wasm-idle/lsp`; Lean 4.36.0 runs in a Web Worker and speaks LSP over postMessage.
+- **Language layer**: Monaco + Qedium self-built Lean Wasm runtime (`wasm32` default / `wasm64` experimental); Lean 4.36.0 runs in Web Workers and speaks LSP over a shared ring buffer.
 - **Cross-origin isolation**: COOP/COEP and SharedArrayBuffer let the wasm threading model run unchanged,
   which is what makes a real compiler possible in the page.
 - **Asset layer**: a Service Worker fetches assets from R2 through the same-origin `/cdn/` gateway in
@@ -187,7 +187,7 @@ builder, stack patches and asset publisher live in
 Requires **Node 24+** and **pnpm 12** (see [.node-version](.node-version) and [package.json](package.json)).
 
 ```bash
-pnpm install         # install dependencies and apply the @wasm-idle/lsp patches
+pnpm install         # install dependencies
 pnpm run dev         # dev server (downloads and verifies the runtime on first run)
 pnpm run build:web   # front-end build only, skipping the runtime assets
 pnpm test            # Vitest + coverage thresholds

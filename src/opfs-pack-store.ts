@@ -200,7 +200,8 @@ export const openOpfsPackStore = async (
  * 扩展包与 Init 共用 `wasm64-<cacheKey>` 命名空间，因此只删除前缀匹配且非当前命名空间的目录；
  * `ext-wasm32` 等其它架构目录不受影响。
  */
-export const pruneStaleWasm64Namespaces = async (
+export const pruneStaleNamespaces = async (
+  prefix: string,
   keepNamespace: string,
   storage?: OpfsStorageLike,
 ): Promise<void> => {
@@ -212,7 +213,7 @@ export const pruneStaleWasm64Namespaces = async (
     if (typeof packRoot.keys !== 'function') return;
     const stale: string[] = [];
     for await (const name of packRoot.keys()) {
-      if (name.startsWith('wasm64-') && name !== keepNamespace) stale.push(name);
+      if (name.startsWith(prefix) && name !== keepNamespace) stale.push(name);
     }
     for (const name of stale) {
       await packRoot.removeEntry(name, { recursive: true }).catch(() => undefined);
@@ -221,6 +222,11 @@ export const pruneStaleWasm64Namespaces = async (
     // OPFS 不可用或目录尚未创建时静默忽略。
   }
 };
+
+export const pruneStaleWasm64Namespaces = (
+  keepNamespace: string,
+  storage?: OpfsStorageLike,
+): Promise<void> => pruneStaleNamespaces('wasm64-', keepNamespace, storage);
 
 /** 清理全部 OPFS 缓存的 Lean 分片目录（供 `?fresh` 等重置场景调用）。 */
 export const clearOpfsPackRoot = async (storage?: OpfsStorageLike): Promise<void> => {

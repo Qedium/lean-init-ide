@@ -1,6 +1,6 @@
 /**
  * 实验性 wasm64 运行时的 LSP 监督器：用「每个 Lean 进程一个 Worker」替代原生子进程。
- * 逻辑对应 @wasm-idle/lsp 的 lean4/worker.js（bootstrap 进程拿 initialize 能力、
+ * 统一 LSP 进程监督器（wasm32 / wasm64 共用）：bootstrap 进程拿 initialize 能力、
  * 文件进程负责文档、退出码 2 表示 FileWorker 请求重启），但完全与进程创建方式解耦，
  * 进程由 LeanProcessFactory 提供，便于单测。
  *

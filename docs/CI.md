@@ -55,4 +55,4 @@ gh workflow run perf-ab.yml --ref <branch>
 ```
 
 - 旧的运行记录可以在 Actions 页面按工作流过滤；不建议删除历史 release，保留外链可追溯性。
-- 运行时发版与扩展包更新完成后，同步更新本仓 `config/` 清单并在本地重跑 `pnpm run patch:lsp && pnpm install --no-frozen-lockfile`。
+- 运行时发版与扩展包更新完成后，同步更新本仓 `config/` 清单并运行 `pnpm run verify:manifest` 校验即可（wasm32 与 wasm64 均直接读取 `config/` 清单，不再维护上游补丁）。

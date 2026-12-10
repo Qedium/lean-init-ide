@@ -172,14 +172,7 @@ pnpm run verify:manifest      # 校验 config/lean4-runtime.json 与 wasm64 清�
 清单里 `encoding: "zstd"` 的资产保留上游 `.gz.bin` 键名，但交付字节是 zstd；`fetch:assets` 会优先从 R2 `/cdn/` 或魔搭镜像直接拉取匹配 `bytes`/`sha256` 的 zstd 字节，缺失或不一致时再从 GitHub Release 下载上游 gzip、校验 `upstreamBytes`/`upstreamSha256`、解压后用 level 19 重新压缩（构建机需要 **Node 24+** 内置 `zlib.zstdCompressSync`）。
 R2 与魔搭镜像托管 zstd 字节；Release 没有 CORS 响应头且在 COOP/COEP 下无法跨源读取，**浏览器端无 Release 回退源**（仅作可选归档发布与构建期参考，见 [ADR-01](DECISIONS.md#adr-01)；发版工具链不配 `RELEASE_TOKEN` 不影响线上主源 R2 `/cdn/` 与魔搭镜像），浏览器最终回退为同源静态副本。
 
-修改清单里的资产字节数/SHA-256 或 `cacheKey` 后，必须重新生成 LSP 补丁，把交付哈希同步进包内 profile：
-
-```bash
-pnpm run patch:lsp
-pnpm install --no-frozen-lockfile
-```
-
-否则浏览器拿到的 profile 与 `/cdn/` 上的对象会不一致，启动阶段会报 receipt mismatch。
+修改清单里的资产字节数/SHA-256 或 `cacheKey` 后，wasm32 与 wasm64 运行时都会直接读取 `config/` 清单校验资产，运行 `pnpm run verify:manifest` 确认字段完整即可，无需再维护第三方补丁。
 
 ## 运行指标与错误上报
 

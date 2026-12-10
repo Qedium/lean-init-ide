@@ -18,14 +18,14 @@
 
 | 单一事实来源 | 必须同步的消费者与注意点 |
 | --- | --- |
-| `config/lean4-runtime.json` | `src/sw.ts`、`functions/cdn/`、`scripts/fetch-assets.mjs`、`verify-manifest`、`pnpm run patch:lsp`、CI 缓存键 |
+| `config/lean4-runtime.json` | `src/sw.ts`、`functions/cdn/`、`scripts/fetch-assets.mjs`、`src/lean-wasm32-runtime.ts`、`verify-manifest`、CI 缓存键 |
 | `config/lean4-wasm64-runtime.json` | `src/lean-wasm64-*.ts`、`src/runtime-extensions.ts`、`functions/cdn/`、`docs/MATHLIB-SUBSET*.md`、`README*.md`、`src/i18n/`（由 `verify:docs` 强制防漂移校验） |
 | `config/perf-baseline.json` | 性能实测唯一事实源（仅允许 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 写入）；改动后用 `pnpm run sync:perf-docs` 同步 `docs/OPERATIONS*.md` 并由 `verify:docs` 校验 |
 | `src/asset-sources.mjs` | `src/sw*.ts`、`src/asset-source.ts`、`src/runtime-extensions.ts`、`scripts/`（TypeScript 声明同步 `src/asset-sources.d.mts`） |
 | `src/cdn-range.ts` | `functions/cdn/[[path]].ts`、`src/cdn-range.test.ts` |
 | `public/_headers` / `public/_routes.json` | `scripts/verify-build.mjs`、`scripts/local-gateway.mjs`、`scripts/smoke.mjs`（仅限 `/cdn/*` 与 `/api/telemetry`） |
 | `wrangler.toml` | `LEAN_ASSETS` binding 必须同时出现在顶层、`env.preview`、`env.production` |
-| `patches/` 或清单 SHA-256 | 重跑 `pnpm run patch:lsp && pnpm install --no-frozen-lockfile`，确认 `src/lsp-patches.test.ts` |
+| `config/lean4-runtime.json` 清单 SHA-256 或 wasm32 胶水 | 跑 `pnpm run verify:manifest`，确认 `src/lean-wasm32-glue.test.ts` 与 `src/lean-wasm32-runtime.test.ts` |
 
 ## 3. 机器难拦的物理与平台红线
 
