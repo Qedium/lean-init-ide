@@ -7,6 +7,9 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(isProtectedGatePath('.github/actions/e2e-prepare/action.yml')).toBe(true);
     expect(isProtectedGatePath('.trae/hooks.json')).toBe(true);
     expect(isProtectedGatePath('AGENTS.md')).toBe(true);
+    expect(isProtectedGatePath('src/i18n/AGENTS.md')).toBe(true);
+    expect(isProtectedGatePath('scripts/AGENTS.md')).toBe(true);
+    expect(isProtectedGatePath('scripts/sync-perf-docs.mjs')).toBe(true);
     expect(isProtectedGatePath('./vitest.config.ts')).toBe(true);
     expect(isProtectedGatePath('eslint.config.js')).toBe(true);
     expect(isProtectedGatePath('config/perf-baseline.json')).toBe(true);
