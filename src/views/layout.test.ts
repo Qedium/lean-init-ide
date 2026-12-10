@@ -346,4 +346,18 @@ describe('下载源设置', () => {
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('/__lean/source-preference'));
     expect(postMessage).toHaveBeenCalledWith({ type: 'lean-source-mode', mode: null });
   });
+
+  it('为当前激活导航项标记 aria-current="page" 并提供跳到主内容链接', () => {
+    document.body.innerHTML = renderLayout('zh', 'reference', '<div id="probe">body</div>');
+    bindLayout(document.body, 'zh');
+    const skip = document.body.querySelector<HTMLAnchorElement>('[data-role="skip-link"]');
+    const main = document.body.querySelector<HTMLElement>('#main');
+    const activeLinks = [...document.body.querySelectorAll('header nav a[aria-current="page"]')];
+
+    expect(skip?.getAttribute('href')).toBe('#main');
+    expect(skip?.textContent).toBe(messagesFor('zh').nav.skipToContent);
+    expect(main?.getAttribute('tabindex')).toBe('-1');
+    expect(activeLinks).toHaveLength(1);
+    expect(activeLinks[0]?.getAttribute('href')).toBe('/zh/reference');
+  });
 });

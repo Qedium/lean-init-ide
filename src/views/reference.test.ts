@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { messagesFor } from '../i18n';
-import { renderReference } from './reference';
+import { mountReference, renderReference } from './reference';
 
 describe('速查表页面', () => {
   it('渲染策略、符号和报错三块内容', () => {
@@ -49,5 +49,53 @@ describe('速查表页面', () => {
     const meaning = column.querySelector('p');
     expect(meaning?.textContent).toBe('构造 / 匿名构造子');
     expect(meaning?.className).toContain('break-words');
+  });
+
+  it('支持实时筛选策略/符号/报错、空结果提示以及 Escape 清空', () => {
+    document.body.innerHTML = renderReference('zh');
+    mountReference(document.body, 'zh');
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="reference-filter"]')!;
+    const clearBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="reference-filter-clear"]',
+    )!;
+    const empty = document.body.querySelector<HTMLElement>('[data-role="reference-empty"]')!;
+
+    expect(clearBtn.hidden).toBe(true);
+    expect(empty.hidden).toBe(true);
+
+    input.value = 'induction';
+    input.dispatchEvent(new Event('input'));
+    expect(clearBtn.hidden).toBe(false);
+    expect(empty.hidden).toBe(true);
+    const visibleItems = [...document.body.querySelectorAll<HTMLElement>('[data-ref-item]')].filter(
+      (el) => !el.hidden,
+    );
+    expect(visibleItems.length).toBeGreaterThan(0);
+    expect(visibleItems.every((el) => el.dataset.refSearch?.includes('induction'))).toBe(true);
+
+    input.value = 'zzz-no-such-tactic';
+    input.dispatchEvent(new Event('input'));
+    expect(empty.hidden).toBe(false);
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(input.value).toBe('');
+    expect(clearBtn.hidden).toBe(true);
+    expect(empty.hidden).toBe(true);
+  });
+
+  it('点击符号或策略复制按钮后写入剪贴板并给出已复制反馈', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    document.body.innerHTML = renderReference('en');
+    mountReference(document.body, 'en');
+
+    const copyBtn = document.body.querySelector<HTMLButtonElement>('[data-ref-copy="→"]')!;
+    copyBtn.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('→'));
+    expect(copyBtn.textContent).toContain(messagesFor('en').reference.copiedLabel);
   });
 });

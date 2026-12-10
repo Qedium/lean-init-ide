@@ -95,6 +95,11 @@ const boot = async (route: Route, root: HTMLElement) => {
         await mountGameLevel(root, route.locale, route.slug);
         break;
       }
+      case 'reference': {
+        const { mountReference } = await import('./views/reference');
+        mountReference(root, route.locale);
+        break;
+      }
       default:
         break;
     }
@@ -121,8 +126,9 @@ const boot = async (route: Route, root: HTMLElement) => {
       content = renderPrivacy(route.locale);
       break;
     case 'reference': {
-      const { renderReference } = await import('./views/reference');
+      const { renderReference, mountReference } = await import('./views/reference');
       content = renderReference(route.locale);
+      mount = () => mountReference(root, route.locale);
       break;
     }
     case 'challenges': {

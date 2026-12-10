@@ -10,7 +10,7 @@ export const challengesEn: ChallengesMessages = {
     body: 'This page keeps the early Proof Tower prototype and 11 classic challenges intact during active redesign. Visit the Game Hub for NNG4 (9 worlds, 79 levels), Set Theory & Logic games, or open the Playground to try full Mathlib 4 (10,035 modules, wasm64 on-demand).',
     gameCta: 'Go to Number Game →',
   },
-  cardCta: 'Start the challenge',
+  cardCta: 'Start challenge',
   tower: {
     eyebrow: 'PROOF TOWER · 6-FLOOR CORE LADDER',
     title: 'Play real Lean 4 tactic cards to shatter each Boss shield',
@@ -113,7 +113,7 @@ export const challengesEn: ChallengesMessages = {
       },
     ],
     codeNote:
-      'Grey lines starting with "--" are explanation comments and Lean skips them. "sorry" marks a gap that is still unproved—that is the placeholder you replace.',
+      'Gray lines starting with "--" are explanation comments and Lean skips them. "sorry" marks a gap that is still unproved—that is the placeholder you replace.',
   },
   detail: {
     back: '← Back to all challenges',
@@ -176,7 +176,7 @@ export const challengesEn: ChallengesMessages = {
     solutionTitle: 'Reference solution',
     solutionHint: 'Try it yourself first; expand only when stuck.',
     loadSolution: 'Load reference solution',
-    openInPlayground: 'Open in the editor',
+    openInPlayground: 'Open in Playground',
     starterNote:
       'Lines starting with "--" are explanation comments that Lean ignores; replace sorry with a real proof to close the goal.',
     prevChallenge: '← Previous',

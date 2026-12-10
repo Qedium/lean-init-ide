@@ -13,14 +13,22 @@ const chipList = (values: readonly string[]): string =>
 const mutedChip = (value: string): string =>
   `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-muted">${escapeHtml(value)}</code>`;
 
+const copyButton = (value: string, label: string): string =>
+  `<button type="button" class="shrink-0 cursor-pointer rounded-md border border-line bg-panel-soft px-2 py-1 text-xs font-medium text-muted transition-colors hover:border-line-strong hover:text-fg" data-ref-copy="${escapeHtml(value)}" aria-label="${escapeHtml(`${label} ${value}`)}">${escapeHtml(label)}</button>`;
+
+const searchText = (...parts: string[]): string => escapeHtml(parts.join(' ').toLowerCase());
+
 export const renderReference = (locale: Locale): string => {
   const t = coreMessagesFor(locale).reference;
 
   const tactics = t.tactics
     .map(
       (tactic) => `
-      <article class="rounded-2xl border border-line bg-panel p-5">
-        <code class="font-mono text-[15px] font-[650] text-accent">${escapeHtml(tactic.name)}</code>
+      <article class="rounded-2xl border border-line bg-panel p-5" data-ref-item data-ref-search="${searchText(tactic.name, tactic.body, tactic.example)}">
+        <div class="flex items-start justify-between gap-2">
+          <code class="font-mono text-[15px] font-[650] text-accent">${escapeHtml(tactic.name)}</code>
+          ${copyButton(tactic.name, t.copyLabel)}
+        </div>
         <p class="mb-0 mt-2 text-[15px] leading-relaxed text-muted">${escapeHtml(tactic.body)}</p>
         <pre class="mt-3 overflow-auto whitespace-pre-wrap rounded-lg bg-panel-soft px-3.5 py-2.5 font-mono text-[14px] leading-relaxed text-fg">${escapeHtml(tactic.example)}</pre>
       </article>`,
@@ -30,12 +38,13 @@ export const renderReference = (locale: Locale): string => {
   const symbols = t.symbols
     .map(
       (item) => `
-      <div class="flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5">
+      <div class="flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5" data-ref-item data-ref-search="${searchText(item.symbol, item.abbreviation, item.meaning)}">
         <span class="w-10 shrink-0 text-center font-mono text-xl text-fg">${escapeHtml(item.symbol)}</span>
         <div class="min-w-0 flex-1">
           <code class="block font-mono text-[13.5px] text-accent">${escapeHtml(item.abbreviation)}</code>
           <p class="mb-0 mt-0.5 break-words text-[13.5px] leading-snug text-muted">${escapeHtml(item.meaning)}</p>
         </div>
+        ${copyButton(item.symbol, t.copyLabel)}
       </div>`,
     )
     .join('');
@@ -43,7 +52,7 @@ export const renderReference = (locale: Locale): string => {
   const errors = t.errors
     .map(
       (item) => `
-      <article class="rounded-2xl border border-line bg-panel p-5">
+      <article class="rounded-2xl border border-line bg-panel p-5" data-ref-item data-ref-search="${searchText(item.error, item.cause, item.fix)}">
         <code class="font-mono text-[14.5px] font-[650] text-err">${escapeHtml(item.error)}</code>
         <p class="mb-0 mt-2 text-[15px] leading-relaxed text-muted">${escapeHtml(item.cause)}</p>
         <p class="mb-0 mt-2 text-[15px] leading-relaxed text-fg">${escapeHtml(item.fix)}</p>
@@ -65,7 +74,7 @@ export const renderReference = (locale: Locale): string => {
   const availableTactics = t.mathlib.tactics.available
     .map(
       (item) => `
-        <li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-line/70 py-1.5 first:border-t-0 first:pt-0 last:pb-0">
+        <li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-line/70 py-1.5 first:border-t-0 first:pt-0 last:pb-0" data-ref-item data-ref-search="${searchText(item.name, item.module)}">
           <code class="font-mono text-[12px] text-fg">${escapeHtml(item.name)}</code>
           <span class="font-mono text-[11px] text-muted">${escapeHtml(item.module)}</span>
         </li>`,
@@ -81,27 +90,51 @@ export const renderReference = (locale: Locale): string => {
       <p class="mt-0 mb-2 text-[13.5px] uppercase tracking-[0.12em] text-accent">${escapeHtml(t.eyebrow)}</p>
       <h1 class="mt-0 mb-4 text-[clamp(28px,3.8vw,42px)] tracking-[-0.015em]">${escapeHtml(t.title)}</h1>
       <p class="mt-0 mb-0 text-[17px] leading-relaxed text-muted">${escapeHtml(t.lead)}</p>
+      <div class="mt-5 flex max-w-[520px] items-center gap-2">
+        <input
+          type="search"
+          data-role="reference-filter"
+          class="min-h-10 w-full rounded-xl border border-line bg-panel px-3.5 py-2 text-sm text-fg placeholder:text-muted"
+          placeholder="${escapeHtml(t.searchPlaceholder)}"
+          aria-label="${escapeHtml(t.searchPlaceholder)}"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button
+          type="button"
+          data-role="reference-filter-clear"
+          class="${ghostButtonClass} shrink-0"
+          hidden
+        >${escapeHtml(t.searchClear)}</button>
+      </div>
+      <p
+        data-role="reference-empty"
+        class="mt-3 mb-0 text-sm text-muted"
+        role="status"
+        aria-live="polite"
+        hidden
+      >${escapeHtml(t.searchNoMatch)}</p>
     </section>
 
-    <section class="mt-[clamp(36px,5vw,56px)]">
+    <section class="mt-[clamp(36px,5vw,56px)]" data-ref-section>
       <h2 class="mt-0 mb-1.5 text-lg font-bold">${escapeHtml(t.tacticsTitle)}</h2>
       <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.tacticsLead)}</p>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">${tactics}</div>
     </section>
 
-    <section class="mt-[clamp(36px,5vw,56px)]">
+    <section class="mt-[clamp(36px,5vw,56px)]" data-ref-section>
       <h2 class="mt-0 mb-1.5 text-lg font-bold">${escapeHtml(t.symbolsTitle)}</h2>
       <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.symbolsLead)}</p>
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">${symbols}</div>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2">${symbols}</div>
     </section>
 
-    <section class="mt-[clamp(36px,5vw,56px)]">
+    <section class="mt-[clamp(36px,5vw,56px)]" data-ref-section>
       <h2 class="mt-0 mb-1.5 text-lg font-bold">${escapeHtml(t.errorsTitle)}</h2>
       <p class="mt-0 mb-4 text-sm text-muted">${escapeHtml(t.errorsLead)}</p>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">${errors}</div>
     </section>
 
-    <section class="mt-[clamp(36px,5vw,56px)]">
+    <section class="mt-[clamp(36px,5vw,56px)]" data-ref-section>
       <h2 class="mt-0 mb-1.5 text-lg font-bold">${escapeHtml(t.mathlib.title)}</h2>
       <p class="mt-0 mb-4 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.lead)}</p>
       <div class="overflow-x-auto rounded-2xl border border-line bg-panel">
@@ -144,4 +177,69 @@ export const renderReference = (locale: Locale): string => {
       </div>
     </section>
   `;
+};
+
+export const mountReference = (root: HTMLElement, locale: Locale): void => {
+  const t = coreMessagesFor(locale).reference;
+  const input = root.querySelector<HTMLInputElement>('[data-role="reference-filter"]');
+  const clearButton = root.querySelector<HTMLButtonElement>('[data-role="reference-filter-clear"]');
+  const emptyNotice = root.querySelector<HTMLElement>('[data-role="reference-empty"]');
+  const sections = [...root.querySelectorAll<HTMLElement>('[data-ref-section]')];
+
+  const applyFilter = () => {
+    const query = (input?.value ?? '').trim().toLowerCase();
+    if (clearButton) clearButton.hidden = query.length === 0;
+    let totalVisible = 0;
+
+    for (const section of sections) {
+      const items = [...section.querySelectorAll<HTMLElement>('[data-ref-item]')];
+      let sectionVisible = 0;
+      for (const item of items) {
+        const haystack = item.dataset.refSearch ?? '';
+        const matched = !query || haystack.includes(query);
+        item.hidden = !matched;
+        if (matched) sectionVisible += 1;
+      }
+      section.hidden = query.length > 0 && sectionVisible === 0;
+      totalVisible += sectionVisible;
+    }
+
+    if (emptyNotice) {
+      emptyNotice.hidden = !(query.length > 0 && totalVisible === 0);
+    }
+  };
+
+  input?.addEventListener('input', applyFilter);
+  input?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && input.value) {
+      input.value = '';
+      applyFilter();
+    }
+  });
+  clearButton?.addEventListener('click', () => {
+    if (!input) return;
+    input.value = '';
+    applyFilter();
+    input.focus();
+  });
+
+  for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ref-copy]')) {
+    let resetTimer: ReturnType<typeof setTimeout> | null = null;
+    btn.addEventListener('click', async () => {
+      const value = btn.dataset.refCopy ?? '';
+      if (!value) return;
+      try {
+        await navigator.clipboard?.writeText(value);
+        btn.textContent = `✓ ${t.copiedLabel}`;
+        btn.classList.add('text-ok', 'border-ok');
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          btn.textContent = t.copyLabel;
+          btn.classList.remove('text-ok', 'border-ok');
+        }, 1400);
+      } catch {
+        // 剪贴板不可用时静默忽略，不抛未捕获异常。
+      }
+    });
+  }
 };

@@ -4,11 +4,12 @@ export const coreEn: CoreMessages = {
   nav: {
     home: 'Home',
     game: 'Number Game',
-    lesson: 'First lesson',
+    lesson: 'Lessons',
     playground: 'Playground',
     github: 'GitHub',
     reference: 'Reference',
     challenges: 'In Dev',
+    skipToContent: 'Skip to main content',
   },
   theme: {
     label: 'Theme',
@@ -77,7 +78,7 @@ export const coreEn: CoreMessages = {
     limitsTitle: 'Current limits',
     limitsBody:
       'Default wasm32 ships Init built in with Std and Batteries on demand; experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from specific module imports (no local Lake multi-file projects; umbrella import Mathlib is blocked by the memory guard). Cross-origin isolation is required; Chromium-based browsers work best.',
-    courseTitle: 'Lesson one: a compiler that does math',
+    courseTitle: 'Lesson 1: a compiler that does math',
     courseBody:
       'Treat Lean as a type checker that understands mathematical sentences: run #eval and #check first, then write your first zero-gap proof.',
     courseCta: 'Start learning',
@@ -351,8 +352,13 @@ end
     eyebrow: 'Lean 4 · Reference',
     title: 'Tactics and symbols at a glance',
     lead: 'The tactics, symbols and errors you reach for most, all on one page. Come back when you forget one instead of rereading a whole lesson.',
+    searchPlaceholder: 'Filter tactics, symbols, errors, or Mathlib modules…',
+    searchClear: 'Clear',
+    searchNoMatch: 'No matching entries. Try another keyword.',
+    copyLabel: 'Copy',
+    copiedLabel: 'Copied',
     tacticsTitle: 'Tactics',
-    tacticsLead: 'Look things up by “what am I trying to do”, not by memorising names.',
+    tacticsLead: 'Look things up by “what am I trying to do”, not by memorizing names.',
     tactics: [
       {
         name: 'intro h',
@@ -467,8 +473,9 @@ end
       },
       {
         error: 'function expected',
-        cause: 'A non-function is being applied, usually from brackets or argument order.',
-        fix: 'Use #check to inspect the type, then fix argument order and brackets.',
+        cause:
+          'A non-function is being applied, usually due to missing parentheses or argument order.',
+        fix: 'Use #check to inspect the type, then fix argument order and parentheses.',
       },
     ],
     mathlib: {
@@ -573,10 +580,10 @@ end
       note: 'Full Mathlib 4 (10,035 modules) loads chunk-by-chunk on demand under experimental wasm64; import specific submodules to stay within browser memory budgets.',
       docLabel: 'See Mathlib 4 closure costs and verification command',
     },
-    ctaTitle: 'Keep practising',
+    ctaTitle: 'Keep practicing',
     ctaBody: 'A reference saves you once; muscle memory comes from writing.',
-    ctaPlayground: 'Open the playground',
-    ctaLesson: 'Back to lesson one',
+    ctaPlayground: 'Open Playground',
+    ctaLesson: 'Back to Lesson 1',
   },
   privacy: {
     eyebrow: 'Transparency',

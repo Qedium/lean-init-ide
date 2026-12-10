@@ -95,8 +95,10 @@ describe('createLayoutController', () => {
     expect(panels.open).toBe(true);
     expect(libs.open).toBe(false);
 
+    const focusSpy = vi.spyOn(panels.querySelector('summary')!, 'focus');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(panels.open).toBe(false);
+    expect(focusSpy).toHaveBeenCalledOnce();
 
     libs.querySelector('summary')!.click();
     expect(libs.open).toBe(true);

@@ -234,7 +234,11 @@ export const createLayoutController = (
     closeMenus();
   };
   const onDocumentKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') closeMenus();
+    if (event.key !== 'Escape') return;
+    const openMenu = menuEls.find((menu) => menu.open);
+    if (!openMenu) return;
+    closeMenus();
+    openMenu.querySelector<HTMLElement>('summary')?.focus();
   };
   document.addEventListener('pointerdown', onDocumentPointerDown, true);
   document.addEventListener('keydown', onDocumentKeyDown);
