@@ -389,6 +389,16 @@ export type Messages = {
     goalHint: string;
     /** 光标停在 sorry 行、Lean 因此返回 no goals 时的解释。 */
     goalSorryHint: string;
+    /** Goal 面板假设 diff 高亮提示：新增假设。 */
+    goalHypAdded: string;
+    /** Goal 面板假设 diff 高亮提示：假设内容变更。 */
+    goalHypChanged: string;
+    /** Playground 一键示例模板栏标题。 */
+    templatesTitle: string;
+    /** Playground 一键示例模板栏说明。 */
+    templatesHint: string;
+    /** 点击载入模板后的状态反馈。 */
+    templateLoaded: (name: string) => string;
     diagnosticsTitle: string;
     diagnosticsPlaceholder: string;
     /** 诊断批次没有错误时，在诊断面板顶部显示的成功提示。 */

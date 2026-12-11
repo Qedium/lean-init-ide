@@ -150,6 +150,11 @@ end
     goalHint: '将光标移入 by 块内查看当前证明目标',
     goalSorryHint:
       '当前用 sorry 占位，Lean 会暂时把目标当成已完成。把光标移到 by 内，或删掉 sorry，就能看到待证目标。',
+    goalHypAdded: '新增假设',
+    goalHypChanged: '假设已变更',
+    templatesTitle: '一键示例模板',
+    templatesHint: '点击立即载入可运行模板（Mathlib 模板将自动启用 wasm64）',
+    templateLoaded: (name) => `已载入模板：${name}`,
     diagnosticsTitle: '诊断',
     diagnosticsPlaceholder: '启动 Lean 后显示诊断',
     runPassed: '运行通过',
