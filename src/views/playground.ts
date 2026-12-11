@@ -1,12 +1,185 @@
-import { playgroundStarter, resolveChallengeParam } from '../challenges';
+import { playgroundStarter, resolveChallengeParam, type LocalizedText } from '../challenges';
 import { decodeSharedCode } from '../code-share';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { currentMemoryTier } from '../device';
 import { draftKeyFor, hashStarter, readDraft } from '../draft';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { loadLessons, type LessonPage } from '../i18n/lessons';
+import type { RuntimeExtensionId } from '../runtime-extensions';
 import { getAutoStart } from '../settings';
 import { escapeHtml, renderInlineCode } from './html';
+
+export type PlaygroundTemplate = {
+  readonly id: 'axiomatic-real' | 'std-batteries' | 'omega-init' | 'mathlib-tactics';
+  readonly title: LocalizedText;
+  readonly badge: string;
+  readonly summary: LocalizedText;
+  readonly requiredExtension?: RuntimeExtensionId;
+  readonly code: LocalizedText;
+};
+
+/**
+ * Playground 一键示例模板：
+ * - `axiomatic-real` / `omega-init` 仅依赖内置 Init，在默认 wasm32 下零额外下载即开即跑；
+ * - `std-batteries` 演示 Std/Batteries 扩展库；
+ * - `mathlib-tactics` 演示 wasm64 Mathlib 4 的 `ring` / `linarith` / `omega` 经典策略。
+ */
+export const PLAYGROUND_TEMPLATES: readonly PlaygroundTemplate[] = [
+  {
+    id: 'axiomatic-real',
+    title: { zh: 'AxiomaticReal（ε-δ 极限）', en: 'AxiomaticReal (ε-δ Limit)' },
+    badge: 'wasm32 · Init',
+    summary: {
+      zh: '零下载纯 Init 公理化实数域与常数列 ε-δ 极限证明。',
+      en: 'Zero-download pure Init axiomatic reals and constant-sequence ε-δ limit proof.',
+    },
+    code: {
+      zh: `-- AxiomaticReal：纯 Init 零下载，在默认 wasm32 下即可体验 ε-δ 极限证明
+structure AxiomaticReal (R : Type) where
+  zero : R
+  sub : R → R → R
+  abs : R → R
+  lt : R → R → Prop
+  sub_self : ∀ x, sub x x = zero
+  abs_zero : abs zero = zero
+
+def TendsTo {R : Type} (ax : AxiomaticReal R) (a : Nat → R) (L : R) : Prop :=
+  ∀ ε, ax.lt ax.zero ε → ∃ N : Nat, ∀ n, N ≤ n → ax.lt (ax.abs (ax.sub (a n) L)) ε
+
+theorem tendsTo_const {R : Type} (ax : AxiomaticReal R) (c : R) :
+    TendsTo ax (fun _ => c) c := by
+  intro ε hε
+  refine ⟨0, fun _ _ => ?_⟩
+  rw [ax.sub_self, ax.abs_zero]
+  exact hε
+`,
+      en: `-- AxiomaticReal: zero-download pure Init ε-δ limit proof on default wasm32
+structure AxiomaticReal (R : Type) where
+  zero : R
+  sub : R → R → R
+  abs : R → R
+  lt : R → R → Prop
+  sub_self : ∀ x, sub x x = zero
+  abs_zero : abs zero = zero
+
+def TendsTo {R : Type} (ax : AxiomaticReal R) (a : Nat → R) (L : R) : Prop :=
+  ∀ ε, ax.lt ax.zero ε → ∃ N : Nat, ∀ n, N ≤ n → ax.lt (ax.abs (ax.sub (a n) L)) ε
+
+theorem tendsTo_const {R : Type} (ax : AxiomaticReal R) (c : R) :
+    TendsTo ax (fun _ => c) c := by
+  intro ε hε
+  refine ⟨0, fun _ _ => ?_⟩
+  rw [ax.sub_self, ax.abs_zero]
+  exact hε
+`,
+    },
+  },
+  {
+    id: 'std-batteries',
+    title: { zh: 'Std / Batteries 数据结构', en: 'Std / Batteries Data Structures' },
+    badge: 'Std · wasm32',
+    summary: {
+      zh: '加载 Std.Data.HashMap 并结合 #eval 与数组边界定理。',
+      en: 'Uses Std.Data.HashMap with #eval and array length reasoning.',
+    },
+    requiredExtension: 'std',
+    code: {
+      zh: `import Std.Data.HashMap
+
+def scoreBoard : Std.HashMap String Nat :=
+  ({} : Std.HashMap String Nat)
+    |>.insert "Euler" 98
+    |>.insert "Noether" 100
+
+#eval scoreBoard.getD "Noether" 0
+
+theorem list_append_len {α : Type} (xs ys : List α) :
+    (xs ++ ys).length = xs.length + ys.length := by
+  simp
+`,
+      en: `import Std.Data.HashMap
+
+def scoreBoard : Std.HashMap String Nat :=
+  ({} : Std.HashMap String Nat)
+    |>.insert "Euler" 98
+    |>.insert "Noether" 100
+
+#eval scoreBoard.getD "Noether" 0
+
+theorem list_append_len {α : Type} (xs ys : List α) :
+    (xs ++ ys).length = xs.length + ys.length := by
+  simp
+`,
+    },
+  },
+  {
+    id: 'omega-init',
+    title: { zh: 'omega 整数线性算术', en: 'omega Linear Arithmetic' },
+    badge: 'wasm32 · omega',
+    summary: {
+      zh: '使用 Lean 4 内置 omega 一键自动判定自然数与整数线性不等式。',
+      en: 'Solve Nat/Int linear arithmetic goals with built-in omega on wasm32.',
+    },
+    code: {
+      zh: `-- 内置 omega：无需额外扩展包即可求解自然数与整数线性不等式
+theorem nat_split_bound (a b : Nat) (h : a + b ≥ 10) : a ≥ 5 ∨ b ≥ 5 := by
+  omega
+
+theorem int_squeeze (x y : Int) (h1 : x ≤ y) (h2 : y ≤ x) : x = y := by
+  omega
+`,
+      en: `-- Built-in omega: solves Nat/Int linear arithmetic with zero extra downloads
+theorem nat_split_bound (a b : Nat) (h : a + b ≥ 10) : a ≥ 5 ∨ b ≥ 5 := by
+  omega
+
+theorem int_squeeze (x y : Int) (h1 : x ≤ y) (h2 : y ≤ x) : x = y := by
+  omega
+`,
+    },
+  },
+  {
+    id: 'mathlib-tactics',
+    title: { zh: 'Mathlib：ring / linarith / omega', en: 'Mathlib: ring / linarith / omega' },
+    badge: 'wasm64 · Mathlib',
+    summary: {
+      zh: '体验 wasm64 按需 Mathlib 4 的 ring 多项式恒等式与 linarith 线性不等式。',
+      en: 'Try ring polynomial identities and linarith/omega with on-demand wasm64 Mathlib 4.',
+    },
+    requiredExtension: 'mathlib',
+    code: {
+      zh: `import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Linarith
+
+-- 多项式恒等式：ring 一步展开归约
+example (a b : Int) : (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2 := by
+  ring
+
+-- 线性不等式推理：linarith 自动组合假设
+example (x y z : Int) (h1 : x ≤ y) (h2 : y < z) : x < z := by
+  linarith
+
+-- 整数线性算术：omega
+example (n : Nat) (h : n > 0) : 2 * n ≥ n + 1 := by
+  omega
+`,
+      en: `import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Linarith
+
+-- Polynomial identity solved in one step by ring
+example (a b : Int) : (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2 := by
+  ring
+
+-- Linear inequality reasoning with linarith
+example (x y z : Int) (h1 : x ≤ y) (h2 : y < z) : x < z := by
+  linarith
+
+-- Integer/Nat linear arithmetic with omega
+example (n : Nat) (h : n > 0) : 2 * n ≥ n + 1 := by
+  omega
+`,
+    },
+  },
+];
 
 /** 课程元数据没有声明时，从 starter 的 import 里兜底推断所需扩展库。 */
 const inferExtensions = (code: string): Array<'std' | 'batteries'> => {
@@ -17,6 +190,38 @@ const inferExtensions = (code: string): Array<'std' | 'batteries'> => {
 
 export const renderPlayground = (locale: Locale = 'zh'): string =>
   `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}</div>`;
+
+/**
+ * 独立进入 Playground 时展示紧凑的一键示例模板栏，支持一键载入
+ * `AxiomaticReal`（wasm32 零下载）、`Std`/`Batteries`、`omega` 与 `wasm64` Mathlib 模板。
+ */
+const renderStarterTemplatesBar = (locale: Locale): HTMLElement => {
+  const t = coreMessagesFor(locale).playground;
+  const bar = document.createElement('section');
+  bar.dataset.role = 'playground-templates';
+  bar.className = 'border-b border-line bg-panel-soft gutter-x py-2.5';
+  const buttons = PLAYGROUND_TEMPLATES.map(
+    (tpl) => `
+      <button
+        type="button"
+        data-template-id="${tpl.id}"
+        aria-pressed="false"
+        title="${escapeHtml(tpl.summary[locale])}"
+        class="inline-flex min-h-8 max-[1024px]:min-h-10 touch:min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs text-fg transition hover:border-accent/60 hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-[650]"
+      >
+        <span>${escapeHtml(tpl.title[locale])}</span>
+        <span class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${escapeHtml(tpl.badge)}</span>
+      </button>`,
+  ).join('');
+  bar.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs font-[650] uppercase tracking-[0.06em] text-accent">${escapeHtml(t.templatesTitle)}</span>
+      <div class="flex flex-wrap items-center gap-1.5">${buttons}</div>
+      <span data-role="playground-template-status" role="status" aria-live="polite" class="text-xs text-muted">${escapeHtml(t.templatesHint)}</span>
+    </div>
+  `;
+  return bar;
+};
 
 /**
  * 课程练习会带 ?lesson=<slug> 进入 Playground，顶部固定显示本课题目要求与可选提示，
@@ -172,7 +377,31 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     return;
   }
 
-  if (!challenge) return;
+  if (!challenge) {
+    const bar = renderStarterTemplatesBar(locale);
+    host.prepend(bar);
+    const statusEl = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]');
+    const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>('[data-template-id]'));
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const tpl = PLAYGROUND_TEMPLATES.find((item) => item.id === button.dataset.templateId);
+        if (!tpl) return;
+        panel.setCode(tpl.code[locale], { focus: true });
+        if (tpl.requiredExtension) {
+          panel.enableExtension?.(tpl.requiredExtension);
+        }
+        for (const other of buttons) {
+          other.setAttribute('aria-pressed', String(other === button));
+        }
+        if (statusEl) {
+          statusEl.textContent = coreMessagesFor(locale).playground.templateLoaded(
+            tpl.title[locale],
+          );
+        }
+      });
+    }
+    return;
+  }
 
   const notice = renderChallengeNotice(
     locale,
