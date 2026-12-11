@@ -98,7 +98,8 @@ export const createWasm32ProcessFactory =
             }
             const pthread = new Worker(glueUrl, {
               type: 'module',
-              name: `lean-wasm32-pthread-${thread.id}`,
+              // Emscripten ES module pthread 入口通过 globalThis.name === 'em-pthread' 识别自身角色。
+              name: 'em-pthread',
             });
             pthreads.set(thread.id, pthread);
             pthread.onmessage = (pthreadEvent: MessageEvent) => {

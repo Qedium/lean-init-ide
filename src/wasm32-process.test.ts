@@ -6,9 +6,9 @@ import { encodeFrame } from './lean-wasm64-frames';
 const MINIMAL_UPSTREAM_GLUE = [
   'var pthreadPoolSize=4;',
   'function boot(){worker.postMessage({cmd:1,urlOrBlob:1});}',
-  'function recv(msgData){if(msgData.cmd===1){initPthread();}}',
+  'function handleMessage(e){var msgData=e.data;var cmd=msgData.cmd;if(cmd==1){initPthread();}}',
   'var proxiedFunctionTable=[fn0,fn1];',
-  'function ___emscripten_thread_cleanup(thread){if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else postMessage({cmd:6,thread})}',
+  'function __emscripten_thread_cleanup(thread){thread>>>=0;if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else postMessage({cmd:6,thread})}',
   'function _proc_exit(code){exitJS(code);}',
   'var PThread={getNewWorker(){if(PThread.unusedWorkers.length==0){allocate();}}};',
   'function _fd_read(fd,iov,iovcnt,pnum){return 8;}',
@@ -118,6 +118,7 @@ describe('createWasm32ProcessFactory', () => {
     expect(FakePthreadWorker.instances).toHaveLength(1);
     const pthread = FakePthreadWorker.instances[0]!;
     expect(pthread.opts?.type).toBe('module');
+    expect(pthread.opts?.name).toBe('em-pthread');
 
     host.emit({ thread: { type: 'post', id: 1, data: { cmd: 1 } } });
     expect(pthread.posted).toEqual([{ cmd: 1 }]);
