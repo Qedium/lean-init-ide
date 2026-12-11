@@ -188,18 +188,8 @@ const inferExtensions = (code: string): Array<'std' | 'batteries'> => {
   return [];
 };
 
-export const renderPlayground = (locale: Locale = 'zh'): string =>
-  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}</div>`;
-
-/**
- * 独立进入 Playground 时展示紧凑的一键示例模板栏，支持一键载入
- * `AxiomaticReal`（wasm32 零下载）、`Std`/`Batteries`、`omega` 与 `wasm64` Mathlib 模板。
- */
-const renderStarterTemplatesBar = (locale: Locale): HTMLElement => {
+const renderStarterTemplatesMarkup = (locale: Locale): string => {
   const t = coreMessagesFor(locale).playground;
-  const bar = document.createElement('section');
-  bar.dataset.role = 'playground-templates';
-  bar.className = 'border-b border-line bg-panel-soft gutter-x py-2.5';
   const buttons = PLAYGROUND_TEMPLATES.map(
     (tpl) => `
       <button
@@ -213,15 +203,22 @@ const renderStarterTemplatesBar = (locale: Locale): HTMLElement => {
         <span class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${escapeHtml(tpl.badge)}</span>
       </button>`,
   ).join('');
-  bar.innerHTML = `
+  return `<section data-role="playground-templates" class="border-b border-line bg-panel-soft gutter-x py-2.5">
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-xs font-[650] uppercase tracking-[0.06em] text-accent">${escapeHtml(t.templatesTitle)}</span>
       <div class="flex flex-wrap items-center gap-1.5">${buttons}</div>
       <span data-role="playground-template-status" role="status" aria-live="polite" class="text-xs text-muted">${escapeHtml(t.templatesHint)}</span>
     </div>
-  `;
-  return bar;
+  </section>`;
 };
+
+export const renderPlayground = (locale: Locale = 'zh'): string =>
+  `<div data-role="playground">${renderStarterTemplatesMarkup(locale)}${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}</div>`;
+
+/**
+ * 独立进入 Playground 时展示紧凑的一键示例模板栏，支持一键载入
+ * `AxiomaticReal`（wasm32 零下载）、`Std`/`Batteries`、`omega` 与 `wasm64` Mathlib 模板。
+ */
 
 /**
  * 课程练习会带 ?lesson=<slug> 进入 Playground，顶部固定显示本课题目要求与可选提示，
@@ -371,15 +368,22 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     ...(requiredExtensions.length ? { requiredExtensions } : {}),
   });
 
+  const existingTemplatesBar = host.querySelector<HTMLElement>(
+    '[data-role="playground-templates"]',
+  );
   if (lesson) {
+    existingTemplatesBar?.remove();
     const lessonNotice = renderLessonNotice(locale, lesson);
     if (lessonNotice) host.prepend(lessonNotice);
     return;
   }
 
   if (!challenge) {
-    const bar = renderStarterTemplatesBar(locale);
-    host.prepend(bar);
+    let bar = existingTemplatesBar;
+    if (!bar) {
+      host.insertAdjacentHTML('afterbegin', renderStarterTemplatesMarkup(locale));
+      bar = host.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
+    }
     const statusEl = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]');
     const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>('[data-template-id]'));
     for (const button of buttons) {
@@ -403,6 +407,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     return;
   }
 
+  existingTemplatesBar?.remove();
   const notice = renderChallengeNotice(
     locale,
     challenge.slug,
