@@ -326,8 +326,8 @@ describe('verify-docs 文档不变量门禁', () => {
         runtime: 'Lean 4.35.0 Init',
         extensions: [{ id: 'std', label: 'Std' }],
       }),
-      'src/challenges.ts': "export const CHALLENGES = [{ slug: 'a' }, { slug: 'b' }];",
-      'src/nng-levels-tutorial.ts':
+      'src/challenges/challenges.ts': "export const CHALLENGES = [{ slug: 'a' }, { slug: 'b' }];",
+      'src/games/nng-levels-tutorial.ts':
         "export const NNG = [{ slug: 't1' }, { slug: 't2' }, { slug: 't3' }];",
       'src/i18n/challenges/zh.ts': "export const challengesZh = { lead: '共 99 道挑战' };",
       'src/i18n/nng/zh.ts': "export const nngZh = { lead: '共 88 关' };",

@@ -4,11 +4,11 @@
  */
 import type * as monaco from 'monaco-editor/editor/editor.api';
 import type { CoreMessages } from '../../i18n/core';
-import { findDeclaration } from '../../lean-declaration';
-import { isGoalMethodNotFound, isTransientGoalError, stripGoalFence } from '../../lean-goal';
-import { LEAN_LANGUAGE_ID } from '../../lean-language';
-import { shiftLocationFromPrefix } from '../../lean-prefix';
-import { toMonacoCompletions, type LspCompletionResult } from '../../lsp-completion';
+import { findDeclaration } from '../../lean/lean-declaration';
+import { isGoalMethodNotFound, isTransientGoalError, stripGoalFence } from '../../lean/lean-goal';
+import { LEAN_LANGUAGE_ID } from '../../lean/lean-language';
+import { shiftLocationFromPrefix } from '../../lean/lean-prefix';
+import { toMonacoCompletions, type LspCompletionResult } from '../../lean/lsp-completion';
 
 type HoverResult = {
   contents:

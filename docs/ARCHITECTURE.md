@@ -1,5 +1,5 @@
 **何时读我**：理解应用层 / 语言层 / 资产层三层解耦、Service Worker 与 R2 网关流向及 CacheStorage 归属时阅读。
-**单一事实来源**：资产源与清单见 [asset-sources.mjs](../src/asset-sources.mjs) 与 [lean4-runtime.json](../config/lean4-runtime.json)。
+**单一事实来源**：资产源与清单见 [asset-sources.mjs](../src/runtime/asset-sources.mjs) 与 [lean4-runtime.json](../config/lean4-runtime.json)。
 **维护边界**：不写本地命令清单（见 [DEVELOPMENT](DEVELOPMENT.md)）或 CI 工作流（见 [CI](CI.md)）；设计权衡与禁用方案见 [DECISIONS](DECISIONS.md)。
 
 简体中文 | [English](ARCHITECTURE.en.md)
@@ -62,14 +62,14 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 
 约 102 MiB 的「持久缓存」不在 Service Worker 层：
 
-- `src/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 Blob 后直接返回内存中的
+- `src/sw/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 Blob 后直接返回内存中的
   `Response`。SW 的 CacheStorage 只存 `?source=` 强制源偏好（`lean-source`），不缓存资产字节。
 - wasm32 的运行时缓存由 `@wasm-idle/core` 管理（`src/components/lean-panel.ts` 传入的
   `persistentCache`），落在 CacheStorage 的 `wasm-idle-assets-v1:<namespace>`；IndexedDB 只存元数据，
-  body 缺失时按未命中处理。预算按设备分档：标准 512MiB、低内存 128MiB（`src/device.ts`）。
-- 实验性 wasm64 由 `src/lean-wasm64-runtime.ts` 直接写 CacheStorage，命名空间为
+  body 缺失时按未命中处理。预算按设备分档：标准 512MiB、低内存 128MiB（`src/site/device.ts`）。
+- 实验性 wasm64 由 `src/runtime/lean-wasm64-runtime.ts` 直接写 CacheStorage，命名空间为
   `wasm-idle-assets-v1:wasm64:<cacheKey>`，命中后仍逐资产校验字节数与 SHA-256。
-- 清理入口是 `src/runtime-cache.ts` 的 `clearRuntimeCache`（设置里的「清除运行时缓存」与 `?fresh`），
+- 清理入口是 `src/runtime/runtime-cache.ts` 的 `clearRuntimeCache`（设置里的「清除运行时缓存」与 `?fresh`），
   只删 `wasm-idle-assets-v1:` 前缀，保留站点偏好。
 
 排查缓存问题时看 `wasm-idle-assets-v1:*`，不要误以为 `sw.js` 缓存了大文件。
@@ -80,16 +80,16 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 
 - 独立清单 `config/lean4-wasm64-runtime.json`，资产前缀 `wasm-lean4/4.36.0-wasm64/`，
   与 wasm32 共用 `/cdn/` 网关、R2 桶和魔搭镜像；默认仍加载 wasm32。
-- `src/lean-wasm64-runtime.ts` 逐资产校验字节数与 SHA-256、解 zstd 并校验解压回执；
+- `src/runtime/lean-wasm64-runtime.ts` 逐资产校验字节数与 SHA-256、解 zstd 并校验解压回执；
   单个源默认 60 分钟预算，失败按魔搭 / 同源 `/cdn/` 顺序回退。
-- LSP 由 `src/lean-wasm64-supervisor.ts` 管理：bootstrap 进程拿 initialize 能力，
+- LSP 由 `src/runtime/lean-wasm64-supervisor.ts` 管理：bootstrap 进程拿 initialize 能力，
   文件进程负责文档；每个进程一个 Worker，stdin 走 SharedArrayBuffer 环形缓冲。
 - FileWorker 以退出码 2 请求重启时重放 initialize + didOpen；启动后 15s 内反复退出
   会触发重启风暴保护，避免无限重挂上百 MB 的库。
 - wasm64 默认加载 Init，支持按需挂载 `Std / Lean` 与全量 **Mathlib 4**（`mathlib-full`，10,035 模块，按 `import` 依赖闭包分片按需加载；闭包开销与边界见 [Mathlib 4 按需支持表](MATHLIB-SUBSET.md)）；需要独立 `Batteries` 包的课程（wasm64 暂未提供独立 Batteries 扩展按钮）会自动回退 wasm32。
 - wasm64 使用独立的内存护栏档位：桌面端（`standard`）守卫上限 8 GiB（低内存/移动端 `low` 维持保守 2.5 GiB）；常规 wasm64（仅 Init / Std）预警 / 软回收 / 硬限阈值为 `80% / 90% / 97%`（空闲 30s 软回收）；启用 Mathlib 时自动收紧至 `75% / 83% / 90%`（空闲 20s 软回收），叠加事前闭包预算拦截、跨浏览器 MEMFS Worker 重建与硬限重型 `import` 归因提示。
 - wasm64 扩展包优先落 OPFS 供 Worker 懒读；遇到无痕模式 / 存储配额不足（QuotaExceededError）时停止预落盘，由 Worker 纯内存流式挂载，不再阻断加载。
-- 扩展包分片的 zstd 解压、SHA-256 与 OPFS 落盘在浏览器里下沉到 `src/asset-loader-worker.ts`（由 `src/asset-loader-pool.ts` 调度 2 个 Worker），主线程只负责下载与进度；无 Worker 时回退到共享的 `src/asset-loader-core.ts` 主线程路径。
+- 扩展包分片的 zstd 解压、SHA-256 与 OPFS 落盘在浏览器里下沉到 `src/runtime/asset-loader-worker.ts`（由 `src/runtime/asset-loader-pool.ts` 调度 2 个 Worker），主线程只负责下载与进度；无 Worker 时回退到共享的 `src/runtime/asset-loader-core.ts` 主线程路径。
 - Service Worker 先对魔搭等跨源源做 1 字节 Range + CORS 预检探测（`probeRangeSupport`），支持时并发分片，否则回退单流；组装结果以 `ReadableStream` 交还页面，避免在 SW 内再复制一个大 Blob。
 - wasm64 懒读 `mmap` 让原生 MEMFS 先在 Wasm 堆分配目标区间，再把 OPFS 分片直接读进线性内存；`mountLibraries` 用双指针把文件与分片的重叠扫描降到 O(F+C)。
 
@@ -122,8 +122,8 @@ scripts/             资产下载/上传、LSP 补丁、清单与产物校验、
 wrangler.toml        Pages 项目配置与 R2 binding
 ```
 
-仓库不保留生成的 JS 产物：`src/sw.ts` 由 `pnpm run build:sw` 编译成 `public/sw.js`（不入库）；
+仓库不保留生成的 JS 产物：`src/sw/sw.ts` 由 `pnpm run build:sw` 编译成 `public/sw.js`（不入库）；
 `sitemap.xml` 与 `robots.txt` 也只在构建时由 `scripts/generate-seo.mjs` 写入 `dist/`，
-路由直接来自 `src/prerender.ts` 的 `allStaticRoutes`，课程数据源仍是 `src/i18n/*.ts`。
+路由直接来自 `src/site/prerender.ts` 的 `allStaticRoutes`，课程数据源仍是 `src/i18n/*.ts`。
 `config/lean4-runtime.json` 是唯一资产清单：`assets` 是启动必需的 Init 运行时，`extensions`
 （Std / Batteries）只登记索引与分片，供编辑器按需下载并挂载到同一个 Lean 进程。

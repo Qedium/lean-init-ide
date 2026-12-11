@@ -14,8 +14,8 @@
 
 ## ADR-02：魔搭镜像统一采用扁平目录结构 {#adr-02}
 
-- **决定**：ModelScope 数据集镜像（维护于 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) 的上传脚本与本仓 [src/asset-sources.mjs](../src/asset-sources.mjs)）对基础资产与扩展包统一使用 `<prefix>/<asset.name>` 扁平布局，而非 R2 的子目录树。
-- **原因**：魔搭数据集仓库以单一路径拉取为主，`src/asset-sources.mjs` 的 `addMirror` 基于 `${prefix}/${asset.name}` 构造直链；混入 `extensions/<id>/` 子目录会导致上传与下载路径错位 404。
+- **决定**：ModelScope 数据集镜像（维护于 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) 的上传脚本与本仓 [src/runtime/asset-sources.mjs](../src/runtime/asset-sources.mjs)）对基础资产与扩展包统一使用 `<prefix>/<asset.name>` 扁平布局，而非 R2 的子目录树。
+- **原因**：魔搭数据集仓库以单一路径拉取为主，`src/runtime/asset-sources.mjs` 的 `addMirror` 基于 `${prefix}/${asset.name}` 构造直链；混入 `extensions/<id>/` 子目录会导致上传与下载路径错位 404。
 - **禁止回退的方案**：禁止上传脚本按 `asset.key` 原样落盘到带多级 `extensions/<id>/` 的魔搭子目录而前端仍拼扁平 URL。
 
 ## ADR-03：wasm64 打补丁后必须使用同源源码自洽构建 `.olean` {#adr-03}

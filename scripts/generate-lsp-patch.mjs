@@ -122,7 +122,7 @@ try {
 
   console.log(`[patch] 已写入 ${path.relative(root, patchPath)}`);
   console.log(
-    '[patch] 下一步：pnpm install --no-frozen-lockfile && pnpm exec vitest run src/lsp-patches.test.ts',
+    '[patch] 下一步：pnpm install --no-frozen-lockfile && pnpm exec vitest run src/runtime/lsp-patches.test.ts',
   );
 } finally {
   try {

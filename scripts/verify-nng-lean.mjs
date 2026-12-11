@@ -120,7 +120,8 @@ const main = async () => {
   const repoRoot = resolve(process.cwd());
   const bundled = buildSync({
     stdin: {
-      contents: "export * from './src/nng-levels.ts'; export * from './src/nng-validator.ts';",
+      contents:
+        "export * from './src/games/nng-levels.ts'; export * from './src/games/nng-validator.ts';",
       resolveDir: repoRoot,
       loader: 'ts',
     },

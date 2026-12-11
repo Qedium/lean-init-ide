@@ -43,7 +43,7 @@ try {
     stdin: {
       contents: `
         export { loadLessons, loadLocale } from './src/i18n/index.ts';
-        export { allStaticRoutes, injectPrerenderedHtml, inlineStylesheet, outputRelPath } from './src/prerender.ts';
+        export { allStaticRoutes, injectPrerenderedHtml, inlineStylesheet, outputRelPath } from './src/site/prerender.ts';
       `,
       resolveDir: root,
       loader: 'ts',
@@ -57,7 +57,7 @@ try {
       {
         name: 'stub-client-only',
         setup(pluginBuild) {
-          pluginBuild.onResolve({ filter: /components\/lean-panel$/ }, () => ({
+          pluginBuild.onResolve({ filter: /(?:components\/|\.\/)lean-panel$/ }, () => ({
             path: 'lean-panel-stub',
             namespace: 'stub',
           }));

@@ -1,9 +1,9 @@
 /**
  * 自然数与多游戏单关薄壳：组合 InteractiveProofShell、nng-level-template 与 nng-typewriter-controller。
  */
-import { setSourcePreference } from '../asset-source';
-import { getArcadeNickname } from '../challenge-fx';
-import { countGoalTargets } from '../challenge-goal';
+import { setSourcePreference } from '../runtime/asset-source';
+import { getArcadeNickname } from '../challenges/challenge-fx';
+import { countGoalTargets } from '../challenges/challenge-goal';
 import {
   bindProofShortcuts,
   bindSfxToggle,
@@ -13,16 +13,16 @@ import {
   type InteractiveProofShell,
 } from '../components/interactive-proof-shell';
 import type { LeanPanelProgress } from '../components/lean-panel';
-import { draftKeyFor } from '../draft';
-import { unlockedAchievementTitles, unlockedGameAchievements } from '../game-achievements';
-import { buildGamePreludeForLevel, gameLevelBySlug, gameWorldById } from '../game-registry';
+import { draftKeyFor } from '../site/draft';
+import { unlockedAchievementTitles, unlockedGameAchievements } from '../games/game-achievements';
+import { buildGamePreludeForLevel, gameLevelBySlug, gameWorldById } from '../games/game-registry';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
-import type { LspDiagnostic } from '../lean-session';
-import { gamePath } from '../nng-levels';
-import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
-import { safeApplyEditorSnippet } from '../nng-typewriter';
-import { validateNngProof } from '../nng-validator';
+import type { LspDiagnostic } from '../runtime/lean-session';
+import { gamePath } from '../games/nng-levels';
+import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../games/nng-progress';
+import { safeApplyEditorSnippet } from '../games/nng-typewriter';
+import { validateNngProof } from '../games/nng-validator';
 import { escapeHtml } from './html';
 import { renderUnlockLines } from './nng-level-markup';
 import {

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChallengeProgressStore, type ChallengeProgressBackend } from '../challenge-progress';
+import {
+  ChallengeProgressStore,
+  type ChallengeProgressBackend,
+} from '../challenges/challenge-progress';
 import { zh } from '../i18n/zh';
 import {
   bindProgressBackup,

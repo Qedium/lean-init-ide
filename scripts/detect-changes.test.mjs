@@ -57,12 +57,12 @@ describe('CI 变更分类', () => {
   });
 
   it('改动 NNG / 扩展游戏关卡、单测或真 Lean 校验脚本时触发 nng 门禁', () => {
-    expect(flags(['src/nng-levels-addition.ts']).nng).toBe(true);
-    expect(flags(['src/nng-levels.test.ts']).nng).toBe(true);
+    expect(flags(['src/games/nng-levels-addition.ts']).nng).toBe(true);
+    expect(flags(['src/games/nng-levels.test.ts']).nng).toBe(true);
     expect(flags(['scripts/verify-nng-lean.mjs']).nng).toBe(true);
-    expect(flags(['src/games-set-theory.ts']).nng).toBe(true);
-    expect(flags(['src/games-logic.ts']).nng).toBe(true);
-    expect(flags(['src/game-registry.ts']).nng).toBe(true);
+    expect(flags(['src/games/games-set-theory.ts']).nng).toBe(true);
+    expect(flags(['src/games/games-logic.ts']).nng).toBe(true);
+    expect(flags(['src/games/game-registry.ts']).nng).toBe(true);
     const gamesGate = flags(['scripts/verify-games-lean.mjs']);
     expect(gamesGate.nng).toBe(true);
     expect(gamesGate.deployable).toBe(false);
@@ -97,7 +97,7 @@ describe('CI 变更分类', () => {
   });
 
   it('测试文件改动只跑静态检查与单测，不触发部署', () => {
-    const result = flags(['src/cdn-range.test.ts']);
+    const result = flags(['src/sw/cdn-range.test.ts']);
     expect(result.static).toBe(true);
     expect(result.test).toBe(true);
     expect(result.build).toBe(false);
@@ -138,7 +138,7 @@ describe('CI 变更分类', () => {
   });
 
   it('挑战内容改动同样走增量 E2E 与 UI E2E', () => {
-    const result = flags(['src/challenges.ts']);
+    const result = flags(['src/challenges/challenges.ts']);
     expect(result.content).toBe(true);
     expect(result.challenges).toBe(true);
     expect(result.ui).toBe(true);
@@ -149,10 +149,10 @@ describe('CI 变更分类', () => {
 
   it('运行时 / 资产 / LSP 改动才触发全量 E2E、UI E2E 与冒烟', () => {
     for (const path of [
-      'src/sw.ts',
-      'src/lsp-completion.ts',
-      'src/asset-sources.mjs',
-      'src/runtime-extensions.ts',
+      'src/sw/sw.ts',
+      'src/lean/lsp-completion.ts',
+      'src/runtime/asset-sources.mjs',
+      'src/runtime/runtime-extensions.ts',
       'config/lean4-runtime.json',
       'functions/cdn/[[path]].ts',
       'public/_headers',
@@ -222,7 +222,7 @@ describe('CI 变更分类', () => {
   });
 
   it('文档混入代码时不再算纯文档', () => {
-    expect(flags(['docs/CI.md', 'src/sw.ts']).docsOnly).toBe(false);
+    expect(flags(['docs/CI.md', 'src/sw/sw.ts']).docsOnly).toBe(false);
   });
 
   it('空改动按全量处理，宁可多跑不漏跑', () => {

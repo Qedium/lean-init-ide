@@ -38,7 +38,7 @@ pnpm 首次安装需要下载原生二进制，Windows 杀软可能误报，必�
 ```bash
 pnpm run patch:lsp          # 读取 package.json 里的版本
 pnpm install --no-frozen-lockfile
-pnpm exec vitest run src/lsp-patches.test.ts
+pnpm exec vitest run src/runtime/lsp-patches.test.ts
 ```
 
 `patch:lsp` 会从 npm registry 下载对应版本、校验 tarball 完整性、应用补丁并更新
@@ -84,8 +84,8 @@ CI 按改动类型自动分档（纯文档、纯工作流、仅单测、增量�
 
 ### 游戏关卡真 Lean 校验
 
-集合论与逻辑游戏的数据模块位于 [`src/games-set-theory.ts`](../src/games-set-theory.ts) 与
-[`src/games-logic.ts`](../src/games-logic.ts)。除常规单测外，用真实 Lean 4.36.0 逐关验证：
+集合论与逻辑游戏的数据模块位于 [`src/games/games-set-theory.ts`](../src/games/games-set-theory.ts) 与
+[`src/games/games-logic.ts`](../src/games/games-logic.ts)。除常规单测外，用真实 Lean 4.36.0 逐关验证：
 
 ```bash
 LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.mjs

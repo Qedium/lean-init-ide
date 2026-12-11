@@ -1,9 +1,9 @@
 import { buttonClass, ghostButtonLgClass } from '../components/ui';
-import { REPO_URL } from '../feedback';
+import { REPO_URL } from '../site/feedback';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { LESSON_CATALOG, lessonMessagesFor } from '../i18n/lessons';
-import { firstUncompletedLesson } from '../progress';
-import { FIRST_LESSON_SLUG } from '../router';
+import { firstUncompletedLesson } from '../site/progress';
+import { FIRST_LESSON_SLUG } from '../site/router';
 import { escapeHtml } from './html';
 
 const computeHomeState = (

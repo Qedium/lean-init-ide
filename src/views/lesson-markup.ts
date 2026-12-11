@@ -1,6 +1,6 @@
 import type { LeanPanel, LspDiagnostic } from '../components/lean-panel';
 import { buttonClass, ghostButtonClass } from '../components/ui';
-import { issueUrl } from '../feedback';
+import { issueUrl } from '../site/feedback';
 import type { Locale } from '../i18n/core';
 import {
   lessonMessagesFor,

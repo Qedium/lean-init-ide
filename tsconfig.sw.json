@@ -10,5 +10,5 @@
     "types": [],
     "noEmit": true
   },
-  "include": ["src/sw.ts"]
+  "include": ["src/sw/sw.ts"]
 }

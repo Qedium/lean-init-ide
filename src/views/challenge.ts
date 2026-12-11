@@ -1,10 +1,10 @@
 /**
  * 挑战区薄壳：复用 InteractiveProofShell、challenge-markup 与 challenge-result-controller。
  */
-import { applyChallengeTactic } from '../challenge-action';
-import { countGoalTargets } from '../challenge-goal';
-import { ChallengeProgressStore } from '../challenge-progress';
-import { challengeBySlug, challengePath, CHALLENGES } from '../challenges';
+import { applyChallengeTactic } from '../challenges/challenge-action';
+import { countGoalTargets } from '../challenges/challenge-goal';
+import { ChallengeProgressStore } from '../challenges/challenge-progress';
+import { challengeBySlug, challengePath, CHALLENGES } from '../challenges/challenges';
 import {
   bindClipboardButton,
   bindSfxToggle,
@@ -15,7 +15,7 @@ import { renderLeanMarkup } from '../components/lean-markup';
 import { ghostButtonClass } from '../components/ui';
 import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
-import { formatElapsedMs } from '../proof-tower';
+import { formatElapsedMs } from '../challenges/proof-tower';
 import {
   ACTIVE_VERDICT_CLASS,
   challengeDraftKey,

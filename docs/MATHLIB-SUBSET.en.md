@@ -18,7 +18,7 @@
 ## On-demand loader and multi-layer memory guard
 
 - **Direct opt-in and Quick-Fix**: in default `wasm32` mode, the Libraries menu exposes a **Mathlib (wasm64 · On-demand)** entry, and missing-module diagnostics for `import Mathlib.*` offer a one-click Quick-Fix that switches to experimental `wasm64` and enables `mathlib-full`.
-- **Import-closure chunk loading (schema = 1)**: `src/mathlib-on-demand.ts` implements the upstream `Qedium/lean4-wasm` `mathlib-loader.mjs` protocol (`schema = 1`). The runtime resolves only the transitive closure of top-level user `import`s, fetches and caches only the overlapping chunks in OPFS (via `/cdn/` or ModelScope mirror), and builds a filtered `PackIndex` for zero-byte lazy MEMFS mounting.
+- **Import-closure chunk loading (schema = 1)**: `src/runtime/mathlib-on-demand.ts` implements the upstream `Qedium/lean4-wasm` `mathlib-loader.mjs` protocol (`schema = 1`). The runtime resolves only the transitive closure of top-level user `import`s, fetches and caches only the overlapping chunks in OPFS (via `/cdn/` or ModelScope mirror), and builds a filtered `PackIndex` for zero-byte lazy MEMFS mounting.
 - **Four-layer OOM protection**:
   - **Umbrella import blocking**: immediately blocks `import Mathlib` and `import Mathlib.Tactic` with actionable guidance toward targeted module imports;
   - **Pre-load device-tier & storage budgets**: computes exact closure module count and uncompressed bytes from the 255 KiB dependency index before downloading/decompressing, enforcing mobile (`low`, ≤ 300 MiB / 1,200 modules) and desktop (`standard`, ≤ 1,200 MiB / 3,500 modules) caps plus `navigator.storage.estimate()` headroom (150 MiB reserve) and naming the heaviest import;

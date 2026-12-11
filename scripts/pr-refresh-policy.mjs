@@ -96,7 +96,7 @@ export const classifyPrForRefresh = (prFiles) => {
   const scopes = new Set(['all']);
   if (c.docsOnly || c.workflowsOnly || cleanFiles.some(isDocRelatedFile)) scopes.add('docs');
   if (c.static) scopes.add('code');
-  if (cleanFiles.some((f) => f.startsWith('src/i18n/') || f === 'src/challenges.ts')) {
+  if (cleanFiles.some((f) => f.startsWith('src/i18n/') || f === 'src/challenges/challenges.ts')) {
     scopes.add('curriculum');
   }
   if (c.ui) scopes.add('e2eUi');

@@ -1,9 +1,9 @@
 import type { CoreMessages, Locale } from '../i18n/core';
 import { LESSON_CATALOG } from '../i18n/lessons';
 import runtimeManifest from '../../config/lean4-runtime.json';
-import { REPO_URL } from '../feedback';
-import { QUICK_SYMBOLS } from '../lean-abbreviations';
-import { runtimeExtensions } from '../runtime-extensions';
+import { REPO_URL } from '../site/feedback';
+import { QUICK_SYMBOLS } from '../lean/lean-abbreviations';
+import { runtimeExtensions } from '../runtime/runtime-extensions';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from './ui';
 
 const runtimeLabel = `${runtimeManifest.runtime.replace(/ Init$/, '')} · WebAssembly · Init + Std + Batteries + Mathlib 4`;

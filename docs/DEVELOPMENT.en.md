@@ -44,7 +44,7 @@ install. Regenerate them after an upgrade:
 ```bash
 pnpm run patch:lsp          # reads the version from package.json
 pnpm install --no-frozen-lockfile
-pnpm exec vitest run src/lsp-patches.test.ts
+pnpm exec vitest run src/runtime/lsp-patches.test.ts
 ```
 
 `patch:lsp` downloads the matching version from the npm registry, verifies the tarball integrity, applies
@@ -102,8 +102,8 @@ UI-only, full runtime, etc.) and documents the required checks in [CI](CI.en.md)
 ### Game level Lean verification
 
 The Set Theory and Logic game data modules live in
-[`src/games-set-theory.ts`](../src/games-set-theory.ts) and
-[`src/games-logic.ts`](../src/games-logic.ts). In addition to the regular unit tests, verify every
+[`src/games/games-set-theory.ts`](../src/games/games-set-theory.ts) and
+[`src/games/games-logic.ts`](../src/games/games-logic.ts). In addition to the regular unit tests, verify every
 level with the real Lean 4.36.0 kernel:
 
 ```bash

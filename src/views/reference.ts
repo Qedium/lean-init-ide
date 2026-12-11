@@ -1,7 +1,7 @@
 import { buttonClass, ghostButtonClass } from '../components/ui';
-import { REPO_URL } from '../feedback';
+import { REPO_URL } from '../site/feedback';
 import { coreMessagesFor, type Locale } from '../i18n/core';
-import { FIRST_LESSON_SLUG } from '../router';
+import { FIRST_LESSON_SLUG } from '../site/router';
 import { escapeHtml } from './html';
 
 const chip = (value: string): string =>

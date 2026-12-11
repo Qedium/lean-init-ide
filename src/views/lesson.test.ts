@@ -6,7 +6,12 @@ vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 
 import type { LspDiagnostic } from '../components/lean-panel';
 import { lessonsFor, messagesFor } from '../i18n';
-import { markLessonCompleted, markLessonVisited, readCompleted, readProgress } from '../progress';
+import {
+  markLessonCompleted,
+  markLessonVisited,
+  readCompleted,
+  readProgress,
+} from '../site/progress';
 import {
   bindLesson,
   dropSpuriousRedeclarations,

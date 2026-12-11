@@ -4,22 +4,26 @@
  * 以及 wasm32/wasm64 统一运行时接入与 L1/L2/L3 渐进内存保护。
  */
 import type { MessageConnection } from 'vscode-jsonrpc/browser';
-import { resolveRuntimeMemoryProfile, type LeanRuntimeArch, type MemoryTier } from '../../device';
+import {
+  resolveRuntimeMemoryProfile,
+  type LeanRuntimeArch,
+  type MemoryTier,
+} from '../../site/device';
 import type { CoreMessages } from '../../i18n/core';
-import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../lean-memory-guard';
+import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../runtime/lean-memory-guard';
 import {
   normalizePrefix,
   prependHiddenPrefix,
   shiftDiagnosticsFromPrefix,
-} from '../../lean-prefix';
-import { supportsLeanRuntime } from '../../lean-recovery';
-import { createLeanRuntime, type LeanRuntimeHandle } from '../../lean-runtime-adapter';
+} from '../../lean/lean-prefix';
+import { supportsLeanRuntime } from '../../runtime/lean-recovery';
+import { createLeanRuntime, type LeanRuntimeHandle } from '../../runtime/lean-runtime-adapter';
 import {
   extractImportLines,
   LeanSession,
   type LeanSessionServer,
   type LspDiagnostic,
-} from '../../lean-session';
+} from '../../runtime/lean-session';
 import {
   isMathlibExtensionId,
   isMathlibImport,
@@ -27,15 +31,15 @@ import {
   MathlibBudgetExceededError,
   parseLeanImports,
   type MathlibBudgetDecision,
-} from '../../mathlib-on-demand';
-import { clearRuntimeCache } from '../../runtime-cache';
+} from '../../runtime/mathlib-on-demand';
+import { clearRuntimeCache } from '../../runtime/runtime-cache';
 import {
   extensionById,
   type ExtensionPacks,
   type RuntimeExtensionId,
-} from '../../runtime-extensions';
-import { reportError, track } from '../../telemetry';
-import { formatWorkerError } from '../../wasm64-error';
+} from '../../runtime/runtime-extensions';
+import { reportError, track } from '../../site/telemetry';
+import { formatWorkerError } from '../../runtime/wasm64-error';
 import type { CrashRecoveryController } from './crash-recovery';
 import type { DiagnosticsView } from './diagnostics-view';
 import type { SwBridge } from './sw-bridge';

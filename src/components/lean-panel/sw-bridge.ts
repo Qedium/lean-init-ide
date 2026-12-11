@@ -2,9 +2,9 @@
  * Service Worker 资产下载桥接器：
  * 注册 /sw.js，按当前架构过滤分片进度与回退消息，并上报首字节/完成埋点。
  */
-import type { LeanRuntimeArch } from '../../device';
+import type { LeanRuntimeArch } from '../../site/device';
 import type { CoreMessages } from '../../i18n/core';
-import { track } from '../../telemetry';
+import { track } from '../../site/telemetry';
 
 export type SwProgressKind = 'idle' | 'loading' | 'ready' | 'error';
 

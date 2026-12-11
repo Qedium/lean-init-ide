@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOWER_FLOORS, TowerProgressStore } from '../proof-tower';
+import { TOWER_FLOORS, TowerProgressStore } from '../challenges/proof-tower';
 import { messagesFor } from '../i18n';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));

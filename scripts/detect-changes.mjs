@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 /** 课程内容源：E2E 只访问 /zh/learn/*，所以英文课程不触发浏览器 E2E。 */
 export const LESSON_SOURCE = 'src/i18n/lessons-zh.ts';
 /** 挑战内容源：E2E 只访问 /zh/challenges/*。 */
-export const CHALLENGE_SOURCE = 'src/challenges.ts';
+export const CHALLENGE_SOURCE = 'src/challenges/challenges.ts';
 /** 课程 E2E 的硬编码清单；新增/删除课程时必须同步，否则全量跑也测不到新条目。 */
 export const E2E_SCRIPT = 'scripts/e2e-lessons.mjs';
 
@@ -41,21 +41,21 @@ const RUNTIME_EXACT = new Set([
   'index.html',
   'vite.config.ts',
   'wrangler.toml',
-  'src/sw.ts',
-  'src/sw-assemble.ts',
-  'src/asset-sources.mjs',
-  'src/asset-source.ts',
-  'src/cdn-range.ts',
-  'src/device.ts',
-  'src/runtime-extensions.ts',
-  'src/lean-session.ts',
-  'src/lean-recovery.ts',
-  'src/lean-memory-guard.ts',
-  'src/lean-wasm64-available.ts',
-  'src/lean-wasm64-frames.ts',
-  'src/lean-wasm64-runtime.ts',
-  'src/lean-wasm64-server.ts',
-  'src/lean-wasm64-supervisor.ts',
+  'src/sw/sw.ts',
+  'src/sw/sw-assemble.ts',
+  'src/runtime/asset-sources.mjs',
+  'src/runtime/asset-source.ts',
+  'src/sw/cdn-range.ts',
+  'src/site/device.ts',
+  'src/runtime/runtime-extensions.ts',
+  'src/runtime/lean-session.ts',
+  'src/runtime/lean-recovery.ts',
+  'src/runtime/lean-memory-guard.ts',
+  'src/runtime/lean-wasm64-available.ts',
+  'src/runtime/lean-wasm64-frames.ts',
+  'src/runtime/lean-wasm64-runtime.ts',
+  'src/runtime/lean-wasm64-server.ts',
+  'src/runtime/lean-wasm64-supervisor.ts',
   'scripts/e2e-lean.mjs',
   'scripts/e2e-lessons.mjs',
   'scripts/local-gateway.mjs',
@@ -95,28 +95,28 @@ const isRuntimeFile = (file) =>
   file.startsWith('scripts/e2e/') ||
   file.startsWith('scripts/patch-lsp/') ||
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
-  /^src\/lsp-/.test(file);
+  /^src\/lean\/lsp-/.test(file);
 
 /** 需要启动真实 102MB Lean WASM 冒烟的非 runtime 应用文件（排除纯视图/样式/i18n）。 */
 const SMOKE_EXACT = new Set([
   'src/main.ts',
-  'src/monaco-contrib.ts',
-  'src/telemetry.ts',
+  'src/lean/monaco-contrib.ts',
+  'src/site/telemetry.ts',
   'src/components/lean-panel.ts',
   'src/components/lean-markup.ts',
   'src/views/playground.ts',
-  'src/exercise.ts',
-  'src/draft.ts',
-  'src/progress.ts',
-  'src/settings.ts',
-  'src/runtime-cache.ts',
+  'src/lean/exercise.ts',
+  'src/site/draft.ts',
+  'src/site/progress.ts',
+  'src/site/settings.ts',
+  'src/runtime/runtime-cache.ts',
 ]);
 
 const isSmokeFile = (file) =>
   SMOKE_EXACT.has(file) ||
   DEPS_FILES.has(file) ||
-  file.startsWith('src/lean-') ||
-  file.startsWith('src/wasm64-');
+  file.startsWith('src/lean/') ||
+  file.startsWith('src/runtime/');
 
 /** 课程 / 挑战的加载或目录结构变化时，无法可靠缩小范围，按全量处理。 */
 const LESSON_INFRA = new Set(['src/i18n/lesson-catalog.ts', 'src/i18n/index.ts']);
@@ -124,7 +124,7 @@ const LESSON_INFRA = new Set(['src/i18n/lesson-catalog.ts', 'src/i18n/index.ts']
 const LESSON_VIEW_FILES = new Set(['src/views/lesson.ts', 'src/components/lean-panel.ts']);
 const CHALLENGE_VIEW_FILES = new Set([
   'src/views/challenge.ts',
-  'src/challenge-goal.ts',
+  'src/challenges/challenge-goal.ts',
   'src/components/lean-panel.ts',
 ]);
 
@@ -197,9 +197,7 @@ export const classifyFiles = (paths) => {
 
   for (const file of files) {
     if (
-      file.startsWith('src/nng-') ||
-      file.startsWith('src/games-') ||
-      file === 'src/game-registry.ts' ||
+      file.startsWith('src/games/') ||
       file === 'scripts/verify-nng-lean.mjs' ||
       file === 'scripts/verify-games-lean.mjs'
     ) {

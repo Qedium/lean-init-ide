@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetSources, rangedAssets } from '../src/asset-sources.mjs';
+import { assetSources, rangedAssets } from '../src/runtime/asset-sources.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(resolve(root, 'config/lean4-runtime.json'), 'utf8'));

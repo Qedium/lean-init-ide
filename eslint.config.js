@@ -23,7 +23,7 @@ export default tseslint.config(
   },
   {
     files: ['src/**/*.ts', 'functions/**/*.ts'],
-    ignores: ['**/*.test.ts', 'src/i18n/**', 'src/challenges.ts'],
+    ignores: ['**/*.test.ts', 'src/i18n/**', 'src/challenges/challenges.ts'],
     rules: {
       // 仅设防失控硬底线，不发 warn 噪声；高内聚领域模块允许附中文原因的局部豁免：
       // /* eslint-disable max-lines -- <原因> */
@@ -54,7 +54,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.serviceworker },
   },
   {
-    files: ['src/sw.ts'],
+    files: ['src/sw/sw.ts'],
     languageOptions: { globals: globals.serviceworker },
   },
 );

@@ -6,9 +6,9 @@ import {
   importChallengeProgressJson,
   type ChallengeProgressStore,
   type ChallengeRecord,
-} from '../challenge-progress';
+} from '../challenges/challenge-progress';
 import { toolbarButtonClass } from '../components/ui';
-import type { ProofBadge } from '../exercise';
+import type { ProofBadge } from '../lean/exercise';
 import type { ChallengesMessages } from '../i18n/challenges';
 import { escapeHtml } from './html';
 

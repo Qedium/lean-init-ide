@@ -5,20 +5,20 @@
 // editor.api 只带编辑器内核，不注册 80 多种内置语言，主包和内存都小得多。
 import * as monaco from 'monaco-editor/editor/editor.api';
 // 补全、悬停、查找等交互能力需要单独引入。
-import '../../monaco-contrib';
-import editorWorker from '../../../node_modules/monaco-editor/esm/vs/editor/editor.worker.js?worker';
-import { MAX_SHARE_CODE_BYTES, buildShareUrl } from '../../code-share';
-import { clearDraft, hashStarter, readDraft, saveDraft } from '../../draft';
-import { declarationNames } from '../../exercise';
+import '../../lean/monaco-contrib';
+import editorWorker from '../../../node_modules/.pnpm/monaco-editor@0.58.0/node_modules/monaco-editor/esm/vs/editor/editor.worker.js?worker';
+import { MAX_SHARE_CODE_BYTES, buildShareUrl } from '../../site/code-share';
+import { clearDraft, hashStarter, readDraft, saveDraft } from '../../site/draft';
+import { declarationNames } from '../../lean/exercise';
 import type { CoreMessages } from '../../i18n/core';
 import {
   abbreviationSuggestions,
   findAbbreviationQuery,
   matchAbbreviation,
-} from '../../lean-abbreviations';
-import { LEAN_LANGUAGE_ID, registerLean } from '../../lean-language';
-import type { LspDiagnostic } from '../../lean-session';
-import { getResolvedTheme, onResolvedThemeChange } from '../../theme';
+} from '../../lean/lean-abbreviations';
+import { LEAN_LANGUAGE_ID, registerLean } from '../../lean/lean-language';
+import type { LspDiagnostic } from '../../runtime/lean-session';
+import { getResolvedTheme, onResolvedThemeChange } from '../../site/theme';
 
 (self as unknown as { MonacoEnvironment: { getWorker: () => Worker } }).MonacoEnvironment = {
   getWorker: () => new editorWorker(),

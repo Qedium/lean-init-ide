@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { challengeBySlug } from '../challenges';
-import { encodeSharedCode } from '../code-share';
+import { challengeBySlug } from '../challenges/challenges';
+import { encodeSharedCode } from '../site/code-share';
 import { messagesFor } from '../i18n';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));

@@ -1,0 +1,493 @@
+import runtimeManifest from '../../config/lean4-runtime.json';
+import wasm64RuntimeManifest from '../../config/lean4-wasm64-runtime.json';
+import {
+  createZstdDecoder,
+  decodeCompressedAsset,
+  sha256Hex,
+  type ZstdDecoder,
+} from './asset-loader-core';
+import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
+import { readSourcePreference, type AssetSourcePreference } from './asset-source';
+import { assetSources, resolveSourceGroup } from './asset-sources.mjs';
+import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
+import { downloadRanges, downloadStream } from '../sw/sw-download';
+
+/**
+ * 扩展库（Std / Batteries / Mathlib）的按需下载与 OPFS 持久化：
+ *
+ * 扩展包与 Init 使用同一种索引格式：<name>.index.json + 若干 zstd chunk。
+ * - `.index.json`（< 1 MiB）保留在 SharedArrayBuffer 中传递给 Worker；
+ * - `.pack` 分片优先解压并校验后落盘 OPFS（`lean-packs-v1/ext-<arch>`），返回 `OpfsPackRef`，
+ *   立刻释放压缩包与解压后的数百 MB 缓冲；仅当 OPFS 不可用或写入失败时才退回 SharedArrayBuffer。
+ */
+
+type ExtensionAsset = {
+  name: string;
+  key: string;
+  bytes: number;
+  sha256: string;
+  contentType: string;
+  encoding?: string;
+  uncompressedBytes?: number;
+  uncompressedSha256?: string;
+};
+
+export type RuntimeArch = 'wasm32' | 'wasm64';
+
+export type RuntimeExtensionId =
+  'std' | 'batteries' | 'mathlib' | 'mathlib-core-tactics' | 'mathlib-full';
+
+export type RuntimeExtension = {
+  id: RuntimeExtensionId;
+  label: string;
+  mode?: 'eager' | 'on-demand';
+  requires: RuntimeExtensionId[];
+  /** 扩展包只对指定架构有效；wasm32 的 Std 是 32 位 olean，wasm64 不能复用。 */
+  arch: RuntimeArch;
+  depIndexAsset?: ExtensionAsset;
+  assets: ExtensionAsset[];
+};
+
+type PackIndex = {
+  chunks: Array<{
+    path: string;
+    uncompressedBytes?: number;
+    uncompressedSha256?: string;
+  }>;
+};
+
+export type ExtensionPackValue = ArrayBufferLike | OpfsPackRef;
+
+export type ExtensionPacks = Record<string, ExtensionPackValue>;
+
+type Manifest = Parameters<typeof assetSources>[0] & {
+  cacheKey?: string;
+  extensions?: RuntimeExtension[];
+};
+
+const wasm32Manifest = runtimeManifest as unknown as Manifest;
+const wasm64Manifest = wasm64RuntimeManifest as unknown as Manifest;
+
+/**
+ * 两个运行时的可选库合并成一份目录：按钮按架构过滤，同一个 id 在不同架构下
+ * 指向不同的 olean 包（wasm32 flags=0，wasm64 官方 GMP flags=1）。
+ */
+export const runtimeExtensions: RuntimeExtension[] = [
+  ...(wasm32Manifest.extensions ?? []).map((extension) => ({
+    ...extension,
+    arch: 'wasm32' as const,
+  })),
+  ...(wasm64Manifest.extensions ?? []).map((extension) => ({
+    ...extension,
+    arch: 'wasm64' as const,
+  })),
+];
+
+export const runtimeExtensionsFor = (arch: RuntimeArch): RuntimeExtension[] =>
+  runtimeExtensions.filter((extension) => extension.arch === arch);
+
+export const extensionById = (id: RuntimeExtensionId, arch: RuntimeArch = 'wasm32') =>
+  runtimeExtensions.find((extension) => extension.id === id && extension.arch === arch) ??
+  runtimeExtensions.find((extension) => extension.id === id);
+
+const MATHLIB_PRIORITY: readonly RuntimeExtensionId[] = [
+  'mathlib-full',
+  'mathlib-core-tactics',
+  'mathlib',
+];
+
+/** 在指定架构下挑选当前已发布的最佳 Mathlib 扩展（优先全量按需 > 核心策略 > 教学子集）。 */
+export const preferredMathlibExtensionId = (
+  arch: RuntimeArch = 'wasm64',
+): RuntimeExtensionId | undefined =>
+  MATHLIB_PRIORITY.find((id) => extensionById(id, arch)?.arch === arch);
+
+/** 把依赖闭包展开，例如 Batteries 需要先挂 Std、Mathlib 需要先挂 Lean 核心。 */
+export const resolveExtensionIds = (
+  ids: Iterable<RuntimeExtensionId>,
+  arch: RuntimeArch = 'wasm32',
+): RuntimeExtensionId[] => {
+  const resolved = new Set<RuntimeExtensionId>();
+  const visit = (id: RuntimeExtensionId) => {
+    if (resolved.has(id)) return;
+    const extension = extensionById(id, arch);
+    if (!extension || extension.arch !== arch) return;
+    resolved.add(id);
+    for (const dependency of extension.requires) visit(dependency);
+  };
+  for (const id of ids) visit(id);
+  return [...resolved];
+};
+
+const toSharedBuffer = (bytes: Uint8Array): SharedArrayBuffer => {
+  const shared = new Uint8Array(new SharedArrayBuffer(bytes.byteLength));
+  shared.set(bytes);
+  return shared.buffer;
+};
+
+/** 小并发执行器：先启动 limit 个 worker，任一失败后等待其余任务收尾再抛出首个错误。 */
+const runWithConcurrency = async <T>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<void>,
+): Promise<void> => {
+  if (items.length === 0) return;
+  let next = 0;
+  let failure: unknown;
+  const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+    for (;;) {
+      if (failure !== undefined) return;
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      try {
+        await task(items[index]!);
+      } catch (error) {
+        failure = error;
+        return;
+      }
+    }
+  });
+  await Promise.all(workers);
+  if (failure !== undefined) throw failure;
+};
+
+/** 转移给 Worker 前确保拿到独立 ArrayBuffer；zstd 下载结果通常是整块缓冲。 */
+const transferableBuffer = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? (bytes.buffer as ArrayBuffer)
+    : (bytes.slice().buffer as ArrayBuffer);
+
+const RANGE_THRESHOLD_BYTES = 2 * 1024 * 1024;
+const EXTENSION_CHUNK_BYTES = 2 * 1024 * 1024;
+
+const mergeParts = (parts: readonly ArrayBuffer[], expectedBytes: number): Uint8Array => {
+  if (parts.length === 1 && parts[0]!.byteLength === expectedBytes) {
+    return new Uint8Array(parts[0]!);
+  }
+  const combined = new Uint8Array(expectedBytes);
+  let offset = 0;
+  for (const part of parts) {
+    if (offset + part.byteLength > expectedBytes) {
+      throw new Error(`chunk overflow: ${offset + part.byteLength} > ${expectedBytes}`);
+    }
+    combined.set(new Uint8Array(part), offset);
+    offset += part.byteLength;
+  }
+  if (offset !== expectedBytes) {
+    throw new Error(`${offset} bytes`);
+  }
+  return combined;
+};
+
+const withContentHash = (url: string, sha256: string): string => {
+  const hash = sha256.slice(0, 12);
+  if (!hash) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}h=${hash}`;
+};
+
+/**
+ * 扩展包与 Init 共用同一套选源策略：UTC+8 目标圈（中国大陆 + 港澳台 + 新马）优先魔搭镜像，
+ * `?source=mirror|cdn` 显式选择时尊重设置。浏览器端不提供 GitHub 源，
+ * 历史残留的 `github` 偏好按自动策略处理，避免丢掉镜像回退。
+ */
+export const extensionMirrorFirst = (
+  mode: AssetSourcePreference,
+  _acceptLanguage: string | null,
+  timeZone: string | null,
+): boolean => resolveSourceGroup(mode === 'github' ? null : mode, null, timeZone) === 'domestic';
+
+/** Node（单测 / 构建）没有 window，保持 primary-first，避免测试结果受宿主时区影响。 */
+const readExtensionMirrorFirst = async (): Promise<boolean> => {
+  if (typeof window === 'undefined') return false;
+  let timeZone: string | null = null;
+  try {
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
+  } catch {
+    // 隐私模式或裁剪的 Intl 实现没有时区：按海外处理，默认 R2。
+  }
+  return extensionMirrorFirst(await readSourcePreference(), null, timeZone);
+};
+
+const fetchAsset = async (
+  asset: ExtensionAsset,
+  manifest: Manifest,
+  mirrorFirst: boolean,
+  onChunkProgress?: (loaded: number) => void,
+  fetchImpl?: typeof fetch,
+): Promise<Uint8Array> => {
+  // 扩展包只发布在 R2/魔搭：用 zstd 标记跳过 GitHub Release 回退。
+  const resolved = assetSources(
+    manifest,
+    { ...asset, encoding: 'zstd' },
+    undefined,
+    mirrorFirst ? { mirrorFirst: true } : { includeMirror: true },
+  ).filter((source) => source.url.startsWith('/') || /^https?:/i.test(source.url));
+  const sources = resolved.map((source) =>
+    source.url.startsWith(`/cdn/${asset.key}`)
+      ? { ...source, url: withContentHash(source.url, asset.sha256) }
+      : source,
+  );
+  let primaryError: unknown;
+  let lastError: unknown;
+  for (const source of sources) {
+    const controller = new AbortController();
+    const isSameOrigin = source.url.startsWith('/');
+    try {
+      const parts =
+        isSameOrigin && asset.bytes > RANGE_THRESHOLD_BYTES
+          ? await downloadRanges({
+              url: source.url,
+              total: asset.bytes,
+              chunkBytes: EXTENSION_CHUNK_BYTES,
+              parallel: 3,
+              timeoutMs: 45_000,
+              retries: 3,
+              minSplitBytes: 512 * 1024,
+              maxSplitDepth: 2,
+              signal: controller.signal,
+              onProgress: (progress) => onChunkProgress?.(progress.loaded),
+              ...(fetchImpl ? { fetchImpl } : {}),
+            })
+          : await downloadStream({
+              url: source.url,
+              total: asset.bytes,
+              timeoutMs: isSameOrigin ? 30_000 : 20_000,
+              retries: isSameOrigin ? 3 : 1,
+              signal: controller.signal,
+              onProgress: (progress) => onChunkProgress?.(progress.loaded),
+              ...(fetchImpl ? { fetchImpl } : {}),
+            });
+      const bytes = mergeParts(parts, asset.bytes);
+      if ((await sha256Hex(bytes as BufferSource)) !== asset.sha256) {
+        throw new Error('sha256 mismatch');
+      }
+      return bytes;
+    } catch (error) {
+      if (isSameOrigin && primaryError === undefined) primaryError = error;
+      lastError = error;
+    }
+  }
+  const detail = primaryError ?? lastError;
+  throw new Error(`${asset.name} 下载失败：${detail instanceof Error ? detail.message : detail}`);
+};
+
+export type LoadExtensionOptions = {
+  readonly opfsStorage?: OpfsStorageLike;
+  readonly fetchImpl?: typeof fetch;
+  readonly createDecoder?: () => Promise<ZstdDecoder>;
+  /** 测试注入；缺省在浏览器里创建 2 个 Asset Loader Worker。 */
+  readonly createAssetLoaderPool?: () => AssetLoaderPool;
+  /**
+   * 是否在主线程保留 SAB 回退。wasm32 的 Worker 直接消费这些 pack，必须保留；
+   * wasm64 由运行时在 Worker 内自行从 OPFS 或内存加载，传 `false`：
+   * 预加载只负责预热 OPFS，配额不足/无痕模式下直接停止预加载，不抛错也不白占内存。
+   */
+  readonly retainInMemory?: boolean;
+};
+
+/**
+ * 下载指定的扩展（调用方先用 resolveExtensionIds 展开依赖）。
+ * 优先复用/落盘 OPFS（仅传递轻量级引用，不常驻 SharedArrayBuffer）；
+ * OPFS 不可用时回退到 SharedArrayBuffer，调用方释放时丢弃返回值即可回收。
+ * onProgress 收到 0..1 的累计进度（按压缩字节计）。
+ */
+export const loadExtensionPacks = async (
+  ids: Iterable<RuntimeExtensionId>,
+  onProgress?: (ratio: number, label: string) => void,
+  arch: RuntimeArch = 'wasm32',
+  options?: LoadExtensionOptions,
+): Promise<ExtensionPacks> => {
+  const manifest = arch === 'wasm64' ? wasm64Manifest : wasm32Manifest;
+  const selected = [...ids]
+    .map((id) => extensionById(id, arch))
+    .filter(
+      (extension): extension is RuntimeExtension =>
+        extension !== undefined && extension.arch === arch,
+    );
+  const total = selected.reduce((sum, extension) => {
+    if (extension.mode === 'on-demand') {
+      const indexAsset = extension.assets.find((asset) => asset.name.endsWith('.index.json'));
+      return sum + (indexAsset?.bytes ?? 0) + (extension.depIndexAsset?.bytes ?? 0);
+    }
+    return sum + extension.assets.reduce((bytes, asset) => bytes + asset.bytes, 0);
+  }, 0);
+
+  const opfsNamespace =
+    arch === 'wasm64'
+      ? `wasm64-${(wasm64Manifest as unknown as { cacheKey: string }).cacheKey}`
+      : `ext-${arch}`;
+  const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
+  const retainInMemory = options?.retainInMemory !== false;
+  // wasm64 无 OPFS 时无需预加载：运行时会在 Worker 内走纯内存挂载。
+  if (!opfsStore && !retainInMemory) return {};
+  // 与 Init 的 Service Worker 选源保持一致：国内客户端优先魔搭，避免先撞不可达的 R2。
+  const mirrorFirst = await readExtensionMirrorFirst();
+  const packs: ExtensionPacks = {};
+  let loaded = 0;
+  const state: { decoder?: ZstdDecoder } = {};
+  // 浏览器默认把解压/SHA-256/OPFS 写入下沉到 Worker；注入 createDecoder 或 Node 环境走主线程。
+  let workerPool: AssetLoaderPool | null = null;
+  if (!options?.createDecoder && (options?.createAssetLoaderPool || typeof Worker === 'function')) {
+    try {
+      workerPool = (options?.createAssetLoaderPool ?? createAssetLoaderPool)();
+    } catch {
+      workerPool = null;
+    }
+  }
+  const chunkParallel = workerPool ? 2 : 1;
+  let reportedRatio = 0;
+  const inFlightBytes = new Map<string, number>();
+  // 并发下载时多条进度流会交替上报，这里保证进度只前进不后退；
+  // 下载权重占分片的 85%，剩余 15% 在 Worker 解压与 OPFS 落盘完成后结算，避免 100% 后干等。
+  const emitProgress = (ratio: number, label: string) => {
+    const next = Math.min(1, Math.max(0, ratio));
+    if (next < reportedRatio) return;
+    reportedRatio = next;
+    onProgress?.(next, label);
+  };
+  const currentInFlight = (): number => {
+    let sum = 0;
+    for (const value of inFlightBytes.values()) sum += value;
+    return sum;
+  };
+  const reportChunkProgress = (
+    key: string,
+    label: string,
+    chunkLoaded: number,
+    assetBytes: number,
+  ) => {
+    if (total === 0) return;
+    inFlightBytes.set(key, Math.min(assetBytes, chunkLoaded) * 0.85);
+    emitProgress((loaded + currentInFlight()) / total, label);
+  };
+  try {
+    let degraded = false;
+    for (const extension of selected) {
+      if (degraded) break;
+      emitProgress(total === 0 ? 0 : loaded / total, extension.label);
+      const indexAsset = extension.assets.find((asset) => asset.name.endsWith('.index.json'));
+      if (!indexAsset) throw new Error(`${extension.label} 缺少索引资产`);
+      const index = await (async () => {
+        const indexBytes = await fetchAsset(
+          indexAsset,
+          manifest,
+          mirrorFirst,
+          (chunkLoaded) =>
+            reportChunkProgress(indexAsset.name, extension.label, chunkLoaded, indexAsset.bytes),
+          options?.fetchImpl,
+        );
+        inFlightBytes.delete(indexAsset.name);
+        loaded += indexAsset.bytes;
+        emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+        packs[indexAsset.name] = toSharedBuffer(indexBytes);
+        return JSON.parse(new TextDecoder().decode(indexBytes)) as PackIndex;
+      })();
+
+      // on-demand 扩展（如全量 Mathlib）：勾选时只预热轻量索引，不预下载数百 MB~1.5 GB 分片；
+      // 真实分片将在 wasm64 运行时启动时按用户 import 依赖闭包按需下载并缓存到 OPFS。
+      if (extension.mode === 'on-demand') {
+        if (extension.depIndexAsset) {
+          const depAsset = extension.depIndexAsset;
+          await fetchAsset(
+            depAsset,
+            manifest,
+            mirrorFirst,
+            (chunkLoaded) =>
+              reportChunkProgress(depAsset.name, extension.label, chunkLoaded, depAsset.bytes),
+            options?.fetchImpl,
+          );
+          inFlightBytes.delete(depAsset.name);
+          loaded += depAsset.bytes;
+          emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+        }
+        continue;
+      }
+
+      const processChunk = async (chunk: PackIndex['chunks'][number]): Promise<void> => {
+        if (degraded) return;
+        // wasm64 索引里的 path 为 `*.pack.zst`，而 CDN/OPFS 清单资产名为 `*.pack.zst.bin`，两种都匹配。
+        const asset = extension.assets.find(
+          (item) => item.name === chunk.path || item.name === `${chunk.path}.bin`,
+        );
+        if (!asset) throw new Error(`${extension.label} 缺少分片 ${chunk.path}`);
+        const expectedBytes = chunk.uncompressedBytes ?? asset.uncompressedBytes;
+        const expectedSha256 = chunk.uncompressedSha256 ?? asset.uncompressedSha256;
+        if (expectedBytes === undefined || !expectedSha256) {
+          throw new Error(`${extension.label} 分片 ${chunk.path} 缺少解压校验信息`);
+        }
+        const logicalName = chunk.path.replace(/\.(gz|zst)(\.bin)?$/, '');
+
+        if (opfsStore) {
+          const hit = await opfsStore.has(logicalName, expectedSha256, expectedBytes);
+          if (hit) {
+            loaded += asset.bytes;
+            emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+            packs[logicalName] = hit;
+            return;
+          }
+        }
+
+        const result = await (async () => {
+          try {
+            const compressed = await fetchAsset(
+              asset,
+              manifest,
+              mirrorFirst,
+              (chunkLoaded) =>
+                reportChunkProgress(chunk.path, extension.label, chunkLoaded, asset.bytes),
+              options?.fetchImpl,
+            );
+            inFlightBytes.set(chunk.path, asset.bytes * 0.85);
+            emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+
+            return workerPool
+              ? await workerPool.decode({
+                  compressed: transferableBuffer(compressed),
+                  expectedBytes,
+                  expectedSha256,
+                  logicalName,
+                  opfsNamespace: opfsStore?.dir ?? null,
+                })
+              : await decodeCompressedAsset(
+                  {
+                    compressed,
+                    expectedBytes,
+                    expectedSha256,
+                    logicalName,
+                    store: opfsStore,
+                  },
+                  state.decoder ??
+                    (state.decoder = await (options?.createDecoder ?? createZstdDecoder)()),
+                );
+          } finally {
+            inFlightBytes.delete(chunk.path);
+          }
+        })();
+
+        loaded += asset.bytes;
+        emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
+
+        if (result.pack) {
+          packs[logicalName] = result.pack;
+          return;
+        }
+        // wasm64（retainInMemory=false）：无痕模式/配额不足时停止预热，
+        // 已成功落盘的分片仍可在运行时命中 OPFS，剩余分片由 Worker 纯内存加载。
+        if (result.writeError !== undefined && !retainInMemory) {
+          degraded = true;
+          return;
+        }
+        if (!result.raw) throw new Error(`${chunk.path} 解压结果缺失`);
+        packs[logicalName] = toSharedBuffer(new Uint8Array(result.raw));
+      };
+      await runWithConcurrency(index.chunks, chunkParallel, processChunk);
+    }
+  } finally {
+    // 解压结束（无论成功或抛错）立刻回收 Worker 与主线程解码器，释放 zstddec 的 Wasm 堆。
+    workerPool?.dispose();
+    state.decoder = undefined;
+  }
+  emitProgress(1, '');
+  return packs;
+};

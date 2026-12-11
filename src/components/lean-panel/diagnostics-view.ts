@@ -2,20 +2,20 @@
  * 诊断渲染、文件处理状态、运行通过屏障与加载失败横幅视图控制器：
  * 从 lean-panel 拆出所有纯 DOM 与定时器结算逻辑，不直接依赖 Monaco 实体，便于 jsdom 单测覆盖。
  */
-import type { LeanRuntimeArch } from '../../device';
-import { isExerciseSolved, isExerciseStarter } from '../../exercise';
+import type { LeanRuntimeArch } from '../../site/device';
+import { isExerciseSolved, isExerciseStarter } from '../../lean/exercise';
 import type { CoreMessages, Locale } from '../../i18n/core';
-import { explainDiagnostic } from '../../lean-diagnostic-hints';
+import { explainDiagnostic } from '../../lean/lean-diagnostic-hints';
 import {
   computeDiagnosticsLatencyMs,
   isAssetRelatedError,
   shouldPreserveDiagnosticsOnCrash,
   shouldShowRunPassed,
-} from '../../lean-recovery';
-import { anchorImportDiagnostics, type LspDiagnostic } from '../../lean-session';
-import { markLessonCompleted } from '../../progress';
-import type { RuntimeExtensionId } from '../../runtime-extensions';
-import { track } from '../../telemetry';
+} from '../../runtime/lean-recovery';
+import { anchorImportDiagnostics, type LspDiagnostic } from '../../runtime/lean-session';
+import { markLessonCompleted } from '../../site/progress';
+import type { RuntimeExtensionId } from '../../runtime/runtime-extensions';
+import { track } from '../../site/telemetry';
 import {
   diagnosticBadgeClass,
   diagnosticClass,

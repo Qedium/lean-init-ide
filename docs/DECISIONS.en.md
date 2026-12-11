@@ -14,8 +14,8 @@
 
 ## ADR-02: The ModelScope mirror uses a flat directory layout {#adr-02}
 
-- **Decision**: the ModelScope dataset mirror (upload script maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) and consumed by [src/asset-sources.mjs](../src/asset-sources.mjs)) uses a flat `<prefix>/<asset.name>` layout for both base assets and extension packs, not R2's subdirectory tree.
-- **Reason**: the ModelScope dataset repository is primarily pulled by a single path, and `addMirror` in `src/asset-sources.mjs` builds direct links as `${prefix}/${asset.name}`; mixing in `extensions/<id>/` subdirectories makes upload and download paths diverge and return 404.
+- **Decision**: the ModelScope dataset mirror (upload script maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/scripts/upload-modelscope.mjs) and consumed by [src/runtime/asset-sources.mjs](../src/runtime/asset-sources.mjs)) uses a flat `<prefix>/<asset.name>` layout for both base assets and extension packs, not R2's subdirectory tree.
+- **Reason**: the ModelScope dataset repository is primarily pulled by a single path, and `addMirror` in `src/runtime/asset-sources.mjs` builds direct links as `${prefix}/${asset.name}`; mixing in `extensions/<id>/` subdirectories makes upload and download paths diverge and return 404.
 - **Forbidden alternative**: never have the upload script write `asset.key` verbatim into multi-level `extensions/<id>/` ModelScope subdirectories while the front end still builds flat URLs.
 
 ## ADR-03: A patched wasm64 build must compile its `.olean` files from the same source tree {#adr-03}

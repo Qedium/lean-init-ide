@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LeanRuntimeArch } from '../../device';
+import type { LeanRuntimeArch } from '../../site/device';
 import { zh } from '../../i18n/zh';
-import type { RuntimeExtensionId } from '../../runtime-extensions';
+import type { RuntimeExtensionId } from '../../runtime/runtime-extensions';
 import type { CrashRecoveryController } from './crash-recovery';
 import type { DiagnosticsView } from './diagnostics-view';
 import { createSessionController } from './session-controller';

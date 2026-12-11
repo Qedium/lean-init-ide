@@ -8,8 +8,8 @@ import routesConfig from '../public/_routes.json';
 import * as e2eLessons from '../scripts/e2e-lessons.mjs';
 import e2eLessonsSource from '../scripts/e2e-lessons.mjs?raw';
 import vitestConfigSource from '../vitest.config.ts?raw';
-import { assetSources, type RuntimeAsset, type RuntimeManifest } from './asset-sources.mjs';
-import { CHALLENGES } from './challenges';
+import { assetSources, type RuntimeAsset, type RuntimeManifest } from './runtime/asset-sources.mjs';
+import { CHALLENGES } from './challenges/challenges';
 import { LESSON_CATALOG } from './i18n/lesson-catalog';
 import { lessonsEn } from './i18n/lessons-en';
 import { lessonsZh } from './i18n/lessons-zh';
@@ -21,12 +21,12 @@ const EXPECTED_COVERAGE_EXCLUDE = [
   'src/**/*.d.mts',
   'src/test-setup.ts',
   'src/i18n/types.ts',
-  'src/monaco-contrib.ts',
+  'src/lean/monaco-contrib.ts',
   'src/components/lean-panel.ts',
   'src/components/lean-panel/editor-bindings.ts',
-  'src/runtime-extensions.ts',
+  'src/runtime/runtime-extensions.ts',
   'src/main.ts',
-  'src/sw.ts',
+  'src/sw/sw.ts',
 ];
 
 const PHANTOM_MATHLIB_TACTICS = /\b(?:ring|linarith|nlinarith|norm_num)\b/;

@@ -90,9 +90,9 @@ describe('Agent 外部 @ 分诊与 PR 凭据防泄露门禁', () => {
 
   it('干净的外部业务代码 PR 正常放行', () => {
     const diffText = [
-      'diff --git a/src/meta.ts b/src/meta.ts',
-      '--- a/src/meta.ts',
-      '+++ b/src/meta.ts',
+      'diff --git a/src/site/meta.ts b/src/site/meta.ts',
+      '--- a/src/site/meta.ts',
+      '+++ b/src/site/meta.ts',
       '@@ -1,1 +1,1 @@',
       '-export const title = "old";',
       '+export const title = "new";',
@@ -102,7 +102,7 @@ describe('Agent 外部 @ 分诊与 PR 凭据防泄露门禁', () => {
       diffText,
       prBody: '## Summary\nFix typo in metadata.',
       labels: [EXTERNAL_REQUEST_LABEL],
-      changedPaths: ['src/meta.ts'],
+      changedPaths: ['src/site/meta.ts'],
     });
     expect(res.ok).toBe(true);
     expect(res.errors).toEqual([]);
