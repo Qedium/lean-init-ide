@@ -235,12 +235,11 @@ describe('CI 变更分类', () => {
     expect(result.deployable).toBe(true);
   });
 
-  it('未知构建脚本 fails closed，LSP 补丁脚本触发全量运行时与部署', () => {
+  it('未知构建脚本 fails closed，自研 wasm32 运行时模块触发全量运行时与部署', () => {
     for (const file of [
-      'scripts/patch-lsp.mjs',
-      'scripts/patch-lsp/engine.mjs',
-      'scripts/patch-lsp/patches/telemetry.mjs',
-      'scripts/generate-lsp-patch.mjs',
+      'src/lean-wasm32-runtime.ts',
+      'src/lean-wasm32-glue.ts',
+      'src/wasm32-process-worker.ts',
       'scripts/new-build-hook.mjs',
     ]) {
       const result = flags([file]);
@@ -255,7 +254,7 @@ describe('CI 变更分类', () => {
   it('package.json 构建与补丁链路引用的所有脚本必须触发 build 且被视为可部署影响范围', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
     const referenced = new Set();
-    for (const key of ['predev', 'prebuild', 'build', 'build:web', 'build:sw', 'patch:lsp']) {
+    for (const key of ['predev', 'prebuild', 'build', 'build:web', 'build:sw']) {
       const cmd = String(pkg.scripts?.[key] ?? '');
       for (const match of cmd.matchAll(/\bscripts\/[A-Za-z0-9_.-]+\.mjs\b/g)) {
         referenced.add(match[0]);

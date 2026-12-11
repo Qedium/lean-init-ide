@@ -19,7 +19,7 @@ const MIB = 1024 * 1024;
 export const CACHE_BUDGET_BYTES: Record<MemoryTier, number> = {
   /** 低内存：只留常用资产，给解压与 wasm 堆腾空间。 */
   low: 128 * MIB,
-  /** 默认：沿用 @wasm-idle/core 的 512MiB LRU。 */
+  /** 默认：标准 512MiB 内存档位。 */
   standard: 512 * MIB,
 };
 

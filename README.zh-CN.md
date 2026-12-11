@@ -130,7 +130,7 @@
 
 ## 底层架构拆解
 
-- **语言层**：Monaco + `@wasm-idle/lsp`，Lean 4.36.0 跑在 Web Worker 里，LSP 走 postMessage。
+- **语言层**：Monaco + 自研 Lean Wasm 运行时栈（默认 `wasm32` / 实验性 `wasm64`），Lean 4.36.0 跑在 Web Worker 里，LSP 走共享环形缓冲。
 - **跨源隔离**：COOP/COEP 与 SharedArrayBuffer 让 wasm 线程模型原样运行，这是「真编译器」的前提。
 - **资产层**：Service Worker 经站点同源 `/cdn/` 网关从 R2 按 4 MiB 分片下载，逐块 SHA-256 校验，
   失败回退魔搭镜像与同源静态副本；`Init` 约 102 MiB（107 MB），`Std` 约 68 MiB，`Batteries` 约 4.8 MiB，按需加载。
@@ -144,7 +144,7 @@ wasm32 / wasm64 编译器构建与资产发布工具链已拆分为独立仓库 
 前置环境：**Node 24+** 与 **pnpm 12**（版本基线见 [.node-version](.node-version) 与 [package.json](package.json)）。
 
 ```bash
-pnpm install         # 安装依赖并应用 patches/ 里的 @wasm-idle/lsp 补丁
+pnpm install         # 安装依赖
 pnpm run dev         # 开发服务器（首次会下载并校验运行时资产）
 pnpm run build:web   # 只构建前端，跳过运行时资产下载
 pnpm test            # Vitest + 覆盖率阈值

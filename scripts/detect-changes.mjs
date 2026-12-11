@@ -51,19 +51,26 @@ const RUNTIME_EXACT = new Set([
   'src/lean-session.ts',
   'src/lean-recovery.ts',
   'src/lean-memory-guard.ts',
+  'src/lean-library-mount.ts',
+  'src/lean-runtime-adapter.ts',
+  'src/lean-wasm32-glue.ts',
+  'src/lean-wasm32-runtime.ts',
+  'src/lean-wasm32-server.ts',
+  'src/wasm32-process.ts',
+  'src/wasm32-process-worker.ts',
   'src/lean-wasm64-available.ts',
   'src/lean-wasm64-frames.ts',
   'src/lean-wasm64-runtime.ts',
   'src/lean-wasm64-server.ts',
   'src/lean-wasm64-supervisor.ts',
+  'src/wasm64-process.ts',
+  'src/wasm64-process-worker.ts',
   'scripts/e2e-lean.mjs',
   'scripts/e2e-lessons.mjs',
   'scripts/local-gateway.mjs',
   'scripts/fetch-assets.mjs',
-  'scripts/patch-lsp.mjs',
-  'scripts/generate-lsp-patch.mjs',
 ]);
-const RUNTIME_PREFIXES = ['config/', 'functions/', 'patches/', 'public/'];
+const RUNTIME_PREFIXES = ['config/', 'functions/', 'public/'];
 
 /** 明确只做离线校验 / 独立运维探活的脚本，修改它们不会影响构建或线上产物。 */
 const NON_DEPLOY_SCRIPTS = new Set([
@@ -93,7 +100,6 @@ const E2E_HARNESS = '.github/actions/e2e-prepare/action.yml';
 const isRuntimeFile = (file) =>
   RUNTIME_EXACT.has(file) ||
   file.startsWith('scripts/e2e/') ||
-  file.startsWith('scripts/patch-lsp/') ||
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
   /^src\/lsp-/.test(file);
 
@@ -116,6 +122,7 @@ const isSmokeFile = (file) =>
   SMOKE_EXACT.has(file) ||
   DEPS_FILES.has(file) ||
   file.startsWith('src/lean-') ||
+  file.startsWith('src/wasm32-') ||
   file.startsWith('src/wasm64-');
 
 /** 课程 / 挑战的加载或目录结构变化时，无法可靠缩小范围，按全量处理。 */
@@ -152,13 +159,9 @@ const isDeployableFile = (file) => {
     file.startsWith('functions/') ||
     file.startsWith('public/') ||
     file.startsWith('config/') ||
-    file.startsWith('patches/') ||
     SHIPPED_EXACT.has(file) ||
     file.startsWith('scripts/assets/') ||
     file === 'scripts/fetch-assets.mjs' ||
-    file === 'scripts/patch-lsp.mjs' ||
-    file.startsWith('scripts/patch-lsp/') ||
-    file === 'scripts/generate-lsp-patch.mjs' ||
     (file.startsWith('scripts/') && !isNonDeployScript(file) && !SHIPPED_EXACT.has(file))
   );
 };

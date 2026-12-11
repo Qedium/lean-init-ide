@@ -46,7 +46,7 @@ export const looksLikeProof = (code: string) => /^\s*(theorem|lemma|example)\b/m
 const ALREADY_DECLARED = /`([A-Za-z_][A-Za-z0-9_']*)` has already been declared/;
 
 /**
- * @wasm-idle/lsp 的 FileWorker 偶发把同一份文档精化两次，只声明一次的名字会被报
+ * Lean FileWorker 偶发把同一份文档精化两次，只声明一次的名字会被报
  * 「already declared」。这里只过滤「代码里确实只出现一次」的重复声明；真重复仍然展示。
  */
 export const dropSpuriousRedeclarations = (list: LspDiagnostic[], code: string): LspDiagnostic[] =>

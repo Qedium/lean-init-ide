@@ -212,16 +212,9 @@ reference; see [ADR-01](DECISIONS.en.md#adr-01); a release toolchain without `RE
 affect the primary R2 `/cdn/` source or the ModelScope mirror). The browser's final fallback is the
 same-origin static copy.
 
-After changing asset byte counts/SHA-256 or the `cacheKey` in the manifest, you must regenerate the LSP
-patches so the delivered hashes are synced into the package profile:
-
-```bash
-pnpm run patch:lsp
-pnpm install --no-frozen-lockfile
-```
-
-Otherwise the profile the browser receives will not match the objects on `/cdn/`, and startup will fail
-with a receipt mismatch.
+After changing asset byte counts/SHA-256 or the `cacheKey` in the manifest, both the wasm32 and wasm64
+runtimes read the `config/` manifests directly; run `pnpm run verify:manifest` to validate integrity—no
+third-party patch regeneration is needed.
 
 ## Runtime metrics and error reporting
 

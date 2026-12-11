@@ -1,7 +1,7 @@
 /**
  * 清理 Lean 运行时资产缓存。
  *
- * 运行时字节由 @wasm-idle/core 的持久缓存放在 CacheStorage 的
+ * 运行时字节由自研运行时加载器放在 CacheStorage 的
  * `wasm-idle-assets-v1:<namespace>` 里，解压后的分片也保存在 OPFS 的
  * `lean-packs-v1` 目录；这里一并删掉，避免把站点自己的 `lean-source`
  * 等偏好设置一起清掉。IndexedDB 里只是元数据，下次读取发现 body 缺失

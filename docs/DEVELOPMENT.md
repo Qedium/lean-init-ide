@@ -1,4 +1,4 @@
-**何时读我**：搭建本地环境、升级 `@wasm-idle/lsp` 补丁、查看本地质量门禁命令或排查发版规则时阅读。
+**何时读我**：搭建本地环境、了解自研 wasm32/wasm64 运行时结构、查看本地质量门禁命令或排查发版规则时阅读。
 **单一事实来源**：脚本命令定义见 [package.json](../package.json)，CI 分档矩阵见 [CI.md](CI.md)。
 **维护边界**：不重复抄写 CI 分档表；课程编写细节转读 [src/i18n/AGENTS.md](../src/i18n/AGENTS.md)，脚本规范转读 [scripts/AGENTS.md](../scripts/AGENTS.md)。
 
@@ -12,7 +12,7 @@
 ## 常用命令
 
 ```bash
-pnpm install         # 安装依赖并应用 patches/ 里的 @wasm-idle/lsp 补丁
+pnpm install         # 安装依赖
 pnpm run dev         # 开发服务器（首次会下载并校验运行时资产）
 pnpm run build       # 生产构建（含资产下载）
 pnpm run build:web   # 只构建前端，跳过运行时资产下载（CI 使用）
@@ -31,22 +31,11 @@ pnpm run smoke       # 线上冒烟，发版后跑
 本地环境的坑：`pnpm audit` 要加 `--registry=https://registry.npmjs.org`（镜像站不支持 audit 的 POST）；
 pnpm 首次安装需要下载原生二进制，Windows 杀软可能误报，必要时把 pnpm 安装目录和项目 `node_modules` 加进排除项。
 
-## 升级 @wasm-idle/lsp
+## 自研 wasm32 / wasm64 运行时
 
-运行时补丁在 `patches/`，安装时由 `patchedDependencies` 自动应用。升级后重新生成：
+`wasm32`（生产默认）与实验性 `wasm64` 已统一运行在本仓自研的运行时栈上：资产加载（`src/lean-wasm32-runtime.ts` / `src/lean-wasm64-runtime.ts`）、OPFS 懒挂载（`src/lean-library-mount.ts`）、环形缓冲 stdin（`src/lean-wasm64-frames.ts`）与 LSP 监督器（`src/lean-wasm64-supervisor.ts`）。更新 `config/lean4-runtime.json` 后直接由 `verify:manifest` 与 `src/lean-wasm32-*.test.ts` 校验，不再依赖任何外部包补丁。
 
-```bash
-pnpm run patch:lsp          # 读取 package.json 里的版本
-pnpm install --no-frozen-lockfile
-pnpm exec vitest run src/lsp-patches.test.ts
-```
-
-`patch:lsp` 会从 npm registry 下载对应版本、校验 tarball 完整性、应用补丁并更新
-`pnpm-workspace.yaml`，不依赖 `pnpm patch-commit`，避开它在 Windows 上的临时目录清理问题。
-
-升级后还要回归课程页的诊断过滤：`src/views/lesson.ts` 的 `dropSpuriousRedeclarations` 用来掩盖
-FileWorker 偶发重复精化导致的「already declared」假阳性。先确认上游是否已修复；已修复就删除这段
-过滤并更新相关单测，未修复则保留。
+升级 Lean 版本后建议回归课程页的诊断过滤（`src/views/lesson-markup.ts` 的 `dropSpuriousRedeclarations`），确认 FileWorker 是否仍偶发重复精化导致的「already declared」假阳性。
 
 ## wasm64 运行时与构建链
 
