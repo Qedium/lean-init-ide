@@ -52,8 +52,8 @@ export const adaptWasm32Glue = (source: string, poolSize: number): string => {
     'pthread postMessage',
   );
   replaceOnce(
-    'if(msgData.cmd===1){',
-    'if(msgData.cmd===1){Module["lspStdin"]=msgData.lspStdin;',
+    'var msgData=e.data;var cmd=msgData.cmd;if(cmd==1){',
+    'var msgData=e.data;var cmd=msgData.cmd;if(cmd==1){Module["lspStdin"]=msgData.lspStdin;',
     'pthread init',
   );
   replaceOnce('var pthreadPoolSize=4;', `var pthreadPoolSize=${poolSize};`, 'pthreadPoolSize');
@@ -71,8 +71,8 @@ export const adaptWasm32Glue = (source: string, poolSize: number): string => {
   glue = `${glue.slice(0, tableEnd)},__emscripten_thread_cleanup${glue.slice(tableEnd)}`;
 
   replaceOnce(
-    'function ___emscripten_thread_cleanup(thread){if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else postMessage({cmd:6,thread})}',
-    `function ___emscripten_thread_cleanup(thread){if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else proxyToMainThread(${tableEntries.length},0,0,thread)}`,
+    'function __emscripten_thread_cleanup(thread){thread>>>=0;if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else postMessage({cmd:6,thread})}',
+    `function __emscripten_thread_cleanup(thread){thread>>>=0;if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else proxyToMainThread(${tableEntries.length},0,0,thread)}`,
     '__emscripten_thread_cleanup',
   );
   replaceOnce(

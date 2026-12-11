@@ -5,9 +5,9 @@ import { RING_CONTROL_BYTES, RingWriter } from './lean-wasm64-frames';
 const MINIMAL_UPSTREAM_GLUE = [
   'var pthreadPoolSize=4;',
   'function boot(){worker.postMessage({cmd:1,urlOrBlob:1});}',
-  'function recv(msgData){if(msgData.cmd===1){initPthread();}}',
+  'function handleMessage(e){var msgData=e.data;var cmd=msgData.cmd;if(cmd==1){initPthread();}}',
   'var proxiedFunctionTable=[fn0,fn1];',
-  'function ___emscripten_thread_cleanup(thread){if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else postMessage({cmd:6,thread})}',
+  'function __emscripten_thread_cleanup(thread){thread>>>=0;if(!ENVIRONMENT_IS_PTHREAD)cleanupThread(thread);else postMessage({cmd:6,thread})}',
   'function _proc_exit(code){exitJS(code);}',
   'var PThread={getNewWorker(){if(PThread.unusedWorkers.length==0){allocate();}}};',
   'function _fd_read(fd,iov,iovcnt,pnum){return 8;}',
@@ -21,7 +21,7 @@ describe('adaptWasm32Glue', () => {
     expect(adapted).toContain(
       'worker.postMessage({cmd:1,lspStdin:Module["lspStdin"],urlOrBlob:1})',
     );
-    expect(adapted).toContain('if(msgData.cmd===1){Module["lspStdin"]=msgData.lspStdin;');
+    expect(adapted).toContain('if(cmd==1){Module["lspStdin"]=msgData.lspStdin;');
     expect(adapted).toContain('var proxiedFunctionTable=[fn0,fn1,__emscripten_thread_cleanup];');
     expect(adapted).toContain('else proxyToMainThread(2,0,0,thread)');
     expect(adapted).toContain('function _proc_exit(code){Module["lspProcessExit"]?.(code);');
