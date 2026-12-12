@@ -25,7 +25,7 @@ Language layer      Monaco editor + self-built Lean Wasm runtime (Lean 4.36.0 in
                     LSP over postMessage: diagnostics, hover, completion, go-to-definition, $/lean/plainGoal
                     ↓
 Asset layer         Service Worker → /cdn/<key> → Pages Functions → R2
-                    4 MiB range downloads in parallel → SHA-256 verification → zstd decode → mirror/static fallback
+                    4 MiB range downloads in parallel → SHA-256 verification → zstd decode → backoff retry/static fallback
 ```
 
 Three main data flows:
@@ -45,24 +45,24 @@ cross-origin CORS is required.
   assets in 4 MiB ranges in parallel and assembles a same-origin response. Range requests across all
   assets share a global in-flight cap (6); on `429/503` the client waits according to `Retry-After` or an
   exponential backoff with jitter, and **never splits a range further** — splitting inside a rate-limit
-  window turns one failure into dozens of requests, so it fails fast and moves to the next source.
-- **Fallback**: if the gateway is unavailable → the ModelScope mirror (when configured and reachable) →
-  the full request against the same-origin `dist/wasm-lean4/` copy. The manifest's `fallback` (GitHub
-  Release) is only an optional archive and build-time reference (`fetch:assets` pulls the upstream gzip):
-  Release downloads do not carry CORS headers and are blocked under COOP/COEP, so **browsers have no
-  Release fallback source**; a release pipeline without `RELEASE_TOKEN` does not affect the primary R2
-  `/cdn/` source or the ModelScope mirror.
+  window turns one failure into dozens of requests, so it fails fast and lets the main thread handle
+  exponential-backoff retries.
+- **Fallback**: browser downloads converge on the same-origin `/cdn/` gateway (with unified main-thread
+  exponential-backoff retries) and fall back to the same-origin `dist/wasm-lean4/` static copy if the
+  gateway is unavailable. Both the ModelScope mirror (`modelscope.cn`) and the manifest's `fallback`
+  (GitHub Release) lack CORS headers and are blocked under COOP/COEP, so they remain Node-only for build
+  and probe scripts (`fetch:assets`) and **browsers have no cross-origin mirror or Release fallback
+  source**; a release pipeline without `RELEASE_TOKEN` does not affect the primary R2 `/cdn/` source.
 - **Version key**: 4.36.0 object keys carry the `wasm-lean4/4.36.0/` prefix; URLs still carry
   `?r=<cacheKey>` to bypass stale caches (`config/lean4-runtime.json`). The experimental wasm64 runtime
   (`config/lean4-wasm64-runtime.json`, prefix `wasm-lean4/4.36.0-wasm64/`) shares the same `/cdn/` Pages
-  Function and the R2 / ModelScope distribution path; it only loads when the user switches manually, and
-  wasm32 remains the default.
+  Function and R2 distribution path; it only loads when the user switches manually, and wasm32 remains
+  the default.
 - **Integrity**: the manifest pins each asset's byte count and SHA-256; verification happens at build-time
   download, Service Worker assembly, and before/after upload.
-- **Extension source selection**: Std / Batteries packs share the same policy as Init — a UTC+8
-  allow-list (mainland China + Hong Kong/Macau/Taiwan + Singapore/Malaysia) prefers the ModelScope
-  mirror; every other timezone (Europe/US, Japan/Korea, Australia/NZ, etc.) defaults to R2 first.
-  `?source=mirror|cdn` overrides it.
+- **Extension distribution**: Std / Batteries and wasm64 Mathlib 4 chunks share the same same-origin
+  `/cdn/` gateway (R2 binding) as Init, with unified main-thread verification and exponential-backoff
+  retries rather than cross-origin mirrors.
 - **Single entry point**: `criticalthinking.de5.net` is the Pages custom domain, so pages and `/cdn/`
   assets share one connection; `*.pages.dev` is only a fallback.
 
@@ -77,9 +77,9 @@ cache is warm, repeat visits cost almost nothing.
 
 The roughly 102 MiB "persistent cache" does not live in the Service Worker layer:
 
-- Every chunk and whole-file request in `src/sw/sw.ts` explicitly uses `cache: 'no-store'` and returns an
-  in-memory `Response` assembled from Blobs. The Service Worker's CacheStorage only stores the
-  `?source=` forced-source preference (`lean-source`); it does not cache asset bytes.
+- Every chunk and whole-file request in `src/sw/sw.ts` explicitly uses `cache: 'no-store'` and returns a
+  `ReadableStream` or in-memory `Response` directly to the page without storing large asset bytes in the
+  Service Worker's own CacheStorage.
 - Both wasm32 and wasm64 runtime caches are managed by the self-built runtime loaders (CacheStorage + OPFS `lean-packs-v1/`;
   `src/components/lean-panel.ts`) and lives in CacheStorage under
   `wasm-idle-assets-v1:<namespace>`; IndexedDB stores only metadata, and a missing body counts as a cache
@@ -97,11 +97,11 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 ### Experimental wasm64
 
 - A separate manifest, `config/lean4-wasm64-runtime.json`, with the asset prefix
-  `wasm-lean4/4.36.0-wasm64/`; it shares the `/cdn/` gateway, R2 bucket and ModelScope mirror with
-  wasm32. wasm32 is still loaded by default.
+  `wasm-lean4/4.36.0-wasm64/`; it shares the `/cdn/` gateway and R2 bucket with wasm32. wasm32 is still
+  loaded by default.
 - `src/runtime/lean-wasm64-runtime.ts` verifies each asset's byte count and SHA-256, decompresses zstd and checks
-  the decompression receipt; each source has a 60-minute budget by default, with fallback in the order
-  ModelScope / same-origin `/cdn/`.
+  the decompression receipt; assets fetch through the same-origin `/cdn/` gateway with main-thread
+  exponential-backoff retries and a 60-minute per-asset download timeout budget by default.
 - LSP is managed by `src/runtime/lean-wasm64-supervisor.ts`: a bootstrap process negotiates initialize
   capabilities, and file processes own documents. Each process gets a Worker, and stdin uses a
   SharedArrayBuffer ring buffer.
@@ -124,9 +124,8 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 - In browsers, extension-pack zstd decode, SHA-256 and OPFS writes move off the main thread into
   `src/runtime/asset-loader-worker.ts` (2 Workers scheduled by `src/runtime/asset-loader-pool.ts`); the main thread only
   downloads and reports progress, falling back to the shared `src/runtime/asset-loader-core.ts` path without Workers.
-- The Service Worker probes cross-origin mirrors (ModelScope) with a 1-byte Range + CORS preflight
-  (`probeRangeSupport`), using concurrent ranges when supported and a single stream otherwise; the
-  assembled body is returned as a `ReadableStream` so no extra large Blob is copied inside the SW.
+- The Service Worker downloads 4 MiB ranges concurrently from the same-origin `/cdn/` gateway and returns
+  the assembled body as a `ReadableStream` so no extra large Blob is copied inside the SW.
 - wasm64 lazy `mmap` lets native MEMFS allocate in the Wasm heap first, then reads OPFS segments directly
   into linear memory; `mountLibraries` uses two pointers to bring file/chunk overlap scanning down to O(F+C).
 
