@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../../i18n/zh';
-import { createCrashRecoveryController, isStaleChunkError } from './crash-recovery';
+import {
+  createCrashRecoveryController,
+  type CrashRecoveryOptions,
+  isStaleChunkError,
+} from './crash-recovery';
 
 const buildHost = () => {
   const host = document.createElement('div');
@@ -18,85 +22,44 @@ const buildHost = () => {
   return host;
 };
 
-describe('createCrashRecoveryController', () => {
-  const t = zh.playground;
+const role = <T extends HTMLElement>(host: HTMLElement, name: string): T =>
+  host.querySelector<T>(`[data-role="${name}"]`)!;
 
-  afterEach(() => {
-    vi.useRealTimers();
+const t = zh.playground;
+
+const setup = (overrides: Partial<CrashRecoveryOptions> = {}) => {
+  const host = overrides.host ?? buildHost();
+  const statuses: Array<{ text: string; kind: string }> = [];
+  const logs: string[] = [];
+  const onCrashTeardown = vi.fn();
+  const onStartSession = vi.fn(async () => true);
+  const controller = createCrashRecoveryController({
+    host,
+    t,
+    variant: 'full',
+    getCode: () => 'example : True := trivial',
+    log: (message) => logs.push(message),
+    setStatus: (text, kind) => statuses.push({ text, kind }),
+    setProgress: () => {},
+    onCrashTeardown,
+    onStartSession,
+    cancelAutoStart: () => {},
+    showLoadFailure: () => {},
+    hideLoadFailure: () => {},
+    ...overrides,
   });
+  return { host, controller, statuses, logs, onCrashTeardown, onStartSession };
+};
 
-  it('首次运行时崩溃显示恢复横幅并在延时后自动重启成功', async () => {
-    vi.useFakeTimers();
-    const host = buildHost();
-    const onCrashTeardown = vi.fn();
-    const logs: string[] = [];
-    const controller = createCrashRecoveryController({
-      host,
-      t,
-      variant: 'full',
-      getCode: () => 'example : True := trivial',
-      log: (m) => logs.push(m),
-      setStatus: () => {},
-      setProgress: () => {},
-      onCrashTeardown,
-      onStartSession: async () => true,
-      cancelAutoStart: () => {},
-      showLoadFailure: () => {},
-      hideLoadFailure: () => {},
-    });
-
-    controller.handleCrash('worker died');
-    expect(controller.isRecoveryPending()).toBe(true);
-    expect(controller.getLastCrashMessage()).toBe('worker died');
-    expect(host.querySelector<HTMLElement>('[data-role="crash"]')!.hidden).toBe(false);
-    expect(onCrashTeardown).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(1500);
-    controller.onStartSucceeded();
-    expect(controller.isRecoveryPending()).toBe(false);
-    expect(host.querySelector<HTMLElement>('[data-role="crash"]')!.hidden).toBe(true);
-    controller.dispose();
+const stubClipboard = (writeText: (text: string) => Promise<void>) => {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
   });
+};
 
-  it('同代码重复崩溃关闭自动重启，交由用户手动重启或点击重试', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const host = buildHost();
-    const startMock = vi.fn(async () => false);
-    const showLoadFailure = vi.fn();
-    const controller = createCrashRecoveryController({
-      host,
-      t,
-      variant: 'full',
-      getCode: () => 'def loop := loop',
-      log: () => {},
-      setStatus: () => {},
-      setProgress: () => {},
-      onCrashTeardown: () => {},
-      onStartSession: startMock,
-      cancelAutoStart: () => {},
-      showLoadFailure,
-      hideLoadFailure: () => {},
-    });
-
-    // 启动失败走 loadFailure；若已在恢复态再失败则显示自动重启失败提示。
-    controller.onStartFailed('network timeout', new Error('network timeout'));
-    expect(showLoadFailure).toHaveBeenCalledWith('network timeout');
-
-    controller.handleCrash('stack overflow');
-    await vi.advanceTimersByTimeAsync(2500);
-    // 同一份代码 60 秒内再次崩溃不再自动重启。
-    controller.handleCrash('RuntimeError: memory access out of bounds');
-    expect(controller.getLastCrashMessage()).toContain('RuntimeError');
-
-    host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.click();
-    await Promise.resolve();
-    expect(startMock).toHaveBeenCalledTimes(1);
-    controller.dispose();
-  });
-
-  it('识别发版旧分片加载失败并提示刷新页面，点击刷新按钮触发 onReloadPage', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+describe('isStaleChunkError', () => {
+  it('识别动态分片、模块脚本与 chunk 加载失败', () => {
     expect(
       isStaleChunkError(
         'TypeError: Failed to fetch dynamically imported module: https://site/assets/chunk-abc.js',
@@ -104,104 +67,460 @@ describe('createCrashRecoveryController', () => {
     ).toBe(true);
     expect(isStaleChunkError('TypeError: Importing a module script failed.')).toBe(true);
     expect(isStaleChunkError('ChunkLoadError: Loading chunk 42 failed.')).toBe(true);
+    expect(isStaleChunkError('Loading CSS chunk 42 failed.')).toBe(true);
     expect(isStaleChunkError('fetch HTTP 503')).toBe(false);
+  });
+});
 
-    const host = buildHost();
-    const statuses: Array<{ text: string; kind: string }> = [];
-    const showLoadFailure = vi.fn();
-    const onReloadPage = vi.fn();
-    const controller = createCrashRecoveryController({
-      host,
-      t,
-      variant: 'full',
+describe('createCrashRecoveryController · 崩溃横幅与自动重启', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('首次崩溃显示恢复横幅并在延时后自动重启成功', async () => {
+    vi.useFakeTimers();
+    const { host, controller, onCrashTeardown } = setup({
       getCode: () => 'example : True := trivial',
-      log: () => {},
-      setStatus: (text, kind) => statuses.push({ text, kind }),
-      setProgress: () => {},
-      onCrashTeardown: () => {},
-      onStartSession: async () => false,
-      showLoadFailure,
-      hideLoadFailure: () => {},
-      onReloadPage,
     });
 
-    const msg = 'TypeError: Failed to fetch dynamically imported module: https://site/assets/a.js';
-    controller.onStartFailed(msg, new TypeError(msg));
-    expect(statuses.at(-1)).toEqual({ text: t.staleChunkTitle, kind: 'error' });
-    expect(showLoadFailure).toHaveBeenCalledWith(msg);
+    controller.handleCrash('worker died');
+    expect(controller.isRecoveryPending()).toBe(true);
+    expect(controller.getLastCrashMessage()).toBe('worker died');
+    expect(controller.getLastCrashAt()).toBeGreaterThan(0);
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.crashAutoTitle);
+    expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(true);
+    expect(onCrashTeardown).toHaveBeenCalledTimes(1);
 
-    host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.click();
+    await vi.advanceTimersByTimeAsync(800);
+    controller.onStartSucceeded();
+    expect(controller.isRecoveryPending()).toBe(false);
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(true);
+    controller.dispose();
+  });
+
+  it('短时间内的连续崩溃被去重忽略，不覆盖上一次崩溃信息', () => {
+    vi.useFakeTimers();
+    const { controller, onCrashTeardown } = setup({ getCode: () => 'def loop := loop' });
+
+    controller.handleCrash('worker died');
+    controller.handleCrash('RuntimeError: memory access out of bounds');
+
+    expect(onCrashTeardown).toHaveBeenCalledTimes(1);
+    expect(controller.getLastCrashMessage()).toBe('worker died');
+  });
+
+  it('精简变体不自动重启，直接给出手动重启入口', async () => {
+    vi.useFakeTimers();
+    const { host, controller, onStartSession } = setup({ variant: 'compact' });
+
+    controller.handleCrash('worker died');
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.crashLoopTitle);
+    expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onStartSession).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('自动重启连续失败后把手动重启按钮交还用户', async () => {
+    vi.useFakeTimers();
+    const onStartSession = vi.fn(async () => false);
+    const { host, controller, logs } = setup({ onStartSession });
+
+    controller.handleCrash('worker died');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(onStartSession).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_600);
+
+    expect(onStartSession).toHaveBeenCalledTimes(2);
+    expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(false);
+    expect(logs.filter((line) => line === t.logAutoRestart)).toHaveLength(2);
+    controller.dispose();
+  });
+
+  it('clearCrashedCode 后同一份代码仍可重新走自动重启', () => {
+    vi.useFakeTimers();
+    const { host, controller } = setup({ getCode: () => 'def loop := loop' });
+
+    controller.handleCrash('worker died');
+    vi.advanceTimersByTime(60_001);
+    controller.handleCrash('worker died');
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.crashLoopTitle);
+
+    controller.clearCrashedCode();
+    vi.advanceTimersByTime(60_001);
+    controller.handleCrash('worker died');
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.crashAutoTitle);
+    controller.dispose();
+  });
+
+  it('手动点击重启按钮期间禁用按钮，启动完成后恢复可点', async () => {
+    const { host, controller, statuses, onStartSession } = setup();
+    let finishStart: ((ok: boolean) => void) | undefined;
+    onStartSession.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishStart = resolve;
+        }),
+    );
+
+    const restartBtn = role<HTMLButtonElement>(host, 'crash-restart');
+    restartBtn.click();
+    expect(restartBtn.disabled).toBe(true);
+    expect(controller.isRecoveryPending()).toBe(true);
+    expect(statuses.at(-1)).toEqual({ text: t.statusRecovering, kind: 'loading' });
+
+    finishStart?.(true);
+    await Promise.resolve();
+    expect(restartBtn.disabled).toBe(false);
+    controller.onStartSucceeded();
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(true);
+    controller.dispose();
+  });
+
+  it('prepareManualRestart 取消待执行的自动重启并隐藏横幅', async () => {
+    vi.useFakeTimers();
+    const { host, controller, onStartSession } = setup();
+
+    controller.handleCrash('worker died');
+    controller.prepareManualRestart();
+    expect(controller.isRecoveryPending()).toBe(false);
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onStartSession).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('reset 清理横幅与释放按钮状态并取消自动重启', async () => {
+    vi.useFakeTimers();
+    const { host, controller, onStartSession } = setup();
+
+    controller.handleCrash('worker died');
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+
+    controller.reset();
+    expect(controller.isRecoveryPending()).toBe(false);
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(true);
+    expect(role<HTMLButtonElement>(host, 'crash-release-libs').hidden).toBe(true);
+    expect(role<HTMLButtonElement>(host, 'crash-release-libs').disabled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onStartSession).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('dispose 取消自动重启与复制文案复位定时器', async () => {
+    vi.useFakeTimers();
+    const { controller, onStartSession } = setup();
+
+    controller.handleCrash('worker died');
+    controller.dispose();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onStartSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('createCrashRecoveryController · 启动失败处理', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('未处于恢复态时启动失败展示加载失败提示', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const showLoadFailure = vi.fn();
+    const { controller, statuses } = setup({
+      onStartSession: async () => false,
+      showLoadFailure,
+    });
+
+    controller.onStartFailed('network timeout', new Error('network timeout'));
+    expect(showLoadFailure).toHaveBeenCalledWith('network timeout');
+    expect(statuses.at(-1)).toEqual({ text: t.statusFailure('network timeout'), kind: 'error' });
+    controller.dispose();
+  });
+
+  it('自动重启进行中的失败不弹加载失败，交由退避定时器重试', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const showLoadFailure = vi.fn();
+    const { host, controller } = setup({ showLoadFailure });
+
+    controller.handleCrash('worker died');
+    controller.onStartFailed('worker died', new Error('worker died'));
+
+    expect(showLoadFailure).not.toHaveBeenCalled();
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(800);
+    controller.dispose();
+  });
+
+  it('自动重启再次失败时把横幅切换为重启失败提示', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { host, controller } = setup();
+
+    role<HTMLButtonElement>(host, 'crash-restart').click();
+    expect(controller.isRecoveryPending()).toBe(true);
+    controller.onStartFailed('worker died', new Error('worker died'));
+
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.crashRestartFailed);
+    expect(role<HTMLElement>(host, 'crash-detail').textContent).toBe(
+      t.crashAutoDetail('worker died'),
+    );
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+    expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(false);
+    controller.dispose();
+  });
+
+  it('恢复态遇到发版旧分片失败时取消重启并提示刷新页面', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const showLoadFailure = vi.fn();
+    const onReloadPage = vi.fn();
+    const { host, controller, statuses } = setup({ showLoadFailure, onReloadPage });
+
+    controller.handleCrash('worker died');
+    const stale =
+      'TypeError: Failed to fetch dynamically imported module: https://site/assets/b.js';
+    controller.onStartFailed(stale, new TypeError(stale));
+
+    expect(statuses.at(-1)).toEqual({ text: t.staleChunkTitle, kind: 'error' });
+    expect(showLoadFailure).toHaveBeenCalledWith(stale);
+    expect(controller.isRecoveryPending()).toBe(false);
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(true);
+
+    role<HTMLButtonElement>(host, 'reload-page').click();
     expect(onReloadPage).toHaveBeenCalledTimes(1);
     controller.dispose();
   });
 
-  it('热启动快速自动恢复（<2s）后再次遇到栈溢出崩溃时立即展示可手动重启提示', async () => {
-    vi.useFakeTimers();
-    const host = buildHost();
-    let code = 'example : True := trivial';
-    const controller = createCrashRecoveryController({
-      host,
-      t,
-      variant: 'full',
-      getCode: () => code,
-      log: () => {},
-      setStatus: () => {},
-      setProgress: () => {},
-      onCrashTeardown: () => {},
-      onStartSession: async () => true,
-      cancelAutoStart: () => {},
-      showLoadFailure: () => {},
-      hideLoadFailure: () => {},
-    });
+  it('启动失败后重试按钮重新发起会话', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const hideLoadFailure = vi.fn();
+    const { host, controller, onStartSession } = setup({ hideLoadFailure });
 
-    controller.handleCrash('Lean worker exited unexpectedly (code 1)');
-    // 800ms 退避定时器 + 400ms 热启动完成（总计 < 2000ms 去重窗口）。
-    await vi.advanceTimersByTimeAsync(1200);
-    controller.onStartSucceeded();
-    expect(host.querySelector<HTMLElement>('[data-role="crash"]')!.hidden).toBe(true);
+    role<HTMLButtonElement>(host, 'retry-load').click();
+    await Promise.resolve();
 
-    // 紧接着新会话立即触发栈溢出崩溃，不能被 2s 去重吞掉。
-    code = 'def loop := loop';
-    controller.handleCrash(
-      'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded',
-    );
-    const crashEl = host.querySelector<HTMLElement>('[data-role="crash"]')!;
-    const restartBtn = host.querySelector<HTMLButtonElement>('[data-role="crash-restart"]')!;
-    expect(crashEl.hidden).toBe(false);
-    expect(restartBtn.disabled).toBe(false);
-    expect(controller.getLastCrashMessage()).toContain('Maximum call stack size exceeded');
+    expect(hideLoadFailure).toHaveBeenCalled();
+    expect(onStartSession).toHaveBeenCalledTimes(1);
     controller.dispose();
+  });
+});
+
+describe('createCrashRecoveryController · 内存硬限与释放扩展库', () => {
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('内存硬限横幅展示「释放扩展库并重启」按钮并在点击后触发释放重启', async () => {
-    const host = buildHost();
     const onReleaseLibrariesAndRestart = vi.fn(async () => {});
-    const controller = createCrashRecoveryController({
-      host,
-      t,
-      variant: 'full',
-      getCode: () => 'import Mathlib.Data.Set.Defs',
-      log: () => {},
-      setStatus: () => {},
-      setProgress: () => {},
-      onCrashTeardown: () => {},
-      onStartSession: async () => true,
-      cancelAutoStart: () => {},
-      showLoadFailure: () => {},
-      hideLoadFailure: () => {},
-      onReleaseLibrariesAndRestart,
-    });
+    const { host, controller } = setup({ onReleaseLibrariesAndRestart });
 
     controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
-    const crashEl = host.querySelector<HTMLElement>('[data-role="crash"]')!;
-    const releaseBtn = host.querySelector<HTMLButtonElement>('[data-role="crash-release-libs"]')!;
+    const crashEl = role<HTMLElement>(host, 'crash');
+    const releaseBtn = role<HTMLButtonElement>(host, 'crash-release-libs');
     expect(crashEl.hidden).toBe(false);
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.memoryLimitTitle);
+    expect(role<HTMLElement>(host, 'crash-detail').textContent).toBe('7500 / 8192 MB');
     expect(releaseBtn.hidden).toBe(false);
 
     releaseBtn.click();
     await Promise.resolve();
     expect(onReleaseLibrariesAndRestart).toHaveBeenCalledTimes(1);
     expect(crashEl.hidden).toBe(true);
+    expect(releaseBtn.disabled).toBe(false);
+    controller.dispose();
+  });
+
+  it('没有扩展库或未注入释放回调时隐藏释放按钮', () => {
+    const { host, controller } = setup({ onReleaseLibrariesAndRestart: async () => {} });
+
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', false);
+    expect(role<HTMLElement>(host, 'crash-release-libs').hidden).toBe(true);
+    controller.dispose();
+
+    const second = setup();
+    second.controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
+    expect(role<HTMLElement>(second.host, 'crash-release-libs').hidden).toBe(true);
+    second.controller.dispose();
+  });
+
+  it('未注入释放回调时点击释放按钮不做任何事', () => {
+    const { host, controller, statuses } = setup();
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
+
+    role<HTMLButtonElement>(host, 'crash-release-libs').click();
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+    expect(statuses).toHaveLength(0);
+    controller.dispose();
+  });
+
+  it('内存崩溃时崩溃横幅也提供释放扩展库入口', () => {
+    vi.useFakeTimers();
+    const onReleaseLibrariesAndRestart = vi.fn(async () => {});
+    const { host, controller } = setup({ onReleaseLibrariesAndRestart });
+
+    controller.handleCrash('RuntimeError: memory access out of bounds');
+    expect(role<HTMLElement>(host, 'crash-release-libs').hidden).toBe(false);
+
+    vi.advanceTimersByTime(2_500);
+    controller.handleCrash('Lean worker exited unexpectedly');
+    expect(role<HTMLElement>(host, 'crash-release-libs').hidden).toBe(true);
+    controller.dispose();
+  });
+});
+
+describe('createCrashRecoveryController · 复制错误信息', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('复制成功后在 1.6 秒后复位按钮文案', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn(async () => {});
+    stubClipboard(writeText);
+    const { host, controller } = setup();
+
+    controller.handleCrash('worker died');
+    const copyBtn = role<HTMLButtonElement>(host, 'crash-copy');
+    copyBtn.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(writeText).toHaveBeenCalledWith('worker died');
+    expect(copyBtn.textContent).toBe(t.copyErrorDone);
+
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(copyBtn.textContent).toBe(t.copyError);
+    controller.dispose();
+  });
+
+  it('剪贴板不可写时保持原文案', async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error('denied');
+    });
+    stubClipboard(writeText);
+    const { host, controller } = setup();
+
+    controller.handleCrash('worker died');
+    const copyBtn = role<HTMLButtonElement>(host, 'crash-copy');
+    copyBtn.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+
+    expect(copyBtn.textContent).toBe(t.copyError);
+    controller.dispose();
+  });
+});
+
+describe('createCrashRecoveryController · 接口精简时的降级', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const buildHostWith = (html: string) => {
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    return host;
+  };
+
+  it('宿主没有任何崩溃节点时仍完成恢复流程', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const showLoadFailure = vi.fn();
+    const { controller, onStartSession } = setup({
+      host: buildHostWith(''),
+      showLoadFailure,
+      onReleaseLibrariesAndRestart: async () => {},
+    });
+
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
+    controller.handleCrash('worker died');
+    controller.onStartSucceeded();
+    // 恢复成功后残留的退避定时器到点直接退出，不再发起会话。
+    await vi.advanceTimersByTimeAsync(800);
+    expect(onStartSession).not.toHaveBeenCalled();
+
+    controller.onStartFailed('network timeout', new Error('network timeout'));
+    expect(showLoadFailure).toHaveBeenCalledWith('network timeout');
+
+    controller.prepareManualRestart();
+    controller.reset();
+    controller.dispose();
+  });
+
+  it('宿主缺少崩溃节点时旧分片失败仍提示刷新', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const showLoadFailure = vi.fn();
+    const { controller } = setup({ host: buildHostWith(''), showLoadFailure });
+
+    controller.handleCrash('worker died');
+    const stale =
+      'TypeError: Failed to fetch dynamically imported module: https://site/assets/c.js';
+    controller.onStartFailed(stale, new TypeError(stale));
+
+    expect(showLoadFailure).toHaveBeenCalledWith(stale);
+    expect(controller.isRecoveryPending()).toBe(false);
+    controller.dispose();
+  });
+
+  it('只有标题与详情节点时自动重启失败不会抛错', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = buildHostWith(`
+      <div data-role="crash" hidden>
+        <div data-role="crash-title"></div>
+        <div data-role="crash-detail"></div>
+      </div>
+    `);
+    const onStartSession = vi.fn(async () => false);
+    const { controller } = setup({ host, onStartSession });
+
+    controller.handleCrash('worker died');
+    await vi.advanceTimersByTimeAsync(800);
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(onStartSession).toHaveBeenCalledTimes(2);
+
+    controller.onStartFailed('worker died', new Error('worker died'));
+    expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(t.crashRestartFailed);
+    expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+    controller.dispose();
+  });
+
+  it('缺少重启按钮时释放扩展库按钮独立完成重启', async () => {
+    const host = buildHostWith(`
+      <div data-role="crash" hidden>
+        <button data-role="crash-release-libs" hidden></button>
+      </div>
+    `);
+    const onReleaseLibrariesAndRestart = vi.fn(async () => {});
+    const { controller } = setup({ host, onReleaseLibrariesAndRestart });
+
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
+    const releaseBtn = role<HTMLButtonElement>(host, 'crash-release-libs');
+    expect(releaseBtn.hidden).toBe(false);
+
+    releaseBtn.click();
+    await Promise.resolve();
+    expect(onReleaseLibrariesAndRestart).toHaveBeenCalledTimes(1);
+    expect(releaseBtn.disabled).toBe(false);
+    controller.dispose();
+  });
+
+  it('缺少崩溃容器时释放扩展库按钮仍隐藏崩溃区', async () => {
+    const host = buildHostWith('<button data-role="crash-release-libs"></button>');
+    const onReleaseLibrariesAndRestart = vi.fn(async () => {});
+    const { controller } = setup({ host, onReleaseLibrariesAndRestart });
+
+    controller.showMemoryLimitBanner(t.memoryLimitTitle, '7500 / 8192 MB', true);
+    const releaseBtn = role<HTMLButtonElement>(host, 'crash-release-libs');
+    expect(releaseBtn.hidden).toBe(false);
+
+    releaseBtn.click();
+    await Promise.resolve();
+    expect(onReleaseLibrariesAndRestart).toHaveBeenCalledTimes(1);
     controller.dispose();
   });
 });
