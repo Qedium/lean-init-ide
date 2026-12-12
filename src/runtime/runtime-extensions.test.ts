@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetCnMirrorSessionState } from '../sw/cn-mirror';
 import type { OpfsDirectoryHandle, OpfsStorageLike } from './opfs-pack-store';
 
 const sha256 = async (bytes: Uint8Array): Promise<string> => {
@@ -275,6 +276,7 @@ describe('extensionMirrorFirst', () => {
 describe('loadExtensionPacks', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    resetCnMirrorSessionState();
   });
 
   it('无论 Asia/Shanghai 还是 UTC 时区，扩展包均只走同源 /cdn/ 且不请求跨源镜像', async () => {
@@ -413,6 +415,12 @@ describe('loadExtensionPacks', () => {
       if (url.includes('lean-batteries.index.json')) {
         return new Response(new Uint8Array(w32IndexBytes), { status: 200 });
       }
+      if (url.includes('mirror=1')) {
+        return new Response(JSON.stringify({ url: null, reason: 'non-cn' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url.includes('lean-batteries-00.pack.gz.bin')) {
         const range = new Headers(init?.headers).get('Range') ?? '';
         rangeHeaders.push(range);
@@ -459,5 +467,39 @@ describe('loadExtensionPacks', () => {
         createDecoder: async () => ({ init: async () => {}, decode: () => rawSmall }),
       }),
     ).rejects.toThrow(/HTTP 500/);
+  });
+
+  it('中国大陆大分片解析到魔搭二跳直链后走匿名 CORS 流式直连并校验 SHA-256', async () => {
+    const opfs = createMockOpfs();
+    const hop2 =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/batteries?auth_key=1797088861-a-0-b';
+    const seen: Array<{ url: string; mode?: RequestMode; credentials?: RequestCredentials }> = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      seen.push({ url, mode: init?.mode, credentials: init?.credentials });
+      if (url.includes('lean-batteries.index.json')) {
+        return new Response(new Uint8Array(w32IndexBytes), { status: 200 });
+      }
+      if (url.includes('mirror=1')) {
+        return new Response(JSON.stringify({ url: hop2 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === hop2) {
+        return new Response(new Uint8Array(compLarge), { status: 200 });
+      }
+      return new Response('unexpected', { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const packs = await loadExtensionPacks(['batteries'], undefined, 'wasm32', {
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      createDecoder: async () => ({ init: async () => {}, decode: () => rawLarge }),
+    });
+
+    expect(packs['lean-batteries-00.pack']).toBeDefined();
+    const hop2Call = seen.find((entry) => entry.url === hop2);
+    expect(hop2Call).toEqual({ url: hop2, mode: 'cors', credentials: 'omit' });
   });
 });

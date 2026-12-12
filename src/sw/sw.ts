@@ -18,7 +18,8 @@ import {
   type AssetSource,
   type RuntimeManifest,
 } from '../runtime/asset-sources.mjs';
-import { downloadRanges } from './sw-download';
+import { resolveCnMirrorUrl } from './cn-mirror';
+import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { pruneStaleRuntimeCaches } from './sw-cache-prune';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
@@ -129,8 +130,33 @@ sw.addEventListener('fetch', (event) => {
       bytes: asset.bytes,
       sources: asset.sources,
       origin: sw.location.origin,
-      download: (sourceUrl, total, signal, onProgress) =>
-        downloadRanges({
+      download: async (sourceUrl, total, signal, onProgress) => {
+        const mirrorUrl = await resolveCnMirrorUrl(sourceUrl, {
+          signal,
+          origin: sw.location.origin,
+        });
+        if (mirrorUrl) {
+          try {
+            return await downloadStream({
+              url: mirrorUrl,
+              total,
+              timeoutMs: CHUNK_TIMEOUT_MS,
+              stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
+              retries: 1,
+              anonymousCors: true,
+              signal,
+              onProgress: ({ loaded }) => onProgress(loaded, total),
+            });
+          } catch (error) {
+            if (signal.aborted) throw error;
+            notifyFallback(
+              is64,
+              name,
+              `CN mirror unavailable, falling back to /cdn/: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }
+        return downloadRanges({
           url: sourceUrl,
           total,
           chunkBytes: CHUNK_BYTES,
@@ -142,7 +168,8 @@ sw.addEventListener('fetch', (event) => {
           maxSplitDepth: MAX_SPLIT_DEPTH,
           signal,
           onProgress: ({ loaded }) => onProgress(loaded, total),
-        }),
+        });
+      },
       onProgress: (loaded, total, source) =>
         void notify(tracker, is64, name, loaded, total, source.label),
       onFallback: (assetName, message) => notifyFallback(is64, assetName, message),

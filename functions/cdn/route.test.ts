@@ -416,4 +416,116 @@ describe('边缘缓存', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(cancel).toHaveBeenCalledTimes(1);
   });
+
+  it('?mirror=1 仅对中国大陆解析魔搭二跳直链，海外地区零上游请求直接返回 non-cn', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const usReq = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+      cf?: { country?: string };
+    };
+    usReq.cf = { country: 'US' };
+    const usRes = await onRequest({
+      request: usReq,
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(usRes.status).toBe(200);
+    expect(usRes.headers.get('Vary')).toBe('CF-IPCountry');
+    expect(usRes.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(usRes.headers.get('X-Cdn-Cache')).toBe('BYPASS');
+    expect(await usRes.json()).toEqual({ url: null, reason: 'non-cn' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const hop2 =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/test?auth_key=1797088861-a-0-b';
+    fetchSpy.mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { Location: hop2 } }),
+    );
+    const cnReq = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+      cf?: { country?: string };
+    };
+    cnReq.cf = { country: 'CN' };
+    const cnRes = await onRequest({
+      request: cnReq,
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(cnRes.status).toBe(200);
+    expect(cnRes.headers.get('Vary')).toBe('CF-IPCountry');
+    expect(cnRes.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await cnRes.json()).toEqual({ url: hop2 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [upstreamUrl, upstreamInit] = fetchSpy.mock.calls[0]!;
+    expect(String(upstreamUrl)).toContain(
+      `${manifest.mirror.prefix}/${sample.key.split('/').pop()}`,
+    );
+    expect(upstreamInit).toMatchObject({ method: 'HEAD', redirect: 'manual' });
+
+    // 扩展包按 ADR-01 扁平布局解析 `<prefix>/<name>`（不含 `extensions/<id>/` 子目录）
+    const extAsset = manifest.extensions[0]!.assets[0]!;
+    fetchSpy.mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { Location: hop2 } }),
+    );
+    const extReq = new Request(`https://example.test/cdn/${extAsset.key}?mirror=1`) as Request & {
+      cf?: { country?: string };
+    };
+    extReq.cf = { country: 'CN' };
+    const extRes = await onRequest({
+      request: extReq,
+      env: createEnv(() => hit(extAsset.bytes)),
+      params: { path: extAsset.key },
+    });
+    expect(await extRes.json()).toEqual({ url: hop2 });
+    const [extUpstreamUrl] = fetchSpy.mock.calls[1]!;
+    expect(String(extUpstreamUrl)).toBe(
+      `${manifest.mirror.baseUrl}${manifest.mirror.prefix}/${extAsset.name}`,
+    );
+
+    fetchSpy.mockRestore();
+  });
+
+  it('?mirror=1 拒绝非白名单重定向域名并按边缘缓存命中复用', async () => {
+    const store = new Map<string, Response>();
+    const fakeCache = {
+      match: vi.fn(async (req: Request) => store.get(req.url)?.clone()),
+      put: vi.fn(async (req: Request, res: Response) => {
+        store.set(req.url, res.clone());
+      }),
+    };
+    vi.stubGlobal('caches', { default: fakeCache });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    try {
+      fetchSpy.mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { Location: 'https://evil.example/a.bin' } }),
+      );
+      const cnReq1 = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+        cf?: { country?: string };
+      };
+      cnReq1.cf = { country: 'CN' };
+      const res1 = await onRequest({
+        request: cnReq1,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res1.headers.get('X-Cdn-Cache')).toBe('MISS');
+      expect(await res1.json()).toEqual({ url: null, reason: 'unavailable' });
+
+      // 第二次相同 CN 请求命中边缘缓存，不重复回源魔搭
+      const cnReq2 = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+        cf?: { country?: string };
+      };
+      cnReq2.cf = { country: 'CN' };
+      const res2 = await onRequest({
+        request: cnReq2,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res2.headers.get('X-Cdn-Cache')).toBe('HIT');
+      expect(await res2.json()).toEqual({ url: null, reason: 'unavailable' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });
