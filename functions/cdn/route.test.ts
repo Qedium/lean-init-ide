@@ -70,7 +70,8 @@ describe('同源 /cdn 网关', () => {
     expect(response.headers.get('Content-Type')).toBe(sample.contentType);
     expect(response.headers.get('Accept-Ranges')).toBe('bytes');
     expect(response.headers.get('Cache-Control')).toBe('public,max-age=31536000,immutable');
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(response.headers.get('Content-Range')).toBeNull();
   });
 
@@ -104,7 +105,7 @@ describe('同源 /cdn 网关', () => {
   it('带 Range 的 HEAD 会取消未使用的流', async () => {
     const stream = bodyStream(16);
     const cancel = vi.spyOn(stream, 'cancel');
-    const get = vi.fn(() => ({ size: 16, body: stream }));
+    const get = vi.fn(() => ({ size: sample.bytes, body: stream }));
 
     const response = await call(createEnv(get), { method: 'HEAD', range: 'bytes=0-15' });
 
@@ -114,7 +115,7 @@ describe('同源 /cdn 网关', () => {
   });
 
   it('合法 Range 返回 206 与正确的 Content-Range', async () => {
-    const get = vi.fn(() => hit(100));
+    const get = vi.fn(() => ({ size: sample.bytes, body: bodyStream(100) }));
     const response = await call(createEnv(get), { range: 'bytes=0-99' });
 
     expect(response.status).toBe(206);
@@ -125,7 +126,7 @@ describe('同源 /cdn 网关', () => {
 
   it('末尾分片的 end 被夹到 size-1', async () => {
     const start = sample.bytes - 10;
-    const get = vi.fn(() => hit(10));
+    const get = vi.fn(() => ({ size: sample.bytes, body: bodyStream(10) }));
     const response = await call(createEnv(get), { range: `bytes=${start}-` });
 
     expect(response.status).toBe(206);
@@ -228,11 +229,11 @@ describe('边缘缓存', () => {
     vi.stubGlobal('caches', { default: cache });
 
     await call(
-      createEnv(() => hit(100)),
+      createEnv(() => ({ size: sample.bytes, body: bodyStream(100) })),
       { range: 'bytes=0-99' },
     );
     await call(
-      createEnv(() => hit(100)),
+      createEnv(() => ({ size: sample.bytes, body: bodyStream(100) })),
       { range: 'bytes=100-199' },
     );
 
@@ -315,7 +316,7 @@ describe('边缘缓存', () => {
   it('同一个 /cdn 网关同样放行并切片 wasm64 清单资产', async () => {
     const wasm64Sample = wasm64Assets[0]!;
     expect(wasm64Sample.key).toMatch(/^wasm-lean4\/4\.36\.0-wasm64\//);
-    const get = vi.fn(() => hit(16));
+    const get = vi.fn(() => ({ size: wasm64Sample.bytes, body: bodyStream(16) }));
 
     const response = await call(createEnv(get), { path: wasm64Sample.key, range: 'bytes=0-15' });
 
@@ -356,5 +357,63 @@ describe('边缘缓存', () => {
       extensions: [{ assets: [], depIndexAsset: depAsset }],
     });
     expect(collected).toContainEqual(depAsset);
+  });
+
+  it('清洗用户传入的 query 参数防止 ?range= 缓存投毒，且 206 以合成 200 落盘并在命中时还原 206', async () => {
+    const store = new Map<string, Response>();
+    const cache = {
+      match: vi.fn(async (req: Request) => store.get(req.url)?.clone()),
+      put: vi.fn(async (req: Request, res: Response) => {
+        expect(res.status).toBe(200);
+        store.set(req.url, res);
+      }),
+    };
+    vi.stubGlobal('caches', { default: cache });
+
+    // 攻击者发无 Range 请求但拼 ?range=0-15
+    const poison = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}?range=0-15&evil=1`),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(poison.status).toBe(200);
+
+    // 正常分片请求不应命中被投毒的 200，而应回源并写入独立分片键
+    const rangeMiss = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}`, {
+        headers: { Range: 'bytes=0-15' },
+      }),
+      env: createEnv(() => ({ size: sample.bytes, body: bodyStream(16) })),
+      params: { path: sample.key },
+    });
+    expect(rangeMiss.status).toBe(206);
+    expect(rangeMiss.headers.get('X-Cdn-Cache')).toBe('MISS');
+
+    // 第二次相同分片应直接命中缓存并还原 206 + Content-Range
+    const getNever = vi.fn(() => hit(sample.bytes));
+    const rangeHit = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}`, {
+        headers: { Range: 'bytes=0-15' },
+      }),
+      env: createEnv(getNever),
+      params: { path: sample.key },
+    });
+    expect(rangeHit.status).toBe(206);
+    expect(rangeHit.headers.get('X-Cdn-Cache')).toBe('HIT');
+    expect(rangeHit.headers.get('Content-Range')).toBe(`bytes 0-15/${sample.bytes}`);
+    expect(rangeHit.headers.get('X-Stored-Content-Range')).toBeNull();
+    expect(getNever).not.toHaveBeenCalled();
+  });
+
+  it('R2 对象大小与清单漂移时返回 502 且取消未读流', async () => {
+    const stream = bodyStream(16);
+    const cancel = vi.spyOn(stream, 'cancel');
+    const response = await call(
+      createEnv(() => ({ size: sample.bytes - 1, body: stream })),
+      { range: 'bytes=0-15' },
+    );
+    expect(response.status).toBe(502);
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

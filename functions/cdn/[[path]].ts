@@ -52,6 +52,22 @@ const CACHE_CONTROL = 'public,max-age=31536000,immutable';
 
 /** 命中情况写进响应头，冒烟脚本和排查时不用靠猜。 */
 const CACHE_STATUS_HEADER = 'X-Cdn-Cache';
+/** Cloudflare Cache API 拒绝缓存 206 响应，写入前暂存 Content-Range 到自定义头并以 200 落盘。 */
+const STORED_CONTENT_RANGE_HEADER = 'X-Stored-Content-Range';
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
+const withSecurityHeaders = (init?: HeadersInit): Headers => {
+  const headers = new Headers(init);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(key)) headers.set(key, value);
+  }
+  return headers;
+};
 
 /**
  * Pages Function 的响应默认是 `cf-cache-status: DYNAMIC`，不进边缘缓存，
@@ -64,20 +80,52 @@ const getEdgeCache = (): Cache | null => {
   return store?.default ?? null;
 };
 
-/** Range 在请求头里而不是 URL 上，必须编进 cache key，否则不同分片会互相覆盖；同时编入资产短 sha256，使单文件更新可立即失效边缘缓存而无需转动全局 cacheKey。 */
+/**
+ * 从干净的 origin + pathname 构造 cache key，丢弃所有调用方传入的 query 参数
+ * （防止无 Range 请求拼 `?range=` 写入 200 毒化分片缓存键），再显式写入内部参数。
+ */
 const buildCacheKey = (request: Request, range: ByteRange | null, sha256: string): Request => {
-  const url = new URL(request.url);
-  if (range) url.searchParams.set('range', `${range.start}-${range.end}`);
-  url.searchParams.set('sha', sha256.slice(0, 12));
-  return new Request(url.toString(), { method: 'GET' });
+  const incoming = new URL(request.url);
+  const clean = new URL(incoming.pathname, incoming.origin);
+  clean.searchParams.set('sha', sha256.slice(0, 12));
+  if (range) {
+    clean.searchParams.set('range', `${range.start}-${range.end}`);
+  } else {
+    clean.searchParams.set('full', '1');
+  }
+  return new Request(clean.toString(), { method: 'GET' });
 };
 
 const ignore = () => undefined;
 
-const withCacheStatus = (response: Response, head: boolean): Response => {
-  const copy = new Response(head ? null : response.body, response);
-  copy.headers.set(CACHE_STATUS_HEADER, 'HIT');
-  return copy;
+const toCacheableResponse = (response: Response, range: ByteRange | null): Response => {
+  const cloned = response.clone();
+  if (!range) return cloned;
+  const headers = new Headers(cloned.headers);
+  const contentRange = headers.get('Content-Range');
+  if (contentRange) {
+    headers.set(STORED_CONTENT_RANGE_HEADER, contentRange);
+    headers.delete('Content-Range');
+  }
+  return new Response(cloned.body, { status: 200, headers });
+};
+
+const withCacheStatus = (response: Response, head: boolean, range: ByteRange | null): Response => {
+  if (head) {
+    void response.body?.cancel().catch(ignore);
+  }
+  const headers = withSecurityHeaders(response.headers);
+  const storedRange = headers.get(STORED_CONTENT_RANGE_HEADER);
+  let status = response.status;
+  if (range || storedRange) {
+    status = 206;
+    if (storedRange) {
+      headers.set('Content-Range', storedRange);
+      headers.delete(STORED_CONTENT_RANGE_HEADER);
+    }
+  }
+  headers.set(CACHE_STATUS_HEADER, 'HIT');
+  return new Response(head ? null : response.body, { status, headers });
 };
 
 /**
@@ -93,20 +141,31 @@ export const onRequest = async ({
 }: Context): Promise<Response> => {
   const isHead = request.method === 'HEAD';
   if (request.method !== 'GET' && !isHead) {
-    return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: withSecurityHeaders({ Allow: 'GET, HEAD' }),
+    });
   }
 
   const parts = params.path;
   const key = Array.isArray(parts) ? parts.join('/') : (parts ?? '');
   const asset = assets.get(key);
-  if (!asset) return new Response('Unknown runtime asset', { status: 404 });
+  if (!asset) {
+    return new Response('Unknown runtime asset', {
+      status: 404,
+      headers: withSecurityHeaders(),
+    });
+  }
 
   const header = request.headers.get('Range');
   const range = parseRangeHeader(header, asset.bytes);
   if (header !== null && range === null) {
     return new Response(null, {
       status: 416,
-      headers: { 'Content-Range': `bytes */${asset.bytes}`, 'Accept-Ranges': 'bytes' },
+      headers: withSecurityHeaders({
+        'Content-Range': `bytes */${asset.bytes}`,
+        'Accept-Ranges': 'bytes',
+      }),
     });
   }
 
@@ -116,7 +175,7 @@ export const onRequest = async ({
 
   if (cache && cacheKey) {
     const cached = await cache.match(cacheKey);
-    if (cached) return withCacheStatus(cached, isHead);
+    if (cached) return withCacheStatus(cached, isHead, range);
   }
 
   let object: R2ObjectMeta | null;
@@ -139,17 +198,28 @@ export const onRequest = async ({
       }
     }
   }
-  if (!object) return new Response('Runtime asset missing', { status: 404 });
+  if (!object) {
+    return new Response('Runtime asset missing', {
+      status: 404,
+      headers: withSecurityHeaders(),
+    });
+  }
+
+  if (object.size !== asset.bytes) {
+    if (body) void body.cancel().catch(ignore);
+    return new Response('Runtime asset size mismatch', {
+      status: 502,
+      headers: withSecurityHeaders({ 'Cache-Control': 'no-store' }),
+    });
+  }
 
   const length = range ? range.end - range.start + 1 : asset.bytes;
-  const headers = new Headers({
+  const headers = withSecurityHeaders({
     'Content-Type': asset.contentType,
     'Content-Length': String(length),
     'Accept-Ranges': 'bytes',
     'Cache-Control': CACHE_CONTROL,
-    'Access-Control-Allow-Origin': '*',
     'Cross-Origin-Resource-Policy': 'same-origin',
-    'X-Content-Type-Options': 'nosniff',
   });
   if (range) {
     headers.set('Content-Range', `bytes ${range.start}-${range.end}/${asset.bytes}`);
@@ -165,8 +235,9 @@ export const onRequest = async ({
   });
 
   if (!isHead && cache && cacheKey) {
-    // 写缓存失败不影响响应：R2 已经读到了，最坏情况只是下次再回源。
-    const pending = cache.put(cacheKey, response.clone()).catch(ignore);
+    // Cloudflare Cache API 拒绝 206 响应，因此分片以合成 200 + X-Stored-Content-Range 写入，
+    // 命中时在 withCacheStatus 中还原 206。写缓存失败不影响响应本身。
+    const pending = cache.put(cacheKey, toCacheableResponse(response, range)).catch(ignore);
     if (waitUntil) waitUntil(pending);
     else await pending;
   }

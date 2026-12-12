@@ -27,7 +27,8 @@ describe('loadRangedAsset', () => {
 
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2]));
-    expect(response.url).toBe('https://example.test/wasm-lean4/asset.bin');
+    expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    expect(response.headers.get('Content-Length')).toBe('3');
     expect(options.onFallback).not.toHaveBeenCalled();
     expect(options.download).toHaveBeenCalledWith(
       'https://example.test/cdn/asset',
@@ -163,7 +164,7 @@ describe('loadRangedAsset', () => {
     );
   });
 
-  it('无法改写 Response 元属性时回退到 fallbackFetch', async () => {
+  it('不依赖 Object.defineProperty 改写 Response 只读属性即可返回 Blob 响应', async () => {
     const req = request();
     const fallbackFetch = vi.fn(async () => new Response('fallback-prop'));
     const defineSpy = vi.spyOn(Object, 'defineProperty').mockImplementation(() => {
@@ -175,10 +176,39 @@ describe('loadRangedAsset', () => {
         new Blob([new Uint8Array([1, 2, 3])]),
         fallbackFetch,
       );
-      expect(await response.text()).toBe('fallback-prop');
-      expect(fallbackFetch).toHaveBeenCalledWith(req);
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+      expect(fallbackFetch).not.toHaveBeenCalled();
     } finally {
       defineSpy.mockRestore();
     }
+  });
+
+  it('fallbackFetch 返回 SPA text/html 或长度不匹配时拒绝并返回 502', async () => {
+    const htmlFallback = createOptions({
+      download: vi.fn().mockRejectedValue(new Error('offline')),
+      fallbackFetch: vi.fn(
+        async () =>
+          new Response('<!doctype html><html></html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          }),
+      ),
+    });
+    const htmlRes = await loadRangedAsset(htmlFallback);
+    expect(htmlRes.status).toBe(502);
+
+    const wrongLenFallback = createOptions({
+      download: vi.fn().mockRejectedValue(new Error('offline')),
+      fallbackFetch: vi.fn(
+        async () =>
+          new Response('123456', {
+            status: 200,
+            headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': '6' },
+          }),
+      ),
+    });
+    const wrongLenRes = await loadRangedAsset(wrongLenFallback);
+    expect(wrongLenRes.status).toBe(502);
   });
 });

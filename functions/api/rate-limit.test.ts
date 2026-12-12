@@ -42,25 +42,26 @@ describe('createRateLimiter', () => {
     expect(limiter.allow('b', 0)).toBe(true);
   });
 
-  it('没有 key 时直接放行', () => {
-    const limiter = createRateLimiter(options);
+  it('没有 key 时跳过单 IP 限流但仍受全局额度约束', () => {
+    const limiter = createRateLimiter({ ...options, perKeyLimit: 1, globalLimit: 3 });
     expect(limiter.allow(null, 0)).toBe(true);
     expect(limiter.allow(undefined, 0)).toBe(true);
     expect(limiter.allow('', 0)).toBe(true);
+    expect(limiter.allow('', 0)).toBe(false);
   });
 
-  it('key 数量超过上限时不会无限增长', () => {
+  it('key 数量超过上限时仅淘汰最旧键而非清空所有活跃计数', () => {
     const limiter = createRateLimiter({
       ...options,
       maxKeys: 2,
-      perKeyLimit: 10,
+      perKeyLimit: 1,
       globalLimit: 100,
     });
     expect(limiter.allow('a', 0)).toBe(true);
     expect(limiter.allow('b', 0)).toBe(true);
+    // 插入 c 时仅淘汰最旧的 a，b 的限流状态应保持。
     expect(limiter.allow('c', 0)).toBe(true);
-    // 清空后旧 key 重新计数，但内存有界。
-    expect(limiter.allow('a', 0)).toBe(true);
+    expect(limiter.allow('b', 0)).toBe(false);
   });
 
   it('过期条目在容量检查时被清理', () => {

@@ -69,7 +69,16 @@ export const parseRetryAfter = (value: string | null, now: number): number | nul
 };
 
 const httpErrorOf = (response: Response, now: number): DownloadHttpError =>
-  new DownloadHttpError(response.status, parseRetryAfter(response.headers.get('retry-after'), now));
+  new DownloadHttpError(
+    response.status,
+    parseRetryAfter(response.headers?.get('retry-after') ?? null, now),
+  );
+
+const cancelBodyQuietly = (response: Response): void => {
+  if (response.body) {
+    void response.body.cancel().catch(() => {});
+  }
+};
 
 const BASE_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
@@ -102,13 +111,24 @@ export const createDownloadLimiter = (limit: number): DownloadLimiter => {
   };
   const waiters: Waiter[] = [];
 
-  const release: ReleaseSlot = () => {
-    active -= 1;
-    const next = waiters.shift();
-    if (!next) return;
-    next.signal.removeEventListener('abort', next.onAbort);
-    active += 1;
-    next.settle(release);
+  const createOneShotRelease = (): ReleaseSlot => {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      active = Math.max(0, active - 1);
+      while (waiters.length > 0) {
+        const next = waiters.shift()!;
+        next.signal.removeEventListener('abort', next.onAbort);
+        if (next.signal.aborted) {
+          next.fail(next.signal.reason ?? new Error('Download aborted.'));
+          continue;
+        }
+        active += 1;
+        next.settle(createOneShotRelease());
+        return;
+      }
+    };
   };
 
   return {
@@ -118,7 +138,7 @@ export const createDownloadLimiter = (limit: number): DownloadLimiter => {
       }
       if (active < limit) {
         active += 1;
-        return Promise.resolve(release);
+        return Promise.resolve(createOneShotRelease());
       }
       return new Promise<ReleaseSlot>((settle, fail) => {
         const onAbort = () => {
@@ -157,7 +177,7 @@ export type DownloadOptions = {
   onProgress?: (progress: DownloadProgress) => void;
   fetchImpl?: typeof fetch;
   now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** 在途请求信号量；默认使用跨资产共享的全局池。 */
   limiter?: DownloadLimiter;
   /** 退避抖动来源；测试可注入确定值。 */
@@ -176,11 +196,28 @@ export type StreamDownloadOptions = {
   onProgress?: (progress: DownloadProgress) => void;
   fetchImpl?: typeof fetch;
   now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** 在途请求信号量；默认使用跨资产共享的全局池。 */
+  limiter?: DownloadLimiter;
   random?: () => number;
 };
 
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Download aborted.'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error('Download aborted.'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 const errorOf = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
@@ -309,11 +346,21 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     throw new Error('chunkBytes must be a positive safe integer');
   }
 
+  // 单次 downloadRanges 持有局部 AbortController：任一分片致命失败立即取消同组兄弟请求，
+  // 防止旧源继续占着 sharedDownloadLimiter 槽位轰炸或回吐过期进度。
+  const runController = new AbortController();
+  const runSignal = runController.signal;
+  const onParentAbort = () => {
+    runController.abort(signal.reason ?? new Error('Download aborted.'));
+  };
+  signal.addEventListener('abort', onParentAbort, { once: true });
+
   const ranges = buildRanges(total, chunkBytes);
   const parts = new Array<ArrayBuffer>(ranges.length);
   let committed = 0;
   let maxReported = 0;
   let next = 0;
+  let pinnedEtag: string | null = null;
   // 正在下载的分片按 key 记录已收到的字节：4MB 分片在慢网络下要几十秒，
   // 只在分片完成时汇报会让进度条长时间停在原地，看起来像“没了”。
   const inflight = new Map<number, number>();
@@ -321,7 +368,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
   let lastReportAt = 0;
 
   const report = (force = false) => {
-    if (!onProgress) return;
+    if (!onProgress || runSignal.aborted) return;
     const at = now();
     if (!force && at - lastReportAt < 120) return;
     lastReportAt = at;
@@ -336,9 +383,9 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
   const fetchOnce = async (start: number, end: number, budgetMs: number): Promise<ArrayBuffer> => {
     const key = nextKey++;
     // 全局信号量只限制在途请求（含读流阶段），下载任务本身仍可排队等待。
-    const release = await limiter.acquire(signal);
+    const release = await limiter.acquire(runSignal);
     const label = `range ${start}-${end}`;
-    const watchdog = createStallWatchdog(signal, budgetMs, stallTimeoutMs, label);
+    const watchdog = createStallWatchdog(runSignal, budgetMs, stallTimeoutMs, label);
     try {
       const response = await fetchImpl(url, {
         headers: { Range: `bytes=${start}-${end}` },
@@ -347,7 +394,23 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
       });
       watchdog.touch();
       if (response.status !== 206) {
+        cancelBodyQuietly(response);
         throw httpErrorOf(response, now());
+      }
+      const contentRange = response.headers?.get('content-range')?.trim();
+      const expectedRange = `bytes ${start}-${end}/${total}`;
+      if (contentRange && contentRange !== expectedRange) {
+        cancelBodyQuietly(response);
+        throw new Error(`${label} mismatched Content-Range: ${contentRange}`);
+      }
+      const etag = response.headers?.get('etag')?.trim();
+      if (etag && !etag.startsWith('W/')) {
+        if (pinnedEtag === null) {
+          pinnedEtag = etag;
+        } else if (pinnedEtag !== etag) {
+          cancelBodyQuietly(response);
+          throw new Error(`${label} ETag changed mid-download (${pinnedEtag} -> ${etag})`);
+        }
       }
       const expected = end - start + 1;
       const buffer = await readExactResponseBytes(
@@ -370,7 +433,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
       return buffer;
     } catch (error) {
       const stallError = watchdog.getStallError();
-      if (stallError && !signal.aborted) throw stallError;
+      if (stallError && !runSignal.aborted) throw stallError;
       throw error;
     } finally {
       watchdog.stop();
@@ -383,19 +446,19 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     let lastError: Error | undefined;
 
     for (let attempt = 0; attempt <= retries; attempt += 1) {
-      if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
+      if (runSignal.aborted) throw runSignal.reason ?? new Error('Download aborted.');
       const remaining = deadline - now();
       if (remaining <= 0) break;
       try {
         return await fetchOnce(start, end, remaining);
       } catch (error) {
         lastError = errorOf(error);
-        if (signal.aborted) throw lastError;
+        if (runSignal.aborted) throw lastError;
         if (attempt < retries) {
           const delay = retryDelay(lastError, attempt, random);
           // 等待时间超出预算时直接失败并交给上层换源，不把线程拖到超时。
           if (delay >= deadline - now()) break;
-          await sleep(delay);
+          await sleep(delay, runSignal);
         }
       }
     }
@@ -421,18 +484,30 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
 
   const worker = async () => {
     for (;;) {
+      if (runSignal.aborted) return;
       const index = next;
       next += 1;
       if (index >= ranges.length) return;
       const [start, end] = ranges[index]! satisfies ByteRange;
-      parts[index] = await fetchRange(start, end, 0);
+      try {
+        parts[index] = await fetchRange(start, end, 0);
+      } catch (error) {
+        if (!runController.signal.aborted) {
+          runController.abort(error);
+        }
+        throw error;
+      }
     }
   };
 
-  await Promise.all(
-    Array.from({ length: Math.min(Math.max(1, parallel), ranges.length) }, () => worker()),
-  );
-  return parts;
+  try {
+    await Promise.all(
+      Array.from({ length: Math.min(Math.max(1, parallel), ranges.length) }, () => worker()),
+    );
+    return parts;
+  } finally {
+    signal.removeEventListener('abort', onParentAbort);
+  }
 };
 
 export type RangeProbeOptions = {
@@ -485,6 +560,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     fetchImpl = fetch,
     now = Date.now,
     sleep = defaultSleep,
+    limiter = sharedDownloadLimiter,
     random = Math.random,
   } = options;
 
@@ -510,6 +586,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     const remaining = deadline - now();
     if (remaining <= 0) break;
     const label = `stream ${url}`;
+    const release = await limiter.acquire(signal);
     const watchdog = createStallWatchdog(signal, remaining, stallTimeoutMs, label);
     try {
       const response = await fetchImpl(url, {
@@ -518,6 +595,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
       });
       watchdog.touch();
       if (!response.ok) {
+        cancelBodyQuietly(response);
         throw httpErrorOf(response, now());
       }
       const buffer = await readExactResponseBytes(
@@ -538,10 +616,11 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
       if (attempt < retries) {
         const delay = retryDelay(lastError, attempt, random);
         if (delay >= deadline - now()) break;
-        await sleep(delay);
+        await sleep(delay, signal);
       }
     } finally {
       watchdog.stop();
+      release();
     }
   }
 

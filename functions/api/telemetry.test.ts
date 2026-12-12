@@ -112,8 +112,9 @@ describe('POST /api/telemetry', () => {
 
   it('合法事件返回 204 并关闭缓存', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const nowTs = Date.now();
     const response = await call(
-      post(withEvents([{ name: 'boot', ts: 1000, fields: { page: 'home' } }])),
+      post(withEvents([{ name: 'boot', ts: nowTs, fields: { page: 'home' } }])),
     );
 
     expect(response.status).toBe(204);
@@ -123,7 +124,7 @@ describe('POST /api/telemetry', () => {
       telemetry: { name: string; ts: number; fields: Record<string, unknown> };
     };
     expect(line.telemetry.name).toBe('boot');
-    expect(line.telemetry.ts).toBe(1000);
+    expect(line.telemetry.ts).toBe(nowTs);
     expect(line.telemetry.fields.page).toBe('home');
   });
 
@@ -197,8 +198,9 @@ describe('POST /api/telemetry', () => {
   it('配置了 Analytics Engine 时写数据点而不是打日志', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const writeDataPoint = vi.fn();
+    const nowTs = Date.now();
     const response = await call(
-      post(withEvents([{ name: 'lsp_ready', ts: 42, fields: { ms: 8500 } }])),
+      post(withEvents([{ name: 'lsp_ready', ts: nowTs, fields: { ms: 8500 } }])),
       {
         TELEMETRY: { writeDataPoint },
       },
@@ -209,7 +211,7 @@ describe('POST /api/telemetry', () => {
     expect(writeDataPoint).toHaveBeenCalledWith({
       indexes: ['lsp_ready'],
       blobs: ['lsp_ready', JSON.stringify({ ms: 8500 })],
-      doubles: [42],
+      doubles: [nowTs],
     });
   });
 
@@ -223,11 +225,12 @@ describe('POST /api/telemetry', () => {
     const manyFields: Record<string, unknown> = { bad_num: Number.POSITIVE_INFINITY };
     for (let i = 0; i < 15; i += 1) manyFields[`f${i}`] = i;
 
+    const nowTs = Date.now();
     const ok = await call(
       post(
         withEvents([
-          { name: 'boot', ts: 10 },
-          { name: 'sw', ts: 11, fields: manyFields },
+          { name: 'boot', ts: nowTs },
+          { name: 'sw', ts: nowTs + 1, fields: manyFields },
         ]),
       ),
       { TELEMETRY: { writeDataPoint } },
@@ -236,9 +239,92 @@ describe('POST /api/telemetry', () => {
     expect(writeDataPoint).toHaveBeenNthCalledWith(1, {
       indexes: ['boot'],
       blobs: ['boot', '{}'],
-      doubles: [10],
+      doubles: [nowTs],
     });
     const secondBlobs = (writeDataPoint.mock.calls[1]?.[0] as { blobs: string[] }).blobs;
     expect(Object.keys(JSON.parse(secondBlobs[1]!))).toHaveLength(12);
+  });
+
+  it('拒绝伪装 Content-Type（CORS 简单请求绕过）与跨站请求', async () => {
+    const spoofedCt = await call(
+      new Request('https://example.com/api/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; x=application/json' },
+        body: withEvents([{ name: 'boot' }]),
+      }),
+    );
+    expect(spoofedCt.status).toBe(415);
+
+    const crossSite = await call(
+      new Request('https://example.com/api/telemetry', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Sec-Fetch-Site': 'cross-site',
+        },
+        body: withEvents([{ name: 'boot' }]),
+      }),
+    );
+    expect(crossSite.status).toBe(403);
+    expect(crossSite.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('钳位异常时钟偏移时间戳并清除 Unicode 行分隔符与 bidi 控制字符', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const before = Date.now();
+    const response = await call(
+      post(withEvents([{ name: 'boot', ts: 1000, fields: { msg: 'a\u2028b\u202ec' } }])),
+    );
+    expect(response.status).toBe(204);
+    const line = JSON.parse(String(log.mock.calls[0]?.[0])) as {
+      telemetry: { ts: number; fields: { msg: string } };
+    };
+    expect(line.telemetry.ts).toBeGreaterThanOrEqual(before);
+    expect(line.telemetry.fields.msg).toBe('a b c');
+  });
+
+  it('拒绝无 Content-Length 但流式读取超过 8 KiB 的请求体并返回 413', async () => {
+    const chunks = [new Uint8Array(5000).fill(97), new Uint8Array(5000).fill(98)];
+    let idx = 0;
+    let cancelled = false;
+    const req = {
+      method: 'POST',
+      url: 'https://lean.example/api/telemetry',
+      headers: new Headers({ 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.0.0.88' }),
+      body: {
+        getReader: () => ({
+          read: async () =>
+            idx < chunks.length
+              ? { done: false, value: chunks[idx++] }
+              : { done: true, value: undefined },
+          cancel: async () => {
+            cancelled = true;
+          },
+        }),
+      },
+    } as unknown as Request;
+    const res = await onRequest({ request: req, env: {} });
+    expect(res.status).toBe(413);
+    expect(cancelled).toBe(true);
+  });
+
+  it('流式读取异常时安全取消并返回 400', async () => {
+    const req = {
+      method: 'POST',
+      url: 'https://lean.example/api/telemetry',
+      headers: new Headers({ 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.0.0.89' }),
+      body: {
+        getReader: () => ({
+          read: async () => {
+            throw new Error('stream broken');
+          },
+          cancel: async () => {
+            throw new Error('cancel failed');
+          },
+        }),
+      },
+    } as unknown as Request;
+    const res = await onRequest({ request: req, env: {} });
+    expect(res.status).toBe(400);
   });
 });
