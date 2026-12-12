@@ -257,7 +257,7 @@ export const renderLeanMarkup = (
   options: LeanMarkupOptions = {},
 ) => {
   const compact = variant === 'compact';
-  const status = `<span class="${pillClass}" data-role="status">${t.statusIdle}</span>`;
+  const status = `<span class="${pillClass}" data-role="status" role="status" aria-live="polite">${t.statusIdle}</span>`;
   const start = `<button class="${buttonClass} max-[400px]:px-3" type="button" data-role="start">${t.start}</button>`;
 
   const panelToggle = (key: string, label: string) => `
@@ -274,13 +274,13 @@ export const renderLeanMarkup = (
             ? 'flex size-9 max-[1024px]:size-11 touch:size-11 cursor-pointer list-none items-center justify-center rounded-lg border border-line text-muted hover:text-fg'
             : `${ghostButtonClass} cursor-pointer list-none`
         }"
-        title="${t.panelsTitle}"
+        title="${t.panelsTitle}"${iconOnly ? ` aria-label="${t.panelsTitle}"` : ''}
       >
         ${
           iconOnly
-            ? `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h10"/></svg>`
+            ? `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5h10M2 7h10M2 10.5h10"/></svg>`
             : `${t.panelsTitle}
-               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`
+               <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`
         }
       </summary>
       <div data-role="menu-popover" class="absolute right-0 top-[calc(100%+6px)] z-20 w-[min(176px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2 shadow-[var(--shadow)]">

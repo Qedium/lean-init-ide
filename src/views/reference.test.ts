@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { messagesFor } from '../i18n';
+import { escapeHtml } from './html';
 import { mountReference, renderReference } from './reference';
 
 describe('速查表页面', () => {
@@ -22,7 +23,7 @@ describe('速查表页面', () => {
       for (const item of t.mathlib.tactics.unavailable) expect(html).toContain(item);
       for (const tactic of t.tactics) expect(html).toContain(tactic.name);
       for (const symbol of t.symbols) expect(html).toContain(symbol.abbreviation);
-      for (const error of t.errors) expect(html).toContain(error.error);
+      for (const error of t.errors) expect(html).toContain(escapeHtml(error.error));
     }
   });
 

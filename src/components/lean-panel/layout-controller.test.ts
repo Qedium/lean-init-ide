@@ -158,4 +158,58 @@ describe('createLayoutController', () => {
 
     controller.dispose();
   });
+
+  it('在 pointercancel、blur 或 dispose 时终止拖拽并释放指针捕获', () => {
+    const host = buildHost();
+    const wrap = host.querySelector<HTMLElement>('[data-role="editor-wrap"]')!;
+    Object.defineProperty(wrap.parentElement!, 'clientHeight', { value: 500, configurable: true });
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+
+    const controller = createLayoutController(host, 'compact');
+    const resize = host.querySelector<HTMLElement>('[data-role="resize"]')!;
+    const setPointerCapture = vi.fn();
+    const releasePointerCapture = vi.fn();
+    const hasPointerCapture = vi.fn(() => true);
+    Object.assign(resize, { setPointerCapture, releasePointerCapture, hasPointerCapture });
+
+    // pointercancel 结束拖拽并释放捕获，后续 pointermove 不再改变尺寸。
+    const makeDown = () => {
+      const ev = new Event('pointerdown', { cancelable: true }) as PointerEvent;
+      Object.defineProperty(ev, 'clientY', { value: 100 });
+      Object.defineProperty(ev, 'pointerId', { value: 7 });
+      return ev;
+    };
+    const makeMove = (clientY: number) => {
+      const ev = new Event('pointermove') as PointerEvent;
+      Object.defineProperty(ev, 'clientY', { value: clientY });
+      return ev;
+    };
+
+    resize.dispatchEvent(makeDown());
+    expect(setPointerCapture).toHaveBeenCalledWith(7);
+    window.dispatchEvent(new Event('pointercancel'));
+    expect(releasePointerCapture).toHaveBeenCalledWith(7);
+
+    const afterCancelFlex = wrap.style.flex;
+    window.dispatchEvent(makeMove(300));
+    expect(wrap.style.flex).toBe(afterCancelFlex);
+
+    // blur 同样能安全终止拖拽。
+    resize.dispatchEvent(makeDown());
+    window.dispatchEvent(new Event('blur'));
+    expect(releasePointerCapture).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(makeMove(350));
+    expect(wrap.style.flex).toBe(afterCancelFlex);
+
+    // 拖拽进行中调用 dispose 也要清理全局监听与指针捕获。
+    resize.dispatchEvent(makeDown());
+    controller.dispose();
+    expect(releasePointerCapture).toHaveBeenCalledTimes(3);
+    window.dispatchEvent(makeMove(400));
+    expect(wrap.style.flex).toBe(afterCancelFlex);
+  });
 });

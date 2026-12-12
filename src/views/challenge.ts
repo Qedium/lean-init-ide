@@ -163,6 +163,7 @@ export const mountChallenge = async (
     hint: t.detail.starterNote,
   };
   let resultController: ReturnType<typeof createChallengeResultController> | null = null;
+  let panelBound = false;
 
   const shell = createInteractiveProofShell({
     host: panelHost,
@@ -182,60 +183,65 @@ export const mountChallenge = async (
         heading: false,
         hideShare: true,
       });
-      void mountChallenge(root, locale, slug);
+      void mountPanel();
     },
   });
 
-  const panel = await shell.mount();
-  if (!panel) return;
+  const mountPanel = async () => {
+    const panel = await shell.mount();
+    if (!panel || panelBound) return;
+    panelBound = true;
 
-  resultController = createChallengeResultController({
-    root,
-    locale,
-    challenge,
-    startedAt,
-    getCode: panel.getCode,
-    isSfxEnabled: sfx.isEnabled,
-    onRefreshTimer: refreshTimer,
-  });
-
-  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-tactic-index]')) {
-    const tactic = challenge.tactics[Number(button.dataset.tacticIndex)];
-    if (!tactic) continue;
-    button.addEventListener('click', () => {
-      refreshTimer();
-      panel.setCode(applyChallengeTactic(panel.getCode(), tactic, locale), { focus: true });
-      if (panelHost.dataset.mode === 'solution') delete panelHost.dataset.mode;
+    resultController = createChallengeResultController({
+      root,
+      locale,
+      challenge,
+      startedAt,
+      getCode: panel.getCode,
+      isSfxEnabled: sfx.isEnabled,
+      onRefreshTimer: refreshTimer,
     });
-  }
 
-  const initialCode = panel.getCode();
-  if (/\btheorem\s+verdict_true\b/.test(initialCode)) syncVerdictButtons('true');
-  else if (/\btheorem\s+verdict_false\b/.test(initialCode)) syncVerdictButtons('false');
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-tactic-index]')) {
+      const tactic = challenge.tactics[Number(button.dataset.tacticIndex)];
+      if (!tactic) continue;
+      button.addEventListener('click', () => {
+        refreshTimer();
+        panel.setCode(applyChallengeTactic(panel.getCode(), tactic, locale), { focus: true });
+        if (panelHost.dataset.mode === 'solution') delete panelHost.dataset.mode;
+      });
+    }
 
-  for (const button of branchButtons) {
-    const branchKey = button.dataset.branch === 'false' ? 'false' : 'true';
-    const branch = branchKey === 'false' ? 'falseStarter' : 'trueStarter';
-    button.addEventListener('click', () => {
-      const starter = challenge.verdictBranches?.[branch];
-      if (!starter) return;
-      panel.setCode(starter[locale], { focus: true });
-      panelHost.dataset.mode = 'starter';
-      syncVerdictButtons(branchKey);
-    });
-  }
+    const initialCode = panel.getCode();
+    if (/\btheorem\s+verdict_true\b/.test(initialCode)) syncVerdictButtons('true');
+    else if (/\btheorem\s+verdict_false\b/.test(initialCode)) syncVerdictButtons('false');
 
-  bindClipboardButton(
-    root.querySelector<HTMLButtonElement>('[data-role="copy-link"]'),
-    root.querySelector<HTMLElement>('[data-role="copy-status"]'),
-    () => `${location.origin}${challengePath(locale, challenge.slug)}`,
-    { done: t.detail.copyLinkDone, failed: t.detail.copyLinkFailed },
-  );
+    for (const button of branchButtons) {
+      const branchKey = button.dataset.branch === 'false' ? 'false' : 'true';
+      const branch = branchKey === 'false' ? 'falseStarter' : 'trueStarter';
+      button.addEventListener('click', () => {
+        const starter = challenge.verdictBranches?.[branch];
+        if (!starter) return;
+        panel.setCode(starter[locale], { focus: true });
+        panelHost.dataset.mode = 'starter';
+        syncVerdictButtons(branchKey);
+      });
+    }
 
-  root
-    .querySelector<HTMLButtonElement>('[data-role="load-solution"]')
-    ?.addEventListener('click', () => {
-      panel.setCode(challenge.solution[locale], { focus: true });
-      panelHost.dataset.mode = 'solution';
-    });
+    bindClipboardButton(
+      root.querySelector<HTMLButtonElement>('[data-role="copy-link"]'),
+      root.querySelector<HTMLElement>('[data-role="copy-status"]'),
+      () => `${location.origin}${challengePath(locale, challenge.slug)}`,
+      { done: t.detail.copyLinkDone, failed: t.detail.copyLinkFailed },
+    );
+
+    root
+      .querySelector<HTMLButtonElement>('[data-role="load-solution"]')
+      ?.addEventListener('click', () => {
+        panel.setCode(challenge.solution[locale], { focus: true });
+        panelHost.dataset.mode = 'solution';
+      });
+  };
+
+  await mountPanel();
 };

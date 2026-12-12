@@ -289,8 +289,9 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const verifyStatusEl = host.querySelector<HTMLElement>('[data-role="tower-verify-status"]');
   const leanHostEl = host.querySelector<HTMLElement>('[data-role="tower-lean-host"]');
 
-  let leanPanel: ReturnType<typeof import('../components/lean-panel').createLeanPanel> | null =
-    null;
+  type TowerLeanPanel = ReturnType<typeof import('../components/lean-panel').createLeanPanel>;
+  let leanPanel: TowerLeanPanel | null = null;
+  let loadingPromise: Promise<TowerLeanPanel | null> | null = null;
   let verifyingFloorId: TowerFloorId | null = null;
   let verifyingCode = '';
 
@@ -583,6 +584,12 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       return;
     }
 
+    if (loadingPromise) {
+      const panel = await loadingPromise;
+      panel?.setCode(verifyingCode, { focus: false });
+      return;
+    }
+
     const panelMessages = {
       ...coreMessagesFor(locale).playground,
       title: floor.title[locale],
@@ -594,36 +601,45 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       });
     }
 
-    try {
-      const { createLeanPanel } = await import('../components/lean-panel');
-      if (!leanHostEl) return;
-      leanPanel = createLeanPanel(leanHostEl, {
-        variant: 'compact',
-        code,
-        locale,
-        autoStart: false,
-        startImmediately: true,
-        onDiagnostics: (diagnostics) => {
-          if (!verifyingFloorId) return;
-          const targetFloor = towerFloorById(verifyingFloorId);
-          if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) return;
-          store.markVerified(targetFloor.id);
-          if (verifyStatusEl) {
-            verifyStatusEl.textContent = tw.verifiedSeal;
-            verifyStatusEl.className = 'text-xs font-[650] text-ok';
-          }
-          playArcadeSound('victory', sfxEnabled);
-          paintAll(false);
-        },
-      });
-    } catch {
-      if (leanHostEl) {
-        showEditorLoadFailure(leanHostEl, panelMessages, () => {
-          leanPanel = null;
-          verifyBtn.click();
+    verifyBtn.disabled = true;
+    loadingPromise = (async (): Promise<TowerLeanPanel | null> => {
+      try {
+        const { createLeanPanel } = await import('../components/lean-panel');
+        if (!leanHostEl) return null;
+        leanPanel = createLeanPanel(leanHostEl, {
+          variant: 'compact',
+          code: verifyingCode,
+          locale,
+          autoStart: false,
+          startImmediately: true,
+          onDiagnostics: (diagnostics) => {
+            if (!verifyingFloorId) return;
+            const targetFloor = towerFloorById(verifyingFloorId);
+            if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) return;
+            store.markVerified(targetFloor.id);
+            if (verifyStatusEl) {
+              verifyStatusEl.textContent = tw.verifiedSeal;
+              verifyStatusEl.className = 'text-xs font-[650] text-ok';
+            }
+            playArcadeSound('victory', sfxEnabled);
+            paintAll(false);
+          },
         });
+        return leanPanel;
+      } catch {
+        if (leanHostEl) {
+          showEditorLoadFailure(leanHostEl, panelMessages, () => {
+            leanPanel = null;
+            verifyBtn.click();
+          });
+        }
+        return null;
       }
-    }
+    })().finally(() => {
+      loadingPromise = null;
+      verifyBtn.disabled = false;
+    });
+    await loadingPromise;
   });
 
   copyTextBtn?.addEventListener('click', async () => {

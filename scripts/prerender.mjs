@@ -15,14 +15,24 @@ const templatePath = resolve(dist, 'index.html');
 const manifestPath = resolve(dist, '.vite', 'manifest.json');
 
 const preloadsFor = (manifest, route) => {
-  const keys = [`src/i18n/${route.locale}.ts`];
-  if (route.page === 'lesson') {
-    keys.push('src/views/lesson.ts', `src/i18n/lessons-${route.locale}.ts`);
-  } else if (route.page === 'playground') keys.push('src/views/playground.ts');
-  else if (route.page === 'reference') keys.push('src/views/reference.ts');
-  else if (route.page === 'challenges' || route.page === 'challenge')
-    keys.push('src/views/challenge.ts');
-  else if (route.page === 'game' || route.page === 'gameLevel') keys.push('src/views/nng.ts');
+  const keys = [`src/i18n/core/${route.locale}.ts`];
+  if (route.page === 'home') {
+    keys.push(`src/i18n/lessons/${route.locale}.ts`);
+  } else if (route.page === 'lesson') {
+    keys.push(
+      'src/views/lesson.ts',
+      `src/i18n/lessons/${route.locale}.ts`,
+      `src/i18n/lessons-${route.locale}.ts`,
+    );
+  } else if (route.page === 'playground') {
+    keys.push('src/views/playground.ts');
+  } else if (route.page === 'reference') {
+    keys.push('src/views/reference.ts');
+  } else if (route.page === 'challenges' || route.page === 'challenge') {
+    keys.push('src/views/challenge.ts', `src/i18n/challenges/${route.locale}.ts`);
+  } else if (route.page === 'game' || route.page === 'gameLevel') {
+    keys.push('src/views/nng.ts', `src/i18n/nng/${route.locale}.ts`);
+  }
 
   const files = new Set();
   for (const key of keys) {

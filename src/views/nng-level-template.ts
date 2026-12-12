@@ -246,6 +246,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             <span class="font-mono text-[15px] font-bold text-accent" aria-hidden="true">&gt;</span>
             <div class="relative min-w-0 flex-1">
               <ul
+                id="nng-step-autocomplete"
                 data-role="nng-step-autocomplete"
                 role="listbox"
                 hidden
@@ -254,10 +255,15 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
               <input
                 type="text"
                 data-role="nng-step-input"
+                role="combobox"
+                aria-label="${escapeHtml(g.stepPlaceholder)}"
+                aria-autocomplete="list"
+                aria-controls="nng-step-autocomplete"
+                aria-expanded="false"
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="${escapeHtml(g.stepPlaceholder)}"
-                class="min-h-10 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[14.5px] text-fg focus:border-accent focus:outline-none disabled:opacity-50"
+                class="min-h-10 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[14.5px] text-fg focus:border-accent disabled:opacity-50"
               />
             </div>
             <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0 disabled:opacity-50">${escapeHtml(g.stepSubmit)}</button>
