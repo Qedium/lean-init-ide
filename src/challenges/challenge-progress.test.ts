@@ -202,6 +202,31 @@ describe('备份导入导出', () => {
     readSpy.mockRestore();
     writeSpy.mockRestore();
   });
+
+  it('损坏 JSON 与 version > 1 存档禁止静默覆写，拦截非法 codeChars 与原型污染键', () => {
+    const corruptBackend = memoryBackend('{broken');
+    const corruptStore = new ChallengeProgressStore(corruptBackend);
+    corruptStore.recordRun('add-comm', { badges: ['handcrafted'], codeChars: 10 });
+    expect(corruptBackend.value()).toBe('{broken');
+
+    const futureJson = JSON.stringify({ version: 2, challenges: {} });
+    const futureBackend = memoryBackend(futureJson);
+    const futureStore = new ChallengeProgressStore(futureBackend);
+    expect(parseChallengeProgress(futureJson)).toBeNull();
+    futureStore.recordRun('add-comm', { badges: ['handcrafted'], codeChars: 10 });
+    expect(futureBackend.value()).toBe(futureJson);
+
+    const safeStore = new ChallengeProgressStore(memoryBackend());
+    safeStore.recordRun('add-comm', { badges: ['handcrafted'], codeChars: 20 });
+    safeStore.recordRun('add-comm', { badges: ['automation'], codeChars: Number.NaN });
+    safeStore.recordRun('add-comm', { badges: ['automation'], codeChars: -3 });
+    expect(safeStore.bestChars('add-comm')).toBe(20);
+
+    const parsedProto = parseChallengeProgress(
+      '{"version":1,"challenges":{"__proto__":{"solved":true},"constructor":{"solved":true},"prototype":{"solved":true},"ok":{"solved":true,"badges":[],"tiers":[],"bestChars":5}}}',
+    );
+    expect(Object.keys(parsedProto?.challenges ?? {})).toEqual(['ok']);
+  });
 });
 
 afterEach(() => {

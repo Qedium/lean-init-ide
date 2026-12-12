@@ -30,7 +30,18 @@ export type ProgressImportResult =
   | { readonly ok: true; readonly data: NngProgressData }
   | { readonly ok: false; readonly reason: 'invalid-json' | 'invalid-shape' };
 
+const EMPTY_RECORD = (): NngLevelRecord => ({
+  cleared: false,
+  bestChars: null,
+  bestMs: null,
+  clearedAt: null,
+});
+
 const EMPTY_DATA = (): NngProgressData => ({ version: 1, levels: {} });
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const isSafeKey = (key: string): boolean => key.trim().length > 0 && !FORBIDDEN_KEYS.has(key);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -55,14 +66,41 @@ const parseLevelRecord = (value: unknown): NngLevelRecord | null => {
   };
 };
 
-/** 对导入或本地读取的 JSON 做严格结构校验，拒绝未知版本与脏记录。 */
-export const sanitizeProgressData = (input: unknown): NngProgressData | null => {
+/** 判断原始存储字符串是否为损坏 JSON 或更高版本（version > 1），若是则禁止静默覆写。 */
+const isProtectedPayload = (raw: string | null): boolean => {
+  if (!raw) return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return true;
+    return typeof parsed.version === 'number' && parsed.version > 1;
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * 对导入或本地读取的 JSON 做结构清洗：
+ * - 拒绝未知版本与原型污染键（`__proto__`/`constructor`/`prototype`）；
+ * - 本地读取（默认 `strict: false`）逐条清洗记录而不丢弃其它合法关卡；
+ * - 导入校验（`strict: true`）遇到任意非法记录即拒绝整份导入。
+ */
+export const sanitizeProgressData = (
+  input: unknown,
+  options: { readonly strict?: boolean } = {},
+): NngProgressData | null => {
+  const strict = options.strict ?? false;
   if (!isRecord(input) || input.version !== 1 || !isRecord(input.levels)) return null;
   const levels: Record<string, NngLevelRecord> = {};
   for (const [slug, rawRecord] of Object.entries(input.levels)) {
-    if (!slug.trim()) return null;
+    if (!isSafeKey(slug)) {
+      if (strict) return null;
+      continue;
+    }
     const record = parseLevelRecord(rawRecord);
-    if (!record) return null;
+    if (!record) {
+      if (strict) return null;
+      continue;
+    }
     levels[slug] = record;
   }
   return { version: 1, levels };
@@ -75,7 +113,7 @@ export const parseNngProgressJson = (raw: string): ProgressImportResult => {
   } catch {
     return { ok: false, reason: 'invalid-json' };
   }
-  const data = sanitizeProgressData(parsed);
+  const data = sanitizeProgressData(parsed, { strict: true });
   return data ? { ok: true, data } : { ok: false, reason: 'invalid-shape' };
 };
 
@@ -126,16 +164,27 @@ export class NngProgressStore {
     this.storage = storage;
   }
 
-  read(): NngProgressData {
+  private readRaw(): string | null {
     const store = readStorage(this.storage);
-    if (!store) return EMPTY_DATA();
+    if (!store) return null;
     try {
-      const raw = store.getItem(NNG_PROGRESS_KEY);
-      if (!raw) return EMPTY_DATA();
+      return store.getItem(NNG_PROGRESS_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  private parseRaw(raw: string | null): NngProgressData {
+    if (!raw) return EMPTY_DATA();
+    try {
       return sanitizeProgressData(JSON.parse(raw)) ?? EMPTY_DATA();
     } catch {
       return EMPTY_DATA();
     }
+  }
+
+  read(): NngProgressData {
+    return this.parseRaw(this.readRaw());
   }
 
   private save(data: NngProgressData): void {
@@ -149,25 +198,35 @@ export class NngProgressStore {
   }
 
   get(slug: string): NngLevelRecord {
+    if (!isSafeKey(slug)) return EMPTY_RECORD();
     const data = this.read();
-    return (
-      data.levels[slug] ?? {
-        cleared: false,
-        bestChars: null,
-        bestMs: null,
-        clearedAt: null,
-      }
-    );
+    return Object.prototype.hasOwnProperty.call(data.levels, slug)
+      ? data.levels[slug]!
+      : EMPTY_RECORD();
   }
 
   recordClear(
     slug: string,
     stats: { readonly codeChars: number; readonly elapsedMs?: number | null },
   ): NngProgressData {
-    const data = this.read();
-    const prev = this.get(slug);
+    const raw = this.readRaw();
+    const data = this.parseRaw(raw);
+    if (!isSafeKey(slug)) return data;
+    const prev = Object.prototype.hasOwnProperty.call(data.levels, slug)
+      ? data.levels[slug]!
+      : EMPTY_RECORD();
+    const validChars =
+      typeof stats.codeChars === 'number' &&
+      Number.isFinite(stats.codeChars) &&
+      stats.codeChars >= 0
+        ? Math.round(stats.codeChars)
+        : null;
     const nextBestChars =
-      prev.bestChars === null ? stats.codeChars : Math.min(prev.bestChars, stats.codeChars);
+      validChars === null
+        ? prev.bestChars
+        : prev.bestChars === null
+          ? validChars
+          : Math.min(prev.bestChars, validChars);
     const elapsed =
       typeof stats.elapsedMs === 'number' &&
       Number.isFinite(stats.elapsedMs) &&
@@ -192,7 +251,9 @@ export class NngProgressStore {
         },
       },
     };
-    this.save(updated);
+    if (!isProtectedPayload(raw)) {
+      this.save(updated);
+    }
     return updated;
   }
 

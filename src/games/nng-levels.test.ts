@@ -87,6 +87,12 @@ describe('NNG4 1:1 关卡数据与纯 Init 前导不变量', () => {
     // 上游 AdvAddition L05 提前依赖 succ_ne_zero；Algorithm L06 本关要亲手证明它，前导必须剔除同名声明。
     expect(buildLevelPrelude('advaddition-5')).toContain('axiom succ_ne_zero');
     expect(buildLevelPrelude('algorithm-6')).not.toContain('axiom succ_ne_zero');
+
+    // xyzzyAxiom 严禁出现在共享基础前导或普通关卡，仅注入 power-10 彩蛋关
+    expect(NNG_BASE_PRELUDE).not.toContain('xyzzyAxiom');
+    expect(buildLevelPrelude('tutorial-1')).not.toContain('xyzzyAxiom');
+    expect(buildLevelPrelude('implication-1')).not.toContain('xyzzyAxiom');
+    expect(buildLevelPrelude('power-10')).toContain('axiom xyzzyAxiom');
   });
 
   it('世界、关卡索引与邻接导航辅助函数正确', () => {

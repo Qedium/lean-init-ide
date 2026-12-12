@@ -134,4 +134,24 @@ theorem split_header
 `);
     expect(findDeclaration(withBlank, 4)?.signature).toBe('theorem split_header (n : Nat)');
   });
+
+  it('支持声明修饰符前缀与默认参数括号内 `:=` 不误截断', () => {
+    const lines = linesOf(`
+@[simp] private theorem helper (x : Nat := 0) : x = x := by
+  rfl
+`);
+    expect(findDeclaration(lines, 1)).toEqual({
+      startLine: 0,
+      signature: '@[simp] private theorem helper (x : Nat := 0) : x = x',
+    });
+
+    const withComment = linesOf(`
+/- theorem fake : False := by -/
+protected lemma real (n : Nat) : n = n := rfl
+`);
+    expect(findDeclaration(withComment, 1)).toEqual({
+      startLine: 1,
+      signature: 'protected lemma real (n : Nat) : n = n',
+    });
+  });
 });

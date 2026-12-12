@@ -204,7 +204,7 @@ export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerS
           t('🛡️ 打空：当前目标里已经没有 a！', '🛡️ Missed: a is no longer in the goal!'),
         );
       }
-      const nextTarget = target.replace(/\ba\b/, 'b');
+      const nextTarget = target.replace(/\ba\b/g, 'b');
       if (nextTarget === 'b = b') {
         return winStep(
           state,
@@ -232,7 +232,7 @@ export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerS
           t('🛡️ 打空：当前目标里已经没有 c！', '🛡️ Missed: c is no longer in the goal!'),
         );
       }
-      const nextTarget = target.replace(/\bc\b/, 'b');
+      const nextTarget = target.replace(/\bc\b/g, 'b');
       if (nextTarget === 'b = b') {
         return winStep(
           state,
@@ -263,7 +263,7 @@ export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerS
           ),
         );
       }
-      const nextTarget = target.replace(/\bb\b/, 'c');
+      const nextTarget = target.replace(/\bb\b/g, 'c');
       if (nextTarget === 'c = c') {
         return winStep(
           state,
@@ -291,10 +291,21 @@ export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerS
           ),
         );
       }
+      const nextTarget = target.replace(/\bb\b/g, 'a');
+      if (nextTarget === 'a = a') {
+        return winStep(
+          state,
+          cardId,
+          t(
+            '💥 完美桥接！b 换成 a 后左右相等，魔像碎裂！',
+            '💥 Bridge complete! a = a closes automatically!',
+          ),
+        );
+      }
       return advanceStep(
         state,
         cardId,
-        [{ ...active, target: target.replace(/\bb\b/, 'a') }],
+        [{ ...active, target: nextTarget }],
         t('⚔️ 命中：b 替换为 a。', '⚔️ Hit: replaced b with a.'),
       );
     }
@@ -599,13 +610,33 @@ const emptyProgress = (): TowerProgressData => ({
   bestSteps: {},
 });
 
+const isProtectedTowerPayload = (raw: string | null): boolean => {
+  if (!raw) return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
+    const version = (parsed as { version?: unknown }).version;
+    return typeof version === 'number' && version > 1;
+  } catch {
+    return true;
+  }
+};
+
 export class TowerProgressStore {
-  snapshot(): TowerProgressData {
+  private readRaw(): string | null {
     try {
-      const raw = localStorage.getItem(TOWER_PROGRESS_KEY);
-      if (!raw) return emptyProgress();
-      const parsed = JSON.parse(raw) as Partial<TowerProgressData>;
-      if (!parsed || typeof parsed !== 'object') return emptyProgress();
+      return localStorage.getItem(TOWER_PROGRESS_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  private parseRaw(raw: string | null): TowerProgressData {
+    if (!raw) return emptyProgress();
+    try {
+      const parsed = JSON.parse(raw) as Partial<TowerProgressData> & { version?: unknown };
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return emptyProgress();
+      if (parsed.version !== undefined && parsed.version !== 1) return emptyProgress();
       const cleared = Array.isArray(parsed.cleared)
         ? [...new Set(parsed.cleared.filter(isFloorId))]
         : [];
@@ -613,7 +644,11 @@ export class TowerProgressStore {
         ? [...new Set(parsed.verified.filter(isFloorId))]
         : [];
       const bestSteps: Partial<Record<TowerFloorId, number>> = {};
-      if (parsed.bestSteps && typeof parsed.bestSteps === 'object') {
+      if (
+        parsed.bestSteps &&
+        typeof parsed.bestSteps === 'object' &&
+        !Array.isArray(parsed.bestSteps)
+      ) {
         for (const [k, v] of Object.entries(parsed.bestSteps)) {
           if (isFloorId(k) && typeof v === 'number' && Number.isFinite(v) && v >= 1) {
             bestSteps[k] = Math.floor(v);
@@ -626,6 +661,10 @@ export class TowerProgressStore {
     }
   }
 
+  snapshot(): TowerProgressData {
+    return this.parseRaw(this.readRaw());
+  }
+
   private save(data: TowerProgressData): void {
     try {
       localStorage.setItem(TOWER_PROGRESS_KEY, JSON.stringify(data));
@@ -635,20 +674,28 @@ export class TowerProgressStore {
   }
 
   markCleared(floorId: TowerFloorId, steps: number): TowerProgressData {
-    const data = this.snapshot();
+    const raw = this.readRaw();
+    const data = this.parseRaw(raw);
     if (!data.cleared.includes(floorId)) data.cleared.push(floorId);
     const prev = data.bestSteps[floorId];
-    const cleanSteps = Math.max(1, Math.floor(steps));
-    data.bestSteps[floorId] = prev === undefined ? cleanSteps : Math.min(prev, cleanSteps);
-    this.save(data);
+    if (typeof steps === 'number' && Number.isFinite(steps) && steps >= 1) {
+      const cleanSteps = Math.floor(steps);
+      data.bestSteps[floorId] = prev === undefined ? cleanSteps : Math.min(prev, cleanSteps);
+    }
+    if (!isProtectedTowerPayload(raw)) {
+      this.save(data);
+    }
     return data;
   }
 
   markVerified(floorId: TowerFloorId): TowerProgressData {
-    const data = this.snapshot();
+    const raw = this.readRaw();
+    const data = this.parseRaw(raw);
     if (!data.cleared.includes(floorId)) data.cleared.push(floorId);
     if (!data.verified.includes(floorId)) data.verified.push(floorId);
-    this.save(data);
+    if (!isProtectedTowerPayload(raw)) {
+      this.save(data);
+    }
     return data;
   }
 
