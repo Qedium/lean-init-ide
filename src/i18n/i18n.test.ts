@@ -56,6 +56,10 @@ describe('translations', () => {
       expect(locale.playground.runPassedDetail(0, 12)).toContain('12');
       expect(locale.playground.runPassedDetail(2, 15)).toContain('2');
       expect(locale.playground.libraryLoading('50%')).toContain('50%');
+      expect(locale.playground.statusLibraryLoading('Std')).toContain('Std');
+      expect(locale.playground.statusLibraryProgress('Mathlib', '46%', 2, 3)).toContain('46%');
+      expect(locale.playground.statusLibraryProgress('Mathlib', '46%', 2, 3)).toContain('2/3');
+      expect(locale.playground.statusLibraryProgress('Std', '80%', 1, 1)).toContain('Std');
       expect(locale.playground.libraryError('boom')).toContain('boom');
       expect(locale.playground.libraryQuickFix('Std')).toContain('Std');
       expect(locale.playground.libraryQuickFixDone('Std')).toContain('Std');

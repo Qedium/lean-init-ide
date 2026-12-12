@@ -234,6 +234,10 @@ end
       'This device reports limited memory. Lean needs about 400 MB free, so the download no longer starts automatically — start it yourself when the device has room.',
     statusLoading: 'Downloading/loading Lean kernel (~102 MB first run)…',
     statusLibraryLoading: (labels) => `Downloading ${labels} libraries…`,
+    statusLibraryProgress: (label, percent, current, total) =>
+      total > 1
+        ? `Downloading ${label} (${current}/${total}) · ${percent}`
+        : `Downloading ${label} · ${percent}`,
     statusStarting: 'Starting the LSP…',
     statusChunks: (loaded, total) => `${loaded} / ${total} MB`,
     statusChunkFallback: (name, message) => `Chunk fallback ${name}: ${message}`,

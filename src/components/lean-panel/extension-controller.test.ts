@@ -54,7 +54,7 @@ describe('createExtensionController', () => {
     expect(localStorage.getItem('lean:runtime-arch')).toBe('wasm32');
 
     await controller.restoreSavedExtensions();
-    expect(loadPacks).toHaveBeenCalledWith(['std']);
+    expect(loadPacks).toHaveBeenCalledWith(['std'], expect.any(Function), 'wasm32', undefined);
     expect(controller.getActiveExtensions()).toEqual(['std']);
   });
 
@@ -412,6 +412,135 @@ describe('createExtensionController', () => {
     expect(controller.getActiveExtensions()).toEqual(
       expect.arrayContaining(['std', 'mathlib-full']),
     );
+    controller.dispose();
+  });
+
+  it('restoreSavedExtensions 下载多个扩展库时传入 onProgress 并实时更新顶部状态胶囊序号与百分比', async () => {
+    const host = buildHost();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const buttonTextsDuringLoad: string[] = [];
+    const loadPacks = vi.fn(
+      async (ids: Iterable<string>, onProgress?: (ratio: number, label: string) => void) => {
+        const id = [...ids][0]!;
+        const button = host.querySelector<HTMLButtonElement>(`[data-library="${id}"]`)!;
+        if (id === 'std') {
+          onProgress?.(0.46, 'Std');
+          buttonTextsDuringLoad.push(button.textContent ?? '');
+          onProgress?.(1, '');
+        } else if (id === 'batteries') {
+          onProgress?.(0.75, 'Batteries');
+          buttonTextsDuringLoad.push(button.textContent ?? '');
+          onProgress?.(1, '');
+        }
+        return { [`${id}.pack`]: new ArrayBuffer(4) };
+      },
+    );
+
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: ['std', 'batteries'],
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      loadPacks,
+    });
+
+    await controller.restoreSavedExtensions();
+
+    expect(loadPacks).toHaveBeenCalledTimes(2);
+    expect(loadPacks).toHaveBeenNthCalledWith(
+      1,
+      ['std'],
+      expect.any(Function),
+      'wasm32',
+      undefined,
+    );
+    expect(loadPacks).toHaveBeenNthCalledWith(
+      2,
+      ['batteries'],
+      expect.any(Function),
+      'wasm32',
+      undefined,
+    );
+    expect(statuses).toContainEqual({
+      text: t.statusLibraryProgress('Std', '46%', 1, 2),
+      kind: 'loading',
+    });
+    expect(statuses).toContainEqual({
+      text: t.statusLibraryProgress('Std', '100%', 1, 2),
+      kind: 'loading',
+    });
+    expect(statuses).toContainEqual({
+      text: t.statusLibraryProgress('Batteries', '75%', 2, 2),
+      kind: 'loading',
+    });
+    expect(statuses).toContainEqual({
+      text: t.statusLibraryProgress('Batteries', '100%', 2, 2),
+      kind: 'loading',
+    });
+    expect(buttonTextsDuringLoad).toEqual([t.libraryLoading('46%'), t.libraryLoading('75%')]);
+    expect(controller.getActiveExtensions()).toEqual(['std', 'batteries']);
+    controller.dispose();
+  });
+
+  it('手动开启扩展库下载时，顶部状态胶囊和下拉菜单按钮均实时反映百分比', async () => {
+    const host = buildHost();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    let emitProgress: ((ratio: number, label: string) => void) | undefined;
+    let finishDownload!: () => void;
+    const loadPacks = vi.fn(
+      (_ids: Iterable<string>, onProgress?: (ratio: number, label: string) => void) => {
+        emitProgress = onProgress;
+        return new Promise<Record<string, ArrayBuffer>>((resolve) => {
+          finishDownload = () => resolve({ 'std.pack': new ArrayBuffer(4) });
+        });
+      },
+    );
+
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      loadPacks,
+    });
+
+    const stdBtn = host.querySelector<HTMLButtonElement>('[data-library="std"]')!;
+    stdBtn.click();
+    await Promise.resolve();
+
+    expect(emitProgress).toBeTypeOf('function');
+    expect(stdBtn.textContent).toBe(t.libraryLoading('0%'));
+    expect(statuses.at(-1)).toEqual({
+      text: t.statusLibraryProgress('Std', '0%', 1, 1),
+      kind: 'loading',
+    });
+
+    emitProgress?.(0.46, 'Std');
+    expect(stdBtn.textContent).toBe(t.libraryLoading('46%'));
+    expect(statuses.at(-1)).toEqual({
+      text: t.statusLibraryProgress('Std', '46%', 1, 1),
+      kind: 'loading',
+    });
+
+    emitProgress?.(0.92, 'Std');
+    expect(stdBtn.textContent).toBe(t.libraryLoading('92%'));
+    expect(statuses.at(-1)).toEqual({
+      text: t.statusLibraryProgress('Std', '92%', 1, 1),
+      kind: 'loading',
+    });
+
+    finishDownload();
+    await controller.drainExtensionSelections();
+    expect(stdBtn.textContent).toBe(t.libraryRelease);
+    expect(statuses.at(-1)).toEqual({ text: t.statusIdle, kind: 'idle' });
     controller.dispose();
   });
 });
