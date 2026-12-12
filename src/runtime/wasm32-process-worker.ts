@@ -5,8 +5,8 @@
  * 1. wasm32 的 `callMain` 是同步阻塞事件循环，因此这里覆盖 `globalThis.Worker`，
  *    把真实 pthread Worker 的创建/消息/销毁代理给父线程（`wasm32-process.ts`），
  *    确保 `dispose()` 时可以立刻终止全部 pthread，无需等待 `callMain` 返回；
- * 2. 预先分配共享 `WebAssembly.Memory` 并在 `ready` 时回传引用，父线程无需向阻塞中的
- *    Worker 发消息即可零延迟采样线性内存字节数；
+ * 2. 预先分配共享 `WebAssembly.Memory`（桌面端 4 GiB，触发 RangeError 自动降级 2 GiB / 1 GiB）
+ *    并在 `ready` 时回传引用与实际获批上限，父线程无需向阻塞中的 Worker 发消息即可零延迟采样；
  * 3. 库挂载直接复用与 wasm64 相同的 `mountLibraries`（OPFS 0 字节懒读 + SAB 零拷贝）。
  */
 
@@ -15,6 +15,7 @@
 import { LIBRARY_ROOT, UTC_TZIF, mountLibraries } from './lean-library-mount';
 import type { LazyFsApi, SyncPackReader } from './lazy-memfs';
 import type { OpfsPackRef } from './opfs-pack-store';
+import { allocateSharedWasm32Memory } from './wasm32-memory';
 import { formatWorkerError } from './wasm64-error';
 
 type FsApi = LazyFsApi & {
@@ -132,11 +133,8 @@ const start = async (data: StartMessage): Promise<void> => {
       }
     };
 
-    const wasmMemory = new WebAssembly.Memory({
-      initial: 4096,
-      maximum: data.maxMemoryBytes / 65536,
-      shared: true,
-    });
+    const { memory: wasmMemory, maxMemoryBytes: grantedMaxMemoryBytes } =
+      allocateSharedWasm32Memory(data.maxMemoryBytes);
     let lastMemoryBytes = wasmMemory.buffer.byteLength;
     const reportMemory = (): void => {
       const memoryBytes = wasmMemory.buffer.byteLength;
@@ -212,7 +210,12 @@ const start = async (data: StartMessage): Promise<void> => {
 
     lean.FS.chdir('/workspace');
     lastMemoryBytes = wasmMemory.buffer.byteLength;
-    scope.postMessage({ ready: true, memoryBytes: lastMemoryBytes, wasmMemory });
+    scope.postMessage({
+      ready: true,
+      memoryBytes: lastMemoryBytes,
+      maxMemoryBytes: grantedMaxMemoryBytes,
+      wasmMemory,
+    });
 
     let code: number;
     try {

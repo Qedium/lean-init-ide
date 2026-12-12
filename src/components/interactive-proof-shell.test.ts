@@ -12,6 +12,7 @@ import {
   bindProofShortcuts,
   bindSfxToggle,
   createInteractiveProofShell,
+  scheduleAfterPageLoad,
 } from './interactive-proof-shell';
 
 const makeStubPanel = (): LeanPanel => ({
@@ -161,5 +162,66 @@ describe('InteractiveProofShell', () => {
       new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
     );
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('scheduleAfterPageLoad', () => {
+  it('文档未完成加载时等待 load 事件后再以宏任务执行，避免阻塞 loadEventEnd', () => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Map<string, EventListener>();
+      const fakeWindow = {
+        addEventListener: vi.fn((type: string, fn: EventListener) => {
+          listeners.set(type, fn);
+        }),
+        removeEventListener: vi.fn((type: string) => {
+          listeners.delete(type);
+        }),
+        setTimeout: window.setTimeout.bind(window),
+        clearTimeout: window.clearTimeout.bind(window),
+      } as unknown as Window;
+
+      const task = vi.fn();
+      const cancel = scheduleAfterPageLoad(task, {
+        document: { readyState: 'interactive' },
+        window: fakeWindow,
+      });
+
+      vi.runAllTimers();
+      expect(task).not.toHaveBeenCalled();
+
+      listeners.get('load')?.(new Event('load'));
+      expect(task).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(task).toHaveBeenCalledTimes(1);
+      cancel();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('文档已 complete 时在宏任务中执行，并支持取消', () => {
+    vi.useFakeTimers();
+    try {
+      const task1 = vi.fn();
+      scheduleAfterPageLoad(task1, {
+        document: { readyState: 'complete' },
+        window,
+      });
+      expect(task1).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(task1).toHaveBeenCalledTimes(1);
+
+      const task2 = vi.fn();
+      const cancel = scheduleAfterPageLoad(task2, {
+        document: { readyState: 'complete' },
+        window,
+      });
+      cancel();
+      vi.runAllTimers();
+      expect(task2).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

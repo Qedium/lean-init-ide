@@ -270,12 +270,12 @@ describe('createSessionController', () => {
     expect(await h.controller.start()).toBe(true);
     expect(h.controller.isReady()).toBe(true);
 
-    // wasm32 1 GiB 上限 -> L1 60% = 644 MB 触发预警日志；L2 72% 后改 import 触发平滑重建。
-    h.emitMemory(650 * 1024 * 1024);
-    expect(h.logs.some((m) => m.includes('650 / 1024 MB'))).toBe(true);
+    // wasm32 桌面档 4 GiB 上限 -> L1 75% (3072 MB) 触发预警日志；L2 85% (3482 MB) 后改 import 触发平滑重建。
+    h.emitMemory(3100 * 1024 * 1024);
+    expect(h.logs.some((m) => m.includes('3100 / 4096 MB'))).toBe(true);
 
     h.setCodeValue('import Std\nexample : True := trivial');
-    h.emitMemory(750 * 1024 * 1024);
+    h.emitMemory(3550 * 1024 * 1024);
     vi.useFakeTimers();
     h.controller.onContentChange();
     await vi.advanceTimersByTimeAsync(350);
@@ -287,8 +287,8 @@ describe('createSessionController', () => {
     h.emitErrorStatus('oom');
     expect(h.crashRecovery.handleCrash).toHaveBeenCalledWith('oom');
 
-    // 达到硬阈值时立刻释放扩展包缓存。
-    h.emitMemory(1024 * 1024 * 1024);
+    // 达到硬阈值（94% ≈ 3850 MB）时立刻释放扩展包缓存。
+    h.emitMemory(3900 * 1024 * 1024);
     expect(h.onReleaseMemory).toHaveBeenCalledTimes(1);
 
     h.controller.stop();
@@ -303,7 +303,7 @@ describe('createSessionController', () => {
     expect(h.startEl.disabled).toBe(true);
 
     // 热挂载解压峰值误触硬限：stop() 必须立刻把按钮从 disabled 复位。
-    h.emitMemory(1024 * 1024 * 1024);
+    h.emitMemory(3900 * 1024 * 1024);
     expect(h.startEl.disabled).toBe(false);
     expect(h.onReleaseMemory).toHaveBeenCalled();
 

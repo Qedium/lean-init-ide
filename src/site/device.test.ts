@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CACHE_BUDGET_BYTES,
   DEFAULT_RUNTIME_ARCH,
+  WASM32_MEMORY_BUDGET_BYTES,
   WASM32_MEMORY_BYTES,
+  WASM32_STANDARD_MEMORY_THRESHOLDS,
   WASM64_MATHLIB_MEMORY_THRESHOLDS,
   WASM64_MEMORY_BUDGET_BYTES,
   cacheBudgetBytes,
@@ -13,8 +15,11 @@ import {
   resolveRuntimeMemoryCeiling,
   resolveRuntimeMemoryProfile,
   shouldAutoStart,
+  wasm32MaxMemoryBytes,
   wasm64MaxMemoryBytes,
 } from './device';
+
+const MIB = 1024 * 1024;
 
 describe('detectMemoryTier', () => {
   it('把 4GiB 及以下的设备判为 low', () => {
@@ -23,12 +28,26 @@ describe('detectMemoryTier', () => {
     expect(detectMemoryTier({ deviceMemory: 4 })).toBe('low');
   });
 
-  it('把 8GiB 及以上判为 standard', () => {
+  it('把 6GiB 及以上判为 standard', () => {
     expect(detectMemoryTier({ deviceMemory: 6 })).toBe('standard');
     expect(detectMemoryTier({ deviceMemory: 8 })).toBe('standard');
   });
 
-  it('deviceMemory 缺失时，只有核心少且是触屏才降档', () => {
+  it('deviceMemory 缺失时，粗指针且无法悬停（iOS MobileSafari 等）直接判为 low', () => {
+    // 现代 iPhone（6 核）与 iPad（8-10 核）不提供 deviceMemory，需通过 coarsePointer + noHover 识别。
+    expect(detectMemoryTier({ hardwareConcurrency: 6, coarsePointer: true, noHover: true })).toBe(
+      'low',
+    );
+    expect(detectMemoryTier({ hardwareConcurrency: 10, coarsePointer: true, noHover: true })).toBe(
+      'low',
+    );
+    // 触屏桌面笔记本可悬停（noHover: false），保持 standard。
+    expect(detectMemoryTier({ hardwareConcurrency: 8, coarsePointer: true, noHover: false })).toBe(
+      'standard',
+    );
+  });
+
+  it('deviceMemory 与 hover 信号均缺失时，只有核心少且是触屏才降档', () => {
     expect(detectMemoryTier({ hardwareConcurrency: 4, coarsePointer: true })).toBe('low');
     expect(detectMemoryTier({ hardwareConcurrency: 4, coarsePointer: false })).toBe('standard');
     expect(detectMemoryTier({ hardwareConcurrency: 16, coarsePointer: true })).toBe('standard');
@@ -45,8 +64,8 @@ describe('detectMemoryTier', () => {
 
 describe('cacheBudgetBytes', () => {
   it('低内存档位把缓存压到 128MiB，标准档位保持 512MiB', () => {
-    expect(cacheBudgetBytes('low')).toBe(128 * 1024 * 1024);
-    expect(cacheBudgetBytes('standard')).toBe(512 * 1024 * 1024);
+    expect(cacheBudgetBytes('low')).toBe(128 * MIB);
+    expect(cacheBudgetBytes('standard')).toBe(512 * MIB);
     expect(CACHE_BUDGET_BYTES.low).toBeLessThan(CACHE_BUDGET_BYTES.standard);
   });
 });
@@ -60,13 +79,15 @@ describe('shouldAutoStart', () => {
 });
 
 describe('readMemorySignals', () => {
-  it('从注入的 scope 读取信号', () => {
+  it('从注入的 scope 读取信号（含 coarsePointer 与 noHover）', () => {
     expect(
       readMemorySignals({
         navigator: { deviceMemory: 2, hardwareConcurrency: 8 },
-        matchMedia: () => ({ matches: true }),
+        matchMedia: (query) => ({
+          matches: query === '(pointer: coarse)' || query === '(hover: none)',
+        }),
       }),
-    ).toEqual({ deviceMemory: 2, hardwareConcurrency: 8, coarsePointer: true });
+    ).toEqual({ deviceMemory: 2, hardwareConcurrency: 8, coarsePointer: true, noHover: true });
   });
 
   it('缺少设备信号时只回填能读到的字段', () => {
@@ -74,11 +95,14 @@ describe('readMemorySignals', () => {
       deviceMemory: undefined,
       hardwareConcurrency: undefined,
       coarsePointer: false,
+      noHover: false,
     });
   });
 
   it('生产路径不带 scope 时也能正常返回', () => {
-    expect(readMemorySignals()).toHaveProperty('coarsePointer');
+    const signals = readMemorySignals();
+    expect(signals).toHaveProperty('coarsePointer');
+    expect(signals).toHaveProperty('noHover');
   });
 
   it('matchMedia 抛错时不影响其它信号', () => {
@@ -90,14 +114,18 @@ describe('readMemorySignals', () => {
     });
     expect(signals.deviceMemory).toBe(8);
     expect(signals.coarsePointer).toBeUndefined();
+    expect(signals.noHover).toBeUndefined();
   });
 });
 
-describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
-  it('低内存与标准档位返回对应的 wasm64 堆上限', () => {
+describe('wasm32/wasm64 memory ceilings & probeMemory64Support', () => {
+  it('低内存与标准档位返回对应的 wasm32 / wasm64 堆上限', () => {
+    expect(wasm32MaxMemoryBytes('low')).toBe(1024 * MIB);
+    expect(wasm32MaxMemoryBytes('standard')).toBe(4096 * MIB);
+    expect(WASM32_MEMORY_BUDGET_BYTES.low).toBeLessThan(WASM32_MEMORY_BUDGET_BYTES.standard);
     // wasm64 基线（Std + Mathlib）约 1.9 GiB，低档位也必须高于基线。
-    expect(wasm64MaxMemoryBytes('low')).toBe(2560 * 1024 * 1024);
-    expect(wasm64MaxMemoryBytes('standard')).toBe(8192 * 1024 * 1024);
+    expect(wasm64MaxMemoryBytes('low')).toBe(2560 * MIB);
+    expect(wasm64MaxMemoryBytes('standard')).toBe(8192 * MIB);
     expect(WASM64_MEMORY_BUDGET_BYTES.low).toBeLessThan(WASM64_MEMORY_BUDGET_BYTES.standard);
   });
 
@@ -129,17 +157,17 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
     Object.defineProperty(globalThis, 'WebAssembly', { value: origWasm, configurable: true });
   });
 
-  it('默认架构为 wasm32（1GiB），切换到 wasm64 时按档位返回对应上限', () => {
+  it('默认架构为 wasm32（低档 1GiB / 标准档 4GiB），切换到 wasm64 时按档位返回对应上限', () => {
     expect(DEFAULT_RUNTIME_ARCH).toBe('wasm32');
     expect(resolveRuntimeMemoryCeiling('wasm32', 'low')).toBe(WASM32_MEMORY_BYTES);
-    expect(resolveRuntimeMemoryCeiling('wasm32', 'standard')).toBe(1024 * 1024 * 1024);
-    expect(resolveRuntimeMemoryCeiling('wasm64', 'low')).toBe(2560 * 1024 * 1024);
-    expect(resolveRuntimeMemoryCeiling('wasm64', 'standard')).toBe(8192 * 1024 * 1024);
+    expect(resolveRuntimeMemoryCeiling('wasm32', 'standard')).toBe(4096 * MIB);
+    expect(resolveRuntimeMemoryCeiling('wasm64', 'low')).toBe(2560 * MIB);
+    expect(resolveRuntimeMemoryCeiling('wasm64', 'standard')).toBe(8192 * MIB);
   });
 
-  it('wasm64 使用更高的三级阈值与空闲回收宽限期，wasm32 保持默认', () => {
-    const wasm32 = resolveRuntimeMemoryProfile('wasm32', 'standard');
-    expect(wasm32).toEqual({
+  it('wasm32 桌面档释放 4GiB 并配置宽限期，低档维持 1GiB 默认护栏；wasm64 使用更高阈值', () => {
+    const wasm32Low = resolveRuntimeMemoryProfile('wasm32', 'low');
+    expect(wasm32Low).toEqual({
       maxBytes: WASM32_MEMORY_BYTES,
       warningThresholdRatio: 0.6,
       softThresholdRatio: 0.72,
@@ -147,36 +175,40 @@ describe('wasm64MaxMemoryBytes & probeMemory64Support', () => {
       idleRecycleDelayMs: 0,
     });
 
+    const wasm32Std = resolveRuntimeMemoryProfile('wasm32', 'standard');
+    expect(wasm32Std).toEqual({
+      maxBytes: 4096 * MIB,
+      ...WASM32_STANDARD_MEMORY_THRESHOLDS,
+    });
+
     const wasm64 = resolveRuntimeMemoryProfile('wasm64', 'standard');
     expect(wasm64).toEqual({
-      maxBytes: 8192 * 1024 * 1024,
+      maxBytes: 8192 * MIB,
       warningThresholdRatio: 0.8,
       softThresholdRatio: 0.9,
       hardThresholdRatio: 0.97,
       idleRecycleDelayMs: 30_000,
     });
     // 基线约 1.9 GiB 必须落在 warning 线以下，否则一加载就告警/回收。
-    expect(wasm64.maxBytes * wasm64.warningThresholdRatio!).toBeGreaterThan(
-      1.9 * 1024 * 1024 * 1024,
-    );
+    expect(wasm64.maxBytes * wasm64.warningThresholdRatio!).toBeGreaterThan(1.9 * 1024 * MIB);
 
     const wasm64Mathlib = resolveRuntimeMemoryProfile('wasm64', 'standard', {
       mathlibActive: true,
     });
     expect(wasm64Mathlib).toEqual({
-      maxBytes: 8192 * 1024 * 1024,
+      maxBytes: 8192 * MIB,
       ...WASM64_MATHLIB_MEMORY_THRESHOLDS,
     });
     expect(wasm64Mathlib.hardThresholdRatio!).toBeLessThan(wasm64.hardThresholdRatio!);
     // 桌面端同时导入多组 Mathlib 战术（~2.7 GiB）不得再被旧 3 GiB 天花板误杀。
     expect(wasm64Mathlib.maxBytes * wasm64Mathlib.warningThresholdRatio!).toBeGreaterThan(
-      3 * 1024 * 1024 * 1024,
+      3 * 1024 * MIB,
     );
 
     const wasm64LowMathlib = resolveRuntimeMemoryProfile('wasm64', 'low', {
       mathlibActive: true,
     });
-    expect(wasm64LowMathlib.maxBytes).toBe(2560 * 1024 * 1024);
+    expect(wasm64LowMathlib.maxBytes).toBe(2560 * MIB);
   });
 
   it('probeStorageFreeBytes 读取剩余配额并在异常时返回 null', async () => {

@@ -281,6 +281,14 @@ export const createSessionController = (options: SessionControllerOptions) => {
         ...(startImports.length > 0 ? { onDemandImports: startImports } : {}),
         onStatus: handleEngineStatus,
         onMemoryBytes: (bytes) => memoryGuard.reportBytes(bytes, 'event'),
+        onMaxMemoryBytes: (grantedMaxBytes) => {
+          const profile = resolveRuntimeMemoryProfile(arch, memoryTier, {
+            mathlibActive: hasMathlibActive(activeExtensions),
+          });
+          if (grantedMaxBytes > 0 && grantedMaxBytes < profile.maxBytes) {
+            memoryGuard.setMemoryProfile({ ...profile, maxBytes: grantedMaxBytes });
+          }
+        },
         onWasm64FallbackLog: () => options.log(t.runtimeWasm64NotPublished),
         onWasm64LoadingLog: () => options.log(t.logWasm64Loading),
         onWasm64Stage: (stage) => options.log(t.logWasm64Stage(stage)),

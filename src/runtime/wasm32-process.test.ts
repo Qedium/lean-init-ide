@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedWasm32Runtime } from './lean-wasm32-runtime';
 import type { LspMessage } from './lean-wasm64-supervisor';
 import { encodeFrame } from './lean-wasm64-frames';
+import { WASM32_SERVER_MAX_MEMORY_BYTES } from './wasm32-memory';
 
 const MINIMAL_UPSTREAM_GLUE = [
   'var pthreadPoolSize=4;',
@@ -147,5 +148,41 @@ describe('createWasm32ProcessFactory', () => {
     expect(pthread.terminated).toBe(true);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:wasm32-glue-test');
     expect(await proc.sampleMemoryBytes?.()).toBeNull();
+  });
+
+  it('--server 引导进程限制在 512 MiB 且不上报 worker 降级；--worker 透传 4 GiB 与获批上限', async () => {
+    const granted: number[] = [];
+    const fourGib = 4096 * 1024 * 1024;
+    const factory = createWasm32ProcessFactory(makeRuntime(), {
+      startupTimeoutMs: 5000,
+      maxMemoryBytes: fourGib,
+      onMaxMemoryBytes: (bytes) => granted.push(bytes),
+    });
+
+    const serverProc = factory(['--server'], {
+      onMessage: () => {},
+      onExit: () => {},
+      onFailure: () => {},
+    });
+    const serverHost = FakeProcessWorker.instances[0]!;
+    expect((serverHost.posted[0] as { maxMemoryBytes: number }).maxMemoryBytes).toBe(
+      WASM32_SERVER_MAX_MEMORY_BYTES,
+    );
+    serverHost.emit({ ready: true, maxMemoryBytes: WASM32_SERVER_MAX_MEMORY_BYTES });
+    await serverProc.ready;
+    expect(granted).toEqual([]);
+    serverProc.dispose();
+
+    const workerProc = factory(['-j4', '--worker', 'file:///workspace/Main.lean'], {
+      onMessage: () => {},
+      onExit: () => {},
+      onFailure: () => {},
+    });
+    const workerHost = FakeProcessWorker.instances[1]!;
+    expect((workerHost.posted[0] as { maxMemoryBytes: number }).maxMemoryBytes).toBe(fourGib);
+    workerHost.emit({ ready: true, maxMemoryBytes: 2048 * 1024 * 1024 });
+    await workerProc.ready;
+    expect(granted).toEqual([2048 * 1024 * 1024]);
+    workerProc.dispose();
   });
 });

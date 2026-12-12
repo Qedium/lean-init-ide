@@ -19,6 +19,7 @@ import { createWasm32ProcessFactory } from './wasm32-process';
 export type Wasm32ServerOptions = LoadWasm32Options & {
   readonly maxMemoryBytes?: number;
   readonly onMemoryBytes?: (bytes: number) => void;
+  readonly onMaxMemoryBytes?: (bytes: number) => void;
   readonly onError?: (message: string) => void;
   readonly startupTimeoutMs?: number;
   /** 测试注入：覆盖资产加载与进程工厂，避免单测真的下载或启动 Worker。 */
@@ -28,6 +29,7 @@ export type Wasm32ServerOptions = LoadWasm32Options & {
     hooks: {
       maxMemoryBytes?: number;
       onMemoryBytes?: (bytes: number) => void;
+      onMaxMemoryBytes?: (bytes: number) => void;
       startupTimeoutMs: number;
     },
   ) => LeanProcessFactory;
@@ -56,6 +58,7 @@ export const createLeanWasm32Server = async (
   const factory = (options.createProcessFactory ?? createWasm32ProcessFactory)(runtime, {
     ...(options.maxMemoryBytes !== undefined ? { maxMemoryBytes: options.maxMemoryBytes } : {}),
     ...(options.onMemoryBytes ? { onMemoryBytes: options.onMemoryBytes } : {}),
+    ...(options.onMaxMemoryBytes ? { onMaxMemoryBytes: options.onMaxMemoryBytes } : {}),
     startupTimeoutMs,
   });
 

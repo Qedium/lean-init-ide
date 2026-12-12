@@ -14,6 +14,7 @@ import {
   encodeFrame,
 } from './lean-wasm64-frames';
 import type { LeanProcessFactory, LspMessage } from './lean-wasm64-supervisor';
+import { WASM32_SERVER_MAX_MEMORY_BYTES } from './wasm32-memory';
 import { formatWorkerError } from './wasm64-error';
 
 /** stdin 容量：单帧上限同时约束 didOpen 的文本大小（上层已限制 8 MiB）。 */
@@ -50,11 +51,14 @@ type ProcessEvent = {
   exit?: number;
   failure?: string;
   memoryBytes?: number;
+  maxMemoryBytes?: number;
 };
 
 export type Wasm32ProcessHooks = {
   readonly maxMemoryBytes?: number;
   readonly onMemoryBytes?: (bytes: number) => void;
+  /** Worker 实际获批的线性内存上限（触发 RangeError 自动降级时低于请求值）。 */
+  readonly onMaxMemoryBytes?: (bytes: number) => void;
   readonly startupTimeoutMs: number;
 };
 
@@ -63,7 +67,11 @@ export const createWasm32ProcessFactory =
   (args, callbacks) => {
     const isServerBootstrap = args.includes('--server');
     const poolSize = isServerBootstrap ? SERVER_PTHREAD_POOL : WORKER_PTHREAD_POOL;
-    const maxMemoryBytes = hooks.maxMemoryBytes ?? WASM32_MEMORY_BYTES;
+    const requestedMaxBytes = hooks.maxMemoryBytes ?? WASM32_MEMORY_BYTES;
+    // --server 引导进程不挂载任何 .olean 库，限制在 512 MiB 以免白白预留 4 GiB 虚拟地址空间。
+    const maxMemoryBytes = isServerBootstrap
+      ? Math.min(requestedMaxBytes, WASM32_SERVER_MAX_MEMORY_BYTES)
+      : requestedMaxBytes;
 
     const glueUrl = URL.createObjectURL(
       new Blob([adaptWasm32Glue(runtime.glueText, poolSize)], { type: 'text/javascript' }),
@@ -153,6 +161,9 @@ export const createWasm32ProcessFactory =
         if (data.ready) {
           clearTimeout(startupTimer);
           if (data.wasmMemory) processWasmMemory = data.wasmMemory;
+          if (!isServerBootstrap && typeof data.maxMemoryBytes === 'number') {
+            hooks.onMaxMemoryBytes?.(data.maxMemoryBytes);
+          }
           resolveReady();
         }
         if (typeof data.memoryBytes === 'number') hooks.onMemoryBytes?.(data.memoryBytes);

@@ -3,6 +3,7 @@
  */
 import {
   createInteractiveProofShell,
+  scheduleAfterPageLoad,
   shouldAutoStartPanel,
 } from '../components/interactive-proof-shell';
 import type { LeanPanelProgress } from '../components/lean-panel';
@@ -100,7 +101,10 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
   });
 
   if (autoStart) {
-    void shell.ensureMounted().catch(() => {});
+    scheduleAfterPageLoad(() => {
+      if (!runnerHost.isConnected) return;
+      void shell.ensureMounted().catch(() => {});
+    });
   }
 
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-run-index]'));
