@@ -18,7 +18,7 @@ import {
   type AssetSource,
   type RuntimeManifest,
 } from '../runtime/asset-sources.mjs';
-import { resolveCnMirrorUrl } from './cn-mirror';
+import { invalidateCnMirrorUrl, resolveCnMirrorUrl } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { pruneStaleRuntimeCaches } from './sw-cache-prune';
@@ -134,6 +134,7 @@ sw.addEventListener('fetch', (event) => {
         const mirrorUrl = await resolveCnMirrorUrl(sourceUrl, {
           signal,
           origin: sw.location.origin,
+          arch: is64 ? 'wasm64' : 'wasm32',
         });
         if (mirrorUrl) {
           try {
@@ -149,6 +150,7 @@ sw.addEventListener('fetch', (event) => {
             });
           } catch (error) {
             if (signal.aborted) throw error;
+            invalidateCnMirrorUrl(sourceUrl, sw.location.origin);
             notifyFallback(
               is64,
               name,

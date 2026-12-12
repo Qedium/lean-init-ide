@@ -528,4 +528,43 @@ describe('边缘缓存', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('/cdn/_cn-mirror-batch 仅对中国大陆并发解析核心大文件二跳直链，海外零上游请求', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const usReq = new Request(
+        'https://example.test/cdn/_cn-mirror-batch?arch=wasm32',
+      ) as Request & { cf?: { country?: string } };
+      usReq.cf = { country: 'US' };
+      const usRes = await onRequest({
+        request: usReq,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(usRes.status).toBe(200);
+      expect(usRes.headers.get('X-Cdn-Cache')).toBe('BYPASS');
+      expect(await usRes.json()).toEqual({ urls: {}, reason: 'non-cn' });
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const hop2 =
+        'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/batch?auth_key=1797088861-a-0-b';
+      fetchSpy.mockResolvedValue(new Response(null, { status: 302, headers: { Location: hop2 } }));
+      const cnReq = new Request(
+        'https://example.test/cdn/_cn-mirror-batch?arch=wasm32',
+      ) as Request & { cf?: { country?: string } };
+      cnReq.cf = { country: 'CN' };
+      const cnRes = await onRequest({
+        request: cnReq,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(cnRes.status).toBe(200);
+      const data = (await cnRes.json()) as { urls: Record<string, string> };
+      const largeCoreCount = manifest.assets.filter((a) => a.bytes >= 1024 * 1024).length;
+      expect(Object.keys(data.urls)).toHaveLength(largeCoreCount);
+      expect(fetchSpy).toHaveBeenCalledTimes(largeCoreCount);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
