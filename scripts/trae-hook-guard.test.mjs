@@ -1,21 +1,83 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { evaluatePreToolUse, evaluateStopHook, getTraeScheduleWindow } from './trae-hook-guard.mjs';
+import {
+  evaluatePreToolUse,
+  evaluateStopHook,
+  fetchGithubTrackerViaApi,
+  formatPreToolUseOutput,
+  formatStopOutput,
+  getTraeScheduleWindow,
+  parseGithubRepoFromRemote,
+} from './trae-hook-guard.mjs';
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const HOOK_SCRIPT = resolve(SCRIPT_DIR, 'trae-hook-guard.mjs');
 
 afterEach(() => {
   delete process.env.TRAE_HOOK_NOW;
 });
 
 describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
-  it('`.trae/hooks.json` 符合官方 schema（顶层 version: 1 与 Stop group 级 loop_limit: 20）', () => {
-    const hooksPath = resolve(dirname(fileURLToPath(import.meta.url)), '../.trae/hooks.json');
+  it('`.trae/hooks.json` 符合官方 schema（顶层 version: 1、Stop group 级 loop_limit: 20 与显式 timeout）', () => {
+    const hooksPath = resolve(SCRIPT_DIR, '../.trae/hooks.json');
     const config = JSON.parse(readFileSync(hooksPath, 'utf8'));
     expect(config.version).toBe(1);
     expect(config.hooks.PreToolUse[0].matcher).toBe('.*');
+    expect(config.hooks.PreToolUse[0].hooks[0].timeout).toBe(10);
     expect(config.hooks.Stop[0].loop_limit).toBe(20);
     expect(config.hooks.Stop[0].hooks[0].loop_limit).toBeUndefined();
+    expect(config.hooks.Stop[0].hooks[0].timeout).toBeGreaterThanOrEqual(120);
+  });
+
+  it('stdout 格式化严格遵守 Trae 官方 PreToolUse 与 Stop JSON 协议', () => {
+    const preBlock = formatPreToolUseOutput({ decision: 'block', reason: '禁止强推' });
+    expect(preBlock).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: '禁止强推',
+      },
+    });
+    expect(preBlock.decision).toBeUndefined();
+    expect(formatPreToolUseOutput({ decision: 'allow' })).toEqual({});
+
+    expect(formatStopOutput({ decision: 'block', reason: '还有待办' })).toEqual({
+      decision: 'block',
+      reason: '还有待办',
+    });
+    const stopAllow = formatStopOutput({ decision: 'allow' });
+    expect(stopAllow).toEqual({});
+    expect(stopAllow.decision).toBeUndefined();
+  });
+
+  it('CLI 端到端执行输出官方协议格式（PreToolUse 拦截/放行、Stop 忙时放行）', () => {
+    const blockedRun = spawnSync(process.execPath, [HOOK_SCRIPT, '--event', 'PreToolUse'], {
+      input: JSON.stringify({ tool_input: { command: 'git push origin HEAD:main' } }),
+      encoding: 'utf8',
+    });
+    expect(blockedRun.status).toBe(0);
+    const blockedJson = JSON.parse(blockedRun.stdout);
+    expect(blockedJson.hookSpecificOutput?.hookEventName).toBe('PreToolUse');
+    expect(blockedJson.hookSpecificOutput?.permissionDecision).toBe('deny');
+    expect(blockedJson.hookSpecificOutput?.permissionDecisionReason).toContain('HEAD:main');
+
+    const allowedRun = spawnSync(process.execPath, [HOOK_SCRIPT, '--event', 'PreToolUse'], {
+      input: JSON.stringify({ tool_input: { command: 'pnpm test' } }),
+      encoding: 'utf8',
+    });
+    expect(allowedRun.status).toBe(0);
+    expect(JSON.parse(allowedRun.stdout)).toEqual({});
+
+    const peakStopRun = spawnSync(process.execPath, [HOOK_SCRIPT, '--event', 'Stop'], {
+      input: JSON.stringify({ hook_event_name: 'Stop' }),
+      encoding: 'utf8',
+      env: { ...process.env, TRAE_HOOK_NOW: '2026-12-01T10:30:00+08:00' },
+    });
+    expect(peakStopRun.status).toBe(0);
+    expect(JSON.parse(peakStopRun.stdout)).toEqual({});
   });
 
   it('PreToolUse 24 小时拦截危险 Shell 命令、受保护门禁路径与根目录 TODO.md 写入', () => {
@@ -46,6 +108,78 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
         tool_input: { command: 'pnpm test', file_path: 'src/games/games-logic.ts' },
       }).decision,
     ).toBe('allow');
+  });
+
+  it('解析 GitHub remote URL 并在无 gh 登录态时通过 REST API 兜底查询 PR / Issue', async () => {
+    expect(parseGithubRepoFromRemote('https://github.com/Qedium/lean-init-ide.git')).toEqual({
+      owner: 'Qedium',
+      repo: 'lean-init-ide',
+    });
+    expect(parseGithubRepoFromRemote('git@github.com:Qedium/lean-init-ide.git')).toEqual({
+      owner: 'Qedium',
+      repo: 'lean-init-ide',
+    });
+    expect(parseGithubRepoFromRemote('ssh://git@github.com/Qedium/lean-init-ide')).toEqual({
+      owner: 'Qedium',
+      repo: 'lean-init-ide',
+    });
+    expect(parseGithubRepoFromRemote('https://gitlab.com/foo/bar.git')).toBeNull();
+
+    const calls = [];
+    const mockFetchPr = async (url, init) => {
+      calls.push({ url, headers: init.headers });
+      return {
+        ok: true,
+        json: async () => [{ number: 225, body: '## 进度\n- [ ] Task A\n' }],
+      };
+    };
+    const prResult = await fetchGithubTrackerViaApi({
+      owner: 'Qedium',
+      repo: 'lean-init-ide',
+      branch: 'test/issue-223-ui',
+      issueNum: '223',
+      token: 'tok_123',
+      fetchImpl: mockFetchPr,
+    });
+    expect(prResult).toEqual({
+      source: 'PR #225',
+      trackerKind: 'pr',
+      body: '## 进度\n- [ ] Task A\n',
+    });
+    expect(calls[0].headers.Authorization).toBe('Bearer tok_123');
+
+    const mockFetchIssueFallback = async (url) => {
+      if (url.includes('/pulls?')) {
+        return { ok: true, json: async () => [] };
+      }
+      return {
+        ok: true,
+        json: async () => ({ number: 223, body: '- [ ] crash-recovery.test.ts\n' }),
+      };
+    };
+    const issueResult = await fetchGithubTrackerViaApi({
+      owner: 'Qedium',
+      repo: 'lean-init-ide',
+      branch: 'test/issue-223-ui',
+      issueNum: '223',
+      fetchImpl: mockFetchIssueFallback,
+    });
+    expect(issueResult).toEqual({
+      source: 'Issue #223',
+      trackerKind: 'issue',
+      body: '- [ ] crash-recovery.test.ts\n',
+    });
+
+    const failedResult = await fetchGithubTrackerViaApi({
+      owner: 'Qedium',
+      repo: 'lean-init-ide',
+      branch: 'main',
+      issueNum: '223',
+      fetchImpl: async () => {
+        throw new Error('offline');
+      },
+    });
+    expect(failedResult).toBeNull();
   });
 
   it('按 Trae 官方 UTC+8 规则精确划分闲时 / 收工暂存窗 / 忙时', () => {
