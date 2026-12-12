@@ -14,13 +14,15 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   gate:
     name: 判断来源与产物范围
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       direct: ${{ steps.detect.outputs.direct }}
       deployable: ${{ steps.classify.outputs.deployable }}
@@ -28,6 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: 是否为 PR 合并提交
         id: detect
         env:
@@ -72,6 +75,7 @@ jobs:
 
   deploy:
     name: 部署
+    environment: production
     needs: [gate, ci]
     # PR 合并：PR CI 已经跑过，直接部署。
     # 直接 push：先在 ci job 里复用完整 CI，通过后才部署。
@@ -87,6 +91,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
@@ -107,9 +113,12 @@ jobs:
             -H "Authorization: Bearer $TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects")
           echo "API 状态码: $code"
-          head -c 400 /tmp/probe.json
-          echo
-          [ "$code" = "200" ] || exit 1
+          if [ "$code" != "200" ]; then
+            jq -c '.errors // empty' /tmp/probe.json 2>/dev/null || true
+            rm -f /tmp/probe.json
+            exit 1
+          fi
+          rm -f /tmp/probe.json
       # 必须用完整 build：build:web 会跳过约 102 MB 兜底副本，丢掉 SW 的第三级回退。
       - name: 缓存 Lean 资产
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -122,7 +131,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm dlx wrangler@4 pages deploy dist --project-name=lean-init-ide --branch=main
+        run: pnpm dlx wrangler@4.173.1 pages deploy dist --project-name=lean-init-ide --branch=main
       # 部署是原子的，但自定义域传播需要几秒，失败重试而不是立刻判定发布失败。
       # 打 pages.dev 而不是主域：CI 的机房 IP 会被 zone 的机器人规则拦成 403，
       # 那是安全策略生效，不代表产物有问题。

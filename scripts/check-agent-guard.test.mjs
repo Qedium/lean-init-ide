@@ -76,6 +76,26 @@ describe('Agent 外部 @ 分诊与 PR 凭据防泄露门禁', () => {
     expect(scanTextForSecrets('normal clean code without secrets', 'test')).toEqual([]);
   });
 
+  it('不豁免 check-agent-guard.test.mjs 的 diff 凭据扫描，关闭盲区', () => {
+    const syntheticGithubToken = 'ghp_' + 'Z9y8X7w6V5u4'.repeat(3);
+    const diffText = [
+      'diff --git a/scripts/check-agent-guard.test.mjs b/scripts/check-agent-guard.test.mjs',
+      '--- a/scripts/check-agent-guard.test.mjs',
+      '+++ b/scripts/check-agent-guard.test.mjs',
+      '@@ -1,1 +1,2 @@',
+      `+const leaked = "${syntheticGithubToken}";`,
+    ].join('\n');
+
+    const res = evaluatePrAgentGuard({
+      diffText,
+      prBody: '## Summary\nAdd test.',
+      labels: [],
+      changedPaths: ['scripts/check-agent-guard.test.mjs'],
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errors[0]).toContain('scripts/check-agent-guard.test.mjs');
+  });
+
   it('external-request 标签的 PR 即使带 allow-gate-edit 也严禁修改受保护门禁路径', () => {
     const res = evaluatePrAgentGuard({
       diffText: '',

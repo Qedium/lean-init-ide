@@ -30,12 +30,14 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.ref }}
           path: head
           fetch-depth: 0
+          persist-credentials: false
       - name: 检出 main 基线
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
           path: base
           fetch-depth: 0
+          persist-credentials: false
       - name: 安装 Node 与 pnpm
         uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197
         with:
