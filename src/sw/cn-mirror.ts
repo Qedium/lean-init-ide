@@ -15,7 +15,7 @@ export const CN_MIRROR_QUERY_PARAM = 'mirror';
 export const CN_MIRROR_QUERY_VALUE = '1';
 
 const ALLOWED_CN_MIRROR_HOST_RE = /^cdn-lfs(?:-[a-z0-9-]+)?\.modelscope\.cn$/i;
-const DEFAULT_RESOLVE_TIMEOUT_MS = 3_000;
+const DEFAULT_RESOLVE_TIMEOUT_MS = 8_000;
 
 let cnMirrorDisabledForSession = false;
 

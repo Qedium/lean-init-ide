@@ -83,9 +83,9 @@ const runtimeAssets = [
 const assets = new Map<string, RuntimeAsset>(runtimeAssets.map((asset) => [asset.key, asset]));
 
 const CACHE_CONTROL = 'public,max-age=31536000,immutable';
-const MIRROR_POSITIVE_TTL_SECONDS = 300;
+const MIRROR_POSITIVE_TTL_SECONDS = 900;
 const MIRROR_NEGATIVE_TTL_SECONDS = 120;
-const MIRROR_RESOLVE_TIMEOUT_MS = 2_500;
+const MIRROR_RESOLVE_TIMEOUT_MS = 6_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** 命中情况写进响应头，冒烟脚本和排查时不用靠猜。 */
