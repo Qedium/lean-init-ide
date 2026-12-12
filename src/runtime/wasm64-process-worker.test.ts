@@ -623,4 +623,99 @@ describe('wasm64-process-worker 消息与运行生命周期', () => {
     ).rejects.toThrow(/OPFS 分片短读/);
     expect(truncatedReader.close).toHaveBeenCalledTimes(1);
   });
+
+  it('onAbort、printErr 致命错误与 messageerror 均会冒泡为 failure，普通 stderr 不误报', async () => {
+    vi.spyOn(WebAssembly, 'instantiate').mockResolvedValue({
+      exports: {},
+    } as unknown as WebAssembly.Instance);
+
+    const glueSource = `
+      export default async function createLean(opts) {
+        globalThis.__opts = opts;
+        await opts.instantiateWasm({}, () => {});
+        return {
+          wasmMemory: { buffer: new ArrayBuffer(4096) },
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => 0,
+        };
+      }
+    `;
+    const { posted, fakeSelf, glueUrl } = await loadWorkerWithGlue(glueSource);
+    fakeSelf.onmessage?.({
+      data: {
+        type: 'start',
+        glueUrl,
+        wasmModule: {} as WebAssembly.Module,
+        library: {},
+        stdin: { buffer: new SharedArrayBuffer(64), capacity: 32 },
+        args: ['-j2', '--server'],
+      },
+    } as MessageEvent);
+
+    await vi.waitFor(() => expect(posted.some((m) => (m as { ready?: boolean }).ready)).toBe(true));
+    const opts = (globalThis as Record<string, unknown>).__opts as {
+      printErr: (text: string) => void;
+      onAbort: (what: unknown) => void;
+    };
+
+    opts.printErr('non-fatal warning from lean');
+    expect(posted.some((m) => 'failure' in (m as Record<string, unknown>))).toBe(false);
+
+    opts.printErr('pthread sent an error! RangeError: Maximum call stack size exceeded');
+    const failures = posted.filter((m) => 'failure' in (m as Record<string, unknown>)) as Array<{
+      failure: string;
+    }>;
+    expect(failures).toHaveLength(1);
+    expect(failures[0]!.failure).toContain('pthread sent an error');
+
+    // 重复触发 onAbort 不会重复上报 failure。
+    opts.onAbort('Aborted(OOM)');
+    expect(posted.filter((m) => 'failure' in (m as Record<string, unknown>))).toHaveLength(1);
+  });
+
+  it('onAbort 在无 error 事件时仍能上报 failure', async () => {
+    vi.spyOn(WebAssembly, 'instantiate').mockResolvedValue({
+      exports: {},
+    } as unknown as WebAssembly.Instance);
+
+    const glueSource = `
+      export default async function createLean(opts) {
+        globalThis.__optsAbort = opts;
+        await opts.instantiateWasm({}, () => {});
+        return {
+          wasmMemory: { buffer: new ArrayBuffer(4096) },
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => 0,
+        };
+      }
+    `;
+    const { posted, fakeSelf, glueUrl } = await loadWorkerWithGlue(glueSource);
+    fakeSelf.onmessage?.({
+      data: {
+        type: 'start',
+        glueUrl,
+        wasmModule: {} as WebAssembly.Module,
+        library: {},
+        stdin: { buffer: new SharedArrayBuffer(64), capacity: 32 },
+        args: ['-j2', '--server'],
+      },
+    } as MessageEvent);
+
+    await vi.waitFor(() => expect(posted.some((m) => (m as { ready?: boolean }).ready)).toBe(true));
+    const opts = (globalThis as Record<string, unknown>).__optsAbort as {
+      onAbort: (what: unknown) => void;
+    };
+    opts.onAbort('RuntimeError: memory access out of bounds');
+    expect(posted).toContainEqual({ failure: 'RuntimeError: memory access out of bounds' });
+  });
 });

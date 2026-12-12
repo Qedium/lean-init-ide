@@ -696,4 +696,101 @@ describe('createWasm64Supervisor', () => {
     });
     expect(received.find((m) => m.id === 41)?.error?.code).toBe(-32801);
   });
+
+  it('didChange 后长期无诊断且健康探测超时时，触发 onError 并销毁僵死进程', async () => {
+    vi.useFakeTimers();
+    try {
+      const errors: string[] = [];
+      const { processes, send } = await connect({
+        cachedInitializeResult: { capabilities: { hoverProvider: true } },
+        onError: (msg) => errors.push(msg),
+        healthCheckSilenceMs: 100,
+        healthCheckTimeoutMs: 100,
+      });
+
+      await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await send(openMessage('def deepNonTail := 5000'));
+      const worker = processes[0]!;
+      // 模拟首帧诊断到达后，用户编辑代码触发 didChange，随后 Worker 彻底僵死。
+      worker.callbacks.onMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/publishDiagnostics',
+        params: { uri: URI, version: 1, diagnostics: [] },
+      });
+
+      await send({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: {
+          textDocument: { uri: URI, version: 2 },
+          contentChanges: [{ text: '#eval 1 + 1' }],
+        },
+      });
+
+      // 旧版本（version: 1）的迟到诊断不得误解除健康探测。
+      worker.callbacks.onMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/publishDiagnostics',
+        params: { uri: URI, version: 1, diagnostics: [] },
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      const probe = worker.sent.find(
+        (m) =>
+          m.method === 'textDocument/documentSymbol' &&
+          String(m.id).startsWith('lean-browser:health:'),
+      );
+      expect(probe).toBeDefined();
+      expect(errors).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('unresponsive');
+      expect(worker.disposed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('健康探测收到响应时静默吞掉内部回包并取消超时，不误报崩溃', async () => {
+    vi.useFakeTimers();
+    try {
+      const errors: string[] = [];
+      const { processes, send, received } = await connect({
+        cachedInitializeResult: { capabilities: { hoverProvider: true } },
+        onError: (msg) => errors.push(msg),
+        healthCheckSilenceMs: 100,
+        healthCheckTimeoutMs: 100,
+      });
+
+      await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await send(openMessage('#eval 1 + 1'));
+      const worker = processes[0]!;
+      await send({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: {
+          textDocument: { uri: URI, version: 2 },
+          contentChanges: [{ text: '#eval 2 + 2' }],
+        },
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      const probe = worker.sent.find(
+        (m) =>
+          m.method === 'textDocument/documentSymbol' &&
+          String(m.id).startsWith('lean-browser:health:'),
+      );
+      expect(probe).toBeDefined();
+
+      worker.callbacks.onMessage({ jsonrpc: '2.0', id: probe!.id!, result: [] as never });
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(errors).toEqual([]);
+      expect(worker.disposed).toBe(false);
+      expect(received.some((m) => m.id === probe!.id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

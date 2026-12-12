@@ -172,4 +172,31 @@ describe('RingFrameQueue', () => {
     expect(() => queue.enqueue(new Uint8Array(4))).toThrowError(/发送队列已满/);
     queue.dispose();
   });
+
+  it('Worker 长期不消费环形缓冲时触发写入超时回调，不永久自旋卡死', async () => {
+    const buffer = new SharedArrayBuffer(16 + 8);
+    const writer = new RingWriter(buffer, 8);
+    const errors: unknown[] = [];
+    let clock = 0;
+    const queue = new RingFrameQueue(writer, {
+      pollMs: 1,
+      drainTimeoutMs: 50,
+      now: () => {
+        clock += 20;
+        return clock;
+      },
+      onError: (error) => errors.push(error),
+    });
+
+    // 占满环形缓冲，且始终不推进 ctrl[1]。
+    queue.enqueue(new Uint8Array(8));
+    queue.enqueue(new Uint8Array([1, 2, 3, 4]), 'didChange:file:///Main.lean');
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(RingError);
+    expect((errors[0] as Error).message).toContain('写入超时');
+    queue.dispose();
+  });
 });

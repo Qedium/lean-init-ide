@@ -13,6 +13,8 @@ const COMPACT_TAIL_MAX_BYTES = 4096;
 /** 宿主侧出站背压队列默认上限。 */
 export const DEFAULT_MAX_OUTBOUND_FRAMES = 64;
 export const DEFAULT_MAX_OUTBOUND_BYTES = 16 * 1024 * 1024;
+/** 环形缓冲满载且 Worker 未推进读指针时的最大等待时长（毫秒）。 */
+export const DEFAULT_OUTBOUND_DRAIN_TIMEOUT_MS = 15_000;
 
 const concatBytes = (left: Uint8Array, right: Uint8Array): Uint8Array => {
   const out = new Uint8Array(left.length + right.length);
@@ -288,6 +290,8 @@ export type RingFrameQueueOptions = {
   readonly maxFrames?: number;
   readonly maxBytes?: number;
   readonly pollMs?: number;
+  readonly drainTimeoutMs?: number;
+  readonly now?: () => number;
   readonly onError: (error: unknown) => void;
 };
 
@@ -307,6 +311,8 @@ export class RingFrameQueue {
   readonly #maxFrames: number;
   readonly #maxBytes: number;
   readonly #pollMs: number;
+  readonly #drainTimeoutMs: number;
+  readonly #now: () => number;
   readonly #onError: (error: unknown) => void;
   readonly #queue: QueuedFrame[] = [];
   #queuedBytes = 0;
@@ -318,6 +324,8 @@ export class RingFrameQueue {
     this.#maxFrames = options.maxFrames ?? DEFAULT_MAX_OUTBOUND_FRAMES;
     this.#maxBytes = options.maxBytes ?? DEFAULT_MAX_OUTBOUND_BYTES;
     this.#pollMs = options.pollMs ?? 20;
+    this.#drainTimeoutMs = options.drainTimeoutMs ?? DEFAULT_OUTBOUND_DRAIN_TIMEOUT_MS;
+    this.#now = options.now ?? Date.now;
     this.#onError = options.onError;
   }
 
@@ -373,12 +381,25 @@ export class RingFrameQueue {
 
   async #drain(): Promise<void> {
     try {
+      let lastRead = this.#ring.stats().read;
+      let stalledSince = this.#now();
       while (!this.#disposed && this.#queue.length > 0) {
         const next = this.#queue[0]!;
         if (this.#ring.tryWrite(next.frame)) {
           this.#queue.shift();
           this.#queuedBytes -= next.frame.length;
+          lastRead = this.#ring.stats().read;
+          stalledSince = this.#now();
           continue;
+        }
+        const currentRead = this.#ring.stats().read;
+        if (currentRead !== lastRead) {
+          lastRead = currentRead;
+          stalledSince = this.#now();
+        } else if (this.#drainTimeoutMs > 0 && this.#now() - stalledSince >= this.#drainTimeoutMs) {
+          throw new RingError(
+            `stdin 环形缓冲写入超时（${this.#drainTimeoutMs}ms），Worker 未消费输入`,
+          );
         }
         await this.#ring.waitForReadAsync(this.#pollMs);
       }
