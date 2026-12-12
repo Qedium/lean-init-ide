@@ -8,8 +8,7 @@
  * 会自动移除并重新下载，不需要在这里阻塞等待删库。
  */
 import { clearOpfsPackRoot } from './opfs-pack-store';
-
-const RUNTIME_CACHE_PREFIX = 'wasm-idle-assets-v1:';
+import { RUNTIME_CACHE_PREFIX } from './runtime-cache-names';
 
 export const clearRuntimeCache = async (): Promise<void> => {
   await clearOpfsPackRoot();

@@ -33,6 +33,7 @@ const MODIFIER_PREFIX =
   '(?:@\\[[^\\]]*\\]\\s*|(?:private|protected|noncomputable|partial|unsafe|local|scoped)\\s+)*';
 
 const DECLARATION_PATTERN = new RegExp(`^\\s*${MODIFIER_PREFIX}(?:${KEYWORDS.join('|')})\\b`);
+const TOP_LEVEL_COMMAND_PATTERN = /^\s*#(?:eval|check|print|reduce)\b/;
 
 /** 签名最多跨这么多行；再长就截断，避免占满面板。 */
 const MAX_SIGNATURE_LINES = 6;
@@ -45,6 +46,7 @@ export const findDeclaration = (
 
   const maskedLines = maskLeanComments(lines.join('\n')).split('\n');
   const cursor = Math.min(Math.max(cursorLine, 0), lines.length - 1);
+  if (TOP_LEVEL_COMMAND_PATTERN.test(maskedLines[cursor] ?? '')) return null;
 
   // 向上找最近的声明起始行；没有就说明光标在文件头的 import / open 区。
   let startLine = -1;

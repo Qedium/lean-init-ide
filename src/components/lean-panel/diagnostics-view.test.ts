@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../../i18n/zh';
-import { createDiagnosticsView } from './diagnostics-view';
+import {
+  createDiagnosticsView,
+  PROCESSING_FALLBACK_MS,
+  RUN_BARRIER_TIMEOUT_MS,
+} from './diagnostics-view';
 
 const URI = 'file:///workspace/Main.lean';
 
@@ -123,7 +127,7 @@ describe('createDiagnosticsView', () => {
   it('处理 fileProgress 兜底定时器、屏障超时回退、loadFailure 分支与崩溃诊断保留/清空', async () => {
     vi.useFakeTimers();
     const host = buildHost();
-    const statuses: string[] = [];
+    const statuses: Array<{ text: string; kind: string }> = [];
     const processingChanges: boolean[] = [];
 
     const view = createDiagnosticsView({
@@ -141,7 +145,7 @@ describe('createDiagnosticsView', () => {
       getRunStartedAt: () => 0,
       getLastEditAt: () => 0,
       log: () => {},
-      setStatus: (text) => statuses.push(text),
+      setStatus: (text, kind) => statuses.push({ text, kind }),
       onProcessingChange: (active) => processingChanges.push(active),
       onRunPassed: () => {},
       onQuickFixLibrary: () => {},
@@ -152,13 +156,20 @@ describe('createDiagnosticsView', () => {
     expect(view.isFileProcessing()).toBe(true);
     expect(processingChanges).toEqual([true]);
 
-    // 在处理期间收到无诊断后触发 2000ms 兜底结束处理态，随后屏障返回 null 进入 unconfirmed。
+    // 在处理期间收到空诊断时保持 loading 检查中，2 秒甚至 10 秒都不会提前假就绪；
+    // 直到 PROCESSING_FALLBACK_MS 后触发兜底并经屏障返回 null 进入 loading 态 unconfirmed。
     view.renderDiagnostics({ uri: URI, diagnostics: [] });
-    await vi.advanceTimersByTimeAsync(2000);
+    expect(statuses.at(-1)).toEqual({ text: t.statusChecking, kind: 'loading' });
+    expect(host.querySelector('[data-role="diagnostics"]')!.textContent).toBe(t.statusChecking);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(view.isFileProcessing()).toBe(true);
+    expect(statuses.at(-1)).toEqual({ text: t.statusChecking, kind: 'loading' });
+    await vi.advanceTimersByTimeAsync(PROCESSING_FALLBACK_MS - 10_000);
     expect(view.isFileProcessing()).toBe(false);
     await vi.advanceTimersByTimeAsync(150);
     await Promise.resolve();
-    expect(statuses.at(-1)).toBe(t.statusRunUnconfirmed);
+    expect(statuses.at(-1)).toEqual({ text: t.statusRunUnconfirmed, kind: 'loading' });
+    expect(RUN_BARRIER_TIMEOUT_MS).toBeGreaterThanOrEqual(15_000);
 
     // showLoadFailure 区分兼容模式、资产错误（带回退标签）与通用启动错误。
     view.showLoadFailure('no sab', true);

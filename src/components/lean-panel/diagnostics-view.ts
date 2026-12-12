@@ -27,6 +27,17 @@ import {
 
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 
+/**
+ * fileProgress 兜底超时：Lean 在 WebAssembly 下运行复杂 `#eval` / `omega` / `simp`
+ * 或首次加载扩展库时，单次校验常需 5–20 秒。设为 30 秒可避免正常长计算被过早误判为已完成。
+ */
+export const PROCESSING_FALLBACK_MS = 30_000;
+
+/**
+ * documentSymbol 屏障超时：仅在确认无错误且 fileProgress 已结束（或兜底触发）后探测 LSP 是否就绪。
+ */
+export const RUN_BARRIER_TIMEOUT_MS = 15_000;
+
 export type DiagnosticsViewOptions = {
   readonly host: HTMLElement;
   readonly uri: string;
@@ -112,7 +123,9 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       try {
         const result = await Promise.race([
           options.requestDocumentSymbol(),
-          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 3000)),
+          new Promise<null>((resolve) =>
+            window.setTimeout(() => resolve(null), RUN_BARRIER_TIMEOUT_MS),
+          ),
         ]);
         if (result === null) barrierOk = false;
       } catch {
@@ -126,7 +139,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
         options.log(t.logRunBarrierFallback);
       }
       if (lastDiagnostics.length === 0) {
-        options.setStatus(t.statusRunUnconfirmed, 'ready');
+        options.setStatus(t.statusRunUnconfirmed, 'loading');
         diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, t.diagnosticsUnconfirmed));
       }
       return;
@@ -140,6 +153,12 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
         !shouldShowRunPassed({ variant, barrierOk, fileProcessing, diagnostics: lastDiagnostics })
       )
         return;
+      if (diagnosticSeq > 0) options.setStatus(t.statusReady(diagnosticSeq, latencyMs), 'ready');
+      if (lastDiagnostics.length === 0) {
+        diagnosticsEl.replaceChildren(
+          makeEl('li', mutedItemClass, t.statusNoDiagnostics(latencyMs)),
+        );
+      }
       options.onRunPassed();
       const titleEl = byRole<HTMLElement>('run-ok-title');
       const detailEl = byRole<HTMLElement>('run-ok-detail');
@@ -197,11 +216,16 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     processingFallbackTimer = undefined;
   };
 
-  const finishFileProcessing = () => {
+  const finishFileProcessing = (fromFallback = false) => {
     if (!options.isSessionReady()) return;
     const { errors, warnings } = countBy(lastDiagnostics);
     const latency = computeDiagnosticsLatencyMs(options.getLastEditAt(), perfNow());
-    if (diagnosticSeq > 0) options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
+    if (!fromFallback) {
+      if (diagnosticSeq > 0) options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
+      if (lastDiagnostics.length === 0) {
+        diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, t.statusNoDiagnostics(latency)));
+      }
+    }
     if (errors === 0 && runOkEl?.hidden) scheduleRunPassedCheck(warnings, latency, 150);
   };
 
@@ -211,8 +235,8 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       processingFallbackTimer = undefined;
       if (!fileProcessing || !options.isSessionReady()) return;
       fileProcessing = false;
-      finishFileProcessing();
-    }, 2000);
+      finishFileProcessing(true);
+    }, PROCESSING_FALLBACK_MS);
   };
 
   const countBy = (list: readonly LspDiagnostic[]) => ({
@@ -228,8 +252,12 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       scheduleProcessingFallback();
       options.onProcessingChange(true);
       resetRunOk();
-      if (options.isSessionReady() && diagnosticSeq > 0)
-        options.setStatus(t.statusChecking, 'ready');
+      if (options.isSessionReady() && diagnosticSeq > 0) {
+        options.setStatus(t.statusChecking, 'loading');
+      }
+      if (lastDiagnostics.length === 0) {
+        diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, t.statusChecking));
+      }
       return;
     }
     clearProcessingFallback();
@@ -254,7 +282,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     diagnosticSeq += 1;
     if (fileProcessing) {
       scheduleProcessingFallback();
-      options.setStatus(t.statusChecking, 'ready');
+      options.setStatus(t.statusChecking, 'loading');
     } else {
       clearProcessingFallback();
       options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
@@ -272,7 +300,13 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     diagnosticsEl.replaceChildren();
     diagCountEl.textContent = String(diagnostics.length);
     if (diagnostics.length === 0) {
-      diagnosticsEl.append(makeEl('li', mutedItemClass, t.statusNoDiagnostics(latency)));
+      diagnosticsEl.append(
+        makeEl(
+          'li',
+          mutedItemClass,
+          fileProcessing ? t.statusChecking : t.statusNoDiagnostics(latency),
+        ),
+      );
       return;
     }
 

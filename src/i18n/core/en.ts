@@ -180,7 +180,7 @@ end
     challengeNoticeKeep: 'Keep my draft',
     challengeNoticeKept: 'Your draft is preserved. Load the challenge whenever you are ready.',
     challengeLoaded: 'Loaded the challenge starter code.',
-    resetCode: 'Reset exercise',
+    resetCode: 'Reset code',
     resetConfirmAction: 'Confirm reset?',
     exportCode: 'Export .lean',
     importCode: 'Import .lean',
@@ -302,7 +302,7 @@ end
     statusReady: (count, ms) => `Ready · diagnostics #${count} ${ms} ms`,
     statusNoDiagnostics: (ms) => `No diagnostics · ${ms} ms`,
     diagnosticsUnconfirmed:
-      'Could not confirm file check completed (Lean may still be busy or timed out)',
+      'Lean is still busy or responding slowly — keep waiting or click Stop Lean to interrupt',
     logSwReady: 'Service worker ready; Lean assets stream in parallel chunks',
     logSwFailed: (message) =>
       `Service worker registration failed, falling back to Pages: ${message}`,

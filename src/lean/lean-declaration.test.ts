@@ -154,4 +154,16 @@ protected lemma real (n : Nat) : n = n := rfl
       signature: 'protected lemma real (n : Nat) : n = n',
     });
   });
+
+  it('光标位于 #eval / #check / #print / #reduce 顶层命令时返回 null', () => {
+    const lines = linesOf(`
+def slowFib : Nat -> Nat | 0 => 0 | 1 => 1 | n + 2 => slowFib n + slowFib (n + 1)
+#eval slowFib 35
+#check slowFib
+`);
+
+    expect(findDeclaration(lines, 0)?.signature).toContain('def slowFib');
+    expect(findDeclaration(lines, 1)).toBeNull();
+    expect(findDeclaration(lines, 2)).toBeNull();
+  });
 });

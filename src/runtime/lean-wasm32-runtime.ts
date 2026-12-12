@@ -11,6 +11,7 @@
 import manifestJson from '../../config/lean4-runtime.json';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { readSourcePreference } from './asset-source';
+import { runtimeCacheName } from './runtime-cache-names';
 import {
   assetSources,
   pickClientLanguages,
@@ -159,7 +160,7 @@ export const wasm32CandidateUrls = (
 const openRuntimeCache = async (cacheKey: string): Promise<Cache | null> => {
   if (typeof caches === 'undefined') return null;
   try {
-    return await caches.open(`wasm-idle-assets-v1:wasm32:${cacheKey}`);
+    return await caches.open(runtimeCacheName('wasm32', cacheKey));
   } catch {
     return null;
   }
