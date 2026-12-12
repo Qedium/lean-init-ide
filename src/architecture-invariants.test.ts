@@ -43,6 +43,12 @@ const VIEW_RAW_MODULES = import.meta.glob('./views/*.ts', {
   eager: true,
 }) as Record<string, string>;
 
+const SRC_RAW_MODULES = import.meta.glob('./**/*.{ts,mjs}', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
 describe('架构与 CI 防呆不变量', () => {
   it('锁定 vitest.config.ts 的 coverage.exclude 白名单，禁止擅自塞入逻辑文件', () => {
     const blockMatch = /exclude:\s*\[([\s\S]*?)\]/.exec(vitestConfigSource);
@@ -218,5 +224,19 @@ describe('架构与 CI 防呆不变量', () => {
 
     expect(e2eLessonsSource).not.toContain("'what-is-lean'");
     expect(e2eLessonsSource).not.toContain("'even-plus-even'");
+  });
+
+  it('除 runtime-cache-names.ts 与测试文件外，禁止 src/** 源码中硬编码缓存前缀 wasm-idle-assets-v1:', () => {
+    const sourceEntries = Object.entries(SRC_RAW_MODULES).filter(
+      ([filePath]) =>
+        filePath !== './runtime/runtime-cache-names.ts' &&
+        !/\.test\.(?:ts|mjs)$/.test(filePath) &&
+        !/\.d\.m?ts$/.test(filePath),
+    );
+    expect(sourceEntries.length).toBeGreaterThan(20);
+    for (const [filePath, content] of sourceEntries) {
+      const withoutComments = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      expect(withoutComments, filePath).not.toContain('wasm-idle-assets-v1:');
+    }
   });
 });

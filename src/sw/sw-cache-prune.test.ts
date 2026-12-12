@@ -1,0 +1,87 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { pruneStaleRuntimeCaches, type CacheStorageLike } from './sw-cache-prune';
+
+const createMockCaches = (initialNames: string[]) => {
+  const store = new Set(initialNames);
+  const deleted: string[] = [];
+  const cacheStorage: CacheStorageLike = {
+    keys: vi.fn(async () => [...store]),
+    delete: vi.fn(async (name: string) => {
+      deleted.push(name);
+      return store.delete(name);
+    }),
+  };
+  return { cacheStorage, store, deleted };
+};
+
+describe('pruneStaleRuntimeCaches', () => {
+  it('保留当前 wasm32/wasm64 活跃缓存与非运行时缓存，删除旧版本和漏前缀脏键', async () => {
+    const wasm32Key = 'z5ea18057';
+    const wasm64Key = 'w64abc123';
+    const { cacheStorage, store, deleted } = createMockCaches([
+      `wasm-idle-assets-v1:wasm32:${wasm32Key}`,
+      `wasm-idle-assets-v1:wasm64:${wasm64Key}`,
+      'lean-source',
+      'other-site-cache',
+      'wasm-idle-assets-v1:wasm32:old',
+      'wasm-idle-assets-v1:wasm64:old',
+      `wasm-idle-assets-v1:${wasm32Key}`,
+      `wasm-idle-assets-v1:${wasm64Key}`,
+    ]);
+
+    const pruned = await pruneStaleRuntimeCaches(cacheStorage, {
+      wasm32: wasm32Key,
+      wasm64: wasm64Key,
+    });
+
+    const expectedDeleted = [
+      'wasm-idle-assets-v1:wasm32:old',
+      'wasm-idle-assets-v1:wasm64:old',
+      `wasm-idle-assets-v1:${wasm32Key}`,
+      `wasm-idle-assets-v1:${wasm64Key}`,
+    ];
+    expect(pruned).toEqual(expectedDeleted);
+    expect(deleted).toEqual(expectedDeleted);
+    expect([...store]).toEqual([
+      `wasm-idle-assets-v1:wasm32:${wasm32Key}`,
+      `wasm-idle-assets-v1:wasm64:${wasm64Key}`,
+      'lean-source',
+      'other-site-cache',
+    ]);
+  });
+
+  it('仅存在 wasm32 键时仍安全清理过期与脏键，保留非运行时缓存', async () => {
+    const { cacheStorage, store } = createMockCaches([
+      'wasm-idle-assets-v1:wasm32:cur123',
+      'wasm-idle-assets-v1:wasm32:old',
+      'wasm-idle-assets-v1:wasm64:old',
+      'wasm-idle-assets-v1:cur123',
+      'lean-source',
+    ]);
+
+    const pruned = await pruneStaleRuntimeCaches(cacheStorage, {
+      wasm32: 'cur123',
+      wasm64: null,
+    });
+
+    expect(pruned).toEqual([
+      'wasm-idle-assets-v1:wasm32:old',
+      'wasm-idle-assets-v1:wasm64:old',
+      'wasm-idle-assets-v1:cur123',
+    ]);
+    expect([...store]).toEqual(['wasm-idle-assets-v1:wasm32:cur123', 'lean-source']);
+  });
+
+  it('CacheStorage 不可用或抛错时静默降级返回空数组，不阻塞 SW 激活', async () => {
+    await expect(pruneStaleRuntimeCaches(undefined, { wasm32: 'cur123' })).resolves.toEqual([]);
+
+    const failingCaches: CacheStorageLike = {
+      keys: vi.fn(async () => {
+        throw new Error('storage unavailable');
+      }),
+      delete: vi.fn(async () => false),
+    };
+    await expect(pruneStaleRuntimeCaches(failingCaches, { wasm32: 'cur123' })).resolves.toEqual([]);
+  });
+});
