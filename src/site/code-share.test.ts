@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { deflateRawSync } from 'node:zlib';
+import {
+  CompressionStream as NodeCompressionStream,
+  DecompressionStream as NodeDecompressionStream,
+} from 'node:stream/web';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_SHARE_CODE_BYTES,
   buildShareUrl,
@@ -9,76 +14,105 @@ import {
   stripSharedCodeHash,
 } from './code-share';
 
-describe('code-share', () => {
-  it('encodeSharedCode / decodeSharedCode 往返保持 Unicode 与换行无损', async () => {
-    const sample = [
-      '-- 中文注释',
-      'theorem add_comm_demo (a b : Nat) : a + b = b + a := by',
-      '  omega',
-      '',
-    ].join('\n');
+const sample = [
+  '-- 中文注释',
+  'theorem add_comm_demo (a b : Nat) : a + b = b + a := by',
+  '  omega',
+  '',
+].join('\n');
+
+const toBase64Url = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64url');
+
+const stubCompression = (): void => {
+  vi.stubGlobal('CompressionStream', NodeCompressionStream);
+  vi.stubGlobal('DecompressionStream', NodeDecompressionStream);
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+});
+
+describe('encodeSharedCode', () => {
+  it('CompressionStream 可用时输出 #codez= 且往返保持 Unicode 与换行无损', async () => {
+    stubCompression();
 
     const hash = await encodeSharedCode(sample);
-    expect(hash.startsWith('#codez=') || hash.startsWith('#code=')).toBe(true);
+    expect(hash.startsWith('#codez=')).toBe(true);
     expect(await decodeSharedCode(hash)).toBe(sample);
   });
 
-  it('兼容未压缩的 #code= 格式与缺失/非法输入', async () => {
-    const bytes = new TextEncoder().encode('example : 1 + 1 = 2 := rfl');
-    const b64 = btoa(String.fromCharCode(...bytes))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/g, '');
+  it('缺少 CompressionStream 时降级为 #code= 明文 Base64URL', async () => {
+    vi.stubGlobal('CompressionStream', undefined);
 
-    expect(await decodeSharedCode(`#code=${b64}`)).toBe('example : 1 + 1 = 2 := rfl');
-    expect(await decodeSharedCode('')).toBeNull();
-    expect(await decodeSharedCode('#other=123')).toBeNull();
-    expect(await decodeSharedCode('#code=***invalid***')).toBeNull();
-    expect(await decodeSharedCode('#codez=invalid_deflate_payload')).toBeNull();
+    const hash = await encodeSharedCode(sample);
+    expect(hash.startsWith('#code=')).toBe(true);
+    expect(await decodeSharedCode(hash)).toBe(sample);
   });
 
-  it('超过 32 KB 上限时拒绝编码与解码', async () => {
+  it('超过 32 KB 上限时拒绝编码', async () => {
     const huge = 'a'.repeat(MAX_SHARE_CODE_BYTES + 1);
     await expect(encodeSharedCode(huge)).rejects.toThrow(/exceeds/i);
+  });
+});
+
+describe('decodeSharedCode', () => {
+  it('兼容不带 # 前缀的 #code= 输入', async () => {
+    const b64 = toBase64Url(new TextEncoder().encode('example : 1 + 1 = 2 := rfl'));
+    expect(await decodeSharedCode(`code=${b64}`)).toBe('example : 1 + 1 = 2 := rfl');
+  });
+
+  it('空 hash、未知参数与非法 Base64URL 一律返回 null', async () => {
+    expect(await decodeSharedCode('')).toBeNull();
+    expect(await decodeSharedCode('#')).toBeNull();
+    expect(await decodeSharedCode('#other=123')).toBeNull();
+    expect(await decodeSharedCode('#code=')).toBeNull();
+    expect(await decodeSharedCode('#code=***invalid***')).toBeNull();
+    // 字符集合法但长度非法：atob 抛错后走 catch 分支。
+    expect(await decodeSharedCode('#code=A')).toBeNull();
+  });
+
+  it('#code= 明文载荷超过 32 KB 上限时返回 null', async () => {
     const overB64 = 'QQ'.repeat(MAX_SHARE_CODE_BYTES);
     expect(await decodeSharedCode(`#code=${overB64}`)).toBeNull();
   });
 
-  it('解压超限的 #codez= 载荷中止流时不会触发 unhandledRejection', async () => {
-    if (typeof CompressionStream === 'undefined' || typeof DecompressionStream === 'undefined') {
-      return;
-    }
+  it('解压合法 #codez= 载荷还原原文', async () => {
+    stubCompression();
+    const compressed = deflateRawSync(Buffer.from(sample, 'utf8'));
+    expect(await decodeSharedCode(`#codez=${toBase64Url(compressed)}`)).toBe(sample);
+  });
+
+  it('缺少 DecompressionStream 时拒绝解压 #codez=', async () => {
+    vi.stubGlobal('DecompressionStream', undefined);
+    const compressed = deflateRawSync(Buffer.from(sample, 'utf8'));
+    expect(await decodeSharedCode(`#codez=${toBase64Url(compressed)}`)).toBeNull();
+  });
+
+  it('压缩载荷超过 32 KB 上限时直接返回 null', async () => {
+    stubCompression();
+    const oversized = new Uint8Array(MAX_SHARE_CODE_BYTES + 1024);
+    expect(await decodeSharedCode(`#codez=${toBase64Url(oversized)}`)).toBeNull();
+  });
+
+  it('解压后超过 32 KB 上限时返回 null', async () => {
+    stubCompression();
+    const expanded = new Uint8Array(MAX_SHARE_CODE_BYTES + 4096).fill(65);
+    const compressed = deflateRawSync(Buffer.from(expanded));
+    expect(await decodeSharedCode(`#codez=${toBase64Url(compressed)}`)).toBeNull();
+  });
+
+  it('解压后超过 4 倍上限时中止流并返回 null，不触发 unhandledRejection', async () => {
+    stubCompression();
     const rejections: unknown[] = [];
     const onUnhandled = (reason: unknown) => {
       rejections.push(reason);
     };
+    const expanded = new Uint8Array(MAX_SHARE_CODE_BYTES * 5).fill(66);
+    const compressed = deflateRawSync(Buffer.from(expanded));
     process.on('unhandledRejection', onUnhandled);
     try {
-      // 压缩一段展开后超过 MAX_SHARE_CODE_BYTES 的重复字节，触发读取侧提前 reader.cancel()。
-      const raw = new Uint8Array(MAX_SHARE_CODE_BYTES + 4096).fill(65);
-      const stream = new CompressionStream('deflate-raw');
-      const writer = stream.writable.getWriter();
-      const writeDone = writer.write(raw).then(() => writer.close());
-      const reader = stream.readable.getReader();
-      const chunks: Uint8Array[] = [];
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) chunks.push(value);
-      }
-      await writeDone;
-      const total = chunks.reduce((sum, c) => sum + c.length, 0);
-      const compressed = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) {
-        compressed.set(chunk, offset);
-        offset += chunk.length;
-      }
-      let binary = '';
-      for (const byte of compressed) binary += String.fromCharCode(byte);
-      const b64url = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-
-      expect(await decodeSharedCode(`#codez=${b64url}`)).toBeNull();
+      expect(await decodeSharedCode(`#codez=${toBase64Url(compressed)}`)).toBeNull();
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(rejections).toHaveLength(0);
     } finally {
@@ -86,7 +120,15 @@ describe('code-share', () => {
     }
   });
 
-  it('buildShareUrl 会清除 lesson/challenge 参数并写入 hash', async () => {
+  it('损坏的 deflate-raw 载荷返回 null', async () => {
+    stubCompression();
+    expect(await decodeSharedCode('#codez=invalid_deflate_payload')).toBeNull();
+  });
+});
+
+describe('buildShareUrl', () => {
+  it('清除 lesson/challenge 参数并写入可直接解码的 hash', async () => {
+    stubCompression();
     const url = await buildShareUrl(
       '#eval 42',
       'https://criticalthinking.de5.net/zh/playground?lesson=first-proof&challenge=add-comm',
@@ -99,7 +141,13 @@ describe('code-share', () => {
     expect(await decodeSharedCode(parsed.hash)).toBe('#eval 42');
   });
 
-  it('isSharedCodeHash / stripSharedCodeHash 仅匹配 #codez= 与 #code=，不误伤普通 hash', () => {
+  it('非法 URL 直接抛错，不静默产出坏链接', async () => {
+    await expect(buildShareUrl('#eval 1', 'not a url')).rejects.toThrow(/invalid url/i);
+  });
+});
+
+describe('isSharedCodeHash / stripSharedCodeHash', () => {
+  it('仅匹配 #codez= 与 #code=，不误伤普通 hash', () => {
     expect(isSharedCodeHash('#codez=abc')).toBe(true);
     expect(isSharedCodeHash('codez=abc')).toBe(true);
     expect(isSharedCodeHash('#code=abc')).toBe(true);
@@ -109,7 +157,9 @@ describe('code-share', () => {
     expect(isSharedCodeHash('#section-1')).toBe(false);
     expect(isSharedCodeHash('#other=123')).toBe(false);
     expect(isSharedCodeHash('#code_other=1')).toBe(false);
+  });
 
+  it('剥离分享 hash 同时保留查询参数，普通 hash 返回 null', () => {
     expect(
       stripSharedCodeHash('https://criticalthinking.de5.net/zh/playground?foo=1#codez=abc'),
     ).toBe('https://criticalthinking.de5.net/zh/playground?foo=1');
@@ -122,7 +172,13 @@ describe('code-share', () => {
     expect(stripSharedCodeHash('https://criticalthinking.de5.net/zh/playground')).toBeNull();
   });
 
-  it('clearSharedCodeHash 通过 history.replaceState 清除分享 hash 并保留普通 hash', () => {
+  it('非法 URL 直接抛错', () => {
+    expect(() => stripSharedCodeHash('not a url')).toThrow(/invalid url/i);
+  });
+});
+
+describe('clearSharedCodeHash', () => {
+  it('通过 history.replaceState 清除分享 hash 并保留普通 hash', () => {
     history.replaceState(null, '', '/zh/playground#codez=abc123');
     expect(clearSharedCodeHash()).toBe(true);
     expect(location.hash).toBe('');
@@ -131,11 +187,20 @@ describe('code-share', () => {
     history.replaceState(null, '', '/zh/playground#code=abc123');
     expect(clearSharedCodeHash()).toBe(true);
     expect(location.hash).toBe('');
+  });
 
+  it('地址栏没有分享 hash 时不做任何历史改写', () => {
     history.replaceState(null, '', '/zh/playground#section-1');
     expect(clearSharedCodeHash()).toBe(false);
     expect(location.hash).toBe('#section-1');
+  });
 
-    history.replaceState(null, '', '/zh/playground');
+  it('history.replaceState 被禁用时返回 false', () => {
+    history.replaceState(null, '', '/zh/playground#codez=abc123');
+    const spy = vi.spyOn(history, 'replaceState').mockImplementation(() => {
+      throw new Error('locked');
+    });
+    expect(clearSharedCodeHash()).toBe(false);
+    spy.mockRestore();
   });
 });

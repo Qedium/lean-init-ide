@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WASM32_GLUE,
   WASM32_INDEX,
@@ -9,6 +9,7 @@ import {
   wasm32AssetUrl,
   wasm32CandidateUrls,
   wasm32CdnUrl,
+  type Wasm32Asset,
   type Wasm32Manifest,
 } from './lean-wasm32-runtime';
 import type { OpfsDirectoryHandle, OpfsFileHandle, OpfsStorageLike } from './opfs-pack-store';
@@ -17,7 +18,109 @@ import type { OpfsDirectoryHandle, OpfsFileHandle, OpfsStorageLike } from './opf
 const EMPTY_WASM = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
-const createMemoryOpfs = (): {
+const glueBytes = new TextEncoder().encode('export default function createLean() {}');
+const indexBytes = new TextEncoder().encode(JSON.stringify({ chunks: [], files: [] }));
+const packRaw = new TextEncoder().encode('PACK-RAW-CONTENT');
+const packCompressed = new Uint8Array([0x28, 0xb5, ...packRaw]);
+const wasmCompressed = new Uint8Array([0x28, 0xb5, ...EMPTY_WASM]);
+
+const makeAsset = (
+  name: string,
+  bytes: Uint8Array,
+  extra: Partial<Wasm32Asset> = {},
+): Wasm32Asset => ({
+  name,
+  key: `wasm-lean4/4.36.0/${name}`,
+  bytes: bytes.byteLength,
+  sha256: sha256(bytes),
+  ...extra,
+});
+
+const zstdAssets = (): Wasm32Asset[] => [
+  makeAsset(WASM32_GLUE, glueBytes),
+  makeAsset(WASM32_WASM, wasmCompressed, {
+    ranged: true,
+    encoding: 'zstd',
+    uncompressedBytes: EMPTY_WASM.byteLength,
+    uncompressedSha256: sha256(EMPTY_WASM),
+  }),
+  makeAsset(WASM32_INDEX, indexBytes),
+  makeAsset('lean-init-00.pack.gz.bin', packCompressed, {
+    ranged: true,
+    encoding: 'zstd',
+    uncompressedBytes: packRaw.byteLength,
+    uncompressedSha256: sha256(packRaw),
+  }),
+];
+
+const makeManifest = (
+  assets: Wasm32Asset[],
+  cacheKey = 'zcov1',
+  extra: Partial<Wasm32Manifest> = {},
+): Wasm32Manifest => ({
+  cacheKey,
+  runtime: 'Lean 4.36.0 Init',
+  primary: { label: 'R2', baseUrl: '/cdn/' },
+  assets,
+  ...extra,
+});
+
+const payloads = (): Record<string, Uint8Array> => ({
+  [WASM32_GLUE]: glueBytes,
+  [WASM32_WASM]: wasmCompressed,
+  [WASM32_INDEX]: indexBytes,
+  'lean-init-00.pack.gz.bin': packCompressed,
+});
+
+const fetchBySuffix = (
+  payloadBySuffix: Record<string, Uint8Array>,
+  missing: ReadonlySet<string> = new Set(),
+) => {
+  const calls: string[] = [];
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    const entry = Object.entries(payloadBySuffix).find(([name]) => url.includes(name));
+    if (!entry || missing.has(entry[0])) return new Response('not found', { status: 404 });
+    return new Response(entry[1] as unknown as BodyInit, {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    });
+  };
+  return { fetchImpl, calls };
+};
+
+const createZstd = async () => ({
+  init: async () => undefined,
+  decode: (bytes: Uint8Array) => bytes.subarray(2),
+});
+
+const createCacheStub = () => {
+  const entries = new Map<string, Response>();
+  const cache = {
+    match: vi.fn(async (url: string) => entries.get(url)?.clone()),
+    put: vi.fn(async (url: string, response: Response) => {
+      entries.set(url, response.clone());
+    }),
+    delete: vi.fn(async (url: string) => entries.delete(url)),
+  };
+  vi.stubGlobal('caches', { open: vi.fn(async () => cache) });
+  return { entries, cache };
+};
+
+const rawWasmCacheUrl = (): string => `/wasm-lean4/lean.wasm?h=${sha256(EMPTY_WASM)}`;
+
+const rawWasmResponse = (bytes: Uint8Array = EMPTY_WASM): Response =>
+  new Response(bytes as unknown as BodyInit, {
+    headers: {
+      'Content-Type': 'application/wasm',
+      'Content-Length': String(bytes.byteLength),
+    },
+  });
+
+const createMemoryOpfs = (
+  failPackWrite = false,
+): {
   storage: OpfsStorageLike;
   files: Map<string, Uint8Array>;
 } => {
@@ -28,6 +131,9 @@ const createMemoryOpfs = (): {
     },
     async getFileHandle(name, opts) {
       const full = `${prefix}/${name}`;
+      if (failPackWrite && opts?.create && name.endsWith('.bin')) {
+        throw new Error('QuotaExceededError');
+      }
       if (!opts?.create && !files.has(full)) throw new Error('NotFoundError');
       const handle: OpfsFileHandle = {
         async getFile() {
@@ -85,20 +191,21 @@ const createMemoryOpfs = (): {
   };
 };
 
-describe('loadWasm32Runtime', () => {
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('wasm32CandidateUrls', () => {
   it('ranged 资产走 /wasm-lean4/ 供 SW 拦截并收敛到同源 CDN，跳过无 CORS 的魔搭镜像与 GitHub Release', () => {
-    const manifest: Wasm32Manifest = {
-      cacheKey: 'ztest',
-      runtime: 'Lean 4.36.0 Init',
-      primary: { label: 'R2', baseUrl: '/cdn/' },
+    const manifest = makeManifest([], 'ztest', {
       fallback: { label: 'GitHub', baseUrl: 'https://github.com/Qedium/lean4-wasm/releases/' },
       mirror: {
         label: 'ModelScope',
         baseUrl: 'https://modelscope.cn/datasets/m/resolve/master/',
         prefix: 'wasm-lean4/4.36.0',
       },
-      assets: [],
-    };
+    });
     const rangedAsset = {
       name: WASM32_WASM,
       key: 'wasm-lean4/4.36.0/lean.wasm.gz.bin',
@@ -120,71 +227,33 @@ describe('loadWasm32Runtime', () => {
     }
   });
 
+  it('缺省 primary 时回退到 /cdn/，无同源候选时仍保证 CDN 兜底', () => {
+    const plainAsset: Wasm32Asset = {
+      name: 'notes.txt',
+      key: 'wasm-lean4/4.36.0/notes.txt',
+      bytes: 3,
+      sha256: 'b'.repeat(64),
+    };
+    const defaults = makeManifest([plainAsset], 'zdefault');
+    // 去掉可选字段，覆盖默认 primary / fallback 分支。
+    const bare = { cacheKey: 'zdefault', runtime: 'Lean', assets: [plainAsset] } as Wasm32Manifest;
+    expect(wasm32CandidateUrls(bare, plainAsset)).toEqual([wasm32CdnUrl(bare, plainAsset)]);
+    expect(wasm32CandidateUrls(defaults, plainAsset)).toEqual([wasm32CdnUrl(defaults, plainAsset)]);
+
+    const absolutePrimary = makeManifest([plainAsset], 'zabs', {
+      primary: { label: 'R2', baseUrl: 'https://assets.example.com/cdn/' },
+    });
+    // 浏览器侧过滤跨源地址后仍追加同源 CDN。
+    expect(wasm32CandidateUrls(absolutePrimary, plainAsset)).toEqual([
+      wasm32CdnUrl(absolutePrimary, plainAsset),
+    ]);
+  });
+});
+
+describe('loadWasm32Runtime', () => {
   it('校验 SHA-256、解压 zstd、写入 OPFS 并合并 Std 扩展包（OPFS + SAB 索引）', async () => {
-    const glueBytes = new TextEncoder().encode('export default function createLean() {}');
-    const indexBytes = new TextEncoder().encode(JSON.stringify({ chunks: [], files: [] }));
-    const packRaw = new TextEncoder().encode('PACK-RAW-CONTENT');
-    // 伪压缩流：直接用前缀标识，单测 createZstd 去掉前缀即可。
-    const packCompressed = new Uint8Array([0x28, 0xb5, ...packRaw]);
-    const wasmCompressed = new Uint8Array([0x28, 0xb5, ...EMPTY_WASM]);
-
-    const manifest: Wasm32Manifest = {
-      cacheKey: 'zunit1',
-      runtime: 'Lean 4.36.0 Init',
-      primary: { label: 'R2', baseUrl: '/cdn/' },
-      assets: [
-        {
-          name: WASM32_GLUE,
-          key: 'wasm-lean4/4.36.0/lean.mjs',
-          bytes: glueBytes.byteLength,
-          sha256: sha256(glueBytes),
-        },
-        {
-          name: WASM32_WASM,
-          key: 'wasm-lean4/4.36.0/lean.wasm.gz.bin',
-          bytes: wasmCompressed.byteLength,
-          sha256: sha256(wasmCompressed),
-          ranged: true,
-          encoding: 'zstd',
-          uncompressedBytes: EMPTY_WASM.byteLength,
-          uncompressedSha256: sha256(EMPTY_WASM),
-        },
-        {
-          name: WASM32_INDEX,
-          key: 'wasm-lean4/4.36.0/lean-init.index.json',
-          bytes: indexBytes.byteLength,
-          sha256: sha256(indexBytes),
-        },
-        {
-          name: 'lean-init-00.pack.gz.bin',
-          key: 'wasm-lean4/4.36.0/lean-init-00.pack.gz.bin',
-          bytes: packCompressed.byteLength,
-          sha256: sha256(packCompressed),
-          ranged: true,
-          encoding: 'zstd',
-          uncompressedBytes: packRaw.byteLength,
-          uncompressedSha256: sha256(packRaw),
-        },
-      ],
-    };
-
-    const payloadBySuffix: Record<string, Uint8Array> = {
-      [WASM32_GLUE]: glueBytes,
-      [WASM32_WASM]: wasmCompressed,
-      [WASM32_INDEX]: indexBytes,
-      'lean-init-00.pack.gz.bin': packCompressed,
-    };
-
-    const fetchImpl: typeof fetch = async (input) => {
-      const url = String(input);
-      const entry = Object.entries(payloadBySuffix).find(([name]) => url.includes(name));
-      if (!entry) return new Response('not found', { status: 404 });
-      return new Response(entry[1] as unknown as BodyInit, {
-        status: 200,
-        headers: { 'Content-Type': 'application/octet-stream' },
-      });
-    };
-
+    const manifest = makeManifest(zstdAssets(), 'zunit1');
+    const { fetchImpl } = fetchBySuffix(payloads());
     const { storage, files } = createMemoryOpfs();
     const stdIndexSab = new SharedArrayBuffer(4);
     const stdOpfsRef = {
@@ -198,9 +267,7 @@ describe('loadWasm32Runtime', () => {
       manifest,
       fetchImpl,
       opfsStorage: storage,
-      createZstd: async () => ({
-        decode: (bytes) => bytes.subarray(2),
-      }),
+      createZstd,
       extensionPacks: {
         'lean-std.index.json': stdIndexSab,
         'lean-std-00.pack': stdOpfsRef,
@@ -217,5 +284,256 @@ describe('loadWasm32Runtime', () => {
 
     runtime.dispose();
     expect(Object.keys(runtime.library)).toEqual([]);
+  });
+
+  it('二次启动命中 OPFS 分片时跳过下载与解压', async () => {
+    const manifest = makeManifest(zstdAssets(), 'zopfs');
+    const { storage, files } = createMemoryOpfs();
+    const first = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      opfsStorage: storage,
+      createZstd,
+    });
+    first.dispose();
+    expect([...files.keys()].some((k) => k.includes('lean-init-00.pack'))).toBe(true);
+
+    const { fetchImpl, calls } = fetchBySuffix(payloads());
+    const second = await loadWasm32Runtime({
+      manifest,
+      fetchImpl,
+      opfsStorage: storage,
+      createZstd,
+    });
+
+    expect(second.opfsPacks?.['lean-init-00.pack']?.dir).toBe('wasm32-zopfs');
+    expect(calls.some((url) => url.includes('lean-init-00.pack'))).toBe(false);
+    second.dispose();
+  });
+
+  it('OPFS 落盘失败时降级为 SharedArrayBuffer 分片', async () => {
+    const manifest = makeManifest(zstdAssets(), 'zquota');
+    const { storage } = createMemoryOpfs(true);
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      opfsStorage: storage,
+      createZstd,
+    });
+
+    expect(runtime.opfsPacks).toBeUndefined();
+    expect(runtime.library['lean-init-00.pack']).toBeInstanceOf(Uint8Array);
+    runtime.dispose();
+  });
+
+  it('缺少解压回执或回执不匹配时拒绝启动', async () => {
+    const missingReceipt = zstdAssets().map((asset) =>
+      asset.name === WASM32_WASM
+        ? { ...asset, uncompressedBytes: undefined, uncompressedSha256: undefined }
+        : asset,
+    );
+    await expect(
+      loadWasm32Runtime({
+        manifest: makeManifest(missingReceipt, 'zmissing'),
+        fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+        createZstd,
+      }),
+    ).rejects.toThrow(`wasm32 资产 ${WASM32_WASM} 缺少解压回执`);
+
+    const badHash = zstdAssets().map((asset) =>
+      asset.name === WASM32_WASM ? { ...asset, uncompressedSha256: 'f'.repeat(64) } : asset,
+    );
+    await expect(
+      loadWasm32Runtime({
+        manifest: makeManifest(badHash, 'zbad'),
+        fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+        createZstd,
+      }),
+    ).rejects.toThrow(`wasm32 资产 ${WASM32_WASM} 解压后校验失败`);
+  });
+
+  it('跳过 producer-receipt.json，并下载不在库中的附录资产后丢弃', async () => {
+    const notes = new TextEncoder().encode('hello');
+    const manifest = makeManifest(
+      [
+        makeAsset(WASM32_GLUE, glueBytes),
+        makeAsset(WASM32_WASM, EMPTY_WASM),
+        makeAsset(WASM32_INDEX, indexBytes),
+        makeAsset('producer-receipt.json', new TextEncoder().encode('{}')),
+        makeAsset('notes.txt', notes),
+      ],
+      'zextra',
+    );
+    const { fetchImpl, calls } = fetchBySuffix({
+      ...payloads(),
+      [WASM32_WASM]: EMPTY_WASM,
+      'notes.txt': notes,
+    });
+
+    const runtime = await loadWasm32Runtime({ manifest, fetchImpl });
+
+    expect(calls.some((url) => url.includes('producer-receipt.json'))).toBe(false);
+    expect(calls.some((url) => url.includes('notes.txt'))).toBe(true);
+    expect(Object.keys(runtime.library)).toEqual([WASM32_INDEX]);
+    runtime.dispose();
+  });
+
+  it('缺少 wasm / glue / index 任一必需资产时给出明确错误并清理已加载分片', async () => {
+    const without = (name: string) => zstdAssets().filter((asset) => asset.name !== name);
+    const fetchImpl = fetchBySuffix(payloads()).fetchImpl;
+
+    await expect(
+      loadWasm32Runtime({
+        manifest: makeManifest(without(WASM32_WASM), 'zno-wasm'),
+        fetchImpl,
+        createZstd,
+      }),
+    ).rejects.toThrow(`wasm32 资产 ${WASM32_WASM} 缺失`);
+    await expect(
+      loadWasm32Runtime({
+        manifest: makeManifest(without(WASM32_GLUE), 'zno-glue'),
+        fetchImpl,
+        createZstd,
+      }),
+    ).rejects.toThrow(`wasm32 资产 ${WASM32_GLUE} 缺失`);
+    await expect(
+      loadWasm32Runtime({
+        manifest: makeManifest(without(WASM32_INDEX), 'zno-index'),
+        fetchImpl,
+        createZstd,
+      }),
+    ).rejects.toThrow(`wasm32 资产 ${WASM32_INDEX} 缺失`);
+  });
+
+  it('命中原始 wasm 缓存时直接流式编译，跳过网络下载', async () => {
+    const { entries } = createCacheStub();
+    entries.set(rawWasmCacheUrl(), rawWasmResponse());
+    const manifest = makeManifest(zstdAssets(), 'zcached');
+    const { fetchImpl, calls } = fetchBySuffix(payloads());
+
+    const runtime = await loadWasm32Runtime({ manifest, fetchImpl, createZstd });
+
+    expect(runtime.wasmModule).toBeInstanceOf(WebAssembly.Module);
+    expect(calls.some((url) => url.includes(WASM32_WASM))).toBe(false);
+    runtime.dispose();
+  });
+
+  it('缓存内容损坏时删除旧条目，重新下载后写回并编译', async () => {
+    const { entries, cache } = createCacheStub();
+    entries.set(rawWasmCacheUrl(), rawWasmResponse(new Uint8Array([1, 2, 3])));
+    const manifest = makeManifest(zstdAssets(), 'zreput');
+    const { fetchImpl, calls } = fetchBySuffix(payloads());
+
+    const runtime = await loadWasm32Runtime({ manifest, fetchImpl, createZstd });
+
+    expect(cache.delete).toHaveBeenCalledWith(rawWasmCacheUrl());
+    expect(cache.put).toHaveBeenCalledWith(rawWasmCacheUrl(), expect.any(Response));
+    expect(entries.has(rawWasmCacheUrl())).toBe(true);
+    expect(calls.some((url) => url.includes(WASM32_WASM))).toBe(true);
+    runtime.dispose();
+  });
+
+  it('缓存 match 抛错时静默回退下载，put 抛错时仍完成编译', async () => {
+    const { cache } = createCacheStub();
+    cache.match.mockRejectedValue(new Error('SecurityError'));
+    cache.put.mockRejectedValue(new Error('QuotaExceededError'));
+    const manifest = makeManifest(zstdAssets(), 'zcachefail');
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      createZstd,
+    });
+
+    expect(runtime.wasmModule).toBeInstanceOf(WebAssembly.Module);
+    expect(runtime.library[WASM32_INDEX]).toBeInstanceOf(Uint8Array);
+    runtime.dispose();
+  });
+
+  it('流式编译失败时回退到 WebAssembly.compile', async () => {
+    const { entries } = createCacheStub();
+    entries.set(rawWasmCacheUrl(), rawWasmResponse());
+    vi.spyOn(WebAssembly, 'compileStreaming').mockRejectedValue(new Error('stream failed'));
+    const manifest = makeManifest(zstdAssets(), 'zfellback');
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      createZstd,
+    });
+
+    expect(runtime.wasmModule).toBeInstanceOf(WebAssembly.Module);
+    runtime.dispose();
+  });
+
+  it('Worker 池可用时由 Worker 解压 wasm 并落盘分片，结束后释放池', async () => {
+    const opfsRef = {
+      __opfsPack: true as const,
+      dir: 'wasm32-zpool',
+      fileName: 'lean-init-00.pack.123.bin',
+      bytes: packRaw.byteLength,
+    };
+    const decode = vi.fn(async (job: { logicalName: string }) =>
+      job.logicalName === WASM32_WASM ? { raw: EMPTY_WASM.slice().buffer } : { pack: opfsRef },
+    );
+    const dispose = vi.fn();
+    const manifest = makeManifest(zstdAssets(), 'zpool');
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      createAssetLoaderPool: () => ({ decode, dispose }),
+    });
+
+    expect(decode).toHaveBeenCalledTimes(2);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(runtime.wasmModule).toBeInstanceOf(WebAssembly.Module);
+    expect(runtime.opfsPacks?.['lean-init-00.pack']).toEqual(opfsRef);
+    runtime.dispose();
+  });
+
+  it('Worker 池解压结果缺少 raw 或 pack 时报错', async () => {
+    const fetchImpl = fetchBySuffix(payloads()).fetchImpl;
+    const wasmOnly = zstdAssets().filter((asset) => asset.name !== 'lean-init-00.pack.gz.bin');
+
+    await expect(
+      loadWasm32Runtime({
+        manifest: makeManifest(wasmOnly, 'zpoolempty'),
+        fetchImpl,
+        createAssetLoaderPool: () => ({ decode: vi.fn(async () => ({})), dispose: vi.fn() }),
+      }),
+    ).rejects.toThrow(`wasm32 资产 ${WASM32_WASM} 解压结果缺失`);
+
+    // wasm 走明文下载，只有 pack 需要 Worker 解压；返回空结果时暴露缺失的 pack。
+    const plainWasm = makeManifest(
+      zstdAssets().map((asset) =>
+        asset.name === WASM32_WASM ? makeAsset(WASM32_WASM, EMPTY_WASM) : asset,
+      ),
+      'zpoolpack',
+    );
+    await expect(
+      loadWasm32Runtime({
+        manifest: plainWasm,
+        fetchImpl: fetchBySuffix({ ...payloads(), [WASM32_WASM]: EMPTY_WASM }).fetchImpl,
+        createAssetLoaderPool: () => ({ decode: vi.fn(async () => ({})), dispose: vi.fn() }),
+      }),
+    ).rejects.toThrow('wasm32 资产 lean-init-00.pack.gz.bin 解压结果缺失');
+  });
+
+  it('Worker 池创建失败时回退主线程解压', async () => {
+    const manifest = makeManifest(zstdAssets(), 'znopool');
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      createZstd,
+      createAssetLoaderPool: () => {
+        throw new Error('Worker unavailable');
+      },
+    });
+
+    expect(runtime.wasmModule).toBeInstanceOf(WebAssembly.Module);
+    runtime.dispose();
   });
 });
