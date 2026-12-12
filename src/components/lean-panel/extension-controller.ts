@@ -39,6 +39,8 @@ export type ExtensionControllerOptions = {
   readonly requiredExtensions: readonly RuntimeExtensionId[];
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;
+  /** 可选独立扩展下载进度槽位，避免与 SW 内核下载进度抢占同一状态胶囊。 */
+  readonly setExtensionProgress?: (text: string | null) => void;
   readonly closeMenus: () => void;
   readonly isSessionActive: () => boolean;
   readonly restartSession: () => Promise<void>;
@@ -68,6 +70,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     requiredExtensions,
     log,
     setStatus,
+    setExtensionProgress,
     closeMenus,
     isSessionActive,
     restartSession,
@@ -293,31 +296,37 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     const missing = ids.filter((id) => !extensionPackCache.has(id));
     if (missing.length === 0) return false;
     const total = missing.length;
-    for (let index = 0; index < total; index += 1) {
-      const id = missing[index]!;
-      const step = index + 1;
-      const fallbackLabel = extensionById(id, arch)?.label ?? id;
-      const updateProgress = (ratio: number, progressLabel?: string) => {
-        const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
-        const percent = `${Math.round(clamped * 100)}%`;
-        const label = progressLabel || fallbackLabel;
-        setStatus(t.statusLibraryProgress(label, percent, step, total), 'loading');
-        const button = libraryButtons.find(
-          (item) => item.dataset.library === id && archOfElement(item) === arch,
+    try {
+      for (let index = 0; index < total; index += 1) {
+        const id = missing[index]!;
+        const step = index + 1;
+        const fallbackLabel = extensionById(id, arch)?.label ?? id;
+        const updateProgress = (ratio: number, progressLabel?: string) => {
+          const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
+          const percent = `${Math.round(clamped * 100)}%`;
+          const label = progressLabel || fallbackLabel;
+          const progressText = t.statusLibraryProgress(label, percent, step, total);
+          if (setExtensionProgress) setExtensionProgress(progressText);
+          else setStatus(progressText, 'loading');
+          const button = libraryButtons.find(
+            (item) => item.dataset.library === id && archOfElement(item) === arch,
+          );
+          if (button) button.textContent = t.libraryLoading(percent);
+        };
+        updateProgress(0);
+        const packs = await loadPacks(
+          [id],
+          (ratio, progressLabel) => updateProgress(ratio, progressLabel),
+          arch,
+          arch === 'wasm64' ? { retainInMemory: false } : undefined,
         );
-        if (button) button.textContent = t.libraryLoading(percent);
-      };
-      updateProgress(0);
-      const packs = await loadPacks(
-        [id],
-        (ratio, progressLabel) => updateProgress(ratio, progressLabel),
-        arch,
-        arch === 'wasm64' ? { retainInMemory: false } : undefined,
-      );
-      // wasm64 扩展包已由 OPFS 持久化，由 loadWasm64Runtime 按 id 挂载，无需在主线程保留 packs。
-      extensionPackCache.set(id, arch === 'wasm64' ? {} : packs);
+        // wasm64 扩展包已由 OPFS 持久化，由 loadWasm64Runtime 按 id 挂载，无需在主线程保留 packs。
+        extensionPackCache.set(id, arch === 'wasm64' ? {} : packs);
+      }
+      return true;
+    } finally {
+      setExtensionProgress?.(null);
     }
-    return true;
   };
 
   const applyExtensionSelection = async (next: Set<RuntimeExtensionId>) => {
@@ -332,7 +341,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       if (wasActive) {
         setStatus(t.libraryRestarting, 'loading');
         await restartSession();
-      } else if (downloaded) {
+      } else if (downloaded && !isSessionActive()) {
         setStatus(t.statusIdle, 'idle');
       }
     } catch (error) {

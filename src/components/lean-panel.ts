@@ -20,6 +20,7 @@ import { hasProofGoal, renderGoalWithDiff } from './lean-panel/goal-diff';
 import { createLayoutController } from './lean-panel/layout-controller';
 import { createLspProvidersController } from './lean-panel/lsp-providers';
 import { createSessionController } from './lean-panel/session-controller';
+import { createStatusCoordinator } from './lean-panel/status-coordinator';
 import { createSwBridge } from './lean-panel/sw-bridge';
 
 export type { LeanPanelVariant, LspDiagnostic };
@@ -123,7 +124,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   let progressRatio: number | null = null;
   const emitProgress = () =>
     onProgress?.({ label: progressLabel, kind: progressKind, ratio: progressRatio });
-  const setStatus = (text: string, kind: LeanPanelProgressKind = 'idle') => {
+  const applyStatus = (text: string, kind: LeanPanelProgressKind = 'idle') => {
     statusEl.textContent = text;
     statusEl.title = text;
     statusEl.dataset.state = kind;
@@ -131,6 +132,8 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     progressKind = kind;
     emitProgress();
   };
+  const statusCoordinator = createStatusCoordinator(applyStatus, t.statusIdle);
+  const setStatus = statusCoordinator.setBaseStatus;
   const setProgress = (ratio: number | null) => {
     barEl.style.width =
       ratio === null ? '0%' : `${Math.min(100, Math.max(0, ratio * 100)).toFixed(1)}%`;
@@ -161,6 +164,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     requiredExtensions,
     log,
     setStatus,
+    setExtensionProgress: statusCoordinator.setExtensionDownloadStatus,
     closeMenus: layout.closeMenus,
     isSessionActive: () => sessionCtrl.isActive(),
     restartSession: async () => {
@@ -175,8 +179,9 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     t,
     getSelectedArch: extensions.getSelectedArch,
     log,
-    setStatus,
+    setStatus: (text) => statusCoordinator.setCoreDownloadStatus(text),
     setProgress,
+    onProgressReset: () => statusCoordinator.setCoreDownloadStatus(null),
   });
 
   const diagnosticsView = createDiagnosticsView({
