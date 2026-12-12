@@ -76,6 +76,7 @@ const mountLevel = async (
     ready?: boolean;
     onWhenReady?: () => Promise<boolean>;
     onRun?: (code: string) => Promise<DiagEntry[]>;
+    prepare?: () => void;
   },
 ) => {
   const locale = opts?.locale ?? 'zh';
@@ -91,21 +92,25 @@ const mountLevel = async (
 
   let onDiagnostics: ((diags: DiagEntry[]) => void) | undefined;
   let onProgress: ((progress: ProgressEvent) => void) | undefined;
+  let onGoal: ((text: string) => void) | undefined;
   createLeanPanel.mockImplementation(
     (
       _host: HTMLElement,
       panelOpts?: {
         onDiagnostics?: (diags: DiagEntry[]) => void;
         onProgress?: (progress: ProgressEvent) => void;
+        onGoal?: (text: string) => void;
       },
     ) => {
       onDiagnostics = panelOpts?.onDiagnostics;
       onProgress = panelOpts?.onProgress;
+      onGoal = panelOpts?.onGoal;
       return panel;
     },
   );
 
   document.body.innerHTML = renderGameLevel(locale, slug);
+  opts?.prepare?.();
   await mountGameLevel(document.body, locale, slug);
 
   return {
@@ -113,6 +118,7 @@ const mountLevel = async (
     panel,
     emitDiagnostics: (diags: DiagEntry[]) => onDiagnostics?.(diags),
     emitProgress: (progress: ProgressEvent) => onProgress?.(progress),
+    emitGoal: (text: string) => onGoal?.(text),
   };
 };
 
@@ -135,6 +141,7 @@ const typeStepInput = (value: string) => {
 beforeEach(() => {
   localStorage.clear();
   createLeanPanel.mockReset();
+  history.replaceState({}, '', '/');
 });
 
 describe('applyNngChipSnippet', () => {
@@ -941,5 +948,412 @@ describe('mountGameLevel', () => {
       expect(acList.hidden).toBe(true);
       expect(input.getAttribute('aria-expanded')).toBe('false');
     });
+  });
+
+  describe('自由编辑模式校验', () => {
+    const enterEditorMode = () => {
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')!.click();
+    };
+
+    it('编辑模式按禁用与锁定战术给出提示，并通过合法证明标记通关', async () => {
+      const { level, panel, emitDiagnostics } = await mountLevel('tutorial-1');
+      enterEditorMode();
+      const warning = document.body.querySelector<HTMLElement>('[data-role="nng-rule-warning"]')!;
+      const g = messagesFor('zh').game;
+
+      panel.setCode(`${level.solution.zh}  omega\n`);
+      emitDiagnostics([]);
+      expect(warning.hidden).toBe(false);
+      expect(warning.textContent).toBe(g.statusForbidden('omega'));
+
+      panel.setCode(`${level.solution.zh}  simp\n`);
+      emitDiagnostics([]);
+      expect(warning.textContent).toBe(g.statusLocked('simp'));
+
+      panel.setCode(level.starter.zh);
+      emitDiagnostics([{ severity: 1, message: 'unsolved goals' }]);
+      expect(warning.hidden).toBe(true);
+      expect(warning.textContent).toBe('');
+
+      panel.setCode(level.solution.zh);
+      emitDiagnostics([]);
+      expect(document.body.querySelector('[data-role="nng-goal-status"]')?.textContent).toBe(
+        g.statusCleared,
+      );
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]')?.hidden,
+      ).toBe(false);
+    });
+
+    it('编辑模式重复通过不重复记录通关，退回未通过时清除通关展示', async () => {
+      const { level, panel, emitDiagnostics } = await mountLevel('tutorial-1');
+      enterEditorMode();
+      const g = messagesFor('zh').game;
+      panel.setCode(level.solution.zh);
+      emitDiagnostics([]);
+
+      const store = new NngProgressStore();
+      expect(store.get('tutorial-1').cleared).toBe(true);
+      // 首关不触发跨游戏成就，徽章容器保持隐藏。
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="nng-achievement-badges"]')?.hidden,
+      ).toBe(true);
+
+      emitDiagnostics([]);
+      const victory = document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]')!;
+      expect(victory.hidden).toBe(false);
+
+      panel.setCode(level.starter.zh);
+      emitDiagnostics([{ severity: 1, message: 'unsolved goals' }]);
+      expect(victory.hidden).toBe(true);
+      expect(document.body.querySelector('[data-role="nng-goal-status"]')?.textContent).toBe(
+        g.statusWaiting,
+      );
+    });
+
+    it('缺少通关展示节点时仍记录进度', async () => {
+      const { level, panel, emitDiagnostics } = await mountLevel('tutorial-1', {
+        prepare: () => {
+          for (const role of [
+            'nng-rule-warning',
+            'nng-goal-status',
+            'nng-unlocks',
+            'nng-achievement-badges',
+            'nng-victory-card',
+          ]) {
+            document.body.querySelector(`[data-role="${role}"]`)?.remove();
+          }
+        },
+      });
+      enterEditorMode();
+      panel.setCode(level.solution.zh);
+      emitDiagnostics([]);
+
+      expect(new NngProgressStore().get('tutorial-1').cleared).toBe(true);
+    });
+  });
+
+  describe('运行时进度与慢启动提示', () => {
+    it('慢启动超过 12 秒后显示重试入口', async () => {
+      await mountLevel('tutorial-1', { ack: null, ready: false });
+      const actions = document.body.querySelector<HTMLElement>(
+        '[data-role="nng-runtime-actions"]',
+      )!;
+      vi.useFakeTimers();
+
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-start"]')?.click();
+      expect(actions.hidden).toBe(true);
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(actions.hidden).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it('未请求启动时的空闲进度直接隐藏状态条', async () => {
+      const { emitProgress } = await mountLevel('tutorial-1', { ack: null, ready: false });
+      const status = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-status"]')!;
+
+      emitProgress({ label: 'idle', kind: 'idle', ratio: null });
+      expect(status.hidden).toBe(true);
+      expect(status.dataset.state).toBe('idle');
+    });
+
+    it('加载进度缺少百分比时使用省略号与脉冲条', async () => {
+      const { emitProgress } = await mountLevel('tutorial-1', { ack: null, ready: false });
+      const runtimeLabel = document.body.querySelector<HTMLElement>(
+        '[data-role="nng-runtime-status-label"]',
+      )!;
+      const runtimeMeta = document.body.querySelector<HTMLElement>(
+        '[data-role="nng-runtime-status-meta"]',
+      )!;
+      const runtimeBar = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-bar"]')!;
+      const goalStatus = document.body.querySelector<HTMLElement>('[data-role="nng-goal-status"]')!;
+      const g = messagesFor('zh').game;
+
+      emitProgress({ label: '', kind: 'loading', ratio: null });
+      expect(runtimeLabel.textContent).toBe(g.runtimeStatus.loadingBadge);
+      expect(runtimeMeta.textContent).toBe('…');
+      expect(runtimeBar.style.width).toBe('28%');
+      expect(goalStatus.textContent).toBe(g.runtimeStatus.loadingBadge);
+    });
+
+    it('通关后运行时进度不再覆盖通关状态', async () => {
+      const { emitProgress } = await mountLevel('tutorial-1');
+      const goalStatus = document.body.querySelector<HTMLElement>('[data-role="nng-goal-status"]')!;
+
+      await submitStep('rfl');
+      expect(goalStatus.textContent).toBe(messagesFor('zh').game.statusCleared);
+
+      emitProgress({ label: 'Lean 4.36 已就绪', kind: 'ready', ratio: 1 });
+      expect(goalStatus.textContent).toBe(messagesFor('zh').game.statusCleared);
+    });
+  });
+
+  describe('Goal 回调与降级挂载', () => {
+    it('Goal 文本更新时按剩余目标刷新状态提示', async () => {
+      const { emitGoal } = await mountLevel('tutorial-1', { ack: null, ready: false });
+      const goalStatus = document.body.querySelector<HTMLElement>('[data-role="nng-goal-status"]')!;
+      const g = messagesFor('zh').game;
+
+      emitGoal('x : ℕ\n⊢ x = x\n\ncase succ\n⊢ x + 1 = x + 1');
+      expect(goalStatus.textContent).toBe(g.statusGoalRemaining(2));
+      emitGoal('x : ℕ\n⊢ x = x');
+      expect(goalStatus.textContent).toBe(g.statusGoalRemaining(1));
+      emitGoal('没有目标符号');
+      expect(goalStatus.textContent).toBe(g.statusWaiting);
+    });
+
+    it('单步校验进行中忽略晚到诊断', async () => {
+      let resolvePending!: (v: DiagEntry[]) => void;
+      const { panel, emitDiagnostics } = await mountLevel('addition-2', {
+        onRun: () =>
+          new Promise((resolve) => {
+            resolvePending = resolve;
+          }),
+      });
+
+      openInventoryAndAct('[data-nng-tactic="induction"]', 'run');
+      await flush();
+      expect(panel.run).toHaveBeenCalledTimes(1);
+
+      emitDiagnostics([{ severity: 1, message: 'late diagnostic' }]);
+      // 校验进行中晚到的诊断不会回滚当前步骤。
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="nng-step-feedback"]')?.hidden,
+      ).not.toBe(false);
+
+      resolvePending([]);
+      await flush();
+    });
+
+    it('未知关卡直接返回且不渲染 DOM', async () => {
+      document.body.innerHTML = '';
+      await mountGameLevel(document.body, 'zh', 'not-a-level');
+      expect(document.body.innerHTML).toBe('');
+    });
+
+    it('缺少编辑器宿主时只同步运行时提示', async () => {
+      await mountLevel('tutorial-1', {
+        ack: 'accepted',
+        ready: false,
+        prepare: () => {
+          document.body.innerHTML = '<div data-role="nng-runtime-status"></div>';
+        },
+      });
+
+      const status = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-status"]')!;
+      expect(status.hidden).toBe(false);
+      expect(status.dataset.state).toBe('loading');
+    });
+
+    it('缺少运行时状态容器时进度回调提前返回', async () => {
+      const { emitProgress } = await mountLevel('tutorial-1', {
+        ack: null,
+        ready: false,
+        prepare: () => document.body.querySelector('[data-role="nng-runtime-status"]')?.remove(),
+      });
+
+      emitProgress({ label: '加载中', kind: 'loading', ratio: 0.5 });
+      expect(document.body.querySelector('[data-role="nng-runtime-status"]')).toBeNull();
+    });
+
+    it('缺少首启横幅节点时启动、重试与忽略仍然可用', async () => {
+      await mountLevel('tutorial-1', {
+        ack: 'accepted',
+        ready: false,
+        prepare: () => {
+          for (const role of ['nng-runtime-start', 'nng-runtime-dismiss', 'nng-runtime-retry']) {
+            const button = document.body.querySelector(`[data-role="${role}"]`);
+            if (button) document.body.appendChild(button);
+          }
+          for (const role of ['nng-runtime-prompt', 'nng-dismissed-bar', 'nng-runtime-actions']) {
+            document.body.querySelector(`[data-role="${role}"]`)?.remove();
+          }
+        },
+      });
+
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-start"]')?.click();
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-retry"]')?.click();
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-dismiss"]')?.click();
+      await flush();
+
+      expect(readNngRuntimeAck()).toBe('dismissed');
+    });
+
+    it('忽略提示与默认分支在缺少横幅节点时不抛错', async () => {
+      await mountLevel('tutorial-1', {
+        ack: 'dismissed',
+        ready: false,
+        prepare: () => {
+          for (const role of ['nng-runtime-prompt', 'nng-dismissed-bar']) {
+            document.body.querySelector(`[data-role="${role}"]`)?.remove();
+          }
+        },
+      });
+      expect(document.body.querySelector('[data-role="nng-runtime-prompt"]')).toBeNull();
+    });
+
+    it('无确认记录且缺少横幅节点时回到默认提示分支', async () => {
+      await mountLevel('tutorial-1', {
+        ack: null,
+        ready: false,
+        prepare: () => {
+          for (const role of ['nng-runtime-prompt', 'nng-dismissed-bar']) {
+            document.body.querySelector(`[data-role="${role}"]`)?.remove();
+          }
+        },
+      });
+      expect(document.body.querySelector('[data-role="nng-dismissed-bar"]')).toBeNull();
+    });
+
+    it('面板挂载返回空值时跳过交互绑定', async () => {
+      createLeanPanel.mockReturnValue(undefined as never);
+      document.body.innerHTML = renderGameLevel('zh', 'tutorial-1');
+      await mountGameLevel(document.body, 'zh', 'tutorial-1');
+
+      expect(document.body.querySelector('[data-role="nng-step-form"]')).not.toBeNull();
+    });
+  });
+});
+
+describe('mountGameHub 降级与进度导入', () => {
+  it('大厅缺少可选节点时只同步导航不抛错', () => {
+    document.body.innerHTML = '<div></div>';
+    mountGameHub(document.body, 'zh');
+
+    expect(document.body.textContent).toBe('');
+  });
+
+  it('全部通关后展示已解锁成就与已完成前置世界', () => {
+    const store = new NngProgressStore();
+    for (const level of NNG_LEVELS) store.recordClear(level.slug, { codeChars: 1 });
+
+    document.body.innerHTML = renderGameHub('zh');
+    mountGameHub(document.body, 'zh');
+    const g = messagesFor('zh').game;
+
+    const achievement = document.body.querySelector<HTMLElement>(
+      '[data-nng-achievement="nng-all-clear"]',
+    )!;
+    expect(achievement.className).toContain('border-ok/50');
+    expect(achievement.textContent).toContain(g.clearedBadge);
+
+    const prereq = document.body.querySelector<HTMLElement>('[data-nng-world-prereq="addition"]')!;
+    expect(prereq.textContent).toBe(g.multiGame.prerequisiteDone);
+    expect(prereq.hidden).toBe(true);
+  });
+
+  it('URL hash 锚点决定默认聚焦的游戏分区', () => {
+    history.replaceState({}, '', '#game-set-theory');
+    document.body.innerHTML = renderGameHub('zh');
+    mountGameHub(document.body, 'zh');
+
+    expect(
+      document.body.querySelector<HTMLElement>('[data-nng-game-section="set-theory"]')?.hidden,
+    ).toBe(false);
+  });
+
+  it('导入合法进度后刷新统计，无文件与非法文件给出提示', async () => {
+    document.body.innerHTML = renderGameHub('zh');
+    mountGameHub(document.body, 'zh');
+    const g = messagesFor('zh').game;
+    const input = document.body.querySelector<HTMLInputElement>(
+      '[data-role="nng-import-progress"]',
+    )!;
+    const status = document.body.querySelector<HTMLElement>('[data-role="nng-import-status"]')!;
+
+    input.dispatchEvent(new Event('change'));
+    expect(status.hidden).toBe(true);
+
+    const valid = new File([JSON.stringify({ version: 1, levels: {} })], 'progress.json', {
+      type: 'application/json',
+    });
+    Object.defineProperty(input, 'files', { configurable: true, value: [valid] });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+    expect(status.hidden).toBe(false);
+    expect(status.textContent).toBe(g.multiGame.importSucceeded);
+
+    const invalid = new File(['{not json'], 'broken.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [invalid] });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+    expect(status.textContent).toBe(g.multiGame.importFailed);
+  });
+
+  it('导出进度时生成临时下载链接', () => {
+    const createObjectURL = vi.fn(() => 'blob:progress');
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+    try {
+      document.body.innerHTML = renderGameHub('zh');
+      mountGameHub(document.body, 'zh');
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-export-progress"]')!.click();
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  it('重置确认超时后自动解除确认态', async () => {
+    document.body.innerHTML = renderGameHub('zh');
+    mountGameHub(document.body, 'zh');
+    const button = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="nng-reset-progress"]',
+    )!;
+    vi.useFakeTimers();
+
+    button.click();
+    expect(button.textContent).toBe(messagesFor('zh').game.resetProgressConfirm);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(button.textContent).toBe(messagesFor('zh').game.resetProgress);
+    vi.useRealTimers();
+  });
+
+  it('缺少统计与状态节点时重置和导入仍然可用', async () => {
+    document.body.innerHTML = `
+      <div>
+        <button type="button" data-role="nng-reset-progress"></button>
+        <input type="file" data-role="nng-import-progress" />
+      </div>`;
+    mountGameHub(document.body, 'zh');
+    const resetBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="nng-reset-progress"]',
+    )!;
+    resetBtn.click();
+    resetBtn.click();
+    expect(resetBtn.textContent).toBe(messagesFor('zh').game.resetProgress);
+
+    const input = document.body.querySelector<HTMLInputElement>(
+      '[data-role="nng-import-progress"]',
+    )!;
+    const invalid = new File(['{bad'], 'broken.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [invalid] });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect(document.body.querySelector('[data-role="nng-import-status"]')).toBeNull();
+  });
+
+  it('空数据属性的游戏与世界标签点击被忽略', () => {
+    document.body.innerHTML = `${renderGameHub('zh')}
+      <button type="button" data-nng-game-tab=""></button>
+      <button type="button" data-nng-world-tab=""></button>
+      <button type="button" data-nng-world-tab="tutorial"></button>`;
+    mountGameHub(document.body, 'zh');
+
+    document.body.querySelector<HTMLButtonElement>('[data-nng-game-tab=""]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-nng-world-tab=""]')!.click();
+    const tutorialTabs = Array.from(
+      document.body.querySelectorAll<HTMLButtonElement>('[data-nng-world-tab="tutorial"]'),
+    );
+    tutorialTabs.at(-1)!.click();
+
+    expect(document.body.querySelector<HTMLElement>('[data-nng-game-section="nng"]')?.hidden).toBe(
+      false,
+    );
   });
 });
