@@ -19,6 +19,7 @@ import {
 } from './asset-sources.mjs';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { readSourcePreference } from './asset-source';
+import { runtimeCacheName } from './runtime-cache-names';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
   buildFilteredPackIndex,
@@ -238,7 +239,7 @@ export const wasm64CandidateUrls = (
 const openRuntimeCache = async (cacheKey: string): Promise<Cache | null> => {
   if (typeof caches === 'undefined') return null;
   try {
-    return await caches.open(`wasm-idle-assets-v1:wasm64:${cacheKey}`);
+    return await caches.open(runtimeCacheName('wasm64', cacheKey));
   } catch {
     return null;
   }

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OPFS_PACK_ROOT } from './opfs-pack-store';
 import { clearRuntimeCache } from './runtime-cache';
+import {
+  buildActiveRuntimeCacheNames,
+  runtimeCacheName,
+  selectStaleRuntimeCacheNames,
+} from './runtime-cache-names';
 
 describe('clearRuntimeCache', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -34,5 +39,29 @@ describe('clearRuntimeCache', () => {
   it('没有 CacheStorage 时静默返回', async () => {
     vi.stubGlobal('caches', undefined);
     await expect(clearRuntimeCache()).resolves.toBeUndefined();
+  });
+});
+
+describe('runtimeCacheName / selectStaleRuntimeCacheNames', () => {
+  it('保留当前 wasm32 与 wasm64 有效缓存，只清理过期版本并忽略非运行时缓存', () => {
+    const active = buildActiveRuntimeCacheNames({ wasm32: 'z5ea18057', wasm64: 'w64abc123' });
+    expect(active.has(runtimeCacheName('wasm32', 'z5ea18057'))).toBe(true);
+    expect(active.has(runtimeCacheName('wasm64', 'w64abc123'))).toBe(true);
+
+    const stale = selectStaleRuntimeCacheNames(
+      [
+        'wasm-idle-assets-v1:wasm32:z5ea18057',
+        'wasm-idle-assets-v1:wasm64:w64abc123',
+        'wasm-idle-assets-v1:wasm32:old000000',
+        'wasm-idle-assets-v1:z5ea18057',
+        'lean-source',
+        'other',
+      ],
+      active,
+    );
+    expect(stale).toEqual([
+      'wasm-idle-assets-v1:wasm32:old000000',
+      'wasm-idle-assets-v1:z5ea18057',
+    ]);
   });
 });

@@ -35,17 +35,19 @@ import {
   probeRangeSupport,
 } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
+import {
+  buildActiveRuntimeCacheNames,
+  selectStaleRuntimeCacheNames,
+} from '../runtime/runtime-cache-names';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
 const manifest = manifestJson as unknown as RuntimeManifest;
 const wasm64Manifest = wasm64ManifestJson as unknown as RuntimeManifest;
 
-const RUNTIME_CACHE_PREFIX = 'wasm-idle-assets-v1:';
-const ACTIVE_RUNTIME_CACHES = new Set(
-  [manifest.cacheKey, wasm64Manifest.cacheKey]
-    .filter((key): key is string => typeof key === 'string' && key.length > 0)
-    .map((key) => `${RUNTIME_CACHE_PREFIX}${key}`),
-);
+const ACTIVE_RUNTIME_CACHES = buildActiveRuntimeCacheNames({
+  wasm32: manifest.cacheKey,
+  wasm64: wasm64Manifest.cacheKey,
+});
 
 type RangeAsset = {
   bytes: number;
@@ -156,9 +158,7 @@ const pruneStaleRuntimeCaches = async (): Promise<void> => {
   try {
     const names = await caches.keys();
     await Promise.all(
-      names
-        .filter((name) => name.startsWith(RUNTIME_CACHE_PREFIX) && !ACTIVE_RUNTIME_CACHES.has(name))
-        .map((name) => caches.delete(name)),
+      selectStaleRuntimeCacheNames(names, ACTIVE_RUNTIME_CACHES).map((name) => caches.delete(name)),
     );
   } catch {
     // 缓存清理失败不阻塞 SW 激活。
