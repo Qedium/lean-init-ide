@@ -71,9 +71,6 @@ export type Messages = {
     title: string;
     autoStart: string;
     autoStartHint: string;
-    /** 运行时资产下载源。 */
-    assetSource: string;
-    assetSourceHint: string;
     clearCache: string;
     clearCacheHint: string;
     clearCacheBusy: string;
@@ -535,20 +532,19 @@ export type Messages = {
     logMathlibImportReload: (imports: string) => string;
     logMathlibMemfsClean: (removed: string) => string;
     statusMemoryWarning: (mb: string, limitMb: string) => string;
-    /** 运行时资产下载失败时的换源与重试。 */
+    /** 运行时资产下载失败时的重试提示。 */
     loadFailureTitle: string;
     startFailureTitle: string;
     loadFailureDetail: string;
+    /** 站点发版导致旧分片加载失败时的刷新提示。 */
+    staleChunkTitle: string;
+    staleChunkDetail: string;
+    reloadPage: string;
     /** 浏览器不支持 cross-origin isolation / SharedArrayBuffer 时的说明。 */
     compatibilityTitle: string;
     compatibilityDetail: string;
     compatibilityError: string;
     retryLoad: string;
-    sourceCdn: string;
-    sourceMirror: string;
-    sourceGithub: string;
-    sourceAuto: string;
-    sourceSwitching: (label: string) => string;
     assetFallbackLabel: (name: string, message: string) => string;
     statusLspReady: string;
     statusWaitingDiagnostics: string;
@@ -566,8 +562,6 @@ export type Messages = {
     logRuntimeCrash: (message: string) => string;
     logAutoRestart: string;
     logRecovered: string;
-    logSourceSwitched: (label: string) => string;
-    logSourceAuto: string;
     /** documentSymbol 屏障不可用时的退化结算。 */
     logRunBarrierFallback: string;
     logInitialize: (seconds: string) => string;
@@ -699,7 +693,6 @@ export type Messages = {
       loadingBadge: string;
       readyBadge: string;
       slowHint: string;
-      switchCdnButton: string;
       retryButton: string;
       startFailedToast: (reason: string) => string;
     };

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../../i18n/zh';
-import { createCrashRecoveryController } from './crash-recovery';
+import { createCrashRecoveryController, isStaleChunkError } from './crash-recovery';
 
 const buildHost = () => {
   const host = document.createElement('div');
@@ -12,9 +12,8 @@ const buildHost = () => {
       <button data-role="crash-release-libs" hidden></button>
       <button data-role="crash-copy"></button>
     </div>
-    <button data-source="mirror"></button>
-    <button data-source="auto"></button>
     <button data-role="retry-load"></button>
+    <button data-role="reload-page" hidden></button>
   `;
   return host;
 };
@@ -59,7 +58,7 @@ describe('createCrashRecoveryController', () => {
     controller.dispose();
   });
 
-  it('同代码重复崩溃关闭自动重启，交由用户手动重启或切换下载源重试', async () => {
+  it('同代码重复崩溃关闭自动重启，交由用户手动重启或点击重试', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const host = buildHost();
@@ -93,10 +92,46 @@ describe('createCrashRecoveryController', () => {
     host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.click();
     await Promise.resolve();
     expect(startMock).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
 
-    host.querySelector<HTMLButtonElement>('[data-source="mirror"]')!.click();
-    await vi.advanceTimersByTimeAsync(10);
-    expect(startMock).toHaveBeenCalledTimes(2);
+  it('识别发版旧分片加载失败并提示刷新页面，点击刷新按钮触发 onReloadPage', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(
+      isStaleChunkError(
+        'TypeError: Failed to fetch dynamically imported module: https://site/assets/chunk-abc.js',
+      ),
+    ).toBe(true);
+    expect(isStaleChunkError('TypeError: Importing a module script failed.')).toBe(true);
+    expect(isStaleChunkError('ChunkLoadError: Loading chunk 42 failed.')).toBe(true);
+    expect(isStaleChunkError('fetch HTTP 503')).toBe(false);
+
+    const host = buildHost();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const showLoadFailure = vi.fn();
+    const onReloadPage = vi.fn();
+    const controller = createCrashRecoveryController({
+      host,
+      t,
+      variant: 'full',
+      getCode: () => 'example : True := trivial',
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      setProgress: () => {},
+      onCrashTeardown: () => {},
+      onStartSession: async () => false,
+      showLoadFailure,
+      hideLoadFailure: () => {},
+      onReloadPage,
+    });
+
+    const msg = 'TypeError: Failed to fetch dynamically imported module: https://site/assets/a.js';
+    controller.onStartFailed(msg, new TypeError(msg));
+    expect(statuses.at(-1)).toEqual({ text: t.staleChunkTitle, kind: 'error' });
+    expect(showLoadFailure).toHaveBeenCalledWith(msg);
+
+    host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.click();
+    expect(onReloadPage).toHaveBeenCalledTimes(1);
     controller.dispose();
   });
 

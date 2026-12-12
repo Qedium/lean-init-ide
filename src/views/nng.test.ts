@@ -739,7 +739,7 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(panel.run).not.toHaveBeenCalled();
   });
 
-  it('单步模式展示实时 Lean 下载进度条、错误切换站点 CDN 按钮，且就绪前不假装 Ready', async () => {
+  it('单步模式展示实时 Lean 下载进度条与重试按钮（不再渲染失效切换 CDN 按钮），且就绪前不假装 Ready', async () => {
     const level = nngLevelBySlug('tutorial-1')!;
     const panel = makeFakePanel(level.starter.en, { ready: false });
     let capturedOnProgress:
@@ -786,11 +786,12 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(runtimeMeta.textContent).toBe('40%');
     expect(runtimeBar.style.width).toBe('40%');
 
-    // 推送错误态：展示一键切换 Site CDN 按钮，点击后重启运行时
-    capturedOnProgress?.({ label: 'Mirror stalled', kind: 'error', ratio: null });
+    // 推送错误态：不渲染已失效的切换站点 CDN 按钮，点击重试按钮后重启运行时
+    capturedOnProgress?.({ label: 'Runtime stalled', kind: 'error', ratio: null });
     expect(runtimeStatus.dataset.state).toBe('error');
     expect(runtimeActions.hidden).toBe(false);
-    document.body.querySelector<HTMLButtonElement>('[data-role="nng-switch-cdn"]')?.click();
+    expect(document.body.querySelector('[data-role="nng-switch-cdn"]')).toBeNull();
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-runtime-retry"]')?.click();
     await flush();
     expect(panel.restart).toHaveBeenCalledTimes(1);
 

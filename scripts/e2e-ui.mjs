@@ -236,13 +236,23 @@ const main = async () => {
             const mobileActionsDisplay = mobileActions
               ? globalThis.getComputedStyle(mobileActions).display
               : null;
-            const assetOptions = [...doc.querySelectorAll('#asset-source option')].map(
-              (option) => option.value,
-            );
+            const hasAssetSource = Boolean(doc.querySelector('#asset-source'));
             const failureSources = [
               ...doc.querySelectorAll('[data-role="load-failure-actions"] [data-source]'),
             ].map((btn) => btn.dataset.source);
-            return { mobileActionsDisplay, assetOptions, failureSources };
+            const hasRetryLoad = Boolean(
+              doc.querySelector('[data-role="load-failure-actions"] [data-role="retry-load"]'),
+            );
+            const hasReloadPage = Boolean(
+              doc.querySelector('[data-role="load-failure-actions"] [data-role="reload-page"]'),
+            );
+            return {
+              mobileActionsDisplay,
+              hasAssetSource,
+              failureSources,
+              hasRetryLoad,
+              hasReloadPage,
+            };
           });
 
           const expectMobileActions = vp.hasTouch || vp.width <= 1024;
@@ -256,17 +266,15 @@ const main = async () => {
               `${vp.name} 期望隐藏 mobile-actions，实际 display=${pgState.mobileActionsDisplay}`,
             );
           }
-          if (JSON.stringify(pgState.assetOptions) !== JSON.stringify(['auto', 'cdn', 'mirror'])) {
-            throw new Error(
-              `${vp.name} 下载源下拉选项异常: ${JSON.stringify(pgState.assetOptions)}`,
-            );
+          if (pgState.hasAssetSource) {
+            throw new Error(`${vp.name} 设置面板不应再渲染已失效的 #asset-source 下载源开关`);
           }
           if (
-            JSON.stringify(pgState.failureSources) !== JSON.stringify(['cdn', 'mirror', 'auto'])
+            pgState.failureSources.length > 0 ||
+            !pgState.hasRetryLoad ||
+            !pgState.hasReloadPage
           ) {
-            throw new Error(
-              `${vp.name} 失败恢复源按钮异常: ${JSON.stringify(pgState.failureSources)}`,
-            );
+            throw new Error(`${vp.name} 失败恢复操作按钮异常: ${JSON.stringify(pgState)}`);
           }
         }
       }
@@ -317,22 +325,15 @@ const main = async () => {
     );
     await domesticPage.reload({ waitUntil: 'domcontentloaded' });
     await domesticPage.waitForSelector('[data-role="status"]');
-    await domesticPage
-      .waitForFunction(
-        () => globalThis.document.querySelector('#asset-source')?.value === 'mirror',
-        undefined,
-        { timeout: 5000 },
-      )
-      .catch(() => {});
     const domestic = await domesticPage.evaluate(() => ({
-      source: globalThis.document.querySelector('#asset-source')?.value ?? null,
+      hasAssetSource: Boolean(globalThis.document.querySelector('#asset-source')),
       state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state ?? null,
       scrollWidth: globalThis.document.documentElement.scrollWidth,
       innerWidth: globalThis.window.innerWidth,
     }));
     await domesticContext.close();
-    if (domestic.source !== 'mirror') {
-      throw new Error(`国内环境没有回显 ?source=mirror 偏好: ${JSON.stringify(domestic)}`);
+    if (domestic.hasAssetSource) {
+      throw new Error(`国内环境不应再渲染失效下载源开关: ${JSON.stringify(domestic)}`);
     }
     if (domestic.state === 'loading') {
       throw new Error(`国内环境在 saveData 下不应自动开始下载: ${JSON.stringify(domestic)}`);

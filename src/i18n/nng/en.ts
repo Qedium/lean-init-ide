@@ -39,11 +39,9 @@ export const nngEn: NngMessages = {
   runtimeStatus: {
     loadingBadge: 'Starting local Lean 4.36 runtime…',
     readyBadge: 'Lean 4.36 ready',
-    slowHint: 'Taking longer than expected? Switch directly to Site CDN:',
-    switchCdnButton: 'Switch to Site CDN & Retry',
+    slowHint: 'Taking longer than expected? You can retry starting Lean:',
     retryButton: 'Retry',
-    startFailedToast: (reason) =>
-      `Lean runtime did not start (${reason}). Try “Switch to Site CDN & Retry” above.`,
+    startFailedToast: (reason) => `Lean runtime did not start (${reason}). Try “Retry” above.`,
   },
   storyLabel: 'Level Objective',
   goalPreviewLabel: 'Initial Goal (Target)',

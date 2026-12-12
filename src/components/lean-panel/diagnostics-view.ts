@@ -24,6 +24,7 @@ import {
   mutedItemClass,
   type LeanPanelVariant,
 } from '../lean-markup';
+import { isStaleChunkError } from './crash-recovery';
 
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -92,6 +93,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   let lastDiagnostics: LspDiagnostic[] = [];
   let diagnosticSeq = 0;
   let fileProcessing = false;
+  let awaitingDiagnostics = false;
   let firstDiagnosticsReported = false;
   let barrierFallbackLogged = false;
   let runBarrierDisabled = false;
@@ -188,26 +190,36 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     const detailEl = byRole<HTMLElement>('load-failure-detail');
     const errorEl = byRole<HTMLElement>('load-failure-error');
     const actionsEl = byRole<HTMLElement>('load-failure-actions');
+    const retryEl = byRole<HTMLButtonElement>('retry-load');
+    const reloadEl = byRole<HTMLButtonElement>('reload-page');
     if (!loadFailureEl || !titleEl || !detailEl || !errorEl) return;
-    const assetRelated = !compatibility && isAssetRelatedError(message);
+    const staleChunk = !compatibility && isStaleChunkError(message);
+    const assetRelated = !compatibility && !staleChunk && isAssetRelatedError(message);
     const fallback = options.getLastAssetFallback();
     titleEl.textContent = compatibility
       ? t.compatibilityTitle
-      : assetRelated
-        ? t.loadFailureTitle
-        : t.startFailureTitle;
+      : staleChunk
+        ? t.staleChunkTitle
+        : assetRelated
+          ? t.loadFailureTitle
+          : t.startFailureTitle;
     detailEl.textContent = compatibility
       ? t.compatibilityDetail
-      : assetRelated
-        ? t.loadFailureDetail
-        : '';
-    detailEl.hidden = !compatibility && !assetRelated;
-    errorEl.textContent = compatibility
-      ? message
-      : fallback
-        ? `${message}\n${t.assetFallbackLabel(fallback.name, fallback.message)}`
-        : message;
+      : staleChunk
+        ? t.staleChunkDetail
+        : assetRelated
+          ? t.loadFailureDetail
+          : '';
+    detailEl.hidden = !compatibility && !staleChunk && !assetRelated;
+    errorEl.textContent =
+      compatibility || staleChunk
+        ? message
+        : fallback
+          ? `${message}\n${t.assetFallbackLabel(fallback.name, fallback.message)}`
+          : message;
     if (actionsEl) actionsEl.hidden = compatibility;
+    if (retryEl) retryEl.hidden = staleChunk;
+    if (reloadEl) reloadEl.hidden = !staleChunk;
     loadFailureEl.hidden = false;
   };
 
@@ -233,10 +245,25 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     clearProcessingFallback();
     processingFallbackTimer = window.setTimeout(() => {
       processingFallbackTimer = undefined;
-      if (!fileProcessing || !options.isSessionReady()) return;
+      if ((!fileProcessing && !awaitingDiagnostics) || !options.isSessionReady()) return;
       fileProcessing = false;
+      awaitingDiagnostics = false;
+      options.onProcessingChange(false);
       finishFileProcessing(true);
     }, PROCESSING_FALLBACK_MS);
+  };
+
+  /** 编辑已发出 didChange 后立即进入检查态并挂上兜底超时，消除后端慢算/卡住时的假绿就绪。 */
+  const markChecking = () => {
+    if (!options.isSessionReady()) return;
+    awaitingDiagnostics = true;
+    scheduleProcessingFallback();
+    options.onProcessingChange(true);
+    resetRunOk();
+    options.setStatus(t.statusChecking, 'loading');
+    if (lastDiagnostics.length === 0) {
+      diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, t.statusChecking));
+    }
   };
 
   const countBy = (list: readonly LspDiagnostic[]) => ({
@@ -246,8 +273,9 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
 
   const handleFileProgress = (params: { uri: string; processingCount: number }) => {
     if (params.uri.toLowerCase() !== uri.toLowerCase()) return;
-    const wasProcessing = fileProcessing;
+    const wasProcessing = fileProcessing || awaitingDiagnostics;
     fileProcessing = params.processingCount > 0;
+    awaitingDiagnostics = false;
     if (fileProcessing) {
       scheduleProcessingFallback();
       options.onProcessingChange(true);
@@ -279,12 +307,15 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
         arch: options.getSelectedArch(),
       });
     }
+    const wasAwaiting = awaitingDiagnostics;
+    awaitingDiagnostics = false;
     diagnosticSeq += 1;
     if (fileProcessing) {
       scheduleProcessingFallback();
       options.setStatus(t.statusChecking, 'loading');
     } else {
       clearProcessingFallback();
+      if (wasAwaiting) options.onProcessingChange(false);
       options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
     }
 
@@ -378,6 +409,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     hideLoadFailure();
     clearProcessingFallback();
     fileProcessing = false;
+    awaitingDiagnostics = false;
     firstDiagnosticsReported = false;
     barrierFallbackLogged = false;
     resetRunOk();
@@ -386,6 +418,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   return {
     renderDiagnostics,
     handleFileProgress,
+    markChecking,
     onContentChanged: (currentCode: string) => {
       resetRunOk();
       if (
@@ -401,6 +434,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     handleCrashDiagnostics: () => {
       clearProcessingFallback();
       fileProcessing = false;
+      awaitingDiagnostics = false;
       firstDiagnosticsReported = false;
       resetRunOk();
       if (shouldPreserveDiagnosticsOnCrash(lastDiagnostics)) return;
@@ -417,7 +451,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     skipRunBarrier: () => {
       runBarrierDisabled = true;
     },
-    isFileProcessing: () => fileProcessing,
+    isFileProcessing: () => fileProcessing || awaitingDiagnostics,
     dispose: () => {
       resetRunOk();
       clearProcessingFallback();

@@ -39,11 +39,9 @@ export const nngZh: NngMessages = {
   runtimeStatus: {
     loadingBadge: '正在加载本地 Lean 4.36 运行时…',
     readyBadge: 'Lean 4.36 已就绪',
-    slowHint: '加载偏慢？可一键切换到站点 CDN 并重试：',
-    switchCdnButton: '切换站点 CDN 并重试',
+    slowHint: '加载偏慢？可点击右侧按钮重试启动：',
     retryButton: '重试启动',
-    startFailedToast: (reason) =>
-      `Lean 运行时未能就绪（${reason}），请点击上方「切换站点 CDN 并重试」或「重试启动」。`,
+    startFailedToast: (reason) => `Lean 运行时未能就绪（${reason}），请点击上方「重试启动」。`,
   },
   storyLabel: '关卡使命',
   goalPreviewLabel: '初始待证目标（Target）',

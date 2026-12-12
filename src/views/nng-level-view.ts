@@ -1,7 +1,6 @@
 /**
  * 自然数与多游戏单关薄壳：组合 InteractiveProofShell、nng-level-template 与 nng-typewriter-controller。
  */
-import { setSourcePreference } from '../runtime/asset-source';
 import { getArcadeNickname } from '../challenges/challenge-fx';
 import { countGoalTargets } from '../challenges/challenge-goal';
 import {
@@ -65,7 +64,6 @@ export const mountGameLevel = async (
   const runtimeMetaEl = byRole('nng-runtime-status-meta');
   const runtimeBarEl = byRole('nng-runtime-bar');
   const runtimeActionsEl = byRole('nng-runtime-actions');
-  const switchCdnBtn = byRole<HTMLButtonElement>('nng-switch-cdn');
   const retryRuntimeBtn = byRole<HTMLButtonElement>('nng-runtime-retry');
   const statusEl = byRole('nng-goal-status');
   const warningEl = byRole('nng-rule-warning');
@@ -243,24 +241,6 @@ export const mountGameLevel = async (
   };
   byRole<HTMLButtonElement>('nng-runtime-start')?.addEventListener('click', startRuntimeWithAck);
   byRole<HTMLButtonElement>('nng-runtime-reopen')?.addEventListener('click', startRuntimeWithAck);
-  switchCdnBtn?.addEventListener('click', () => {
-    void (async () => {
-      await setSourcePreference('cdn');
-      const sourceSelect = document.querySelector<HTMLSelectElement>('#asset-source');
-      if (sourceSelect) sourceSelect.value = 'cdn';
-      runtimeStartedRequested = true;
-      bestDownloadRatio = null;
-      if (runtimeActionsEl) runtimeActionsEl.hidden = true;
-      typewriter.clearStepFeedback();
-      syncRuntimeProgress({
-        label: g.runtimeStatus.loadingBadge,
-        kind: 'loading',
-        ratio: null,
-      });
-      armSlowStartTimer();
-      await shell?.restart();
-    })();
-  });
   retryRuntimeBtn?.addEventListener('click', () => {
     runtimeStartedRequested = true;
     bestDownloadRatio = null;
