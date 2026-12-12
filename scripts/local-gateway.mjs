@@ -106,9 +106,16 @@ const parseRange = (header, size) => {
 };
 
 const serveCdn = (request, response) => {
-  const key = decodeURIComponent(
-    new URL(request.url, 'http://localhost').pathname.slice('/cdn/'.length),
-  );
+  let key;
+  try {
+    key = decodeURIComponent(
+      new URL(request.url, 'http://localhost').pathname.slice('/cdn/'.length),
+    );
+  } catch {
+    response.writeHead(400, { ...baseHeaders, 'Content-Type': 'text/plain' });
+    response.end('Bad Request');
+    return;
+  }
   const asset = assetsByKey.get(key);
   if (!asset) {
     response.writeHead(404, { ...baseHeaders, 'Content-Type': 'text/plain' });
@@ -157,8 +164,16 @@ const serveCdn = (request, response) => {
 
 const serveStatic = (request, response) => {
   const { pathname } = new URL(request.url, 'http://localhost');
-  let file = path.join(dist, decodeURIComponent(pathname));
-  if (!file.startsWith(dist)) {
+  let decodedPathname;
+  try {
+    decodedPathname = decodeURIComponent(pathname);
+  } catch {
+    response.writeHead(400, { ...baseHeaders, 'Content-Type': 'text/plain' });
+    response.end('Bad Request');
+    return;
+  }
+  let file = path.join(dist, decodedPathname);
+  if (file !== dist && !file.startsWith(dist + path.sep)) {
     response.writeHead(403);
     response.end();
     return;

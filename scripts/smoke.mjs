@@ -31,7 +31,9 @@ const wasm64Manifest = JSON.parse(
   await readFile(resolve(root, 'config/lean4-wasm64-runtime.json'), 'utf8'),
 );
 const probe = manifest.assets[0];
-const tailAsset = manifest.assets.find((asset) => asset.name === 'lean-init-05.pack.gz.bin');
+const packAssets = manifest.assets.filter((asset) => /\.pack\./.test(asset.name));
+const tailAsset = packAssets.at(-1);
+if (!tailAsset) throw new Error('config/lean4-runtime.json 缺少 .pack. 资产');
 const wasm64Ranged = wasm64Manifest.assets.find((asset) => asset.ranged === true);
 const wasm64Index = wasm64Manifest.assets.find((asset) => asset.name === 'lean-init-64.index.json');
 const wasm64Packs = wasm64Manifest.assets

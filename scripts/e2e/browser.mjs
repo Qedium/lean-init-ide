@@ -138,25 +138,30 @@ export const switchToWasm64 = async (page) => {
 
 export const waitForInitialize = async (page, label, archLabel = 'wasm64') => {
   const pageErrors = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(500);
-    const snapshot = await page.evaluate(() => ({
-      state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
-      status: globalThis.document.querySelector('[data-role="status"]')?.textContent ?? '',
-      log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
-    }));
-    if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
-      throw new Error(
-        `${archLabel} ${label}失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
-      );
+  const onPageError = (error) => pageErrors.push(error.message);
+  page.on('pageerror', onPageError);
+  try {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      await page.waitForTimeout(500);
+      const snapshot = await page.evaluate(() => ({
+        state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
+        status: globalThis.document.querySelector('[data-role="status"]')?.textContent ?? '',
+        log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
+      }));
+      if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
+        throw new Error(
+          `${archLabel} ${label}失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
+        );
+      }
+      if (snapshot.state === 'ready' && snapshot.log.includes('initialize 完成')) {
+        return snapshot.status;
+      }
     }
-    if (snapshot.state === 'ready' && snapshot.log.includes('initialize 完成')) {
-      return snapshot.status;
-    }
+    throw new Error(`${archLabel} ${label}超时`);
+  } finally {
+    page.off('pageerror', onPageError);
   }
-  throw new Error(`${archLabel} ${label}超时`);
 };
 
 /** 通过 debug 钩子读取 Wasm 线性内存水位（事件驱动记录的峰值与当前值）。 */
@@ -170,40 +175,45 @@ export const readLinearMemory = (page) =>
 export const measureFirstDiagnostic = async (page, source, archLabel) => {
   const startedAt = Date.now();
   const pageErrors = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.evaluate((code) => {
-    const editor = globalThis.__editor;
-    if (!editor) throw new Error('debug editor handle missing');
-    editor.setValue(code);
-  }, source);
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(250);
-    const snapshot = await page.evaluate(() => {
-      const runOk = globalThis.document.querySelector('[data-role="run-ok"]');
-      return {
-        state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
-        log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
-        runOkVisible: Boolean(runOk) && !runOk.hidden,
-        diagnostics: [...globalThis.document.querySelectorAll('[data-role="diagnostics"] li')].map(
-          (node) => (node.textContent ?? '').trim(),
-        ),
-      };
-    });
-    if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
-      throw new Error(
-        `${archLabel} 首诊断失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
-      );
+  const onPageError = (error) => pageErrors.push(error.message);
+  page.on('pageerror', onPageError);
+  try {
+    await page.evaluate((code) => {
+      const editor = globalThis.__editor;
+      if (!editor) throw new Error('debug editor handle missing');
+      editor.setValue(code);
+    }, source);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      await page.waitForTimeout(250);
+      const snapshot = await page.evaluate(() => {
+        const runOk = globalThis.document.querySelector('[data-role="run-ok"]');
+        return {
+          state: globalThis.document.querySelector('[data-role="status"]')?.dataset.state,
+          log: globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '',
+          runOkVisible: Boolean(runOk) && !runOk.hidden,
+          diagnostics: [
+            ...globalThis.document.querySelectorAll('[data-role="diagnostics"] li'),
+          ].map((node) => (node.textContent ?? '').trim()),
+        };
+      });
+      if (badLogPattern.test(snapshot.log) || snapshot.state === 'error' || pageErrors.length > 0) {
+        throw new Error(
+          `${archLabel} 首诊断失败：state=${snapshot.state} pageErrors=${JSON.stringify(pageErrors)}\n${snapshot.log}`,
+        );
+      }
+      if (
+        snapshot.state === 'ready' &&
+        snapshot.diagnostics.some((item) => item.includes('sorry')) &&
+        snapshot.runOkVisible
+      ) {
+        return Date.now() - startedAt;
+      }
     }
-    if (
-      snapshot.state === 'ready' &&
-      snapshot.diagnostics.some((item) => item.includes('sorry')) &&
-      snapshot.runOkVisible
-    ) {
-      return Date.now() - startedAt;
-    }
+    throw new Error(`${archLabel} 等待首诊断超时`);
+  } finally {
+    page.off('pageerror', onPageError);
   }
-  throw new Error(`${archLabel} 等待首诊断超时`);
 };
 
 export const createBrowserContext = (browser) =>

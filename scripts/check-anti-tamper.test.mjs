@@ -16,6 +16,7 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(isProtectedGatePath('scripts/verify-docs.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/check-anti-tamper.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/check-agent-guard.mjs')).toBe(true);
+    expect(isProtectedGatePath('scripts/check-agent-guard.test.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/trae-hook-guard.mjs')).toBe(true);
 
     expect(isProtectedGatePath('src/games/nng-levels-implication.ts')).toBe(false);
