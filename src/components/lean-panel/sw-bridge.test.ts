@@ -33,6 +33,7 @@ describe('createSwBridge', () => {
     const statuses: Array<{ text: string; kind: string }> = [];
     const progresses: Array<number | null> = [];
     const trackEvent = vi.fn();
+    const onProgressReset = vi.fn();
 
     const bridge = createSwBridge({
       t,
@@ -40,6 +41,7 @@ describe('createSwBridge', () => {
       log: (m) => logs.push(m),
       setStatus: (text, kind) => statuses.push({ text, kind }),
       setProgress: (ratio) => progresses.push(ratio),
+      onProgressReset,
       trackEvent,
       serviceWorker: sw as never,
       perfNow: () => 100,
@@ -95,6 +97,7 @@ describe('createSwBridge', () => {
     );
 
     bridge.resetProgressState();
+    expect(onProgressReset).toHaveBeenCalledTimes(1);
     bridge.clearLastAssetFallback();
     expect(bridge.hasAssetProgress()).toBe(false);
     expect(bridge.getLastAssetFallback()).toBeNull();

@@ -543,4 +543,48 @@ describe('createExtensionController', () => {
     expect(statuses.at(-1)).toEqual({ text: t.statusIdle, kind: 'idle' });
     controller.dispose();
   });
+
+  it('提供 setExtensionProgress 时走独立扩展进度槽位，结束时清零且不覆盖已启动的会话状态', async () => {
+    const host = buildHost();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const extProgress: Array<string | null> = [];
+    let sessionActive = false;
+    let finishDownload!: () => void;
+    const loadPacks = vi.fn(
+      (_ids: Iterable<string>, onProgress?: (ratio: number, label: string) => void) => {
+        onProgress?.(0.5, 'Std');
+        return new Promise<Record<string, ArrayBuffer>>((resolve) => {
+          finishDownload = () => resolve({ 'std.pack': new ArrayBuffer(4) });
+        });
+      },
+    );
+
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      setExtensionProgress: (text) => extProgress.push(text),
+      closeMenus: () => {},
+      isSessionActive: () => sessionActive,
+      restartSession: async () => {},
+      loadPacks,
+    });
+
+    host.querySelector<HTMLButtonElement>('[data-library="std"]')!.click();
+    await Promise.resolve();
+
+    expect(extProgress).toContain(t.statusLibraryProgress('Std', '0%', 1, 1));
+    expect(extProgress).toContain(t.statusLibraryProgress('Std', '50%', 1, 1));
+    expect(statuses).toEqual([]);
+
+    // 下载期间用户启动了 Lean：扩展下载结束时清零进度槽，但不应再用 statusIdle 覆盖进行中的会话。
+    sessionActive = true;
+    finishDownload();
+    await controller.drainExtensionSelections();
+    expect(extProgress.at(-1)).toBeNull();
+    expect(statuses).toEqual([]);
+    controller.dispose();
+  });
 });

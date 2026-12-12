@@ -31,6 +31,7 @@ export type SwBridgeOptions = {
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: SwProgressKind) => void;
   readonly setProgress: (ratio: number | null) => void;
+  readonly onProgressReset?: () => void;
   readonly trackEvent?: typeof track;
   readonly serviceWorker?: Pick<
     ServiceWorkerContainer,
@@ -56,6 +57,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     log,
     setStatus,
     setProgress,
+    onProgressReset,
     trackEvent = track,
     perfNow = () => performance.now(),
   } = options;
@@ -140,6 +142,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
       assetProgressSeen = false;
       assetTelemetry.started = false;
       assetTelemetry.completed = false;
+      onProgressReset?.();
     },
     hasAssetProgress: () => assetProgressSeen,
     getLastAssetFallback: () => lastAssetFallback,
