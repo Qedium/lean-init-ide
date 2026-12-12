@@ -40,12 +40,60 @@ const makeMemoryReader = (
   };
 };
 
-describe('lazy-memfs', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+/** 构造只关心命名空间目录 / 文件句柄行为的 OPFS 存储。 */
+const syncReaderStorage = (
+  impl: (opts?: {
+    mode?: 'read-only' | 'readwrite' | 'readwrite-unsafe';
+  }) => Promise<SyncPackReader>,
+  fileData?: Uint8Array,
+): OpfsStorageLike => ({
+  getDirectory: async () => ({
+    getDirectoryHandle: async (name) => {
+      expect([OPFS_PACK_ROOT, 'wasm64']).toContain(name);
+      const getFile = async () => ({
+        size: fileData?.byteLength ?? 2,
+        ...(fileData
+          ? {
+              arrayBuffer: async () =>
+                fileData.buffer.slice(
+                  fileData.byteOffset,
+                  fileData.byteOffset + fileData.byteLength,
+                ) as ArrayBuffer,
+            }
+          : {}),
+      });
+      return {
+        getDirectoryHandle: async () => ({
+          getDirectoryHandle: async () => {
+            throw new Error('unused');
+          },
+          getFileHandle: async () => ({
+            getFile,
+            createSyncAccessHandle: impl,
+          }),
+          removeEntry: async () => {},
+        }),
+        getFileHandle: async () => ({
+          getFile,
+          createSyncAccessHandle: impl,
+        }),
+        removeEntry: async () => {},
+      };
+    },
+    getFileHandle: async () => {
+      throw new Error('unused');
+    },
+    removeEntry: async () => {},
+  }),
+});
 
-  it('readSegments 支持跨分片拼接、短读重试与 SharedArrayBuffer 隔离写入', () => {
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('readSegments', () => {
+  it('支持跨分片拼接、短读重试与 SharedArrayBuffer 隔离写入', () => {
     const r1 = makeMemoryReader(new Uint8Array([0, 10, 11, 12, 99]), 2);
     const r2 = makeMemoryReader(new Uint8Array([20, 21, 22]), 2);
     const segments = [
@@ -53,7 +101,6 @@ describe('lazy-memfs', () => {
       { reader: r2, fileOffset: 0, byteLength: 3 },
     ];
 
-    // 普通 ArrayBuffer 读取跨分片区间 [1..5)。
     const out = new Uint8Array(8);
     expect(readSegments(segments, 1, out, 2, 4)).toBe(4);
     expect([...out.subarray(2, 6)]).toEqual([11, 12, 20, 21]);
@@ -79,7 +126,41 @@ describe('lazy-memfs', () => {
     ).toBe(1);
   });
 
-  it('createLazyStreamOps 对齐 MEMFS read 与 mmap（含异常清理 contents）并透传普通节点', () => {
+  it('SharedArrayBuffer 目标遇到 0 字节读立即停止，不无限重试', () => {
+    const idle: SyncPackReader = { read: () => 0, close: () => {} };
+    const sabOut = new Uint8Array(new SharedArrayBuffer(4));
+    expect(readSegments([{ reader: idle, fileOffset: 0, byteLength: 4 }], 0, sabOut, 0, 4)).toBe(0);
+    expect([...sabOut]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('单段读取超过 64 MiB 时拆成多个底层 read，避免一次性大缓冲', () => {
+    const total = OPFS_READ_CHUNK_BYTES + 1;
+    const data = new Uint8Array(total);
+    data[0] = 1;
+    data[total - 1] = 7;
+    const sizes: number[] = [];
+    const reader: SyncPackReader = {
+      read(buffer, options) {
+        sizes.push(buffer.byteLength);
+        const at = options?.at ?? 0;
+        const count = Math.min(buffer.byteLength, total - at);
+        if (count > 0) buffer.set(data.subarray(at, at + count), 0);
+        return count;
+      },
+      close() {},
+    };
+    const out = new Uint8Array(total);
+    expect(readSegments([{ reader, fileOffset: 0, byteLength: total }], 0, out, 0, total)).toBe(
+      total,
+    );
+    expect(sizes).toEqual([OPFS_READ_CHUNK_BYTES, 1]);
+    expect(out[0]).toBe(1);
+    expect(out[total - 1]).toBe(7);
+  });
+});
+
+describe('createLazyStreamOps', () => {
+  it('对齐 MEMFS read 与 mmap（含异常清理 contents）并透传普通节点', () => {
     const baseRead = vi.fn(() => 99);
     let capturedMmapContents: Uint8Array | null = null;
     let shouldThrowInMmap = false;
@@ -131,6 +212,20 @@ describe('lazy-memfs', () => {
     shouldThrowInMmap = true;
     expect(() => lazyOps.mmap?.({ node: lazyNode }, 16, 0, 1, 1)).toThrow('mmap alloc failed');
     expect(lazyNode.contents).toBeNull();
+  });
+
+  it('原始 stream_ops 没有 mmap 时不额外提供 mmap', () => {
+    const lazyOps = createLazyStreamOps({ read: () => 0 });
+    expect(lazyOps.mmap).toBeUndefined();
+    expect(
+      lazyOps.read(
+        { node: { usedBytes: 0, contents: null, stream_ops: lazyOps } },
+        new Uint8Array(1),
+        0,
+        1,
+        0,
+      ),
+    ).toBe(0);
   });
 
   it('OPFS 短读在 read 与 mmap 均显式抛错，并在 heapView mmap 失败时释放 mmapAlloc', () => {
@@ -186,7 +281,213 @@ describe('lazy-memfs', () => {
     expect(node.contents).toBeNull();
   });
 
-  it('mountLazyMemfsFile 共享包装后的 stream_ops 并将节点 size 设为真实字节数', () => {
+  it('Wasm64 bigint 指针被转换为 Number 后写入堆', () => {
+    const heap = new Uint8Array(4096);
+    const lazyOps = createLazyStreamOps(
+      { read: () => 0, mmap: () => ({ ptr: 2048n, allocated: true }) },
+      () => heap,
+    );
+    const reader = makeMemoryReader(new Uint8Array([1, 2, 3]));
+    const node: LazyMemfsNode = {
+      usedBytes: 3,
+      contents: null,
+      stream_ops: lazyOps,
+      __lazySegments: [{ reader, fileOffset: 0, byteLength: 3 }],
+    };
+
+    expect(lazyOps.mmap?.({ node }, 3, 0, 1, 1)).toEqual({ ptr: 2048n, allocated: true });
+    expect([...heap.subarray(2048, 2051)]).toEqual([1, 2, 3]);
+  });
+
+  it('mmap 返回越界指针时释放分配并抛错', () => {
+    const heap = new Uint8Array(64);
+    const freed: number[] = [];
+    const lazyOps = createLazyStreamOps(
+      { read: () => 0, mmap: () => ({ ptr: 4096, allocated: true }) },
+      () => heap,
+      (ptr) => freed.push(ptr),
+    );
+    const reader = makeMemoryReader(new Uint8Array([1, 2, 3]));
+    const node: LazyMemfsNode = {
+      usedBytes: 3,
+      contents: null,
+      stream_ops: lazyOps,
+      __lazySegments: [{ reader, fileOffset: 0, byteLength: 3 }],
+    };
+
+    expect(() => lazyOps.mmap?.({ node }, 3, 0, 1, 1)).toThrow(/outside the wasm heap/);
+    expect(freed).toEqual([4096]);
+    expect(node.contents).toBeNull();
+  });
+});
+
+describe('openOpfsSyncReader', () => {
+  it('read-only 抛 TypeError 时降级 readwrite-unsafe，并在锁冲突后重试成功', async () => {
+    const reader = makeMemoryReader(new Uint8Array([1, 2]));
+    const calls: Array<unknown> = [];
+    let attempt = 0;
+    const sleep = vi.fn(async () => undefined);
+
+    const handle = await openOpfsSyncReader(
+      'wasm64',
+      'a.bin',
+      syncReaderStorage(async (opts) => {
+        calls.push(opts);
+        if (opts?.mode === 'read-only' || opts?.mode === 'readwrite-unsafe') {
+          throw new TypeError('unsupported options');
+        }
+        attempt += 1;
+        if (attempt < 3) throw new DOMException('locked', 'NoModificationAllowedError');
+        return reader;
+      }),
+      sleep,
+    );
+    expect(handle).toBe(reader);
+    expect(sleep).toHaveBeenCalledTimes(2);
+    expect(calls[0]).toEqual({ mode: 'read-only' });
+    expect(calls[1]).toEqual({ mode: 'readwrite-unsafe' });
+  });
+
+  it('Safari/Firefox 忽略 read-only 锁冲突时尝试 readwrite-unsafe 成功', async () => {
+    const reader = makeMemoryReader(new Uint8Array([1, 2]));
+    const unsafeModes: Array<unknown> = [];
+    const unsafeHandle = await openOpfsSyncReader(
+      'wasm64',
+      'a.bin',
+      syncReaderStorage(async (opts) => {
+        unsafeModes.push(opts);
+        if (opts?.mode === 'read-only') {
+          throw new DOMException('exclusive lock', 'NoModificationAllowedError');
+        }
+        return reader;
+      }),
+      async () => undefined,
+    );
+    expect(unsafeHandle).toBe(reader);
+    expect(unsafeModes).toEqual([{ mode: 'read-only' }, { mode: 'readwrite-unsafe' }]);
+  });
+
+  it('持续锁冲突重试耗尽后降级为 File.arrayBuffer 内存读器', async () => {
+    const sleep = vi.fn(async () => undefined);
+    const fallbackReader = await openOpfsSyncReader(
+      'wasm64',
+      'a.bin',
+      syncReaderStorage(
+        async () => {
+          throw new DOMException('still locked', 'NoModificationAllowedError');
+        },
+        new Uint8Array([42, 43, 44]),
+      ),
+      sleep,
+    );
+
+    const out = new Uint8Array(3);
+    expect(fallbackReader.read(out, { at: 0 })).toBe(3);
+    expect([...out]).toEqual([42, 43, 44]);
+    // 越过文件尾返回 0，不会把空白数据当成真实内容。
+    expect(fallbackReader.read(out, { at: 3 })).toBe(0);
+    fallbackReader.close();
+    expect(sleep).toHaveBeenCalledTimes(5);
+  });
+
+  it('宿主 File 不支持 arrayBuffer 时重试耗尽仍透传 NoModificationAllowedError', async () => {
+    await expect(
+      openOpfsSyncReader(
+        'wasm64',
+        'a.bin',
+        syncReaderStorage(async () => {
+          throw new DOMException('still locked', 'NoModificationAllowedError');
+        }),
+        async () => undefined,
+      ),
+    ).rejects.toThrow('still locked');
+  });
+
+  it('未注入 sleep 时使用真实指数退避等待', async () => {
+    const reader = makeMemoryReader(new Uint8Array([1, 2]));
+    let calls = 0;
+    const started = Date.now();
+    const handle = await openOpfsSyncReader(
+      'wasm64',
+      'a.bin',
+      syncReaderStorage(async (opts) => {
+        calls += 1;
+        if (calls === 1 && opts?.mode === 'read-only') {
+          throw new DOMException('locked', 'NoModificationAllowedError');
+        }
+        if (calls === 2) throw new DOMException('locked', 'NoModificationAllowedError');
+        return reader;
+      }),
+    );
+
+    expect(handle).toBe(reader);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(15);
+  });
+
+  it('readwrite-unsafe 也因锁冲突失败时透传原始 read-only 错误', async () => {
+    await expect(
+      openOpfsSyncReader(
+        'wasm64',
+        'a.bin',
+        syncReaderStorage(async (opts) => {
+          if (opts?.mode === 'read-only') {
+            throw new DOMException('locked', 'NoModificationAllowedError');
+          }
+          throw new TypeError('unsafe unsupported');
+        }),
+        async () => undefined,
+      ),
+    ).rejects.toThrow('locked');
+  });
+
+  it('非降级类异常立即透传，不做 readwrite-unsafe 重试', async () => {
+    const impl = vi.fn(async () => {
+      throw new DOMException('disk error', 'UnknownError');
+    });
+    await expect(
+      openOpfsSyncReader('wasm64', 'a.bin', syncReaderStorage(impl), async () => undefined),
+    ).rejects.toThrow('disk error');
+    expect(impl).toHaveBeenCalledTimes(1);
+  });
+
+  it('文件句柄缺少 createSyncAccessHandle 或 OPFS 不可用时明确抛错', async () => {
+    const noSyncHandle: OpfsStorageLike = {
+      getDirectory: async () => ({
+        getDirectoryHandle: async () => ({
+          getDirectoryHandle: async () => ({
+            getDirectoryHandle: async () => {
+              throw new Error('unused');
+            },
+            getFileHandle: async () => ({ getFile: async () => ({ size: 0 }) }),
+            removeEntry: async () => {},
+          }),
+          getFileHandle: async () => ({ getFile: async () => ({ size: 0 }) }),
+          removeEntry: async () => {},
+        }),
+        getFileHandle: async () => {
+          throw new Error('unused');
+        },
+        removeEntry: async () => {},
+      }),
+    };
+    await expect(openOpfsSyncReader('wasm64', 'a.bin', noSyncHandle)).rejects.toThrow(
+      /createSyncAccessHandle is unavailable/,
+    );
+
+    // 未显式传入 storage 时读取 navigator.storage。
+    vi.stubGlobal('navigator', {});
+    await expect(openOpfsSyncReader('wasm64', 'a.bin')).rejects.toThrow(/OPFS getDirectory/);
+  });
+
+  it('未显式传入 storage 时从 navigator.storage 打开句柄', async () => {
+    const reader = makeMemoryReader(new Uint8Array([9]));
+    vi.stubGlobal('navigator', { storage: syncReaderStorage(async () => reader) });
+    await expect(openOpfsSyncReader('wasm64', 'a.bin')).resolves.toBe(reader);
+  });
+});
+
+describe('mountLazyMemfsFile', () => {
+  it('共享包装后的 stream_ops 并将节点 size 设为真实字节数', () => {
     const baseOps: LazyMemfsStreamOps = {
       read: () => 0,
       mmap: () => ({ ptr: 0, allocated: true }),
@@ -224,151 +525,28 @@ describe('lazy-memfs', () => {
     expect(nodeA.stream_ops).not.toBe(baseOps);
   });
 
-  it('openOpfsSyncReader 支持 read-only -> readwrite-unsafe 降级、锁冲突重试与 File.arrayBuffer 内存回退', async () => {
-    const reader = makeMemoryReader(new Uint8Array([1, 2]));
-    const calls: Array<unknown> = [];
-    let attempt = 0;
-    const sleep = vi.fn(async () => undefined);
-
-    const makeStorage = (
-      impl: (opts?: {
-        mode?: 'read-only' | 'readwrite' | 'readwrite-unsafe';
-      }) => Promise<SyncPackReader>,
-      fileData?: Uint8Array,
-    ): OpfsStorageLike => ({
-      getDirectory: async () => ({
-        getDirectoryHandle: async (name) => {
-          expect([OPFS_PACK_ROOT, 'wasm64']).toContain(name);
-          const getFile = async () => ({
-            size: fileData?.byteLength ?? 2,
-            ...(fileData
-              ? {
-                  arrayBuffer: async () =>
-                    fileData.buffer.slice(
-                      fileData.byteOffset,
-                      fileData.byteOffset + fileData.byteLength,
-                    ) as ArrayBuffer,
-                }
-              : {}),
-          });
-          return {
-            getDirectoryHandle: async () => ({
-              getDirectoryHandle: async () => {
-                throw new Error('unused');
-              },
-              getFileHandle: async () => ({
-                getFile,
-                createSyncAccessHandle: impl,
-              }),
-              removeEntry: async () => {},
-            }),
-            getFileHandle: async () => ({
-              getFile,
-              createSyncAccessHandle: impl,
-            }),
-            removeEntry: async () => {},
-          };
-        },
-        getFileHandle: async () => {
-          throw new Error('unused');
-        },
-        removeEntry: async () => {},
-      }),
-    });
-
-    // TypeError fallback（老浏览器不支持 mode 选项）+ 2 次锁冲突后成功。
-    const handle = await openOpfsSyncReader(
-      'wasm64',
-      'a.bin',
-      makeStorage(async (opts) => {
-        calls.push(opts);
-        if (opts?.mode === 'read-only' || opts?.mode === 'readwrite-unsafe') {
-          throw new TypeError('unsupported options');
-        }
-        attempt += 1;
-        if (attempt < 3) throw new DOMException('locked', 'NoModificationAllowedError');
-        return reader;
-      }),
-      sleep,
-    );
-    expect(handle).toBe(reader);
-    expect(sleep).toHaveBeenCalledTimes(2);
-    expect(calls[0]).toEqual({ mode: 'read-only' });
-    expect(calls[1]).toEqual({ mode: 'readwrite-unsafe' });
-
-    // Safari/Firefox 忽略 read-only 锁冲突时，尝试 readwrite-unsafe 成功。
-    const unsafeModes: Array<unknown> = [];
-    const unsafeHandle = await openOpfsSyncReader(
-      'wasm64',
-      'a.bin',
-      makeStorage(async (opts) => {
-        unsafeModes.push(opts);
-        if (opts?.mode === 'read-only') {
-          throw new DOMException('exclusive lock', 'NoModificationAllowedError');
-        }
-        return reader;
-      }),
-      sleep,
-    );
-    expect(unsafeHandle).toBe(reader);
-    expect(unsafeModes).toEqual([{ mode: 'read-only' }, { mode: 'readwrite-unsafe' }]);
-
-    // 持续锁冲突重试耗尽时，优雅降级为 file.getFile().arrayBuffer() 内存读器。
-    const fallbackReader = await openOpfsSyncReader(
-      'wasm64',
-      'a.bin',
-      makeStorage(
-        async () => {
-          throw new DOMException('still locked', 'NoModificationAllowedError');
-        },
-        new Uint8Array([42, 43, 44]),
-      ),
-      sleep,
-    );
-    const out = new Uint8Array(3);
-    expect(fallbackReader.read(out, { at: 0 })).toBe(3);
-    expect([...out]).toEqual([42, 43, 44]);
-    fallbackReader.close();
-
-    // 若宿主 File 不支持 arrayBuffer，重试耗尽后仍透传 NoModificationAllowedError。
-    await expect(
-      openOpfsSyncReader(
-        'wasm64',
-        'a.bin',
-        makeStorage(async () => {
-          throw new DOMException('still locked', 'NoModificationAllowedError');
-        }),
-        sleep,
-      ),
-    ).rejects.toThrow('still locked');
-
-    // 无 OPFS 时明确抛错以便上层捕获。
-    vi.stubGlobal('navigator', {});
-    await expect(openOpfsSyncReader('wasm64', 'a.bin')).rejects.toThrow(/OPFS getDirectory/);
-  });
-
-  it('单段读取超过 64 MiB 时拆成多个底层 read，避免一次性大缓冲', () => {
-    const total = OPFS_READ_CHUNK_BYTES + 1;
-    const data = new Uint8Array(total);
-    data[0] = 1;
-    data[total - 1] = 7;
-    const sizes: number[] = [];
-    const reader: SyncPackReader = {
-      read(buffer, options) {
-        sizes.push(buffer.byteLength);
-        const at = options?.at ?? 0;
-        const count = Math.min(buffer.byteLength, total - at);
-        if (count > 0) buffer.set(data.subarray(at, at + count), 0);
-        return count;
+  it('为惰性节点装配的 stream_ops 复用同一次包装并支持按需读取', () => {
+    const baseOps: LazyMemfsStreamOps = { read: () => 0 };
+    const nodes = new Map<string, LazyMemfsNode>();
+    const fs: LazyFsApi = {
+      mkdirTree: () => {},
+      writeFile: (p, data) => {
+        nodes.set(p, { usedBytes: data.byteLength, contents: data, stream_ops: baseOps });
       },
-      close() {},
+      lookupPath: (p) => ({ node: nodes.get(p)! }),
     };
-    const out = new Uint8Array(total);
-    expect(readSegments([{ reader, fileOffset: 0, byteLength: total }], 0, out, 0, total)).toBe(
-      total,
+    const reader = makeMemoryReader(new Uint8Array([5, 6, 7]));
+    mountLazyMemfsFile(
+      fs,
+      '/lean/lib/lean/C.olean',
+      3,
+      [{ reader, fileOffset: 0, byteLength: 3 }],
+      new WeakMap(),
     );
-    expect(sizes).toEqual([OPFS_READ_CHUNK_BYTES, 1]);
-    expect(out[0]).toBe(1);
-    expect(out[total - 1]).toBe(7);
+
+    const node = nodes.get('/lean/lib/lean/C.olean')!;
+    const buffer = new Uint8Array(3);
+    expect(node.stream_ops.read({ node }, buffer, 0, 3, 0)).toBe(3);
+    expect([...buffer]).toEqual([5, 6, 7]);
   });
 });

@@ -3,11 +3,15 @@ import {
   buildFilteredPackIndex,
   createMathlibOnDemandLoader,
   evaluateMathlibMemoryBudget,
+  findHeaviestMathlibImport,
+  isMathlibDepIndex,
   isMathlibExtensionId,
   isMathlibImport,
   isUmbrellaMathlibImport,
   MATHLIB_BUDGET_LIMITS,
   MathlibBudgetExceededError,
+  moduleArtifactPaths,
+  normalizePackLogicalName,
   parseLeanImports,
   planMathlibModules,
   selectPackChunksForModules,
@@ -88,25 +92,84 @@ import Mathlib.AfterDecl
   it('returns empty array when file has no import preamble', () => {
     expect(parseLeanImports('theorem x : 1 = 1 := rfl')).toEqual([]);
   });
+
+  it('处理 CRLF、行尾注释与未闭合块注释', () => {
+    expect(parseLeanImports('import A\r\nimport B -- tail\r\n')).toEqual(['A', 'B']);
+    expect(parseLeanImports('import A\n/- never closed\nimport B')).toEqual(['A']);
+    expect(parseLeanImports('module\nimport Std.Data.HashMap')).toEqual(['Std.Data.HashMap']);
+  });
 });
 
-describe('Mathlib import and extension predicates', () => {
-  it('identifies Mathlib ecosystem imports and umbrella imports', () => {
+describe('isMathlibImport', () => {
+  it('识别 Mathlib 生态前缀但不误判 Std/Init', () => {
     expect(isMathlibImport('Mathlib')).toBe(true);
     expect(isMathlibImport('Mathlib.Tactic.Ring')).toBe(true);
     expect(isMathlibImport('Aesop.Main')).toBe(true);
     expect(isMathlibImport('Qq')).toBe(true);
+    expect(isMathlibImport('ProofWidgets.Decide')).toBe(true);
+    expect(isMathlibImport('MathlibExtra')).toBe(false);
     expect(isMathlibImport('Std.Data.HashMap')).toBe(false);
     expect(isMathlibImport('Init')).toBe(false);
+  });
+});
 
+describe('isUmbrellaMathlibImport', () => {
+  it('仅拦截伞形导入', () => {
     expect(isUmbrellaMathlibImport('Mathlib')).toBe(true);
     expect(isUmbrellaMathlibImport('Mathlib.Tactic')).toBe(true);
     expect(isUmbrellaMathlibImport('Mathlib.Tactic.Ring')).toBe(false);
+  });
+});
 
+describe('isMathlibExtensionId', () => {
+  it('只把三个 Mathlib 扩展 id 视为按需加载目标', () => {
     expect(isMathlibExtensionId('mathlib')).toBe(true);
     expect(isMathlibExtensionId('mathlib-core-tactics')).toBe(true);
     expect(isMathlibExtensionId('mathlib-full')).toBe(true);
     expect(isMathlibExtensionId('std')).toBe(false);
+  });
+});
+
+describe('isMathlibDepIndex', () => {
+  it('拒绝非对象、缺字段或 schema 不匹配的索引', () => {
+    expect(isMathlibDepIndex(SAMPLE_DEP_INDEX)).toBe(true);
+    expect(isMathlibDepIndex(null)).toBe(false);
+    expect(isMathlibDepIndex('index')).toBe(false);
+    expect(isMathlibDepIndex([])).toBe(false);
+    expect(isMathlibDepIndex({ schema: 2, modules: {}, chunks: [] })).toBe(false);
+    expect(isMathlibDepIndex({ schema: 1, modules: null, chunks: [] })).toBe(false);
+    expect(isMathlibDepIndex({ schema: 1, modules: {}, chunks: {} })).toBe(false);
+  });
+});
+
+describe('normalizePackLogicalName', () => {
+  it('剥离压缩后缀得到逻辑分片名', () => {
+    expect(normalizePackLogicalName('lean-mathlib-64-00.pack.zst.bin')).toBe(
+      'lean-mathlib-64-00.pack',
+    );
+    expect(normalizePackLogicalName('lean-mathlib-64-00.pack.gz')).toBe('lean-mathlib-64-00.pack');
+    expect(normalizePackLogicalName('lean-mathlib-64-00.pack')).toBe('lean-mathlib-64-00.pack');
+  });
+});
+
+describe('findHeaviestMathlibImport', () => {
+  it('跳过未知模块，并在字节数相同时按闭包模块数取更重者', () => {
+    const tieIndex: MathlibDepIndex = {
+      schema: 1,
+      modules: {
+        P: { chunk: 'chunk-0', imports: [], bytes: 10, depth: 0 },
+        Q: { chunk: 'chunk-0', imports: ['R'], bytes: 10, depth: 0 },
+        R: { chunk: 'chunk-0', imports: [], bytes: 0, depth: 1 },
+      },
+      chunks: [{ id: 'chunk-0', modules: ['P', 'Q', 'R'], bytes: 20, dependsOn: [] }],
+    };
+
+    expect(findHeaviestMathlibImport(tieIndex, ['Unknown.Mod', 'P', 'Q'])).toEqual({
+      module: 'Q',
+      modules: 2,
+      estimatedBytes: 10,
+    });
+    expect(findHeaviestMathlibImport(tieIndex, ['Unknown.Mod'])).toBeUndefined();
   });
 });
 
@@ -131,9 +194,50 @@ describe('planMathlibModules', () => {
       estimatedBytes: 1_100_000,
     });
   });
+
+  it('重复的根 import 只计一次，未命中任何模块时不给 heaviestImport', () => {
+    const duplicated = planMathlibModules(SAMPLE_DEP_INDEX, ['Mathlib.Init', 'Mathlib.Init']);
+    expect(duplicated.modules).toEqual(['Mathlib.Init']);
+    expect(duplicated.estimatedBytes).toBe(100_000);
+
+    const missingOnly = planMathlibModules(SAMPLE_DEP_INDEX, ['Mathlib.Unknown.Mod']);
+    expect(missingOnly.modules).toEqual([]);
+    expect(missingOnly.chunkIds).toEqual([]);
+    expect(missingOnly.heaviestImport).toBeUndefined();
+  });
+
+  it('chunk id 按数字序排序，非 chunk-<n> 的 id 排在最后', () => {
+    const index: MathlibDepIndex = {
+      schema: 1,
+      modules: {
+        A: { chunk: 'legacy-pack', imports: [], bytes: 1, depth: 0 },
+        B: { chunk: 'chunk-10', imports: [], bytes: 1, depth: 0 },
+        C: { chunk: 'chunk-2', imports: [], bytes: 1, depth: 0 },
+      },
+      chunks: [],
+    };
+    expect(planMathlibModules(index, ['A', 'B', 'C']).chunkIds).toEqual([
+      'chunk-2',
+      'chunk-10',
+      'legacy-pack',
+    ]);
+  });
 });
 
-describe('selectPackChunksForModules & buildFilteredPackIndex', () => {
+describe('moduleArtifactPaths', () => {
+  it('把点分模块展开成全部 Lean 产物相对路径', () => {
+    expect(moduleArtifactPaths('Mathlib.Tactic.Ring')).toEqual([
+      'Mathlib/Tactic/Ring.olean',
+      'Mathlib/Tactic/Ring.olean.server',
+      'Mathlib/Tactic/Ring.olean.private',
+      'Mathlib/Tactic/Ring.ilean',
+      'Mathlib/Tactic/Ring.ir',
+      'Mathlib/Tactic/Ring.ir.sig',
+    ]);
+  });
+});
+
+describe('selectPackChunksForModules', () => {
   const packIndex: PackIndexLike = {
     chunks: [
       { path: 'lean-mathlib-full-64-00.pack.zst.bin', offset: 0, uncompressedBytes: 100 },
@@ -162,6 +266,34 @@ describe('selectPackChunksForModules & buildFilteredPackIndex', () => {
     ]);
   });
 
+  it('空模块、空分片表或空文件表直接返回空数组', () => {
+    expect(selectPackChunksForModules(packIndex, [])).toEqual([]);
+    expect(
+      selectPackChunksForModules({ chunks: [], files: packIndex.files }, ['Mathlib.Init']),
+    ).toEqual([]);
+    expect(
+      selectPackChunksForModules({ chunks: packIndex.chunks, files: [] }, ['Mathlib.Init']),
+    ).toEqual([]);
+    expect(selectPackChunksForModules(packIndex, ['Mathlib.Unknown'])).toEqual([]);
+  });
+});
+
+describe('buildFilteredPackIndex', () => {
+  const packIndex: PackIndexLike = {
+    chunks: [
+      { path: 'lean-mathlib-full-64-00.pack.zst.bin', offset: 0, uncompressedBytes: 100 },
+      { path: 'lean-mathlib-full-64-01.pack.zst.bin', offset: 100, uncompressedBytes: 100 },
+      { path: 'lean-mathlib-full-64-02.pack.zst.bin', offset: 200, uncompressedBytes: 100 },
+    ],
+    files: [
+      { path: 'Mathlib/Init.olean', offset: 0, bytes: 40 },
+      { path: 'Mathlib/Init.ilean', offset: 40, bytes: 20 },
+      // Cross-chunk file spanning chunk 00 and chunk 01
+      { path: 'Mathlib/Data/Set/Defs.olean', offset: 80, bytes: 50 },
+      { path: 'Mathlib/Tactic/Ring.olean', offset: 210, bytes: 60 },
+    ],
+  };
+
   it('filters PackIndex to only completely covered files so mountLibraries never truncates', () => {
     const filtered0 = buildFilteredPackIndex(packIndex, new Set(['lean-mathlib-full-64-00.pack']));
     expect(filtered0.chunks.map((c) => c.path)).toEqual(['lean-mathlib-full-64-00.pack.zst.bin']);
@@ -180,6 +312,54 @@ describe('selectPackChunksForModules & buildFilteredPackIndex', () => {
       'Mathlib/Init.ilean',
       'Mathlib/Data/Set/Defs.olean',
     ]);
+  });
+
+  it('没有任何已落盘分片时返回空索引', () => {
+    expect(buildFilteredPackIndex(packIndex, new Set())).toEqual({ chunks: [], files: [] });
+  });
+
+  it('文件表乱序时先按偏移排序再判定完整覆盖', () => {
+    const unsorted: PackIndexLike = {
+      chunks: [{ path: 'p0.pack.zst.bin', offset: 0, uncompressedBytes: 100 }],
+      files: [
+        { path: 'later.olean', offset: 60, bytes: 20 },
+        { path: 'earlier.olean', offset: 10, bytes: 20 },
+      ],
+    };
+    const filtered = buildFilteredPackIndex(unsorted, new Set(['p0.pack']));
+    expect(filtered.files.map((file) => file.path)).toEqual(['earlier.olean', 'later.olean']);
+  });
+});
+
+describe('MathlibBudgetExceededError', () => {
+  it('按拦截原因生成可读提示，并允许调用方覆盖文案', () => {
+    const base = {
+      allowed: false,
+      moduleCount: 4000,
+      maxModules: 3500,
+      estimatedBytes: 12 * 1024 * 1024,
+      maxBytes: 1024 * 1024,
+    };
+    expect(
+      new MathlibBudgetExceededError({ ...base, reason: 'too-many-modules' }).message,
+    ).toContain('exceeds browser safety limit');
+    expect(
+      new MathlibBudgetExceededError({ ...base, reason: 'raw-bytes-exceeded' }).message,
+    ).toContain('exceeds browser memory budget');
+    expect(
+      new MathlibBudgetExceededError({
+        ...base,
+        reason: 'insufficient-storage',
+        requiredStorageBytes: 200 * 1024 * 1024,
+        availableStorageBytes: 10 * 1024 * 1024,
+      }).message,
+    ).toContain('Insufficient browser storage');
+    expect(new MathlibBudgetExceededError({ ...base, reason: 'ok' }).message).toBe(
+      'Mathlib budget check failed.',
+    );
+    const custom = new MathlibBudgetExceededError({ ...base, reason: 'ok' }, 'custom limit');
+    expect(custom.message).toBe('custom limit');
+    expect(custom.name).toBe('MathlibBudgetExceededError');
   });
 });
 
@@ -212,6 +392,7 @@ describe('evaluateMathlibMemoryBudget', () => {
     });
     expect(tooMany.allowed).toBe(false);
     expect(tooMany.reason).toBe('too-many-modules');
+    expect(tooMany.heaviestImport).toBeUndefined();
 
     expect(MATHLIB_BUDGET_LIMITS.low.maxRawBytes).toBe(300 * 1024 * 1024);
     expect(MATHLIB_BUDGET_LIMITS.standard.maxRawBytes).toBe(1200 * 1024 * 1024);
@@ -236,6 +417,36 @@ describe('evaluateMathlibMemoryBudget', () => {
     expect(tooLarge.heaviestImport?.module).toBe('Mathlib.Analysis.Calculus');
   });
 
+  it('闭包超限时把最重 import 一并归因', () => {
+    const heaviestImport = { module: 'Mathlib.Tactic', modules: 4200, estimatedBytes: 1 };
+    const decision = evaluateMathlibMemoryBudget({
+      imports: ['Mathlib.Tactic.Big'],
+      plan: {
+        modules: Array.from({ length: 4000 }, (_, i) => `M${i}`),
+        chunkIds: ['chunk-0'],
+        missing: [],
+        estimatedBytes: 1,
+        heaviestImport,
+      },
+      tier: 'standard',
+    });
+    expect(decision.reason).toBe('too-many-modules');
+    expect(decision.heaviestImport).toEqual(heaviestImport);
+
+    const bytesOnly = evaluateMathlibMemoryBudget({
+      imports: ['Mathlib.Tactic.Big'],
+      plan: {
+        modules: ['Mathlib.Tactic.Big'],
+        chunkIds: ['chunk-0'],
+        missing: [],
+        estimatedBytes: MATHLIB_BUDGET_LIMITS.low.maxRawBytes + 1,
+      },
+      tier: 'low',
+    });
+    expect(bytesOnly.reason).toBe('raw-bytes-exceeded');
+    expect(bytesOnly.heaviestImport).toBeUndefined();
+  });
+
   it('blocks when free browser storage lacks headroom', () => {
     const decision = evaluateMathlibMemoryBudget({
       imports: ['Mathlib.Tactic.Ring'],
@@ -251,9 +462,11 @@ describe('evaluateMathlibMemoryBudget', () => {
     });
     expect(decision.allowed).toBe(false);
     expect(decision.reason).toBe('insufficient-storage');
+    expect(decision.requiredStorageBytes).toBe(250 * 1024 * 1024);
+    expect(decision.availableStorageBytes).toBe(200 * 1024 * 1024);
   });
 
-  it('allows well-scoped imports within budget', () => {
+  it('允许预算内导入，且存储未知或无需下载时跳过磁盘拦截', () => {
     const decision = evaluateMathlibMemoryBudget({
       imports: ['Mathlib.Data.Set.Defs'],
       plan: planMathlibModules(SAMPLE_DEP_INDEX, ['Mathlib.Data.Set.Defs']),
@@ -263,6 +476,23 @@ describe('evaluateMathlibMemoryBudget', () => {
     });
     expect(decision.allowed).toBe(true);
     expect(decision.reason).toBe('ok');
+
+    const unknownStorage = evaluateMathlibMemoryBudget({
+      imports: ['Mathlib.Data.Set.Defs'],
+      plan: planMathlibModules(SAMPLE_DEP_INDEX, ['Mathlib.Data.Set.Defs']),
+      tier: 'low',
+      storageFreeBytes: null,
+    });
+    expect(unknownStorage.allowed).toBe(true);
+
+    const nothingToDownload = evaluateMathlibMemoryBudget({
+      imports: ['Mathlib.Data.Set.Defs'],
+      plan: planMathlibModules(SAMPLE_DEP_INDEX, ['Mathlib.Data.Set.Defs']),
+      tier: 'low',
+      requiredDownloadRawBytes: 0,
+      storageFreeBytes: 1,
+    });
+    expect(nothingToDownload.allowed).toBe(true);
   });
 });
 
@@ -290,6 +520,30 @@ describe('createMathlibOnDemandLoader', () => {
     expect(loader.stats().loadedChunks).toEqual(['chunk-0', 'chunk-1', 'chunk-2']);
   });
 
+  it('重复 ensure 直接复用已加载分片并汇报全程进度', async () => {
+    const fetchChunk = vi.fn(async () => new Uint8Array([0]));
+    const progress: Array<{ chunk: string; loaded: number; total: number; modules: number }> = [];
+    const loader = createMathlibOnDemandLoader(SAMPLE_DEP_INDEX, {
+      fetchChunk,
+      onProgress: (entry) => progress.push(entry),
+    });
+
+    const first = await loader.ensure(['Mathlib.Data.Set.Defs']);
+    expect(first.loadedChunks).toEqual(['chunk-0']);
+    expect(first.reusedChunks).toBe(0);
+
+    const second = await loader.ensure(['Mathlib.Data.Set.Defs']);
+    expect(second.loadedChunks).toEqual([]);
+    expect(second.reusedChunks).toBe(1);
+    expect(fetchChunk).toHaveBeenCalledTimes(1);
+    expect(progress.map((entry) => entry.loaded)).toEqual([1, 0]);
+    expect(progress[0]).toMatchObject({ chunk: 'chunk-0', total: 1, modules: 2 });
+
+    // plan() 暴露与 ensure 相同的闭包计算，不改动已加载状态。
+    expect(loader.plan(['Mathlib.Data.Set.Defs']).chunkIds).toEqual(['chunk-0']);
+    expect(loader.stats().loadedChunks).toEqual(['chunk-0']);
+  });
+
   it('aborts cleanly when signal is already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
@@ -299,5 +553,41 @@ describe('createMathlibOnDemandLoader', () => {
     await expect(loader.ensure(['Mathlib.Init'], { signal: controller.signal })).rejects.toThrow(
       /aborted/i,
     );
+  });
+
+  it('索引 schema 不匹配或缺少分片条目时立即抛错', async () => {
+    expect(() =>
+      createMathlibOnDemandLoader(
+        { schema: 2, modules: {}, chunks: [] } as unknown as MathlibDepIndex,
+        {
+          fetchChunk: async () => new Uint8Array(),
+        },
+      ),
+    ).toThrow(/Unsupported Mathlib on-demand index schema/);
+
+    const brokenIndex: MathlibDepIndex = {
+      schema: 1,
+      modules: { 'Mathlib.Missing': { chunk: 'chunk-9', imports: [], bytes: 1, depth: 0 } },
+      chunks: [],
+    };
+    const loader = createMathlibOnDemandLoader(brokenIndex, {
+      fetchChunk: async () => new Uint8Array(),
+    });
+    await expect(loader.ensure(['Mathlib.Missing'])).rejects.toThrow(/missing chunk chunk-9/);
+  });
+
+  it('fetch 或挂载失败时不标记已加载，后续 ensure 会重新拉取', async () => {
+    const fetchChunk = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValue(new Uint8Array([1]));
+    const loader = createMathlibOnDemandLoader(SAMPLE_DEP_INDEX, { fetchChunk });
+
+    await expect(loader.ensure(['Mathlib.Init'])).rejects.toThrow('network down');
+    expect(loader.stats().loadedChunks).toEqual([]);
+
+    const retry = await loader.ensure(['Mathlib.Init']);
+    expect(retry.loadedChunks).toEqual(['chunk-0']);
+    expect(fetchChunk).toHaveBeenCalledTimes(2);
   });
 });
