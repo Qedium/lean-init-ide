@@ -73,3 +73,8 @@ gh workflow run perf-ab.yml --ref <branch>
   external links traceable.
 - After a runtime release or extension-pack update, sync the `config/` manifests in this repository and
   run `pnpm run verify:manifest` to validate it (both wasm32 and wasm64 consume `config/` manifests directly with no upstream patch step).
+
+## GitHub Actions Runtime & Pinning Policy
+
+- **No Node.js 20 actions**: GitHub Actions runners have deprecated the Node.js 20 runtime (see [GitHub Changelog](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)). Never use Node 20-based action tags (such as `actions/checkout@v4` or `actions/setup-node@v4`) in any new or updated workflow across Qedium repositories.
+- **Node 24-native + full SHA pinning**: All official and third-party actions must target Node 24 and be pinned to a full 40-character commit SHA with a trailing version comment, e.g. `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7`.
