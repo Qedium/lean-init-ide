@@ -171,8 +171,6 @@ if (!(await exists(headersPath))) {
     'Cross-Origin-Opener-Policy: same-origin',
     'Cross-Origin-Embedder-Policy: require-corp',
     "connect-src 'self' data:",
-    // 镜像回退在页面 / Service Worker 里跨源 fetch；漏放行会静默退回慢源。
-    'https://*.modelscope.cn',
     // SEO 与智能体文件类型必须显式声明，避免边缘按默认类型返回。
     'Content-Type: application/xml; charset=utf-8',
     'Content-Type: text/plain; charset=utf-8',

@@ -110,9 +110,8 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 
 - `Content-Security-Policy`：默认只允许同源；脚本额外放行 Cloudflare Web Analytics 的
   `static.cloudflareinsights.com`，并保留 `'wasm-unsafe-eval'`（WebAssembly 编译需要）。
-  `connect-src` 还要放行魔搭镜像（`modelscope.cn` 及其 `*.modelscope.cn` 重定向域名），
-  否则 Service Worker 的跨源分片请求会被 CSP 拦掉，表现为镜像回退失败、只剩同源 R2 慢速下载。
-  `raw.githubusercontent.com` 已从放行列表移除：浏览器侧不访问 GitHub（无 Release 回退源），GitHub Release 仅作可选归档与构建期参考。
+  `connect-src` 仅放行同源、`data:` 与 `https://cloudflareinsights.com`。
+  `modelscope.cn` 与 `raw.githubusercontent.com` 均已从浏览器端放行列表与请求队列移除：两者均不返回 CORS 响应头（浏览器跨源请求必然 `Failed to fetch`），仅保留给 Node 构建与探活脚本使用；浏览器侧统一收敛到同源 `/cdn/` 网关（并由主线程统一指数退避重试）与同源静态副本。
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Permissions-Policy`：关闭摄像头、麦克风、定位、支付与 USB。
 
@@ -161,7 +160,7 @@ pnpm run fetch:assets         # 下载并校验运行时资产到 public/wasm-le
 pnpm run verify:manifest      # 校验 config/lean4-runtime.json 与 wasm64 清单结构
 ```
 
-- 扩展包不进构建目录（`public/wasm-lean4/`），线上由编辑器按需从 `/cdn/` 或魔搭拉取；CI 课程分片 E2E 通过 `LEAN_FETCH_EXTENSIONS=1 pnpm run fetch:assets` 临时放进本地网关目录，只进 CI 工件，不参与 Pages 部署。
+- 扩展包不进构建目录（`public/wasm-lean4/`），线上由编辑器按需从同源 `/cdn/` 拉取；CI 课程分片 E2E 通过 `LEAN_FETCH_EXTENSIONS=1 pnpm run fetch:assets` 临时放进本地网关目录，只进 CI 工件，不参与 Pages 部署。
 - 魔搭镜像统一采用扁平目录 `<prefix>/<asset.name>`（见 [ADR-02](DECISIONS.md#adr-02)）。
 - `LEAN_ASSET_ORIGIN`（默认 `https://criticalthinking.de5.net`）给本仓构建/探针脚本提供站点域名；`LEAN_ASSET_BASE_URL` 可完全覆盖主源。
 - 桶级 R2 凭据最小权限原则：本仓线上 Pages 仅依赖 `LEAN_ASSETS` binding（只读），无需任何 R2 S3 写入密钥。
