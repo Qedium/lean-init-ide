@@ -107,6 +107,7 @@ describe('createSessionController', () => {
     const diagnosticsView = {
       renderDiagnostics: vi.fn(),
       handleFileProgress: vi.fn(),
+      markChecking: vi.fn(),
       onContentChanged: vi.fn(),
       showLoadFailure: vi.fn(),
       hideLoadFailure: vi.fn(),
@@ -244,7 +245,7 @@ describe('createSessionController', () => {
     h.controller.dispose();
   });
 
-  it('内容变化并同步到 Lean 后重新调度 Goal，避免停留在旧结论', async () => {
+  it('内容变化并同步到 Lean 后立即通知 diagnosticsView 进入检查态并重新调度 Goal', async () => {
     const h = makeHarness(true);
     expect(await h.controller.start()).toBe(true);
     vi.useFakeTimers();
@@ -252,6 +253,7 @@ describe('createSessionController', () => {
     h.setCodeValue('theorem demo : True := by\n  trivial');
     h.controller.onContentChange();
     await vi.advanceTimersByTimeAsync(350);
+    expect(h.diagnosticsView.markChecking).toHaveBeenCalledTimes(1);
     expect(h.onScheduleGoal).toHaveBeenCalledWith(0);
     vi.useRealTimers();
     h.controller.dispose();

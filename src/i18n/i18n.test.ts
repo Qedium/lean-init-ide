@@ -74,14 +74,12 @@ describe('translations', () => {
       expect(locale.playground.statusFailure('fail')).toContain('fail');
       expect(locale.playground.crashAutoDetail('oom')).toContain('oom');
       expect(locale.playground.crashLoopDetail('stack')).toContain('stack');
-      expect(locale.playground.sourceSwitching('CDN')).toContain('CDN');
       expect(locale.playground.assetFallbackLabel('cdn', '404')).toContain('cdn');
       expect(locale.playground.statusReady(1, 20)).toContain('20');
       expect(locale.playground.statusNoDiagnostics(10)).toContain('10');
       expect(locale.playground.logSwFailed('denied')).toContain('denied');
       expect(locale.playground.logRuntimeError('err')).toContain('err');
       expect(locale.playground.logRuntimeCrash('trap')).toContain('trap');
-      expect(locale.playground.logSourceSwitched('Mirror')).toContain('Mirror');
       expect(locale.playground.logInitialize('1.2')).toContain('1.2');
       expect(locale.playground.logStartFailed('fail')).toContain('fail');
       expect(locale.playground.logMemorySoftRecycle('500')).toContain('500');

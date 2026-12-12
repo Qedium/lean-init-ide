@@ -1,14 +1,19 @@
 /**
- * 运行时崩溃恢复、启动失败退避与下载源切换控制器：
- * 管理 60s 单次自动重启阈值、崩溃提示横幅，以及源切换重试逻辑。
+ * 运行时崩溃恢复与启动失败退避控制器：
+ * 管理 60s 单次自动重启阈值、崩溃提示横幅，以及发版旧分片失效检测与重试/刷新逻辑。
  */
-import { setSourcePreference, type AssetSourcePreference } from '../../runtime/asset-source';
 import type { CoreMessages } from '../../i18n/core';
 import { decideCrashRecovery, nextAutoRestartDelayMs } from '../../runtime/lean-recovery';
 import { reportError } from '../../site/telemetry';
 import type { LeanPanelVariant } from '../lean-markup';
 
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
+
+const STALE_CHUNK_ERROR_RE =
+  /failed to fetch dynamically imported module|importing a module script failed|loading (?:css )?chunk\b/i;
+
+/** 判断错误是否由站点刚发版导致旧 JS/CSS 分片失效引起。 */
+export const isStaleChunkError = (message: string): boolean => STALE_CHUNK_ERROR_RE.test(message);
 
 export type CrashRecoveryOptions = {
   readonly host: HTMLElement;
@@ -20,9 +25,11 @@ export type CrashRecoveryOptions = {
   readonly setProgress: (ratio: number | null) => void;
   readonly onCrashTeardown: (currentCode: string, canAutoRestart: boolean, message: string) => void;
   readonly onStartSession: () => Promise<boolean>;
-  readonly cancelAutoStart: () => void;
+  readonly cancelAutoStart?: () => void;
   readonly showLoadFailure: (message: string, compatibility?: boolean) => void;
   readonly hideLoadFailure: () => void;
+  /** 站点发版旧分片失效时点击「刷新页面」的回调（默认整页刷新，便于单测注入）。 */
+  readonly onReloadPage?: () => void;
   /** 内存硬限/预算拦截后「释放扩展库并重启」动作。 */
   readonly onReleaseLibrariesAndRestart?: () => Promise<void>;
 };
@@ -55,7 +62,6 @@ export const createCrashRecoveryController = (
     setProgress,
     onCrashTeardown,
     onStartSession,
-    cancelAutoStart,
     showLoadFailure,
     hideLoadFailure,
   } = options;
@@ -68,8 +74,8 @@ export const createCrashRecoveryController = (
     '[data-role="crash-release-libs"]',
   );
   const crashCopyEl = host.querySelector<HTMLButtonElement>('[data-role="crash-copy"]');
-  const sourceButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-source]')];
   const retryLoadEl = host.querySelector<HTMLButtonElement>('[data-role="retry-load"]');
+  const reloadPageEl = host.querySelector<HTMLButtonElement>('[data-role="reload-page"]');
 
   let recoveryPending = false;
   let recoveryAttempt = 0;
@@ -230,34 +236,14 @@ export const createCrashRecoveryController = (
       });
   });
 
-  const sourceLabel = (mode: AssetSourcePreference): string => {
-    if (mode === 'cdn') return t.sourceCdn;
-    if (mode === 'mirror') return t.sourceMirror;
-    if (mode === 'github') return t.sourceGithub;
-    return t.sourceAuto;
-  };
-
-  for (const button of sourceButtons) {
-    button.addEventListener('click', () => {
-      const raw = button.dataset.source ?? 'auto';
-      const mode: AssetSourcePreference = raw === 'auto' ? null : (raw as AssetSourcePreference);
-      const label = sourceLabel(mode);
-      cancelAutoStart();
-      cancelAutoRecover();
-      for (const item of sourceButtons) item.disabled = true;
-      hideLoadFailure();
-      setStatus(t.sourceSwitching(label), 'loading');
-      log(mode === null ? t.logSourceAuto : t.logSourceSwitched(label));
-      void setSourcePreference(mode).finally(() => {
-        for (const item of sourceButtons) item.disabled = false;
-        void onStartSession();
-      });
-    });
-  }
-
   retryLoadEl?.addEventListener('click', () => {
     hideLoadFailure();
     void onStartSession();
+  });
+
+  reloadPageEl?.addEventListener('click', () => {
+    if (options.onReloadPage) options.onReloadPage();
+    else window.location.reload();
   });
 
   return {
@@ -279,13 +265,25 @@ export const createCrashRecoveryController = (
       log(t.logRecovered);
     },
     onStartFailed: (message, error) => {
-      if (!recoveryPending || recoveryAttempt >= 1) {
-        setStatus(t.statusFailure(message), 'error');
+      const staleChunk = isStaleChunkError(message);
+      if (!recoveryPending || recoveryAttempt >= 1 || staleChunk) {
+        setStatus(staleChunk ? t.staleChunkTitle : t.statusFailure(message), 'error');
       }
       log(t.logStartFailed(message));
       console.error(error);
       reportError('start', error);
-      if (recoveryPending && recoveryAttempt >= 1 && crashEl && crashTitleEl && crashDetailEl) {
+      if (staleChunk) {
+        cancelAutoRecover();
+        recoveryPending = false;
+        if (crashEl) crashEl.hidden = true;
+        showLoadFailure(message);
+      } else if (
+        recoveryPending &&
+        recoveryAttempt >= 1 &&
+        crashEl &&
+        crashTitleEl &&
+        crashDetailEl
+      ) {
         crashTitleEl.textContent = t.crashRestartFailed;
         crashDetailEl.textContent = t.crashAutoDetail(message);
         crashEl.hidden = false;

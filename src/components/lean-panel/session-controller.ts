@@ -362,6 +362,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     }
     lastEditAt = performance.now();
     session.change(nextCode);
+    diagnosticsView.markChecking();
     memoryGuard.recordEdit();
     // 内容变化后立即重算 Goal：plainGoal 排在 didChange 之后执行，
     // 避免用户敲完最后一步后 Goal 面板仍停留在旧结论。

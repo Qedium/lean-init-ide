@@ -21,7 +21,10 @@ const buildHost = () => {
       <div data-role="load-failure-title"></div>
       <div data-role="load-failure-detail"></div>
       <div data-role="load-failure-error"></div>
-      <div data-role="load-failure-actions"></div>
+      <div data-role="load-failure-actions">
+        <button data-role="retry-load"></button>
+        <button data-role="reload-page" hidden></button>
+      </div>
     </div>
     <span data-role="passed" hidden></span>
   `;
@@ -171,12 +174,33 @@ describe('createDiagnosticsView', () => {
     expect(statuses.at(-1)).toEqual({ text: t.statusRunUnconfirmed, kind: 'loading' });
     expect(RUN_BARRIER_TIMEOUT_MS).toBeGreaterThanOrEqual(15_000);
 
-    // showLoadFailure 区分兼容模式、资产错误（带回退标签）与通用启动错误。
+    // showLoadFailure 区分兼容模式、发版旧分片失效、资产错误（带回退标签）与通用启动错误。
     view.showLoadFailure('no sab', true);
     expect(host.querySelector<HTMLElement>('[data-role="load-failure-title"]')!.textContent).toBe(
       t.compatibilityTitle,
     );
+    view.showLoadFailure(
+      'TypeError: Failed to fetch dynamically imported module: https://site/assets/lean.js',
+      false,
+    );
+    expect(host.querySelector<HTMLElement>('[data-role="load-failure-title"]')!.textContent).toBe(
+      t.staleChunkTitle,
+    );
+    expect(host.querySelector<HTMLElement>('[data-role="load-failure-detail"]')!.textContent).toBe(
+      t.staleChunkDetail,
+    );
+    expect(
+      host.querySelector<HTMLElement>('[data-role="load-failure-detail"]')!.textContent,
+    ).not.toContain('VPN');
+    expect(host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.hidden).toBe(false);
+    expect(host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.hidden).toBe(true);
+
     view.showLoadFailure('fetch HTTP 503', false);
+    expect(host.querySelector<HTMLElement>('[data-role="load-failure-title"]')!.textContent).toBe(
+      t.loadFailureTitle,
+    );
+    expect(host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.hidden).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.hidden).toBe(false);
     expect(
       host.querySelector<HTMLElement>('[data-role="load-failure-error"]')!.textContent,
     ).toContain('init-00.pack');
@@ -240,6 +264,61 @@ describe('createDiagnosticsView', () => {
     expect(fixBtn.textContent).toBe(t.mathlibQuickFix);
     fixBtn.click();
     expect(onQuickFixLibrary).toHaveBeenCalledWith('mathlib');
+    view.dispose();
+  });
+
+  it('markChecking 立即切到正在检查态并挂上超时兜底，收到诊断后恢复就绪', async () => {
+    vi.useFakeTimers();
+    const host = buildHost();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const processingChanges: boolean[] = [];
+
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => null,
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      onProcessingChange: (active) => processingChanges.push(active),
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+
+    // 先进入绿色就绪态。
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    expect(statuses.at(-1)?.kind).toBe('ready');
+
+    // 编辑发出后立即调用 markChecking：状态胶囊切为 loading「正在检查文件…」，消除假绿就绪。
+    view.markChecking();
+    expect(view.isFileProcessing()).toBe(true);
+    expect(processingChanges.at(-1)).toBe(true);
+    expect(statuses.at(-1)).toEqual({ text: t.statusChecking, kind: 'loading' });
+
+    // 若后端无 fileProgress 直接返回诊断，立即结束检查态回到 ready。
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    expect(view.isFileProcessing()).toBe(false);
+    expect(processingChanges.at(-1)).toBe(false);
+    expect(statuses.at(-1)?.kind).toBe('ready');
+
+    // 若后端彻底卡住（无 fileProgress 也无诊断），到达 PROCESSING_FALLBACK_MS 后触发兜底并转入未确认态。
+    view.markChecking();
+    expect(statuses.at(-1)).toEqual({ text: t.statusChecking, kind: 'loading' });
+    await vi.advanceTimersByTimeAsync(PROCESSING_FALLBACK_MS);
+    expect(view.isFileProcessing()).toBe(false);
+    await vi.advanceTimersByTimeAsync(150);
+    await Promise.resolve();
+    expect(statuses.at(-1)).toEqual({ text: t.statusRunUnconfirmed, kind: 'loading' });
     view.dispose();
   });
 });

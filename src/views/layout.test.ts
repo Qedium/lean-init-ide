@@ -127,7 +127,7 @@ describe('页面骨架渲染', () => {
     expect(html).toContain(`${t.theme.label} · ${t.theme.dark}`);
   });
 
-  it('窄屏与平板头部保留图标、短语言标记和无障碍名称，且不渲染无效 GitHub 下载源', () => {
+  it('窄屏与平板头部保留图标、短语言标记和无障碍名称，且设置面板不渲染已失效的下载源开关', () => {
     const html = renderLayout('zh', 'home', '');
 
     expect(html).toContain('data-theme-icon');
@@ -136,6 +136,10 @@ describe('页面骨架渲染', () => {
     expect(html).toContain('touch:min-h-11');
     expect(html).toContain('aria-label="设置"');
     expect(html).toContain('>EN<');
+    expect(html).toContain('id="auto-start"');
+    expect(html).toContain('id="clear-cache"');
+    expect(html).not.toContain('id="asset-source"');
+    expect(html).not.toContain('value="mirror"');
     expect(html).not.toContain('value="github"');
   });
 
@@ -278,73 +282,6 @@ describe('骨架交互绑定', () => {
 
     mount('zh');
     expect(document.documentElement.lang).toBe('zh-CN');
-  });
-});
-
-describe('下载源设置', () => {
-  const put = vi.fn<(key: string, response: Response) => Promise<void>>(() => Promise.resolve());
-  const remove = vi.fn<(key: string) => Promise<void>>(() => Promise.resolve());
-  const postMessage = vi.fn();
-
-  const stubCaches = (mode: string | null) => {
-    const cache = {
-      match: vi.fn(async () => (mode ? { text: async () => mode } : undefined)),
-      put,
-      delete: remove,
-    };
-    vi.stubGlobal('caches', { open: vi.fn(async () => cache) });
-  };
-
-  beforeEach(() => {
-    Object.defineProperty(navigator, 'serviceWorker', {
-      value: { controller: { postMessage } },
-      configurable: true,
-    });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    put.mockClear();
-    remove.mockClear();
-    postMessage.mockClear();
-  });
-
-  it('回显已保存的下载源，历史残留 github 值回落到 auto', async () => {
-    stubCaches('mirror');
-    mount('zh');
-    const select = document.body.querySelector<HTMLSelectElement>('#asset-source')!;
-
-    await vi.waitFor(() => expect(select.value).toBe('mirror'));
-
-    stubCaches('github');
-    mount('zh');
-    const selectFallback = document.body.querySelector<HTMLSelectElement>('#asset-source')!;
-    await vi.waitFor(() => expect(selectFallback.value).toBe('auto'));
-  });
-
-  it('选择具体源会写入并通知 Service Worker', async () => {
-    stubCaches(null);
-    mount('zh');
-    const select = document.body.querySelector<HTMLSelectElement>('#asset-source')!;
-
-    select.value = 'cdn';
-    select.dispatchEvent(new Event('change'));
-
-    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(1));
-    expect(put.mock.calls[0]?.[0]).toBe('/__lean/source-preference');
-    expect(postMessage).toHaveBeenCalledWith({ type: 'lean-source-mode', mode: 'cdn' });
-  });
-
-  it('选择自动会清除强制源', async () => {
-    stubCaches('mirror');
-    mount('zh');
-    const select = document.body.querySelector<HTMLSelectElement>('#asset-source')!;
-
-    select.value = 'auto';
-    select.dispatchEvent(new Event('change'));
-
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('/__lean/source-preference'));
-    expect(postMessage).toHaveBeenCalledWith({ type: 'lean-source-mode', mode: null });
   });
 
   it('为当前激活导航项标记 aria-current="page" 并提供跳到主内容链接', () => {

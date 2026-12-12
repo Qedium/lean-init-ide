@@ -95,7 +95,7 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('docs/MATHLIB-SUBSET.md');
   });
 
-  it('完整变体提供默认 wasm32、实验性 wasm64 手动切换、安全菜单浮层及有效失败恢复源', () => {
+  it('完整变体提供默认 wasm32、实验性 wasm64 手动切换、安全菜单浮层，且清理失效换源按钮并保留重试/刷新', () => {
     const t = messagesFor('zh').playground;
     const html = renderLeanMarkup('zh', 'full', t);
     expect(html).toContain('data-role="runtime-arch"');
@@ -105,10 +105,9 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('data-active="true"');
     expect((html.match(/data-role="menu-popover"/g) ?? []).length).toBe(3);
     expect(html).toContain('calc(100vw-24px)');
-    expect(html).toContain('data-source="cdn"');
-    expect(html).toContain('data-source="mirror"');
-    expect(html).toContain('data-source="auto"');
-    expect(html).not.toContain('data-source="github"');
+    expect(html).toContain('data-role="retry-load"');
+    expect(html).toContain('data-role="reload-page"');
+    expect(html).not.toContain('data-source=');
   });
 
   it('按诊断级别区分位置与徽章样式', () => {

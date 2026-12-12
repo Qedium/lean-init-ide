@@ -26,9 +26,6 @@ export const coreEn: CoreMessages = {
     autoStart: 'Download Lean automatically when the editor opens',
     autoStartHint:
       'When off you start Lean yourself. The first download is about 102 MB and stays cached in this browser.',
-    assetSource: 'Lean runtime download source',
-    assetSourceHint:
-      'Auto picks the nearest source from browser language and timezone: China mirror for Chinese or Mainland China, Site CDN otherwise. Takes effect the next time Lean starts.',
     clearCache: 'Clear runtime cache',
     clearCacheHint:
       'Deletes the downloaded Lean runtime (about 102 MB). The next start downloads it again.',
@@ -286,18 +283,17 @@ end
     loadFailureTitle: 'Runtime download failed',
     startFailureTitle: 'Lean failed to start',
     loadFailureDetail:
-      'The Lean runtime did not download completely. Retry, or switch to another source. If a VPN is on, turn it off and try again.',
+      'The Lean runtime did not download completely. Click Retry, or turn off any VPN/proxy and try again.',
+    staleChunkTitle: 'Site updated to a new version',
+    staleChunkDetail:
+      'The site was just updated and an older script chunk is no longer available. Please refresh the page and try again.',
+    reloadPage: 'Refresh page',
     compatibilityTitle: 'This browser cannot run the Lean runtime',
     compatibilityDetail:
       'The playground needs cross-origin isolation (COOP/COEP) and SharedArrayBuffer. Use desktop Chrome or Edge, or open the site in a full browser; in-app browsers and some Android WebViews are not supported.',
     compatibilityError:
       'Lean LSP requires cross-origin isolation and SharedArrayBuffer; this browser does not expose them.',
     retryLoad: 'Retry',
-    sourceCdn: 'Site CDN',
-    sourceMirror: 'China mirror',
-    sourceGithub: 'GitHub',
-    sourceAuto: 'Auto',
-    sourceSwitching: (label) => `Retrying with ${label}…`,
     assetFallbackLabel: (name, message) => `Last fallback: ${name}: ${message}`,
     statusLspReady: 'LSP ready',
     statusWaitingDiagnostics: 'Waiting for diagnostics…',
@@ -317,8 +313,6 @@ end
     logRuntimeCrash: (message) => `Lean process crashed: ${message}`,
     logAutoRestart: 'Restarting Lean automatically…',
     logRecovered: 'Lean restarted; editor contents preserved',
-    logSourceSwitched: (label) => `Switched asset source to ${label}; retrying…`,
-    logSourceAuto: 'Restored automatic asset source selection',
     logRunBarrierFallback: 'Could not confirm file processing finished; holding pass banner',
     logInitialize: (seconds) => `initialize finished in ${seconds}s`,
     logStartFailed: (message) => `Startup failed: ${message}`,
