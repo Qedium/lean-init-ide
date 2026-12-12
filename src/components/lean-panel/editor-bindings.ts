@@ -7,7 +7,12 @@ import * as monaco from 'monaco-editor/editor/editor.api';
 // 补全、悬停、查找等交互能力需要单独引入。
 import '../../lean/monaco-contrib';
 import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
-import { MAX_SHARE_CODE_BYTES, buildShareUrl } from '../../site/code-share';
+import {
+  MAX_SHARE_CODE_BYTES,
+  buildShareUrl,
+  clearSharedCodeHash,
+  isSharedCodeHash,
+} from '../../site/code-share';
 import { clearDraft, hashStarter, readDraft, saveDraft } from '../../site/draft';
 import { declarationNames } from '../../lean/exercise';
 import type { CoreMessages } from '../../i18n/core';
@@ -38,6 +43,7 @@ export type EditorBindingsOptions = {
   readonly t: CoreMessages['playground'];
   readonly log: (message: string) => void;
   readonly onContentChange: () => void;
+  readonly onReset?: () => void;
 };
 
 const severityOf = (s?: number): monaco.MarkerSeverity =>
@@ -60,6 +66,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     t,
     log,
     onContentChange,
+    onReset,
   } = options;
   const starterHash = hashStarter(starterCode);
   let draft = !ignoreDraft && draftKey ? readDraft(draftKey, starterHash) : null;
@@ -278,7 +285,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
   };
   resetEl?.addEventListener('click', () => {
     if (!resetArmed) {
-      if (model.getValue() === starterCode) return;
+      if (model.getValue() === starterCode && !isSharedCodeHash(location.hash)) return;
       resetArmed = true;
       resetEl.dataset.armed = 'true';
       resetEl.textContent = t.resetConfirmAction;
@@ -289,7 +296,9 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     disarmReset();
     if (draftKey) clearDraft(draftKey);
     if (passedEl) passedEl.hidden = true;
+    clearSharedCodeHash();
     replaceContentAtStart(starterCode);
+    onReset?.();
   });
   const onResetOutsideClick = (event: MouseEvent) => {
     if (!resetArmed) return;

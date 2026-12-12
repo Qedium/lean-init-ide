@@ -45,6 +45,7 @@ export type LeanPanelOptions = {
   onProgress?: (progress: LeanPanelProgress) => void;
   onGoal?: (goalText: string) => void;
   onDiagnostics?: (diagnostics: LspDiagnostic[]) => void;
+  onReset?: () => void;
   requiredExtensions?: RuntimeExtensionId[];
   hiddenPrefix?: string;
 };
@@ -80,6 +81,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onProgress,
     onGoal,
     onDiagnostics,
+    onReset,
     requiredExtensions = [],
     hiddenPrefix,
   } = options;
@@ -149,6 +151,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     t,
     log,
     onContentChange: () => onModelContentChange(),
+    onReset,
   });
   if (editorBindings.hadRestoredDraft) log(t.logDraftRestored);
 

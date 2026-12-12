@@ -3,7 +3,7 @@ import {
   resolveChallengeParam,
   type LocalizedText,
 } from '../challenges/challenges';
-import { decodeSharedCode } from '../site/code-share';
+import { clearSharedCodeHash, decodeSharedCode } from '../site/code-share';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { currentMemoryTier } from '../site/device';
 import { draftKeyFor, hashStarter, readDraft } from '../site/draft';
@@ -359,6 +359,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
   earlyStartEl?.removeEventListener('click', onEarlyStart);
   if (earlyStartEl) earlyStartEl.disabled = false;
 
+  let resetTemplatesState = () => {};
   // 低内存设备忽略自动启动偏好：下载 102MB 前必须有明确的人工确认（已点击启动除外）。
   const panel = createLeanPanel(host, {
     variant: 'full',
@@ -370,6 +371,10 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     autoStart: getAutoStart() && currentMemoryTier() !== 'low',
     startImmediately: startRequested,
     ...(requiredExtensions.length ? { requiredExtensions } : {}),
+    onReset: () => {
+      resetTemplatesState();
+      clearSharedCodeHash();
+    },
   });
 
   const existingTemplatesBar = host.querySelector<HTMLElement>(
@@ -390,6 +395,14 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     }
     const statusEl = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]');
     const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>('[data-template-id]'));
+    resetTemplatesState = () => {
+      for (const button of buttons) {
+        button.setAttribute('aria-pressed', 'false');
+      }
+      if (statusEl) {
+        statusEl.textContent = coreMessagesFor(locale).playground.templatesHint;
+      }
+    };
     for (const button of buttons) {
       button.addEventListener('click', () => {
         const tpl = PLAYGROUND_TEMPLATES.find((item) => item.id === button.dataset.templateId);

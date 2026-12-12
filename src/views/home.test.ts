@@ -173,6 +173,22 @@ describe('首页渲染', () => {
     expect(eng?.getAttribute('href')).toBe(`/en/learn/${engLessons[1]!.slug}`);
   });
 
+  it('三条学习路径卡片使用纵向弹性布局以对齐底部 CTA 按钮', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      document.body.innerHTML = renderHome(locale);
+      for (const track of ['intro', 'math', 'eng'] as const) {
+        const cta = document.body.querySelector<HTMLAnchorElement>(`[data-home-cta="${track}"]`)!;
+        const card = cta.closest('article')!;
+        const lead = card.querySelector('p')!;
+
+        expect(card.classList.contains('flex'), `${locale}:${track}`).toBe(true);
+        expect(card.classList.contains('flex-col'), `${locale}:${track}`).toBe(true);
+        expect(lead.classList.contains('flex-1'), `${locale}:${track}`).toBe(true);
+        expect(cta.classList.contains('self-start'), `${locale}:${track}`).toBe(true);
+      }
+    }
+  });
+
   it('hydrateHome 在空容器中安全无操作', () => {
     const empty = document.createElement('div');
     expect(() => hydrateHome(empty, 'en')).not.toThrow();

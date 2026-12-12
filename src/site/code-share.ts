@@ -114,3 +114,29 @@ export const buildShareUrl = async (code: string, currentHref: string): Promise<
   url.hash = await encodeSharedCode(code);
   return url.href;
 };
+
+/** 判断 URL hash 是否为分享代码参数（`#codez=...` 或 `#code=...`）。 */
+export const isSharedCodeHash = (hash: string): boolean => {
+  const normalized = hash.startsWith('#') ? hash.slice(1) : hash;
+  return normalized.startsWith('codez=') || normalized.startsWith('code=');
+};
+
+/** 若 URL 带有分享代码 hash（`#codez=...` 或 `#code=...`），返回去除 hash 后的 URL；否则返回 null。 */
+export const stripSharedCodeHash = (currentHref: string): string | null => {
+  const url = new URL(currentHref);
+  if (!isSharedCodeHash(url.hash)) return null;
+  url.hash = '';
+  return url.href;
+};
+
+/** 若当前地址栏包含分享代码 hash，则通过 history.replaceState 清除之，保留其它正常 hash。 */
+export const clearSharedCodeHash = (): boolean => {
+  const nextUrl = stripSharedCodeHash(location.href);
+  if (!nextUrl) return false;
+  try {
+    history.replaceState(null, '', nextUrl);
+    return true;
+  } catch {
+    return false;
+  }
+};

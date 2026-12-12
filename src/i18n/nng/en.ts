@@ -64,7 +64,7 @@ export const nngEn: NngMessages = {
   liveGoalTitle: 'Active Target (Live Goal)',
   subgoalCounter: (current, total) => `Subgoal ${current} of ${total}`,
   pendingSubgoalsTitle: (count) => `Pending subgoals (${count} remaining)`,
-  stepPlaceholder: 'Type one tactic (e.g. rw [add_zero]) or click a lemma…',
+  stepPlaceholder: 'Type a tactic, e.g. rw [add_zero]',
   stepSubmit: 'Apply Step',
   stepChecking: 'Checking with Lean…',
   undoButton: '↩ Undo',
