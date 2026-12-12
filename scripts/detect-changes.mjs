@@ -41,11 +41,8 @@ export const RUNTIME_EXACT = new Set([
   'index.html',
   'vite.config.ts',
   'wrangler.toml',
-  'src/sw/sw.ts',
-  'src/sw/sw-assemble.ts',
   'src/runtime/asset-sources.mjs',
   'src/runtime/asset-source.ts',
-  'src/sw/cdn-range.ts',
   'src/site/device.ts',
   'src/runtime/runtime-extensions.ts',
   'src/runtime/lean-session.ts',
@@ -70,7 +67,7 @@ export const RUNTIME_EXACT = new Set([
   'scripts/local-gateway.mjs',
   'scripts/fetch-assets.mjs',
 ]);
-const RUNTIME_PREFIXES = ['config/', 'functions/', 'public/'];
+const RUNTIME_PREFIXES = ['config/', 'functions/', 'public/', 'src/sw/'];
 
 /** 明确只做离线校验 / 独立运维探活的脚本，修改它们不会影响构建或线上产物。 */
 const NON_DEPLOY_SCRIPTS = new Set([

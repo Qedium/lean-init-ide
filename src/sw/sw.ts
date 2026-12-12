@@ -35,19 +35,16 @@ import {
   probeRangeSupport,
 } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
-import {
-  buildActiveRuntimeCacheNames,
-  selectStaleRuntimeCacheNames,
-} from '../runtime/runtime-cache-names';
+import { pruneStaleRuntimeCaches } from './sw-cache-prune';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
 const manifest = manifestJson as unknown as RuntimeManifest;
 const wasm64Manifest = wasm64ManifestJson as unknown as RuntimeManifest;
 
-const ACTIVE_RUNTIME_CACHES = buildActiveRuntimeCacheNames({
+const ACTIVE_RUNTIME_CACHE_KEYS = {
   wasm32: manifest.cacheKey,
   wasm64: wasm64Manifest.cacheKey,
-});
+} as const;
 
 type RangeAsset = {
   bytes: number;
@@ -154,17 +151,6 @@ const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-const pruneStaleRuntimeCaches = async (): Promise<void> => {
-  try {
-    const names = await caches.keys();
-    await Promise.all(
-      selectStaleRuntimeCacheNames(names, ACTIVE_RUNTIME_CACHES).map((name) => caches.delete(name)),
-    );
-  } catch {
-    // 缓存清理失败不阻塞 SW 激活。
-  }
-};
-
 sw.addEventListener('install', (event) => {
   // 首次安装要立刻接管，否则首个页面的大文件下载不经过 SW。
   // 已有旧版本时等待所有受控页面关闭再激活：新清单的资产字节可能已变化，
@@ -177,7 +163,7 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      await pruneStaleRuntimeCaches();
+      await pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS);
       await sw.clients.claim();
     })(),
   );
@@ -210,6 +196,15 @@ const readForcedMode = async (): Promise<SourceMode | null> => {
 
 sw.addEventListener('message', (event) => {
   const data = event.data as { type?: string; mode?: unknown };
+  if (data?.type === 'lean-prune-caches') {
+    const port = event.ports?.[0];
+    event.waitUntil(
+      pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS).then((deleted) => {
+        port?.postMessage({ type: 'lean-prune-caches-done', deleted });
+      }),
+    );
+    return;
+  }
   if (data?.type !== 'lean-source-mode') return;
   const next = typeof data.mode === 'string' ? data.mode : null;
   forcedModeVersion += 1;

@@ -98,13 +98,16 @@ describe('CI 变更分类', () => {
   });
 
   it('测试文件改动只跑静态检查与单测，不触发部署', () => {
-    const result = flags(['src/sw/cdn-range.test.ts']);
-    expect(result.static).toBe(true);
-    expect(result.test).toBe(true);
-    expect(result.build).toBe(false);
-    expect(result.ui).toBe(false);
-    expect(result.smoke).toBe(false);
-    expect(result.deployable).toBe(false);
+    for (const filePath of ['src/sw/cdn-range.test.ts', 'src/sw/sw-cache-prune.test.ts']) {
+      const result = flags([filePath]);
+      expect(result.static, filePath).toBe(true);
+      expect(result.test, filePath).toBe(true);
+      expect(result.runtime, filePath).toBe(false);
+      expect(result.build, filePath).toBe(false);
+      expect(result.ui, filePath).toBe(false);
+      expect(result.smoke, filePath).toBe(false);
+      expect(result.deployable, filePath).toBe(false);
+    }
   });
 
   it('纯 UI / 样式 / 文案改动走轻量多视口 UI E2E，不启动 102MB WASM 冒烟', () => {
@@ -151,6 +154,10 @@ describe('CI 变更分类', () => {
   it('运行时 / 资产 / LSP 改动才触发全量 E2E、UI E2E 与冒烟', () => {
     for (const filePath of [
       'src/sw/sw.ts',
+      'src/sw/sw-download.ts',
+      'src/sw/sw-cache-prune.ts',
+      'src/sw/sw-progress.ts',
+      'src/sw/sw-ranges.ts',
       'src/lean/lsp-completion.ts',
       'src/site/device.ts',
       'src/runtime/lean-recovery.ts',
