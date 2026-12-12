@@ -1,0 +1,59 @@
+name: CI · PR 治理门禁
+run-name: CI · PR 治理 · ${{ github.head_ref || github.ref_name }}
+
+# 轻量零依赖治理门禁：监听 PR 标题、正文、标签与提交变动，避免因改正文或打标签重跑完整应用 CI。
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+concurrency:
+  group: pr-governance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    name: PR 治理门禁
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - name: 门禁新鲜度硬校验
+        env:
+          TARGET_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags origin main:refs/remotes/origin/main
+          node scripts/pr-refresh-policy.mjs --check-freshness --head "$TARGET_HEAD" --base origin/main
+      - name: 防篡改门禁（Anti-Tamper）
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/check-anti-tamper.mjs --base "$BASE"
+      - name: PR 描述防摆设门禁（PR Body）
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: node scripts/check-pr-body.mjs
+      - name: Agent 凭据防泄露与外部边界门禁（Agent Guard）
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node scripts/check-agent-guard.mjs --check-pr --base "$BASE"
+      - name: PR 范围与爆炸半径门禁（PR Scope）
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node scripts/check-pr-scope.mjs --base "$BASE"
