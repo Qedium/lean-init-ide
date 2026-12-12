@@ -155,7 +155,9 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
         return;
       if (diagnosticSeq > 0) options.setStatus(t.statusReady(diagnosticSeq, latencyMs), 'ready');
       if (lastDiagnostics.length === 0) {
-        diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, t.statusNoDiagnostics(latencyMs)));
+        diagnosticsEl.replaceChildren(
+          makeEl('li', mutedItemClass, t.statusNoDiagnostics(latencyMs)),
+        );
       }
       options.onRunPassed();
       const titleEl = byRole<HTMLElement>('run-ok-title');
