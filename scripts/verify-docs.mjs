@@ -8,7 +8,7 @@
  * 5. 已废弃过期表述与旧组织名黑名单拦截；
  * 6. README / CONTRIBUTING / AGENTS / ISSUE_TEMPLATE 与 Discussions 入口强联动（双语对齐 + 拦截已关闭/已迁移工单回流）。
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -24,6 +24,21 @@ const DOC_HEADER_MIN_LINES = 25;
 const GENERATED_PREFIXES = ['dist/', 'coverage/', 'work/', 'public/sw.js', 'public/wasm-lean4/'];
 
 const REPO_PATH_PREFIX = /^(?:\.github|src|scripts|functions|config|public|docs|patches)\//;
+
+const REPO_GLOB_PREFIX = /^(?:\.github|src|scripts|functions|config|public|docs)\//;
+
+const SHELL_FENCE_LANGS = new Set([
+  '',
+  'sh',
+  'bash',
+  'shell',
+  'zsh',
+  'pwsh',
+  'powershell',
+  'console',
+]);
+
+const isAgentsDoc = (relFile) => relFile === 'AGENTS.md' || relFile.endsWith('/AGENTS.md');
 
 const STALE_PHRASES = [
   // 组织已从 lean-online 重命名为 Qedium，旧链接回流会命中此条。
@@ -195,7 +210,7 @@ export const collectLiveDocs = (rootDir) => {
     }
   }
 
-  for (const subRoot of ['src', 'scripts']) {
+  for (const subRoot of ['src', 'scripts', 'functions']) {
     collectSubAgents(resolve(rootDir, subRoot), files);
   }
 
@@ -243,6 +258,146 @@ const checkLinksAndPaths = (rootDir, relFile, content, errors) => {
       errors.push(`${relFile}: 引用了不存在的仓内路径 \`${match[1]}\``);
     } else if (candidate.endsWith('/') && !statSync(resolved).isDirectory()) {
       errors.push(`${relFile}: \`${match[1]}\` 标注为目录但实际不是目录`);
+    }
+  }
+};
+
+const isIgnoredGeneratedPath = (candidate) =>
+  GENERATED_PREFIXES.some(
+    (prefix) => candidate === prefix.replace(/\/$/, '') || candidate.startsWith(prefix),
+  );
+
+const isRepoGlobCandidate = (candidate) => {
+  if (!REPO_GLOB_PREFIX.test(candidate)) return false;
+  if (!candidate.includes('*')) return false;
+  if (/[\s<>{}$|]/.test(candidate) || candidate.includes('...') || candidate.includes('…')) {
+    return false;
+  }
+  return !isIgnoredGeneratedPath(candidate);
+};
+
+const globMatchesAnyFile = (rootDir, pattern) => {
+  const matches = globSync(pattern, { cwd: rootDir });
+  return matches.some((rel) => {
+    const full = resolve(rootDir, rel);
+    return existsSync(full) && statSync(full).isFile();
+  });
+};
+
+const stripShellQuotes = (token) => token.replace(/^['"]|['"]$/g, '');
+
+const tokenizeShellSegment = (segment) => {
+  const cleaned = segment.replace(/\s+#.*$/, '').trim();
+  if (!cleaned) return [];
+  return cleaned.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? [];
+};
+
+const checkAgentsCodeFenceCommands = (rootDir, relFile, content, errors) => {
+  for (const fence of content.matchAll(/```([^\n]*)\n([\s\S]*?)```/g)) {
+    const lang = fence[1].trim().split(/\s+/)[0].toLowerCase();
+    if (!SHELL_FENCE_LANGS.has(lang)) continue;
+
+    const normalized = fence[2].replace(/\\\r?\n/g, ' ');
+    for (const rawLine of normalized.split(/\r?\n/)) {
+      const trimmedLine = rawLine.trim();
+      if (!trimmedLine || trimmedLine.startsWith('#')) continue;
+
+      for (const segment of trimmedLine.split(/&&|\|\||[;|]/)) {
+        const tokens = tokenizeShellSegment(segment);
+        if (tokens.length === 0) continue;
+
+        const vitestIdx = tokens.findIndex(
+          (tok, idx) => tok === 'vitest' && tokens[idx + 1] === 'run',
+        );
+        if (vitestIdx >= 0) {
+          for (const rawToken of tokens.slice(vitestIdx + 2)) {
+            if (rawToken.startsWith('-')) continue;
+            const unquoted = stripShellQuotes(rawToken);
+            const candidate = unquoted.replace(/^\.\//, '');
+            if (isRepoGlobCandidate(candidate)) {
+              if (!globMatchesAnyFile(rootDir, candidate)) {
+                errors.push(
+                  `${relFile}: 代码块命令 \`vitest run\` 通配路径 \`${unquoted}\` 未匹配仓库中任何真实文件`,
+                );
+              }
+              continue;
+            }
+            if (isIgnoredRepoPath(candidate)) continue;
+            const trimmed = candidate.endsWith('/') ? candidate.slice(0, -1) : candidate;
+            const resolved = resolve(rootDir, trimmed);
+            if (!existsSync(resolved)) {
+              errors.push(
+                `${relFile}: 代码块命令 \`vitest run\` 引用了不存在的仓内路径 \`${unquoted}\``,
+              );
+            } else if (candidate.endsWith('/') && !statSync(resolved).isDirectory()) {
+              errors.push(
+                `${relFile}: 代码块命令 \`vitest run\` 将 \`${unquoted}\` 标注为目录但实际不是目录`,
+              );
+            }
+          }
+          continue;
+        }
+
+        let cmdIdx = 0;
+        while (cmdIdx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[cmdIdx])) {
+          cmdIdx += 1;
+        }
+        if (tokens[cmdIdx] === 'node') {
+          let skipNextValue = false;
+          for (const rawToken of tokens.slice(cmdIdx + 1)) {
+            if (skipNextValue) {
+              skipNextValue = false;
+              continue;
+            }
+            if (
+              rawToken === '-e' ||
+              rawToken === '--eval' ||
+              rawToken === '-p' ||
+              rawToken === '--print'
+            ) {
+              break;
+            }
+            if (rawToken.startsWith('-')) {
+              if (
+                rawToken === '-r' ||
+                rawToken === '--require' ||
+                rawToken === '--import' ||
+                rawToken === '--env-file' ||
+                rawToken === '-C' ||
+                rawToken === '--conditions' ||
+                rawToken === '--loader' ||
+                rawToken === '--input-type'
+              ) {
+                skipNextValue = true;
+              }
+              continue;
+            }
+            const unquoted = stripShellQuotes(rawToken);
+            const candidate = unquoted.replace(/^\.\//, '');
+            if (!isIgnoredRepoPath(candidate)) {
+              const trimmed = candidate.endsWith('/') ? candidate.slice(0, -1) : candidate;
+              const resolved = resolve(rootDir, trimmed);
+              if (!existsSync(resolved)) {
+                errors.push(
+                  `${relFile}: 代码块命令 \`node\` 引用了不存在的仓内脚本 \`${unquoted}\``,
+                );
+              }
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
+};
+
+const checkAgentsInlineGlobs = (rootDir, relFile, content, errors) => {
+  const proseOnly = stripCodeFences(content);
+  for (const match of proseOnly.matchAll(/`([^`\n]+)`/g)) {
+    const candidate = match[1].trim().replace(/^\.\//, '');
+    if (!isRepoGlobCandidate(candidate)) continue;
+    if (!globMatchesAnyFile(rootDir, candidate)) {
+      errors.push(`${relFile}: 通配路径 \`${match[1]}\` 未匹配仓库中任何真实文件`);
     }
   }
 };
@@ -786,6 +941,10 @@ export const verifyDocs = (rootDir) => {
     if (content === null) continue;
 
     checkLinksAndPaths(rootDir, relFile, content, errors);
+    if (isAgentsDoc(relFile)) {
+      checkAgentsCodeFenceCommands(rootDir, relFile, content, errors);
+      checkAgentsInlineGlobs(rootDir, relFile, content, errors);
+    }
     checkCommands(relFile, content, knownScripts, errors);
 
     if (relFile.startsWith('docs/') && relFile.endsWith('.md')) {
