@@ -57,3 +57,5 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
         run: node scripts/check-pr-scope.mjs --base "$BASE"
+      - name: GitHub Actions 运行时与全 SHA 锁定门禁（Actions Runtime）
+        run: node scripts/check-actions-runtime.mjs
