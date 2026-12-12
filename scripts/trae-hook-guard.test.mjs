@@ -26,6 +26,12 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     expect(evaluatePreToolUse({ tool_input: { command: 'git push origin main' } }).decision).toBe(
       'block',
     );
+    expect(
+      evaluatePreToolUse({ tool_input: { command: 'git push origin HEAD:main' } }).decision,
+    ).toBe('block');
+    expect(
+      evaluatePreToolUse({ tool_input: { command: 'git reset --hard HEAD~1' } }).decision,
+    ).toBe('block');
     expect(evaluatePreToolUse({ tool_input: { file_path: '.trae/hooks.json' } }).decision).toBe(
       'block',
     );
@@ -128,6 +134,14 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
         gateResult: { ok: true },
       }).decision,
     ).toBe('allow');
+    const dirtyOffPeak = evaluateStopHook('- [x] Phase 1\n', {
+      trackerKind: 'issue',
+      gateResult: { ok: true },
+      gitState: { dirty: true, unpushed: false },
+    });
+    expect(dirtyOffPeak.decision).toBe('block');
+    expect(dirtyOffPeak.reason).toContain('git push');
+
     expect(evaluateStopHook('').decision).toBe('allow');
   });
 });
