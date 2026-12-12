@@ -185,9 +185,11 @@ macro "tauto" : tactic =>
   \`(tactic| first | contradiction | assumption | exact True.intro | (intro _; contradiction))
 
 macro "contrapose" h:ident : tactic =>
-  \`(tactic| (revert $h; apply Classical.byContradiction; intro _hcontra; have $h : _ := fun _ha => _hcontra (_ha); revert $h))
+  \`(tactic| (revert $h; apply Classical.byContradiction; intro _hcontra; have $h : _ := fun _ha => _hcontra (_ha); revert $h))`;
 
-axiom xyzzyAxiom (P : Prop) : P
+/** 仅在费马大定理彩蛋关（power-10）注入的 `xyzzy` 魔法策略，避免污染其它关卡前导。 */
+const XYZZY_EASTER_EGG_LEVEL_SLUG = 'power-10';
+const XYZZY_EASTER_EGG_PRELUDE = `axiom xyzzyAxiom (P : Prop) : P
 
 macro "xyzzy" : tactic => \`(tactic| exact xyzzyAxiom _)`;
 
@@ -235,8 +237,14 @@ export const buildLevelPreludeFrom = (levels: readonly NngLevel[], levelSlug: st
       theoremLines.push(line);
     }
   }
-  if (theoremLines.length === 0) return NNG_BASE_PRELUDE;
-  return `${NNG_BASE_PRELUDE}\n\n${theoremLines.join('\n')}`;
+  const sections: string[] = [NNG_BASE_PRELUDE];
+  if (levelSlug === XYZZY_EASTER_EGG_LEVEL_SLUG) {
+    sections.push(XYZZY_EASTER_EGG_PRELUDE);
+  }
+  if (theoremLines.length > 0) {
+    sections.push(theoremLines.join('\n'));
+  }
+  return sections.join('\n\n');
 };
 
 /** 按上游 NNG4 世界顺序累计继承此前已解锁的基础公理与已证定理，并按当前关隐藏前导可见性过滤。 */

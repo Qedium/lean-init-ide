@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NNG_LEVELS } from './nng-levels';
 import {
   NNG_PROGRESS_KEY,
@@ -80,5 +80,53 @@ describe('NNG 进度与首次运行时确认存储', () => {
     setNngRuntimeAck('accepted');
     expect(localStorage.getItem(NNG_RUNTIME_ACK_KEY)).toBe('accepted');
     expect(readNngRuntimeAck()).toBe('accepted');
+  });
+
+  it('损坏 JSON 或 version > 1 存档禁止静默覆写，逐条清洗保留合法记录，拒绝非法 codeChars 与原型污染键', () => {
+    const store = new NngProgressStore();
+
+    // 1. 损坏 JSON：写入时保留原损坏串不被静默清空
+    localStorage.setItem(NNG_PROGRESS_KEY, '{corrupt');
+    store.recordClear('tutorial-1', { codeChars: 5, elapsedMs: 100 });
+    expect(localStorage.getItem(NNG_PROGRESS_KEY)).toBe('{corrupt');
+
+    // 2. 未来版本（version > 1）：读取回退空数据，写入时不覆盖未来版本存档
+    const futurePayload = JSON.stringify({
+      version: 2,
+      levels: { 'tutorial-1': { cleared: true } },
+    });
+    localStorage.setItem(NNG_PROGRESS_KEY, futurePayload);
+    expect(store.read().levels).toEqual({});
+    store.recordClear('tutorial-2', { codeChars: 8, elapsedMs: 200 });
+    expect(localStorage.getItem(NNG_PROGRESS_KEY)).toBe(futurePayload);
+
+    // 3. 逐条清洗：单条坏记录与原型污染键不影响其它合法关卡
+    const mixed = JSON.stringify({
+      version: 1,
+      levels: {
+        'tutorial-1': { cleared: true, bestChars: 10, bestMs: 500, clearedAt: 1000 },
+        broken: { cleared: 'yes' },
+        constructor: { cleared: true, bestChars: 1, bestMs: 1, clearedAt: 1 },
+        prototype: { cleared: true, bestChars: 1, bestMs: 1, clearedAt: 1 },
+      },
+    });
+    localStorage.setItem(NNG_PROGRESS_KEY, mixed);
+    const data = store.read();
+    expect(data.levels['tutorial-1']?.cleared).toBe(true);
+    expect(Object.keys(data.levels)).toEqual(['tutorial-1']);
+
+    // 4. 非法 codeChars（NaN / -1 / Infinity）不污染 bestChars；危险键直接忽略
+    store.recordClear('tutorial-1', { codeChars: Number.NaN });
+    store.recordClear('tutorial-1', { codeChars: -5 });
+    store.recordClear('tutorial-1', { codeChars: Number.POSITIVE_INFINITY });
+    expect(store.get('tutorial-1').bestChars).toBe(10);
+    store.recordClear('__proto__', { codeChars: 1 });
+    expect(Object.prototype.hasOwnProperty.call(store.read().levels, '__proto__')).toBe(false);
+
+    // 5. recordClear 只读一次 storage（修复冗余双 read）
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem');
+    store.recordClear('tutorial-1', { codeChars: 7 });
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    getSpy.mockRestore();
   });
 });

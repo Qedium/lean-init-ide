@@ -29,6 +29,9 @@ export type ChallengeProgressBackend = {
 
 const BADGES: readonly ProofBadge[] = ['automation', 'handcrafted', 'term-mode'];
 const TIERS: readonly ChallengeTier[] = ['bronze', 'silver', 'legend'];
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const isSafeKey = (key: string): boolean => key.length > 0 && !FORBIDDEN_KEYS.has(key);
 
 const isBadge = (value: unknown): value is ProofBadge =>
   typeof value === 'string' && (BADGES as readonly string[]).includes(value);
@@ -63,16 +66,31 @@ const sanitizeRecord = (value: unknown): ChallengeRecord => {
 
 const emptyData = (): ChallengeProgressData => ({ version: 1, challenges: {} });
 
-/** 解析并净化备份 JSON；结构不对时返回 null，避免坏数据覆盖本地战绩。 */
+/** 判断原始存储是否为损坏 JSON 或更高版本（version > 1），若是则禁止静默覆写。 */
+const isProtectedPayload = (raw: string | null): boolean => {
+  if (!raw) return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
+    const version = (parsed as { version?: unknown }).version;
+    return typeof version === 'number' && version > 1;
+  } catch {
+    return true;
+  }
+};
+
+/** 解析并净化备份 JSON；结构不对或版本高于 v1 时返回 null，避免坏数据覆盖本地战绩。 */
 export const parseChallengeProgress = (raw: string): ChallengeProgressData | null => {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const version = (parsed as { version?: unknown }).version;
+    if (version !== undefined && version !== 1) return null;
     const source = (parsed as { challenges?: unknown }).challenges;
     if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
     const challenges: Record<string, ChallengeRecord> = {};
     for (const [slug, record] of Object.entries(source as Record<string, unknown>)) {
-      if (slug.length > 0) challenges[slug] = sanitizeRecord(record);
+      if (isSafeKey(slug)) challenges[slug] = sanitizeRecord(record);
     }
     return { version: 1, challenges };
   } catch {
@@ -108,10 +126,13 @@ export class ChallengeProgressStore {
     this.backend = backend;
   }
 
-  private readData(): ChallengeProgressData {
-    const raw = this.backend.read();
+  private parseRaw(raw: string | null): ChallengeProgressData {
     if (!raw) return emptyData();
     return parseChallengeProgress(raw) ?? emptyData();
+  }
+
+  private readData(): ChallengeProgressData {
+    return this.parseRaw(this.backend.read());
   }
 
   private writeData(data: ChallengeProgressData): void {
@@ -124,7 +145,11 @@ export class ChallengeProgressStore {
   }
 
   get(slug: string): ChallengeRecord {
-    return this.readData().challenges[slug] ?? emptyChallengeRecord();
+    if (!isSafeKey(slug)) return emptyChallengeRecord();
+    const challenges = this.readData().challenges;
+    return Object.prototype.hasOwnProperty.call(challenges, slug)
+      ? challenges[slug]!
+      : emptyChallengeRecord();
   }
 
   isSolved(slug: string): boolean {
@@ -143,24 +168,38 @@ export class ChallengeProgressStore {
     return this.get(slug).bestChars;
   }
 
-  /** 通关一次：勋章与悬赏层数取并集，最短字符数取历史最小值。 */
+  /** 通关一次：勋章与悬赏层数取并集，最短字符数取历史最小值；损坏或未来版本存档不静默覆写。 */
   recordRun(
     slug: string,
     result: { badges: readonly ProofBadge[]; tiers?: readonly ChallengeTier[]; codeChars: number },
   ): ChallengeRecord {
-    const data = this.readData();
-    const previous = data.challenges[slug] ?? emptyChallengeRecord();
+    const raw = this.backend.read();
+    const data = this.parseRaw(raw);
+    if (!isSafeKey(slug)) return emptyChallengeRecord();
+    const previous = Object.prototype.hasOwnProperty.call(data.challenges, slug)
+      ? data.challenges[slug]!
+      : emptyChallengeRecord();
+    const validChars =
+      typeof result.codeChars === 'number' &&
+      Number.isFinite(result.codeChars) &&
+      result.codeChars >= 0
+        ? Math.floor(result.codeChars)
+        : null;
     const next: ChallengeRecord = {
       solved: true,
       badges: union(previous.badges, result.badges),
       tiers: union(previous.tiers, result.tiers ?? []),
       bestChars:
-        previous.bestChars === null
-          ? result.codeChars
-          : Math.min(previous.bestChars, result.codeChars),
+        validChars === null
+          ? previous.bestChars
+          : previous.bestChars === null
+            ? validChars
+            : Math.min(previous.bestChars, validChars),
     };
     data.challenges[slug] = next;
-    this.writeData(data);
+    if (!isProtectedPayload(raw)) {
+      this.writeData(data);
+    }
     return next;
   }
 
@@ -177,6 +216,8 @@ export class ChallengeProgressStore {
     };
     let solved = 0;
     for (const slug of slugs) {
+      if (!isSafeKey(slug) || !Object.prototype.hasOwnProperty.call(data.challenges, slug))
+        continue;
       const record = data.challenges[slug];
       if (!record) continue;
       if (record.solved) solved += 1;

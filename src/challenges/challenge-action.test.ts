@@ -70,4 +70,26 @@ theorem second : True := by
   it('既没有 sorry 也没有定理时回退到片段本身', () => {
     expect(applyChallengeTactic('-- 空文件', tactic(), 'zh')).toBe('by decide');
   });
+
+  it('跳过字符串与 `-- /-` 混淆注释中的 sorry，且默认参数 `(x : Nat := 0)` 不误截断证明替换', () => {
+    const withStr = `def note := "sorry"
+-- /-
+theorem demo (x : Nat := 0) : x = x := by
+  sorry
+`;
+    const next = applyChallengeTactic(withStr, tactic({ insert: { zh: 'rfl', en: 'rfl' } }), 'zh');
+    expect(next).toContain('def note := "sorry"');
+    expect(next).toContain('  rfl');
+    expect(next).not.toMatch(/^\s*sorry\s*$/m);
+
+    const noSorry = `theorem demo (x : Nat := 0) : x = x := by
+  rfl
+`;
+    const replaced = applyChallengeTactic(
+      noSorry,
+      tactic({ insert: { zh: 'exact Eq.refl x', en: 'exact Eq.refl x' } }),
+      'zh',
+    );
+    expect(replaced).toContain('theorem demo (x : Nat := 0) : x = x := by\n  exact Eq.refl x');
+  });
 });

@@ -4,6 +4,7 @@
  * 当前关卡的“战术白名单”与上游 NNG4 明确禁止的跳步自动化。
  */
 import { isExerciseSolved, type DiagnosticLike } from '../lean/exercise';
+import { findTopLevelAssign, maskLeanComments, maskLeanNonCode } from '../lean/lean-lexer';
 import type { NngLevel, NngTacticId } from './nng-levels';
 
 /** 校验器只依赖 starter 与战术白名单，便于 NNG 与扩展游戏共用同一套规则。 */
@@ -17,12 +18,9 @@ export type NngValidationResult =
       readonly token?: string;
     };
 
-const stripLeanComments = (code: string): string =>
-  code.replace(/\/-[\s\S]*?-\//g, ' ').replace(/--[^\n]*/g, ' ');
-
-/** NNG4 已经用 `simp` / `decide` / `tauto` 教学；这里只拦截上游不提供的重型自动化。 */
+/** NNG4 已经用 `simp` / `decide` / `tauto` 教学；这里只拦截上游不提供的重型自动化与作弊公理。 */
 const FORBIDDEN_AUTOMATION_PATTERN =
-  /\b(?:simp_all|omega|linarith|nlinarith|norm_num|aesop|grind|native_decide|ring|exact\?|apply\?|rw\?)\b/;
+  /(?<![A-Za-z0-9_'])(?:simp_all|omega|linarith|nlinarith|norm_num|aesop|grind|native_decide|ring|exact\?|apply\?|rw\?|xyzzyAxiom)(?![A-Za-z0-9_'])/;
 
 const KNOWN_TACTICS: readonly NngTacticId[] = [
   'rfl',
@@ -59,20 +57,35 @@ const KNOWN_TACTICS: readonly NngTacticId[] = [
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const tacticPattern = (tactic: NngTacticId): RegExp =>
-  new RegExp(`(?<![A-Za-z0-9_'])${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`);
+/**
+ * 仅在战术头部位置检测锁定战术，避免把局部变量名（如 `intro left`、`exact right`、`rw [use]`）误报为战术调用。
+ */
+const tacticHeadPattern = (tactic: NngTacticId): RegExp =>
+  new RegExp(
+    `(?:^|[;\\n·{]|=>|<;>|(?<![A-Za-z0-9_'])(?:by|repeat|try|all_goals|any_goals|focus)(?![A-Za-z0-9_']))[ \\t]*${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`,
+  );
 
-const extractProofBody = (userCode: string, localeStarter: string): string => {
-  const cleanUser = stripLeanComments(userCode);
-  const cleanStarter = stripLeanComments(localeStarter);
-  const markerIndex = cleanStarter.indexOf(':=');
-  if (markerIndex < 0) return cleanUser;
-  const header = cleanStarter.slice(0, markerIndex).replace(/\s+/g, ' ').trim();
-  const bodyMatch = /:=\s*(?:by\b)?([\s\S]*)$/.exec(cleanUser);
-  if (!bodyMatch) return cleanUser;
-  // header 完整性已由 isExerciseSolved 保证，这里只取 `:= by` 之后的证明体做策略校验。
-  void header;
-  return bodyMatch[1] ?? '';
+const extractProofBody = (
+  userCode: string,
+  localeStarter: string,
+): { readonly scanBody: string; readonly countBody: string } => {
+  const nonCodeUser = maskLeanNonCode(userCode);
+  const commentsUser = maskLeanComments(userCode);
+  const nonCodeStarter = maskLeanNonCode(localeStarter);
+  if (findTopLevelAssign(nonCodeStarter) < 0) {
+    return { scanBody: nonCodeUser, countBody: commentsUser };
+  }
+  const assignIdx = findTopLevelAssign(nonCodeUser);
+  if (assignIdx < 0) {
+    return { scanBody: nonCodeUser, countBody: commentsUser };
+  }
+  const afterAssign = nonCodeUser.slice(assignIdx + 2);
+  const byMatch = /^\s*(?:by\b)?/.exec(afterAssign);
+  const offset = assignIdx + 2 + (byMatch?.[0].length ?? 0);
+  return {
+    scanBody: nonCodeUser.slice(offset),
+    countBody: commentsUser.slice(offset),
+  };
 };
 
 const countCompactChars = (proofBody: string): number => proofBody.replace(/\s+/g, '').length;
@@ -89,8 +102,8 @@ export const validateNngProof = (
     return { ok: false, reason: 'not-solved' };
   }
 
-  const proofBody = extractProofBody(userCode, starter);
-  const forbiddenMatch = FORBIDDEN_AUTOMATION_PATTERN.exec(proofBody);
+  const { scanBody, countBody } = extractProofBody(userCode, starter);
+  const forbiddenMatch = FORBIDDEN_AUTOMATION_PATTERN.exec(scanBody);
   if (forbiddenMatch) {
     return { ok: false, reason: 'forbidden-tactic', token: forbiddenMatch[0] };
   }
@@ -98,10 +111,10 @@ export const validateNngProof = (
   const allowed = new Set(level.allowedTactics);
   for (const tactic of KNOWN_TACTICS) {
     if (allowed.has(tactic)) continue;
-    if (tacticPattern(tactic).test(proofBody)) {
+    if (tacticHeadPattern(tactic).test(scanBody)) {
       return { ok: false, reason: 'locked-tactic', token: tactic };
     }
   }
 
-  return { ok: true, codeChars: countCompactChars(proofBody) };
+  return { ok: true, codeChars: countCompactChars(countBody) };
 };

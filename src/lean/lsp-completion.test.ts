@@ -59,21 +59,16 @@ describe('toMonacoCompletions', () => {
     expect(suggestions[0]?.range).toEqual(new monaco.Range(3, 4, 3, 6));
   });
 
-  it('兼容 InsertReplaceEdit 的 insert 分支与 snippet 格式', () => {
+  it('兼容 LSP 3.16+ InsertReplaceEdit（newText + insert/replace Range）与 snippet 格式', () => {
     const { suggestions } = toMonacoCompletions(
       [
         {
           label: 'induction',
           insertTextFormat: 2,
           textEdit: {
-            insert: {
-              range: { start: { line: 0, character: 0 }, end: { line: 0, character: 2 } },
-              newText: 'induction ${1:n}',
-            },
-            replace: {
-              range: { start: { line: 0, character: 0 }, end: { line: 0, character: 9 } },
-              newText: 'induction ${1:n}',
-            },
+            newText: 'induction ${1:n}',
+            insert: { start: { line: 0, character: 0 }, end: { line: 0, character: 2 } },
+            replace: { start: { line: 0, character: 0 }, end: { line: 0, character: 9 } },
           },
         },
       ],
@@ -84,7 +79,10 @@ describe('toMonacoCompletions', () => {
     expect(suggestions[0]?.insertTextRules).toBe(
       monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
     );
-    expect(suggestions[0]?.range).toEqual(new monaco.Range(1, 1, 1, 3));
+    expect(suggestions[0]?.range).toEqual({
+      insert: new monaco.Range(1, 1, 1, 3),
+      replace: new monaco.Range(1, 1, 1, 10),
+    });
   });
 
   it('空结果返回空列表', () => {

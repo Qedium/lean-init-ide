@@ -89,4 +89,36 @@ describe('Lean 语言注册', () => {
       expect.arrayContaining(['root', 'comment', 'rawstring']),
     );
   });
+
+  it('Monarch 规则包含 `[` 括号且括号与 Unicode 运算符优先于 identifier 匹配', () => {
+    const { monaco, setMonarchTokensProvider } = createMonaco();
+    registerLean(monaco);
+
+    const provider = setMonarchTokensProvider.mock.calls[0]?.[1] as {
+      tokenizer: { root: Array<[RegExp, unknown]> };
+    };
+    const root = provider.tokenizer.root;
+    const bracketsIdx = root.findIndex(([, token]) => token === '@brackets');
+    const unicodeOpIdx = root.findIndex(
+      ([re, token]) => token === 'operator' && re.test('→') && re.test('∀'),
+    );
+    const identIdx = root.findIndex(([, token]) => typeof token === 'object' && token !== null);
+
+    expect(bracketsIdx).toBeGreaterThanOrEqual(0);
+    expect(unicodeOpIdx).toBeGreaterThanOrEqual(0);
+    expect(identIdx).toBeGreaterThan(bracketsIdx);
+    expect(identIdx).toBeGreaterThan(unicodeOpIdx);
+
+    const bracketsRe = root[bracketsIdx]![0];
+    expect(bracketsRe.test('[')).toBe(true);
+    expect(bracketsRe.test(']')).toBe(true);
+    expect(bracketsRe.test('⟨')).toBe(true);
+    expect(bracketsRe.test('⟩')).toBe(true);
+
+    const identRe = root[identIdx]![0];
+    expect(identRe.test('⟨')).toBe(false);
+    expect(identRe.test('→')).toBe(false);
+    expect(identRe.test('α')).toBe(true);
+    expect(identRe.test('ℕ')).toBe(true);
+  });
 });

@@ -5,6 +5,7 @@
  * - 纯函数设计，零 DOM/编辑器耦合，便于单测覆盖。
  */
 import type { DiagnosticLike } from '../lean/exercise';
+import { maskLeanNonCode } from '../lean/lean-lexer';
 import type { Locale } from '../i18n/core';
 import type { NngLevel, NngTacticId } from './nng-levels';
 import { validateNngProof, type ProofLevel } from './nng-validator';
@@ -392,7 +393,7 @@ export const evaluateTypewriterStep = (
   }
 
   // 若玩家插入了 `induction ... | succ d hd => sorry` 框架，只要零 syntax/type 错误就允许落盘进入分支填充。
-  if (/\bsorry\b/.test(candidate)) {
+  if (/\bsorry\b/.test(maskLeanNonCode(candidate))) {
     if (errors.length === 0) {
       return { kind: 'progressed', goalText: null };
     }
@@ -427,9 +428,13 @@ export const safeApplyEditorSnippet = (
     .join('\n');
   if (!indentedSnippet) return { code: currentCode, changed: false };
 
-  if (/\bsorry\b/.test(currentCode)) {
+  const sorryMatch = /\bsorry\b/.exec(maskLeanNonCode(currentCode));
+  if (sorryMatch) {
     return {
-      code: currentCode.replace(/\bsorry\b/, indentedSnippet),
+      code:
+        currentCode.slice(0, sorryMatch.index) +
+        indentedSnippet +
+        currentCode.slice(sorryMatch.index + sorryMatch[0].length),
       changed: true,
     };
   }

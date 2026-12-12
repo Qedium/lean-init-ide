@@ -29,6 +29,8 @@ axiom Real : Type
 
 namespace Real
 
+noncomputable section
+
 /-! ## 基础运算载体 -/
 
 /-- 加法。 -/
@@ -55,8 +57,11 @@ axiom lt : Real → Real → Prop
 axiom le : Real → Real → Prop
 /-- 上确界：对任意实值谓词取最小上界；完备性由 `sSup_upper` 与 `sSup_least` 约束。 -/
 axiom sSup : (Real → Prop) → Real
-/-- 自然数到实数的嵌入，用于阿基米德性质。 -/
-axiom natCast : Nat → Real
+
+/-- 自然数到实数的递归嵌入，用于阿基米德性质并支持归约。 -/
+def natCast : Nat → Real
+  | 0 => zero
+  | n + 1 => add (natCast n) one
 
 instance : Add Real := ⟨add⟩
 instance : Neg Real := ⟨neg⟩
@@ -71,6 +76,9 @@ instance : LE Real := ⟨le⟩
 instance : NatCast Real := ⟨natCast⟩
 instance : OfNat Real 0 := ⟨zero⟩
 instance : OfNat Real 1 := ⟨one⟩
+
+@[simp] theorem natCast_zero : natCast 0 = 0 := rfl
+@[simp] theorem natCast_succ (n : Nat) : natCast (n + 1) = natCast n + 1 := rfl
 
 /-! ## 域公理 -/
 
@@ -87,8 +95,8 @@ axiom mul_assoc (x y z : Real) : x * y * z = x * (y * z)
 @[simp] axiom one_mul (x : Real) : 1 * x = x
 @[simp] axiom mul_zero (x : Real) : x * 0 = 0
 @[simp] axiom zero_mul (x : Real) : 0 * x = 0
-@[simp] axiom mul_add (x y z : Real) : x * (y + z) = x * y + x * z
-@[simp] axiom add_mul (x y z : Real) : (x + y) * z = x * z + y * z
+axiom mul_add (x y z : Real) : x * (y + z) = x * y + x * z
+axiom add_mul (x y z : Real) : (x + y) * z = x * z + y * z
 @[simp] axiom mul_neg (x y : Real) : x * -y = -(x * y)
 @[simp] axiom neg_mul (x y : Real) : -x * y = -(x * y)
 
@@ -143,10 +151,12 @@ axiom abs_le {x a : Real} : abs x ≤ a ↔ -a ≤ x ∧ x ≤ a
 
 /-! ## 完备性与阿基米德性质 -/
 
-/-- 上确界是上界。 -/
-axiom sSup_upper {p : Real → Prop} {x : Real} (hx : p x) : x ≤ sSup p
-/-- 上确界是最小的上界。 -/
-axiom sSup_least {p : Real → Prop} {b : Real} (hb : ∀ x, p x → x ≤ b) : sSup p ≤ b
+/-- 上确界是上界（需有上界前提，避免无界谓词导致公理矛盾）。 -/
+axiom sSup_upper {p : Real → Prop} {x : Real} (hx : p x) (hbdd : ∃ b, ∀ y, p y → y ≤ b) :
+    x ≤ sSup p
+/-- 上确界是最小的上界（需非空前提，避免空集导致公理矛盾）。 -/
+axiom sSup_least {p : Real → Prop} {b : Real} (hne : ∃ x, p x) (hb : ∀ x, p x → x ≤ b) :
+    sSup p ≤ b
 
 /-- 阿基米德性质：任意实数都被某个自然数严格超过。 -/
 axiom archimedean (x : Real) : ∃ n : Nat, x < natCast n
@@ -184,6 +194,8 @@ axiom tendsTo_add {f g : Real → Real} {a L M : Real}
 axiom tendsTo_const_mul {f : Real → Real} {a L c : Real}
     (hf : TendsTo f a L) :
     TendsTo (fun x => c * f x) a (c * L)
+
+end
 
 end Real
 

@@ -63,6 +63,12 @@ describe('证明爬塔天梯核心逻辑', () => {
     const f3Alt = playSequence('f3', ['rw_rev_h2', 'rw_rev_h1']);
     expect(f3Alt.cleared).toBe(true);
 
+    // 3F 合法两步解：rw [← h2] 把 a = c 变为 a = b，再用 rw [h1] 变为 a = a 直接通关不软锁
+    const f3RwH1 = playSequence('f3', ['rw_rev_h2', 'rw_h1']);
+    expect(f3RwH1.cleared).toBe(true);
+    expect(f3RwH1.goals).toHaveLength(0);
+    expect(f3RwH1.mistakes).toBe(0);
+
     const f6Alt = playSequence('f6', ['unfold_withdraw', 'exact_sub_add_cancel']);
     expect(f6Alt.cleared).toBe(true);
     expect(
@@ -141,5 +147,22 @@ describe('证明爬塔天梯核心逻辑', () => {
       throw new Error('quota');
     });
     expect(() => store.markCleared('f1', 1)).not.toThrow();
+    vi.restoreAllMocks();
+
+    // 损坏 JSON 与 version > 1 存档禁止静默覆写
+    localStorage.setItem(TOWER_PROGRESS_KEY, 'not-json');
+    store.markCleared('f1', 1);
+    expect(localStorage.getItem(TOWER_PROGRESS_KEY)).toBe('not-json');
+
+    const futureTower = JSON.stringify({
+      version: 2,
+      cleared: ['f1'],
+      verified: [],
+      bestSteps: {},
+    });
+    localStorage.setItem(TOWER_PROGRESS_KEY, futureTower);
+    expect(store.snapshot().cleared).toEqual([]);
+    store.markVerified('f1');
+    expect(localStorage.getItem(TOWER_PROGRESS_KEY)).toBe(futureTower);
   });
 });

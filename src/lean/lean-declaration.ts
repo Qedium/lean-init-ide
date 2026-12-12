@@ -7,10 +7,12 @@
  *
  * 只做纯文本解析，不依赖 LSP，所以可以脱离编辑器单测。
  */
+import { findTopLevelTerminator, maskLeanComments } from './lean-lexer';
+
 export type Declaration = {
   /** 0-based 行号，声明起始行。 */
   startLine: number;
-  /** 压平空白后的签名，已截去 `:=` / `by` / `where` 之后的部分。 */
+  /** 压平空白后的签名，已截去顶层 `:=` / `by` / `where` 之后的部分。 */
   signature: string;
 };
 
@@ -27,8 +29,10 @@ const KEYWORDS = [
   'opaque',
 ];
 
-const DECLARATION_PATTERN = new RegExp(`^\\s*(?:${KEYWORDS.join('|')})\\b`);
-const TERMINATOR = /:=|\bby\b|\bwhere\b/;
+const MODIFIER_PREFIX =
+  '(?:@\\[[^\\]]*\\]\\s*|(?:private|protected|noncomputable|partial|unsafe|local|scoped)\\s+)*';
+
+const DECLARATION_PATTERN = new RegExp(`^\\s*${MODIFIER_PREFIX}(?:${KEYWORDS.join('|')})\\b`);
 
 /** 签名最多跨这么多行；再长就截断，避免占满面板。 */
 const MAX_SIGNATURE_LINES = 6;
@@ -39,40 +43,45 @@ export const findDeclaration = (
 ): Declaration | null => {
   if (lines.length === 0) return null;
 
+  const maskedLines = maskLeanComments(lines.join('\n')).split('\n');
   const cursor = Math.min(Math.max(cursorLine, 0), lines.length - 1);
 
   // 向上找最近的声明起始行；没有就说明光标在文件头的 import / open 区。
   let startLine = -1;
   for (let line = cursor; line >= 0; line -= 1) {
-    if (DECLARATION_PATTERN.test(lines[line] ?? '')) {
+    if (DECLARATION_PATTERN.test(maskedLines[line] ?? '')) {
       startLine = line;
       break;
     }
   }
   if (startLine === -1) return null;
 
-  const parts: string[] = [];
+  const rawParts: string[] = [];
   const last = Math.min(startLine + MAX_SIGNATURE_LINES - 1, lines.length - 1);
 
   for (let line = startLine; line <= last; line += 1) {
-    const text = (lines[line] ?? '').trim();
-    if (text === '') break;
+    const maskedText = (maskedLines[line] ?? '').trim();
+    if (maskedText === '') break;
 
     // 模式匹配分支（| 0 => 0）属于定义体，不属于签名。
-    if (line > startLine && text.startsWith('|')) break;
+    if (line > startLine && maskedText.startsWith('|')) break;
 
-    const cut = text.search(TERMINATOR);
+    rawParts.push(maskedText);
+    const joined = rawParts.join(' ');
+    const cut = findTopLevelTerminator(joined);
     if (cut >= 0) {
-      parts.push(text.slice(0, cut));
-      break;
+      const collapsed = joined.slice(0, cut).replace(/\s+/gu, ' ').trim();
+      return {
+        startLine,
+        signature: collapsed || (maskedLines[startLine] ?? '').trim(),
+      };
     }
-    parts.push(text);
   }
 
-  const collapsed = parts.join(' ').replace(/\s+/gu, ' ').trim();
+  const collapsed = rawParts.join(' ').replace(/\s+/gu, ' ').trim();
 
   return {
     startLine,
-    signature: collapsed || (lines[startLine] ?? '').trim(),
+    signature: collapsed || (maskedLines[startLine] ?? '').trim(),
   };
 };
