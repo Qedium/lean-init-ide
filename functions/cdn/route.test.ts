@@ -455,7 +455,9 @@ describe('边缘缓存', () => {
     expect(await cnRes.json()).toEqual({ url: hop2 });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [upstreamUrl, upstreamInit] = fetchSpy.mock.calls[0]!;
-    expect(String(upstreamUrl)).toContain(`${manifest.mirror.prefix}/${sample.name}`);
+    expect(String(upstreamUrl)).toContain(
+      `${manifest.mirror.prefix}/${sample.key.split('/').pop()}`,
+    );
     expect(upstreamInit).toMatchObject({ method: 'HEAD', redirect: 'manual' });
 
     // 扩展包按 ADR-01 扁平布局解析 `<prefix>/<name>`（不含 `extensions/<id>/` 子目录）
