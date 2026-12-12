@@ -25,8 +25,13 @@ const DANGEROUS_SHELL_RULES = [
     reason: '禁止强制推送（git push --force / -f），避免覆盖远端历史。',
   },
   {
-    pattern: /\bgit\s+push\b[^\n]*\borigin\s+(?:main|master)\b/i,
-    reason: '禁止直推 origin/main 或 origin/master；请留在当前功能分支提 PR。',
+    pattern: /\bgit\s+push\b[^\n]*\borigin\s+(?:[^\s:]+:)?(?:refs\/heads\/)?(?:main|master)\b/i,
+    reason:
+      '禁止直推 origin/main 或 origin/master（含 HEAD:main 等 refspec）；请留在当前功能分支提 PR。',
+  },
+  {
+    pattern: /\bgit\s+reset\s+--hard\b/i,
+    reason: '禁止执行 git reset --hard，避免在无人值守任务中意外清空未提交进度。',
   },
 ];
 
@@ -106,7 +111,7 @@ export const getGitSyncState = (cwd = process.cwd()) => {
 };
 
 const runLocalGate = (cwd) => {
-  for (const script of ['lint', 'typecheck']) {
+  for (const script of ['format:check', 'lint', 'typecheck', 'verify:docs']) {
     const res = spawnSync('pnpm', ['run', script], {
       cwd,
       encoding: 'utf8',
@@ -262,7 +267,16 @@ export const evaluateStopHook = (trackerBody, options = {}) => {
   if (options.gateResult && !options.gateResult.ok) {
     return {
       decision: 'block',
-      reason: `本地门禁尚未通过（${options.gateResult.summary || 'lint/typecheck 失败'}），请修复后再结束当前轮次。`,
+      reason: `本地门禁尚未通过（${options.gateResult.summary || 'format:check/lint/typecheck/verify:docs 失败'}），请修复后再结束当前轮次。`,
+    };
+  }
+
+  const gitState = options.gitState ?? { dirty: false, unpushed: false };
+  if (gitState.dirty || gitState.unpushed) {
+    return {
+      decision: 'block',
+      reason:
+        '本地仍有未提交或未推送的改动，请先在 commit message 中附带 `Check: #<Issue号> <关键词>` 执行 `git commit` 与 `git push`（如尚未建 PR 请挂 Draft PR），然后再结束。',
     };
   }
 
@@ -330,7 +344,7 @@ const main = () => {
       (gitState.dirty || gitState.unpushed || Boolean(tracker));
     const gateResult = shouldRunGate ? runLocalGate(cwd) : { ok: true };
     process.stdout.write(
-      `${JSON.stringify(evaluateStopHook(content, { ...trackerMeta, gateResult }))}\n`,
+      `${JSON.stringify(evaluateStopHook(content, { ...trackerMeta, gitState, gateResult }))}\n`,
     );
     return;
   }
