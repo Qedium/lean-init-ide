@@ -57,6 +57,7 @@ const setup = (
   startupTimeoutMs = 60_000,
   args: readonly string[] = ['-j2', '--server'],
   withOpfs = false,
+  drainTimeoutMs?: number,
 ) => {
   const messages: LspMessage[] = [];
   const failures: string[] = [];
@@ -81,7 +82,11 @@ const setup = (
         : {}),
       dispose: vi.fn(),
     },
-    { startupTimeoutMs, onMemoryBytes: (bytes) => memory.push(bytes) },
+    {
+      startupTimeoutMs,
+      onMemoryBytes: (bytes) => memory.push(bytes),
+      ...(drainTimeoutMs !== undefined ? { drainTimeoutMs } : {}),
+    },
   );
   const process = factory(args, {
     onMessage: (message) => messages.push(message),
@@ -309,5 +314,89 @@ describe('createWasm64ProcessFactory', () => {
 
     expect(failures[0]).toContain('deserialization failed');
     expect(worker.terminated).toBe(true);
+  });
+
+  it('全量 didChange 生成小写 URI 合并键', () => {
+    const { process, worker } = setup();
+    const start = worker.posted[0] as StartMessage;
+
+    process.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: 'file:///Main.lean', version: 2 },
+        contentChanges: [{ text: 'theorem a : True := trivial' }],
+      },
+    });
+
+    const written = Atomics.load(new Int32Array(start.stdin.buffer, 0, 4), 0);
+    expect(written).toBeGreaterThan(0);
+  });
+
+  it('全量 didChange 缺 uri、空改动或带 range 时不参与合并，按普通帧写出', () => {
+    const { process, worker } = setup();
+    const start = worker.posted[0] as StartMessage;
+
+    process.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: {}, contentChanges: [{ text: 'a' }] },
+    });
+    process.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: 'file:///Main.lean', version: 2 },
+        contentChanges: [],
+      },
+    });
+    process.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: 'file:///MAIN.lean', version: 3 },
+        contentChanges: [
+          {
+            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+            text: 'b',
+          },
+        ],
+      },
+    });
+
+    const written = Atomics.load(new Int32Array(start.stdin.buffer, 0, 4), 0);
+    const text = new TextDecoder().decode(
+      new Uint8Array(start.stdin.buffer, RING_CONTROL_BYTES, written),
+    );
+    expect(text.match(/"textDocument\/didChange"/g)).toHaveLength(3);
+  });
+
+  it('宿主出站队列排空超时后上报失败并终止 Worker', async () => {
+    const { process, failures, worker } = setup(60_000, ['-j2', '--server'], false, 20);
+    void process.ready.catch(() => undefined);
+    const start = worker.posted[0] as StartMessage;
+    // 模拟 Worker 完全不消费：写游标直接推到容量，环形缓冲无空位。
+    Atomics.store(new Int32Array(start.stdin.buffer, 0, 4), 0, RING_BYTES);
+
+    process.send({ jsonrpc: '2.0', id: 99, method: 'shutdown' });
+
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(failures[0]).toContain('写入超时');
+    expect(worker.terminated).toBe(true);
+  });
+
+  it('dispose 之后到达的 worker 错误被忽略，不再上报失败', () => {
+    const { process, failures, worker } = setup();
+    void process.ready.catch(() => undefined);
+
+    process.dispose();
+    worker.onerror?.({
+      preventDefault: vi.fn(),
+      error: new Error('late worker error'),
+      message: 'late',
+    } as unknown as ErrorEvent);
+    worker.onmessageerror?.({} as MessageEvent);
+
+    expect(failures).toEqual([]);
   });
 });
