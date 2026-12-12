@@ -6,7 +6,7 @@
 import * as monaco from 'monaco-editor/editor/editor.api';
 // 补全、悬停、查找等交互能力需要单独引入。
 import '../../lean/monaco-contrib';
-import editorWorker from '../../../node_modules/.pnpm/monaco-editor@0.58.0/node_modules/monaco-editor/esm/vs/editor/editor.worker.js?worker';
+import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import { MAX_SHARE_CODE_BYTES, buildShareUrl } from '../../site/code-share';
 import { clearDraft, hashStarter, readDraft, saveDraft } from '../../site/draft';
 import { declarationNames } from '../../lean/exercise';
@@ -81,11 +81,9 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
   const cleanups: Array<() => void> = [];
   const disposables: monaco.IDisposable[] = [];
 
-  const model = monaco.editor.createModel(
-    draft?.code ?? starterCode,
-    LEAN_LANGUAGE_ID,
-    monaco.Uri.parse(uri),
-  );
+  const parsedUri = monaco.Uri.parse(uri);
+  monaco.editor.getModel(parsedUri)?.dispose();
+  const model = monaco.editor.createModel(draft?.code ?? starterCode, LEAN_LANGUAGE_ID, parsedUri);
   const editor = monaco.editor.create(host.querySelector<HTMLElement>('[data-role="editor"]')!, {
     model,
     theme: getResolvedTheme() === 'light' ? 'vs' : 'vs-dark',
@@ -311,7 +309,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     link.href = url;
     link.download = `${lessonSlug ?? 'playground'}.lean`;
     link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   });
 
   importEl?.addEventListener('click', () => importInputEl?.click());
@@ -354,14 +352,26 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
       showShareStatus(t.shareCodeTooLong);
       return;
     }
-    void buildShareUrl(code, location.href)
-      .then(async (url) => {
-        try {
-          history.replaceState(null, '', url);
-        } catch {
-          // URL 同步失败不阻断剪贴板写入。
-        }
-        await navigator.clipboard.writeText(url);
+    const urlPromise = buildShareUrl(code, location.href).then((url) => {
+      try {
+        history.replaceState(null, '', url);
+      } catch {
+        // URL 同步失败不阻断剪贴板写入。
+      }
+      return url;
+    });
+    const copyPromise =
+      typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function'
+        ? navigator.clipboard
+            .write([
+              new ClipboardItem({
+                'text/plain': urlPromise.then((url) => new Blob([url], { type: 'text/plain' })),
+              }),
+            ])
+            .catch(() => urlPromise.then((url) => navigator.clipboard.writeText(url)))
+        : urlPromise.then((url) => navigator.clipboard.writeText(url));
+    void copyPromise
+      .then(() => {
         showShareStatus(t.shareCodeCopied);
         log(t.logShareCopied);
       })

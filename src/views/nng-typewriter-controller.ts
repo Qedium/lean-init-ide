@@ -195,6 +195,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   const hideAutocomplete = () => {
     acItems = [];
     acIndex = 0;
+    stepInputEl?.setAttribute('aria-expanded', 'false');
     if (!autocompleteEl) return;
     autocompleteEl.hidden = true;
     autocompleteEl.innerHTML = '';
@@ -205,10 +206,12 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     if (acItems.length === 0 || isBusy || isSolved() || activeMode !== 'typewriter') {
       autocompleteEl.hidden = true;
       autocompleteEl.innerHTML = '';
+      stepInputEl?.setAttribute('aria-expanded', 'false');
       return;
     }
     autocompleteEl.innerHTML = renderAutocompleteList(acItems, acIndex, g);
     autocompleteEl.hidden = false;
+    stepInputEl?.setAttribute('aria-expanded', 'true');
   };
 
   const refreshAutocomplete = () => {

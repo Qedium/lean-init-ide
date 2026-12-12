@@ -891,4 +891,40 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     expect(panel.className).not.toContain('flex-1');
     expect(form.className).not.toContain('mt-auto');
   });
+
+  it('大厅游戏切换使用带 aria-label 的 div[role="tablist"]，关卡战术输入框符合 combobox 无障碍属性', async () => {
+    document.body.innerHTML = renderGameHub('en');
+    expect(document.body.querySelector('nav[role="tablist"]')).toBeNull();
+    const tablist = document.body.querySelector<HTMLElement>('div[role="tablist"]')!;
+    expect(tablist).not.toBeNull();
+    expect(tablist.getAttribute('aria-label')).toBe(messagesFor('en').game.title);
+
+    const panel = makeFakePanel('');
+    createLeanPanel.mockReturnValue(panel);
+    document.body.innerHTML = renderGameLevel('en', 'tutorial-1');
+    mountGameLevel(document.body, 'en', 'tutorial-1');
+    await flush();
+
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const acList = document.body.querySelector<HTMLUListElement>(
+      '[data-role="nng-step-autocomplete"]',
+    )!;
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-label')).toBe(messagesFor('en').game.stepPlaceholder);
+    expect(input.getAttribute('aria-autocomplete')).toBe('list');
+    expect(input.getAttribute('aria-controls')).toBe('nng-step-autocomplete');
+    expect(acList.id).toBe('nng-step-autocomplete');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(input.className).not.toContain('focus:outline-none');
+
+    input.value = 'rf';
+    input.setSelectionRange(2, 2);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(acList.hidden).toBe(false);
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(acList.hidden).toBe(true);
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  });
 });

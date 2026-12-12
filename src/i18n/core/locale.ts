@@ -21,11 +21,14 @@ export const createLocaleLoader = <T>(
     const pending = inflight[locale];
     if (pending) return pending;
 
-    const promise = loaders[locale]().then((data) => {
-      store[locale] = data;
-      delete inflight[locale];
-      return data;
-    });
+    const promise = loaders[locale]()
+      .then((data) => {
+        store[locale] = data;
+        return data;
+      })
+      .finally(() => {
+        delete inflight[locale];
+      });
 
     inflight[locale] = promise;
     return promise;

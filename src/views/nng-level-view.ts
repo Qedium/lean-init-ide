@@ -12,11 +12,12 @@ import {
   createInteractiveProofShell,
   type InteractiveProofShell,
 } from '../components/interactive-proof-shell';
+import { renderLeanMarkup } from '../components/lean-markup';
 import type { LeanPanelProgress } from '../components/lean-panel';
 import { draftKeyFor } from '../site/draft';
 import { unlockedAchievementTitles, unlockedGameAchievements } from '../games/game-achievements';
 import { buildGamePreludeForLevel, gameLevelBySlug, gameWorldById } from '../games/game-registry';
-import type { Locale } from '../i18n/core';
+import { coreMessagesFor, type Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
 import type { LspDiagnostic } from '../runtime/lean-session';
 import { gamePath } from '../games/nng-levels';
@@ -84,6 +85,7 @@ export const mountGameLevel = async (
       slowStartTimer = undefined;
     }
   };
+  window.addEventListener('pagehide', clearSlowStartTimer);
 
   const armSlowStartTimer = () => {
     clearSlowStartTimer();
@@ -329,6 +331,8 @@ export const mountGameLevel = async (
     }
   };
 
+  let panelBound = false;
+
   shell = createInteractiveProofShell({
     host: editorHost,
     locale,
@@ -358,66 +362,80 @@ export const mountGameLevel = async (
       },
     },
     onLoadRetry: () => {
-      void mountGameLevel(root, locale, slug);
-    },
-  });
-
-  const panel = await shell.mount();
-  if (!panel) return;
-
-  typewriter.attachPanelInteractions();
-  bindProofShortcuts(root, {
-    onBack: () => {
-      window.location.href = gamePath(locale);
-    },
-    onRun: typewriter.runShortcutAction,
-    onUndo: typewriter.undoShortcutAction,
-  });
-
-  bindVictoryPoster({
-    button: byRole<HTMLButtonElement>('nng-poster-btn'),
-    image: byRole<HTMLImageElement>('nng-poster-img'),
-    downloadLink: byRole<HTMLAnchorElement>('nng-poster-dl'),
-    buildInput: () => {
-      const rec = store.get(level.slug);
-      const achievementBadges = unlockedAchievementTitles(store.read(), locale);
-      return {
+      editorHost.innerHTML = renderLeanMarkup(
         locale,
-        mode: 'classic',
-        title: level.title[locale],
-        rank: 'S',
-        badgesText:
-          achievementBadges.length > 0
-            ? achievementBadges.join(' · ')
-            : (level.unlocksTheorems[0]?.name ??
-              level.unlocksDefinitions[0]?.name ??
-              level.theoremName),
-        tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
-        bestChars: rec.bestChars ?? 0,
-        elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,
-        nickname: getArcadeNickname() || 'Learner',
-        siteUrl:
-          typeof location !== 'undefined' ? location.origin : 'https://criticalthinking.de5.net',
-      };
+        'compact',
+        coreMessagesFor(locale).playground,
+        undefined,
+        { hideShare: true },
+      );
+      void mountPanel();
     },
   });
 
-  const ack = readNngRuntimeAck();
-  if (ack === 'accepted') {
-    runtimeStartedRequested = true;
-    if (promptEl) promptEl.hidden = true;
-    if (dismissedBarEl) dismissedBarEl.hidden = true;
-    if (!shell.isReady()) {
-      syncRuntimeProgress(shell.getProgress());
-      void shell.start();
+  const mountPanel = async () => {
+    const activeShell = shell;
+    if (!activeShell) return;
+    const panel = await activeShell.mount();
+    if (!panel || panelBound) return;
+    panelBound = true;
+
+    typewriter.attachPanelInteractions();
+    bindProofShortcuts(root, {
+      onBack: () => {
+        window.location.href = gamePath(locale);
+      },
+      onRun: typewriter.runShortcutAction,
+      onUndo: typewriter.undoShortcutAction,
+    });
+
+    bindVictoryPoster({
+      button: byRole<HTMLButtonElement>('nng-poster-btn'),
+      image: byRole<HTMLImageElement>('nng-poster-img'),
+      downloadLink: byRole<HTMLAnchorElement>('nng-poster-dl'),
+      buildInput: () => {
+        const rec = store.get(level.slug);
+        const achievementBadges = unlockedAchievementTitles(store.read(), locale);
+        return {
+          locale,
+          mode: 'classic',
+          title: level.title[locale],
+          rank: 'S',
+          badgesText:
+            achievementBadges.length > 0
+              ? achievementBadges.join(' · ')
+              : (level.unlocksTheorems[0]?.name ??
+                level.unlocksDefinitions[0]?.name ??
+                level.theoremName),
+          tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
+          bestChars: rec.bestChars ?? 0,
+          elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,
+          nickname: getArcadeNickname() || 'Learner',
+          siteUrl:
+            typeof location !== 'undefined' ? location.origin : 'https://criticalthinking.de5.net',
+        };
+      },
+    });
+
+    const ack = readNngRuntimeAck();
+    if (ack === 'accepted') {
+      runtimeStartedRequested = true;
+      if (promptEl) promptEl.hidden = true;
+      if (dismissedBarEl) dismissedBarEl.hidden = true;
+      if (!activeShell.isReady()) {
+        syncRuntimeProgress(activeShell.getProgress());
+        void activeShell.start();
+      } else {
+        syncRuntimeProgress({ label: g.runtimeStatus.readyBadge, kind: 'ready', ratio: 1 });
+      }
+    } else if (ack === 'dismissed') {
+      if (promptEl) promptEl.hidden = true;
+      if (dismissedBarEl) dismissedBarEl.hidden = false;
     } else {
-      syncRuntimeProgress({ label: g.runtimeStatus.readyBadge, kind: 'ready', ratio: 1 });
+      if (promptEl) promptEl.hidden = false;
+      if (dismissedBarEl) dismissedBarEl.hidden = true;
     }
-  } else if (ack === 'dismissed') {
-    if (promptEl) promptEl.hidden = true;
-    if (dismissedBarEl) dismissedBarEl.hidden = false;
-  } else {
-    if (promptEl) promptEl.hidden = false;
-    if (dismissedBarEl) dismissedBarEl.hidden = true;
-  }
+  };
+
+  await mountPanel();
 };

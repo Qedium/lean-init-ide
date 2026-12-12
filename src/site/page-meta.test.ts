@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { lessonsFor, messagesFor } from '../i18n';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
+import { resolvePageMeta } from './page-meta-core';
+import type { Route } from './router';
 
 describe('page-meta', () => {
   it('按路由生成中英文标题与描述并在缺失课时回退第一课', () => {
@@ -52,6 +54,21 @@ describe('page-meta', () => {
       expect(
         hanCount(pageDescription({ page: 'lesson', locale: 'zh', slug: lesson.slug })),
       ).toBeLessThanOrEqual(85);
+    }
+  });
+
+  it('resolvePageMeta 异步解析结果与同步 pageTitle/pageDescription 一致', async () => {
+    const routes: Route[] = [
+      { page: 'home', locale: 'en' },
+      { page: 'lesson', locale: 'zh', slug: 'induction' },
+      { page: 'challenge', locale: 'en', slug: 'add-comm' },
+      { page: 'gameLevel', locale: 'zh', slug: 'power-10' },
+      { page: 'playground', locale: 'zh' },
+    ];
+    for (const route of routes) {
+      const resolved = await resolvePageMeta(route);
+      expect(resolved.title).toBe(pageTitle(route));
+      expect(resolved.description).toBe(pageDescription(route));
     }
   });
 

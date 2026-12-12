@@ -25,6 +25,7 @@ const makeStubPanel = (): LeanPanel => ({
   restart: vi.fn(async () => true),
   run: vi.fn(async () => []),
   getProgress: vi.fn(() => ({ label: 'ready', kind: 'ready' as const, ratio: 1 })),
+  dispose: vi.fn(),
 });
 
 describe('InteractiveProofShell', () => {

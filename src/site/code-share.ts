@@ -41,6 +41,8 @@ const transformStreamBytes = async (
 ): Promise<Uint8Array> => {
   const writer = stream.writable.getWriter();
   const writePromise = writer.write(input as BufferSource).then(() => writer.close());
+  // 预先挂载拒绝处理，避免 reader 提前 cancel/报错时 writePromise 触发未捕获的 unhandledrejection。
+  writePromise.catch(() => {});
   const chunks: Uint8Array[] = [];
   const reader = stream.readable.getReader();
   let total = 0;

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLocaleLoader } from './core/locale';
 import { en } from './en';
 import { zh } from './zh';
 
@@ -85,6 +86,31 @@ describe('translations', () => {
       expect(locale.playground.logMemoryHardLimit('900', '1024')).toContain('1024');
       expect(locale.playground.logRuntimeArchSelected('wasm64')).toContain('wasm64');
     }
+  });
+});
+
+describe('createLocaleLoader', () => {
+  it('加载失败后清除 inflight 缓存，允许后续调用重新加载成功', async () => {
+    let attempts = 0;
+    const loader = createLocaleLoader<string>(
+      {
+        zh: async () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error('transient chunk error');
+          return 'loaded:zh';
+        },
+        en: async () => 'loaded:en',
+      },
+      (locale) => `missing:${locale}`,
+    );
+
+    await expect(loader.load('zh')).rejects.toThrow('transient chunk error');
+    expect(() => loader.get('zh')).toThrow('missing:zh');
+
+    const result = await loader.load('zh');
+    expect(result).toBe('loaded:zh');
+    expect(attempts).toBe(2);
+    expect(loader.get('zh')).toBe('loaded:zh');
   });
 });
 

@@ -71,7 +71,7 @@ const triggerJsonDownload = (json: string, filename: string) => {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(href);
+  window.setTimeout(() => URL.revokeObjectURL(href), 10_000);
 };
 
 export const bindProgressBackup = (

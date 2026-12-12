@@ -3,7 +3,8 @@ export const escapeHtml = (value: string): string =>
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 
 const inlineCodeClass =
   'rounded bg-panel-soft px-1 py-0.5 font-mono text-[0.92em] leading-normal text-fg';

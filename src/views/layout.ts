@@ -5,7 +5,13 @@ import {
 } from '../runtime/asset-source';
 import { ghostButtonClass } from '../components/ui';
 import { REPO_URL } from '../site/feedback';
-import { localeLabel, messagesFor, otherLocale, rememberLocale, type Locale } from '../i18n';
+import {
+  coreMessagesFor,
+  localeLabel,
+  otherLocale,
+  rememberLocale,
+  type Locale,
+} from '../i18n/core';
 import { swapLocalePath } from '../site/meta';
 import { FIRST_LESSON_SLUG, localeHomePath } from '../site/router';
 import { clearRuntimeCache } from '../runtime/runtime-cache';
@@ -62,7 +68,7 @@ export const renderLayout = (
   content: string,
   url: LayoutUrl = typeof location !== 'undefined' ? location : { pathname: `/${locale}/` },
 ): string => {
-  const t = messagesFor(locale);
+  const t = coreMessagesFor(locale);
   const other = otherLocale(locale);
   const homeHref = localeHomePath(locale);
   // 切换语言时保留查询串：练习页的 ?lesson= 不能丢，否则会退回空白编辑器。
@@ -210,7 +216,7 @@ export const renderLayout = (
 };
 
 export const bindLayout = (root: HTMLElement, locale: Locale) => {
-  const t = messagesFor(locale);
+  const t = coreMessagesFor(locale);
   const themeButton = root.querySelector<HTMLButtonElement>('#theme-toggle');
 
   const paintThemeButton = () => {

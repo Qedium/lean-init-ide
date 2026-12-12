@@ -650,4 +650,11 @@ describe('课程页交互绑定', () => {
     expect(badgeEl.textContent).toBe(t.goalOutput);
     expect(textEl.textContent).toContain('2');
   });
+
+  it('隐藏的 runner 容器带 inert 属性，避免键盘 Tab 落入不可见控件', () => {
+    document.body.innerHTML = renderLesson('en', 'what-is-lean');
+    const runner = document.body.querySelector<HTMLElement>('[data-role="runner"]')!;
+    expect(runner.getAttribute('aria-hidden')).toBe('true');
+    expect(runner.hasAttribute('inert')).toBe(true);
+  });
 });

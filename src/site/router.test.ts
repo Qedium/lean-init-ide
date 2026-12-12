@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalRoutePath, resolveRoute } from './router';
+import { CHALLENGES } from '../challenges/challenges';
+import { ALL_GAME_LEVELS } from '../games/game-registry';
+import {
+  FIRST_CHALLENGE_SLUG,
+  FIRST_GAME_LEVEL_SLUG,
+  canonicalRoutePath,
+  resolveRoute,
+} from './router';
 
 describe('resolveRoute', () => {
+  it('keeps lightweight fallback slugs in sync with full catalogs', () => {
+    expect(FIRST_CHALLENGE_SLUG).toBe(CHALLENGES[0]!.slug);
+    expect(FIRST_GAME_LEVEL_SLUG).toBe(ALL_GAME_LEVELS[0]!.slug);
+  });
+
   it('resolves localized home', () => {
     expect(resolveRoute('/zh/', 'en')).toEqual({
       kind: 'route',

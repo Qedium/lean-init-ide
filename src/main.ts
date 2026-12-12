@@ -1,15 +1,17 @@
 import './index.css';
 import { applySourcePreference } from './runtime/asset-source';
 import { isEmbedRequest } from './site/embed';
+import { loadChallengesMessages } from './i18n/challenges';
 import {
   detectLocale,
-  loadLessons,
-  loadLocale,
+  loadCoreMessages,
   readLocalePreference,
   shouldLocalizeRoot,
-} from './i18n';
+} from './i18n/core';
+import { loadLessonMessages, loadLessons } from './i18n/lessons';
+import { loadNngMessages } from './i18n/nng';
 import { applyPageMeta } from './site/meta';
-import { pageDescription, pageTitle, renderNotFound } from './site/page-meta';
+import { renderNotFound, resolvePageMeta } from './site/page-meta-core';
 import { readCompleted, readProgress } from './site/progress';
 import { canonicalRoutePath, resolveRoute, type Route } from './site/router';
 import { initTelemetry, track } from './site/telemetry';
@@ -31,18 +33,39 @@ if (isEmbedRequest(location.search)) {
   document.head.append(robots);
 }
 
+const loadRouteMessages = (route: Route): Promise<unknown> => {
+  const tasks: Promise<unknown>[] = [loadCoreMessages(route.locale)];
+  switch (route.page) {
+    case 'home':
+      tasks.push(loadLessonMessages(route.locale));
+      break;
+    case 'lesson':
+      tasks.push(loadLessonMessages(route.locale), loadLessons(route.locale));
+      break;
+    case 'challenges':
+    case 'challenge':
+      tasks.push(loadChallengesMessages(route.locale));
+      break;
+    case 'game':
+    case 'gameLevel':
+      tasks.push(loadNngMessages(route.locale));
+      break;
+    default:
+      break;
+  }
+  return Promise.all(tasks);
+};
+
 const boot = async (route: Route, root: HTMLElement) => {
-  await Promise.all([
-    loadLocale(route.locale),
-    route.page === 'lesson' ? loadLessons(route.locale) : Promise.resolve(),
-  ]);
-  document.title = pageTitle(route);
+  await loadRouteMessages(route);
+  const meta = await resolvePageMeta(route);
+  document.title = meta.title;
   applyPageMeta(document, {
     locale: route.locale,
     // 404 保留真实地址；其余路由使用规范路径（英文首页固定为 `/`）。
     pathname: route.page === 'notFound' ? location.pathname : canonicalRoutePath(route),
-    title: document.title,
-    description: pageDescription(route),
+    title: meta.title,
+    description: meta.description,
   });
   document.body.dataset.page = route.page === 'playground' ? 'playground' : 'content';
   track('boot', { page: route.page, locale: route.locale });
