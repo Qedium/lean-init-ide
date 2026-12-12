@@ -3,11 +3,11 @@
  * 将布局、SW 资产通道、扩展架构、诊断渲染、LSP/Goal、崩溃恢复与会话生命周期控制器拼装成 LeanPanel。
  */
 import { createMessageConnection } from 'vscode-jsonrpc/browser';
-import { currentMemoryTier } from '../device';
+import { currentMemoryTier } from '../site/device';
 import { coreMessagesFor, type Locale } from '../i18n/core';
-import { normalizePrefix } from '../lean-prefix';
-import type { LspDiagnostic } from '../lean-session';
-import type { RuntimeExtensionId } from '../runtime-extensions';
+import { normalizePrefix } from '../lean/lean-prefix';
+import type { LspDiagnostic } from '../runtime/lean-session';
+import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
 import { renderLeanMarkup, type LeanPanelVariant } from './lean-markup';
 import {
   createCrashRecoveryController,

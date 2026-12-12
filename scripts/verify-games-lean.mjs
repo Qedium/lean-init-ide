@@ -53,7 +53,8 @@ const main = async () => {
   const repoRoot = resolve(process.cwd());
   const bundled = buildSync({
     stdin: {
-      contents: "export * from './src/games-set-theory.ts'; export * from './src/games-logic.ts';",
+      contents:
+        "export * from './src/games/games-set-theory.ts'; export * from './src/games/games-logic.ts';",
       resolveDir: repoRoot,
       loader: 'ts',
     },

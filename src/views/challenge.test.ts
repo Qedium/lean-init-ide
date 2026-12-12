@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHALLENGES } from '../challenges';
-import { analyzeProofStyle } from '../exercise';
+import { CHALLENGES } from '../challenges/challenges';
+import { analyzeProofStyle } from '../lean/exercise';
 import { messagesFor } from '../i18n';
 import { escapeHtml } from './html';
 

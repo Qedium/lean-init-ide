@@ -33,13 +33,13 @@ pnpm 首次安装需要下载原生二进制，Windows 杀软可能误报，必�
 
 ## 自研 wasm32 / wasm64 运行时
 
-`wasm32`（生产默认）与实验性 `wasm64` 已统一运行在本仓自研的运行时栈上：资产加载（`src/lean-wasm32-runtime.ts` / `src/lean-wasm64-runtime.ts`）、OPFS 懒挂载（`src/lean-library-mount.ts`）、环形缓冲 stdin（`src/lean-wasm64-frames.ts`）与 LSP 监督器（`src/lean-wasm64-supervisor.ts`）。更新 `config/lean4-runtime.json` 后直接由 `verify:manifest` 与 `src/lean-wasm32-*.test.ts` 校验，不再依赖任何外部包补丁。
+`wasm32`（生产默认）与实验性 `wasm64` 已统一运行在本仓自研的运行时栈上：资产加载（`src/runtime/lean-wasm32-runtime.ts` / `src/runtime/lean-wasm64-runtime.ts`）、OPFS 懒挂载（`src/runtime/lean-library-mount.ts`）、环形缓冲 stdin（`src/runtime/lean-wasm64-frames.ts`）与 LSP 监督器（`src/runtime/lean-wasm64-supervisor.ts`）。更新 `config/lean4-runtime.json` 后直接由 `verify:manifest` 与 `src/runtime/lean-wasm32-*.test.ts` 校验，不再依赖任何外部包补丁。
 
 升级 Lean 版本后建议回归课程页的诊断过滤（`src/views/lesson-markup.ts` 的 `dropSpuriousRedeclarations`），确认 FileWorker 是否仍偶发重复精化导致的「already declared」假阳性。
 
 ## wasm64 运行时与构建链
 
-Lean wasm32 与软 Fork wasm64 的编译器构建、版本 pin、三处堆栈改造及 5 层行为一致性门禁已拆分至独立仓库 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)，详见其 [WASM64-SPIKE](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/docs/WASM64-SPIKE.md)。本仓只保留浏览器端适配与清单消费逻辑（`config/lean4-wasm64-runtime.json`、`src/lean-wasm64-*.ts`）。
+Lean wasm32 与软 Fork wasm64 的编译器构建、版本 pin、三处堆栈改造及 5 层行为一致性门禁已拆分至独立仓库 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)，详见其 [WASM64-SPIKE](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/docs/WASM64-SPIKE.md)。本仓只保留浏览器端适配与清单消费逻辑（`config/lean4-wasm64-runtime.json`、`src/runtime/lean-wasm64-*.ts`）。
 
 ## 质量门禁
 
@@ -73,8 +73,8 @@ CI 按改动类型自动分档（纯文档、纯工作流、仅单测、增量�
 
 ### 游戏关卡真 Lean 校验
 
-集合论与逻辑游戏的数据模块位于 [`src/games-set-theory.ts`](../src/games-set-theory.ts) 与
-[`src/games-logic.ts`](../src/games-logic.ts)。除常规单测外，用真实 Lean 4.36.0 逐关验证：
+集合论与逻辑游戏的数据模块位于 [`src/games/games-set-theory.ts`](../src/games/games-set-theory.ts) 与
+[`src/games/games-logic.ts`](../src/games/games-logic.ts)。除常规单测外，用真实 Lean 4.36.0 逐关验证：
 
 ```bash
 LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.mjs

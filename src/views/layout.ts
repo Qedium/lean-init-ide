@@ -2,16 +2,16 @@ import {
   readSourcePreference,
   setSourcePreference,
   type AssetSourcePreference,
-} from '../asset-source';
+} from '../runtime/asset-source';
 import { ghostButtonClass } from '../components/ui';
-import { REPO_URL } from '../feedback';
+import { REPO_URL } from '../site/feedback';
 import { localeLabel, messagesFor, otherLocale, rememberLocale, type Locale } from '../i18n';
-import { swapLocalePath } from '../meta';
-import { FIRST_LESSON_SLUG, localeHomePath } from '../router';
-import { clearRuntimeCache } from '../runtime-cache';
-import { getAutoStart, setAutoStart } from '../settings';
-import { cycleThemePreference, getThemePreference } from '../theme';
-import type { ThemePreference } from '../theme';
+import { swapLocalePath } from '../site/meta';
+import { FIRST_LESSON_SLUG, localeHomePath } from '../site/router';
+import { clearRuntimeCache } from '../runtime/runtime-cache';
+import { getAutoStart, setAutoStart } from '../site/settings';
+import { cycleThemePreference, getThemePreference } from '../site/theme';
+import type { ThemePreference } from '../site/theme';
 import { escapeHtml } from './html';
 
 export type ActivePage =

@@ -10,11 +10,11 @@ import {
   launchConfettiBurst,
   playArcadeSound,
   setSfxEnabled,
-} from '../challenge-fx';
-import { renderVictoryPosterDataUrl } from '../challenge-poster';
+} from '../challenges/challenge-fx';
+import { renderVictoryPosterDataUrl } from '../challenges/challenge-poster';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
-import { isExerciseSolved } from '../exercise';
+import { isExerciseSolved } from '../lean/exercise';
 import { challengesMessagesFor, type ChallengesMessages } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import {
@@ -33,7 +33,7 @@ import {
   type TowerMonsterId,
   type TowerState,
   type TowerTacticId,
-} from '../proof-tower';
+} from '../challenges/proof-tower';
 import { escapeHtml } from './html';
 
 const MONSTER_COLOR: Record<TowerMonsterId, string> = {

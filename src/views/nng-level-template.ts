@@ -9,12 +9,12 @@ import {
   gameWorldById,
   nextGameLevel,
   prevGameLevel,
-} from '../game-registry';
+} from '../games/game-registry';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
-import { gameLevelPath, gamePath } from '../nng-levels';
-import { extractTheoremHeader } from '../nng-typewriter';
-import { renderNotFound } from '../page-meta';
+import { gameLevelPath, gamePath } from '../games/nng-levels';
+import { extractTheoremHeader } from '../games/nng-typewriter';
+import { renderNotFound } from '../site/page-meta';
 import { escapeHtml } from './html';
 import {
   renderGameMarkdown,

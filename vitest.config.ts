@@ -20,15 +20,15 @@ export default defineConfig({
         // 纯类型声明，没有可执行代码。
         'src/i18n/types.ts',
         // 只有 Monaco contribution 的副作用 import，单测无法覆盖。
-        'src/monaco-contrib.ts',
+        'src/lean/monaco-contrib.ts',
         // Monaco 装配层：依赖真实编辑器实例与 Web Worker，行为由线上冒烟兜底。
         'src/components/lean-panel.ts',
         'src/components/lean-panel/editor-bindings.ts',
         // 扩展包下载依赖浏览器 fetch / zstddec / SharedArrayBuffer，行为由浏览器冒烟覆盖。
-        'src/runtime-extensions.ts',
+        'src/runtime/runtime-extensions.ts',
         // 入口文件只做装配，逻辑都在被覆盖的模块里。
         'src/main.ts',
-        'src/sw.ts',
+        'src/sw/sw.ts',
       ],
       // 阈值留在当前水位下方几个点：防止改动时悄悄丢掉测试，又不至于卡住正常迭代。
       thresholds: {

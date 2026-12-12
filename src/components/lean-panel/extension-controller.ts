@@ -3,10 +3,14 @@
  * 负责扩展依赖展开、按架构隔离的默认勾选偏好、队列防重入、
  * sessionStorage/localStorage 持久化、缓存释放生命周期以及架构切换同步。
  */
-import { DEFAULT_RUNTIME_ARCH, probeMemory64Support, type LeanRuntimeArch } from '../../device';
+import {
+  DEFAULT_RUNTIME_ARCH,
+  probeMemory64Support,
+  type LeanRuntimeArch,
+} from '../../site/device';
 import type { CoreMessages } from '../../i18n/core';
-import { wasm64Available } from '../../lean-wasm64-available';
-import { isMathlibExtensionId } from '../../mathlib-on-demand';
+import { wasm64Available } from '../../runtime/lean-wasm64-available';
+import { isMathlibExtensionId } from '../../runtime/mathlib-on-demand';
 import {
   extensionById,
   loadExtensionPacks,
@@ -17,7 +21,7 @@ import {
   type ExtensionPacks,
   type RuntimeArch,
   type RuntimeExtensionId,
-} from '../../runtime-extensions';
+} from '../../runtime/runtime-extensions';
 import {
   getDefaultExtensions,
   getRuntimeArch,
@@ -25,7 +29,7 @@ import {
   setDefaultExtensions,
   setRuntimeArch,
   writeRuntimeSession,
-} from '../../settings';
+} from '../../site/settings';
 
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 

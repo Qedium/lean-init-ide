@@ -7,12 +7,16 @@
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor, type NngMessages } from '../i18n/nng';
-import { translateGoalCardToPlain, type GoalDisplayMode } from '../nng-goal-translator';
-import { getLemmaDoc } from '../nng-lemma-docs';
-import type { GameLevelEntry } from '../nng-level-types';
-import type { StepCompletionItem } from '../nng-step-autocomplete';
-import { groupInventoryLemmas, type InventoryInspectorDoc } from '../nng-tactic-docs';
-import { parseGoalCards, type ParsedSubgoalCard, type TimelineEntry } from '../nng-typewriter';
+import { translateGoalCardToPlain, type GoalDisplayMode } from '../games/nng-goal-translator';
+import { getLemmaDoc } from '../games/nng-lemma-docs';
+import type { GameLevelEntry } from '../games/nng-level-types';
+import type { StepCompletionItem } from '../games/nng-step-autocomplete';
+import { groupInventoryLemmas, type InventoryInspectorDoc } from '../games/nng-tactic-docs';
+import {
+  parseGoalCards,
+  type ParsedSubgoalCard,
+  type TimelineEntry,
+} from '../games/nng-typewriter';
 import { escapeHtml } from './html';
 
 export const TACTIC_PILL_INACTIVE_CLASS =

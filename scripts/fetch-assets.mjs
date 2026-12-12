@@ -8,7 +8,7 @@ import {
   zstdDecompressSync,
   constants as zlibConstants,
 } from 'node:zlib';
-import { assetSources } from '../src/asset-sources.mjs';
+import { assetSources } from '../src/runtime/asset-sources.mjs';
 
 /**
  * Downloads the pinned Lean 4.36.0 Init runtime used by the wasm32 runtime.

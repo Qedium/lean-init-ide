@@ -10,11 +10,14 @@ import {
   launchConfettiBurst,
   playArcadeSound,
   setSfxEnabled,
-} from '../challenge-fx';
-import { renderVictoryPosterDataUrl, type VictoryPosterInput } from '../challenge-poster';
-import { currentMemoryTier, shouldAutoStart } from '../device';
+} from '../challenges/challenge-fx';
+import {
+  renderVictoryPosterDataUrl,
+  type VictoryPosterInput,
+} from '../challenges/challenge-poster';
+import { currentMemoryTier, shouldAutoStart } from '../site/device';
 import { coreMessagesFor, type CoreMessages, type Locale } from '../i18n/core';
-import { getAutoStart } from '../settings';
+import { getAutoStart } from '../site/settings';
 import { showEditorLoadFailure } from './lean-markup';
 import type { LeanPanel, LeanPanelOptions, LeanPanelProgress, LspDiagnostic } from './lean-panel';
 
@@ -109,7 +112,7 @@ export const createInteractiveProofShell = (
   const ensureMounted = (): Promise<LeanPanel | null> => {
     if (loadedPanel) return Promise.resolve(loadedPanel);
     if (!panelPromise) {
-      panelPromise = import('../components/lean-panel')
+      panelPromise = import('./lean-panel')
         .then(({ createLeanPanel }) => {
           cleanupEarlyStart();
           const created = createLeanPanel(host, {

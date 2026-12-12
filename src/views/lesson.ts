@@ -13,8 +13,8 @@ import {
   type LessonLibrary,
   type LessonPage,
 } from '../i18n/lessons';
-import { anchorImportDiagnostics } from '../lean-session';
-import { markLessonVisited, readCompleted } from '../progress';
+import { anchorImportDiagnostics } from '../runtime/lean-session';
+import { markLessonVisited, readCompleted } from '../site/progress';
 import { bindLessonGoalPanel } from './lesson-goal-controller';
 import {
   dropSpuriousRedeclarations,

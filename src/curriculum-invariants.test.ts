@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { isExerciseStarter } from './exercise';
+import { isExerciseStarter } from './lean/exercise';
 import { loadLessons, loadLocale, LOCALES } from './i18n';
-import { pageDescription, pageTitle } from './page-meta';
-import { canonicalRoutePath, FIRST_LESSON_SLUG, resolveRoute } from './router';
+import { pageDescription, pageTitle } from './site/page-meta';
+import { canonicalRoutePath, FIRST_LESSON_SLUG, resolveRoute } from './site/router';
 
 describe('curriculum & route invariants', () => {
   beforeAll(async () => {

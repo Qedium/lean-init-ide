@@ -1,6 +1,6 @@
 import './index.css';
-import { applySourcePreference } from './asset-source';
-import { isEmbedRequest } from './embed';
+import { applySourcePreference } from './runtime/asset-source';
+import { isEmbedRequest } from './site/embed';
 import {
   detectLocale,
   loadLessons,
@@ -8,11 +8,11 @@ import {
   readLocalePreference,
   shouldLocalizeRoot,
 } from './i18n';
-import { applyPageMeta } from './meta';
-import { pageDescription, pageTitle, renderNotFound } from './page-meta';
-import { readCompleted, readProgress } from './progress';
-import { canonicalRoutePath, resolveRoute, type Route } from './router';
-import { initTelemetry, track } from './telemetry';
+import { applyPageMeta } from './site/meta';
+import { pageDescription, pageTitle, renderNotFound } from './site/page-meta';
+import { readCompleted, readProgress } from './site/progress';
+import { canonicalRoutePath, resolveRoute, type Route } from './site/router';
+import { initTelemetry, track } from './site/telemetry';
 import { bindLayout, renderLayout, resolveSwitchHref } from './views/layout';
 import { hydrateHome, renderHome } from './views/home';
 import { renderPrivacy } from './views/privacy';

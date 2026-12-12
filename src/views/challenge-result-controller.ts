@@ -1,9 +1,9 @@
 /**
  * 挑战详情页通关结算、战绩存档、分享卡片与海报生成控制器。
  */
-import { getArcadeNickname, playArcadeSound, setArcadeNickname } from '../challenge-fx';
-import { ChallengeProgressStore, type ChallengeRecord } from '../challenge-progress';
-import { challengePath, type Challenge } from '../challenges';
+import { getArcadeNickname, playArcadeSound, setArcadeNickname } from '../challenges/challenge-fx';
+import { ChallengeProgressStore, type ChallengeRecord } from '../challenges/challenge-progress';
+import { challengePath, type Challenge } from '../challenges/challenges';
 import {
   bindClipboardButton,
   bindVictoryPoster,
@@ -14,10 +14,10 @@ import {
   isChallengeSolved,
   solvedChallengeTiers,
   type ChallengeSpec,
-} from '../exercise';
+} from '../lean/exercise';
 import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
-import { computeChallengeRank, formatElapsedMs } from '../proof-tower';
+import { computeChallengeRank, formatElapsedMs } from '../challenges/proof-tower';
 import { badgeLabel, formatRecordSummary } from './challenge-progress-ui';
 
 const challengeSpec = (challenge: Challenge, locale: Locale): ChallengeSpec => ({

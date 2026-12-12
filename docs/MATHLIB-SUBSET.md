@@ -18,7 +18,7 @@
 ## 按需加载引擎与多层内存护栏
 
 - **一键入口与 Quick-Fix**：在默认 `wasm32` 模式下，库菜单底部提供「Mathlib（wasm64 · 按需）」入口；输入 `import Mathlib.*` 出现缺库报错时，诊断面板也会直接提供一键启用按钮，自动切到实验性 `wasm64` 并启用 `mathlib-full`。
-- **按 `import` 闭包分片加载（schema = 1）**：`src/mathlib-on-demand.ts` 兼容上游 `Qedium/lean4-wasm` 的 `mathlib-loader.mjs` 协议（`schema = 1`）。运行时只解析用户代码顶部的 `import` 传递依赖闭包，仅从 R2 `/cdn/` 或魔搭镜像下载并 OPFS 持久化重叠分片，同时裁剪 `PackIndex` 供 Worker 0 字节懒挂载。
+- **按 `import` 闭包分片加载（schema = 1）**：`src/runtime/mathlib-on-demand.ts` 兼容上游 `Qedium/lean4-wasm` 的 `mathlib-loader.mjs` 协议（`schema = 1`）。运行时只解析用户代码顶部的 `import` 传递依赖闭包，仅从 R2 `/cdn/` 或魔搭镜像下载并 OPFS 持久化重叠分片，同时裁剪 `PackIndex` 供 Worker 0 字节懒挂载。
 - **四层内存防爆保护**：
   - **伞形导入拦截**：在启动或编辑前直接拦截 `import Mathlib` / `import Mathlib.Tactic`，提示改为具体模块导入；
   - **事前设备档位与磁盘预算**：下载/解压前即用 255 KiB 依赖索引计算精确闭包模块数与解压体积，按移动端（`low`，≤ 300 MiB / 1,200 模块）与桌面端（`standard`，≤ 1,200 MiB / 3,500 模块）档位拦截超标导入并指出最重模块，同时校验 `navigator.storage.estimate()` 剩余存储空间（预留 150 MiB 安全余量）；

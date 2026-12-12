@@ -1,5 +1,5 @@
 **Read this when**: you want to understand the decoupled application / language / asset layers, the Service Worker and R2 gateway flow, or where CacheStorage ownership lives.
-**Single source of truth**: asset sources and manifests are defined in [asset-sources.mjs](../src/asset-sources.mjs) and [lean4-runtime.json](../config/lean4-runtime.json).
+**Single source of truth**: asset sources and manifests are defined in [asset-sources.mjs](../src/runtime/asset-sources.mjs) and [lean4-runtime.json](../config/lean4-runtime.json).
 **Maintenance boundary**: this document does not list local commands (see [DEVELOPMENT](DEVELOPMENT.en.md)) or CI workflows (see [CI](CI.en.md)); design trade-offs and forbidden alternatives live in [DECISIONS](DECISIONS.en.md).
 
 [简体中文](ARCHITECTURE.md) | English
@@ -77,16 +77,16 @@ cache is warm, repeat visits cost almost nothing.
 
 The roughly 102 MiB "persistent cache" does not live in the Service Worker layer:
 
-- Every chunk and whole-file request in `src/sw.ts` explicitly uses `cache: 'no-store'` and returns an
+- Every chunk and whole-file request in `src/sw/sw.ts` explicitly uses `cache: 'no-store'` and returns an
   in-memory `Response` assembled from Blobs. The Service Worker's CacheStorage only stores the
   `?source=` forced-source preference (`lean-source`); it does not cache asset bytes.
 - Both wasm32 and wasm64 runtime caches are managed by the self-built runtime loaders (CacheStorage + OPFS `lean-packs-v1/`;
   `src/components/lean-panel.ts`) and lives in CacheStorage under
   `wasm-idle-assets-v1:<namespace>`; IndexedDB stores only metadata, and a missing body counts as a cache
-  miss. The budget is tiered by device: 512 MiB standard, 128 MiB low-memory (`src/device.ts`).
-- The experimental wasm64 runtime writes CacheStorage directly from `src/lean-wasm64-runtime.ts` under
+  miss. The budget is tiered by device: 512 MiB standard, 128 MiB low-memory (`src/site/device.ts`).
+- The experimental wasm64 runtime writes CacheStorage directly from `src/runtime/lean-wasm64-runtime.ts` under
   `wasm-idle-assets-v1:wasm64:<cacheKey>`; hits are still verified per asset by byte count and SHA-256.
-- The cleanup entry point is `clearRuntimeCache` in `src/runtime-cache.ts` (the settings panel's "clear
+- The cleanup entry point is `clearRuntimeCache` in `src/runtime/runtime-cache.ts` (the settings panel's "clear
   runtime cache" and `?fresh`); it deletes only the `wasm-idle-assets-v1:` prefix and keeps site
   preferences.
 
@@ -99,10 +99,10 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 - A separate manifest, `config/lean4-wasm64-runtime.json`, with the asset prefix
   `wasm-lean4/4.36.0-wasm64/`; it shares the `/cdn/` gateway, R2 bucket and ModelScope mirror with
   wasm32. wasm32 is still loaded by default.
-- `src/lean-wasm64-runtime.ts` verifies each asset's byte count and SHA-256, decompresses zstd and checks
+- `src/runtime/lean-wasm64-runtime.ts` verifies each asset's byte count and SHA-256, decompresses zstd and checks
   the decompression receipt; each source has a 60-minute budget by default, with fallback in the order
   ModelScope / same-origin `/cdn/`.
-- LSP is managed by `src/lean-wasm64-supervisor.ts`: a bootstrap process negotiates initialize
+- LSP is managed by `src/runtime/lean-wasm64-supervisor.ts`: a bootstrap process negotiates initialize
   capabilities, and file processes own documents. Each process gets a Worker, and stdin uses a
   SharedArrayBuffer ring buffer.
 - When a FileWorker requests a restart with exit code 2, initialize + didOpen are replayed; repeatedly
@@ -122,8 +122,8 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
   storage quota (`QuotaExceededError`) the pre-write stops and Workers mount them purely in memory
   instead of failing the load.
 - In browsers, extension-pack zstd decode, SHA-256 and OPFS writes move off the main thread into
-  `src/asset-loader-worker.ts` (2 Workers scheduled by `src/asset-loader-pool.ts`); the main thread only
-  downloads and reports progress, falling back to the shared `src/asset-loader-core.ts` path without Workers.
+  `src/runtime/asset-loader-worker.ts` (2 Workers scheduled by `src/runtime/asset-loader-pool.ts`); the main thread only
+  downloads and reports progress, falling back to the shared `src/runtime/asset-loader-core.ts` path without Workers.
 - The Service Worker probes cross-origin mirrors (ModelScope) with a 1-byte Range + CORS preflight
   (`probeRangeSupport`), using concurrent ranges when supported and a single stream otherwise; the
   assembled body is returned as a `ReadableStream` so no extra large Blob is copied inside the SW.
@@ -159,10 +159,10 @@ scripts/             Asset download/upload, LSP patches, manifest and artifact v
 wrangler.toml        Pages project configuration and R2 binding
 ```
 
-The repository does not keep generated JS artifacts: `src/sw.ts` is compiled to `public/sw.js` by
+The repository does not keep generated JS artifacts: `src/sw/sw.ts` is compiled to `public/sw.js` by
 `pnpm run build:sw` (not committed); `sitemap.xml` and `robots.txt` are written into `dist/` by
 `scripts/generate-seo.mjs` only during a build. Routes come directly from `allStaticRoutes` in
-`src/prerender.ts`, and the lesson data source remains `src/i18n/*.ts`.
+`src/site/prerender.ts`, and the lesson data source remains `src/i18n/*.ts`.
 `config/lean4-runtime.json` is the only asset manifest: `assets` are the Init runtime required for
 startup, while `extensions` (Std / Batteries) only register indexes and chunks so the editor can download
 them on demand and mount them into the same Lean process.

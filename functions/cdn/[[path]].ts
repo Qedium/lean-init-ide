@@ -1,6 +1,6 @@
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
-import { parseRangeHeader, type ByteRange } from '../../src/cdn-range';
+import { parseRangeHeader, type ByteRange } from '../../src/sw/cdn-range';
 
 type RuntimeAsset = { key: string; bytes: number; contentType: string; sha256: string };
 type R2ObjectMeta = {

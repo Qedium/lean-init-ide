@@ -1,5 +1,5 @@
 **何时读我**：执行 Cloudflare Pages 部署、上传或巡检 R2 / 魔搭资产、调整 CSP/限流/遥测字段或排查线上故障时阅读。
-**单一事实来源**：清单与源定义见 [lean4-runtime.json](../config/lean4-runtime.json) 与 [asset-sources.mjs](../src/asset-sources.mjs)，响应头见 [\_headers](../public/_headers)。
+**单一事实来源**：清单与源定义见 [lean4-runtime.json](../config/lean4-runtime.json) 与 [asset-sources.mjs](../src/runtime/asset-sources.mjs)，响应头见 [\_headers](../public/_headers)。
 **维护边界**：浏览器禁用 GitHub 源及镜像扁平结构等硬决策见 [DECISIONS.md](DECISIONS.md)；日常本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 简体中文 | [English](OPERATIONS.en.md)
@@ -123,7 +123,7 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 不需要等到部署后才发现。
 
 `sitemap.xml` 与 `robots.txt` 不再保存在 `public/` 里：`scripts/generate-seo.mjs` 在
-`build` / `build:web` 时写入 `dist/`。路由来自 `src/prerender.ts` 的 `allStaticRoutes`
+`build` / `build:web` 时写入 `dist/`。路由来自 `src/site/prerender.ts` 的 `allStaticRoutes`
 （课程数据源是 `src/i18n/*.ts`），`lastmod` 取对应源文件的最后一次 git 提交日期，
 浅克隆或无 git 历史时才退到文件 mtime。新增课程或路由不需要再手工改 sitemap。
 `public/_redirects` 必须在 `/* /index.html 200` 之前显式放行这两个文件，
@@ -166,8 +166,8 @@ pnpm run verify:manifest      # 校验 config/lean4-runtime.json 与 wasm64 清�
 - `LEAN_ASSET_ORIGIN`（默认 `https://criticalthinking.de5.net`）给本仓构建/探针脚本提供站点域名；`LEAN_ASSET_BASE_URL` 可完全覆盖主源。
 - 桶级 R2 凭据最小权限原则：本仓线上 Pages 仅依赖 `LEAN_ASSETS` binding（只读），无需任何 R2 S3 写入密钥。
 
-资产清单与分发源由 `config/lean4-runtime.json` + `src/asset-sources.mjs` 统一定义，
-`functions/`、`scripts/fetch-assets.mjs` 与 `src/sw.ts` 共用，避免字节数或键名漂移。
+资产清单与分发源由 `config/lean4-runtime.json` + `src/runtime/asset-sources.mjs` 统一定义，
+`functions/`、`scripts/fetch-assets.mjs` 与 `src/sw/sw.ts` 共用，避免字节数或键名漂移。
 
 清单里 `encoding: "zstd"` 的资产保留上游 `.gz.bin` 键名，但交付字节是 zstd；`fetch:assets` 会优先从 R2 `/cdn/` 或魔搭镜像直接拉取匹配 `bytes`/`sha256` 的 zstd 字节，缺失或不一致时再从 GitHub Release 下载上游 gzip、校验 `upstreamBytes`/`upstreamSha256`、解压后用 level 19 重新压缩（构建机需要 **Node 24+** 内置 `zlib.zstdCompressSync`）。
 R2 与魔搭镜像托管 zstd 字节；Release 没有 CORS 响应头且在 COOP/COEP 下无法跨源读取，**浏览器端无 Release 回退源**（仅作可选归档发布与构建期参考，见 [ADR-01](DECISIONS.md#adr-01)；发版工具链不配 `RELEASE_TOKEN` 不影响线上主源 R2 `/cdn/` 与魔搭镜像），浏览器最终回退为同源静态副本。

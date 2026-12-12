@@ -36,8 +36,9 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     expect(evaluatePreToolUse({ tool_input: { file_path: './todo.md' } }).decision).toBe('block');
 
     expect(
-      evaluatePreToolUse({ tool_input: { command: 'pnpm test', file_path: 'src/games-logic.ts' } })
-        .decision,
+      evaluatePreToolUse({
+        tool_input: { command: 'pnpm test', file_path: 'src/games/games-logic.ts' },
+      }).decision,
     ).toBe('allow');
   });
 

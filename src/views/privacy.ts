@@ -1,6 +1,6 @@
 import { buttonClass } from '../components/ui';
 import { coreMessagesFor, type Locale } from '../i18n/core';
-import { localeHomePath } from '../router';
+import { localeHomePath } from '../site/router';
 import { escapeHtml } from './html';
 
 export const renderPrivacy = (locale: Locale): string => {

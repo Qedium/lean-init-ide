@@ -10,7 +10,7 @@ import {
   computeGameAchievements,
   type GameAchievement,
   type GameAchievementId,
-} from '../game-achievements';
+} from '../games/game-achievements';
 import {
   ALL_GAME_LEVELS,
   GAME_REGISTRY,
@@ -18,11 +18,11 @@ import {
   gameLevelBySlug,
   gameLevelsInWorld,
   worldsForGame,
-} from '../game-registry';
+} from '../games/game-registry';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
-import type { GameId, GameWorldEntry, GameWorldId } from '../nng-level-types';
-import { NngProgressStore, type NngProgressData } from '../nng-progress';
+import type { GameId, GameWorldEntry, GameWorldId } from '../games/nng-level-types';
+import { NngProgressStore, type NngProgressData } from '../games/nng-progress';
 import { escapeHtml } from './html';
 import { renderGameMarkdown } from './nng-level-markup';
 

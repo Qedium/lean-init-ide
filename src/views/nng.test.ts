@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALL_GAME_LEVELS, ALL_GAME_WORLDS, gameLevelBySlug } from '../game-registry';
+import { ALL_GAME_LEVELS, ALL_GAME_WORLDS, gameLevelBySlug } from '../games/game-registry';
 import { messagesFor } from '../i18n';
-import { NNG_LEVELS, NNG_WORLDS, nngLevelBySlug } from '../nng-levels';
-import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../nng-progress';
+import { NNG_LEVELS, NNG_WORLDS, nngLevelBySlug } from '../games/nng-levels';
+import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../games/nng-progress';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));

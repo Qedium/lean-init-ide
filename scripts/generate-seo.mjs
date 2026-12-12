@@ -55,10 +55,10 @@ try {
     stdin: {
       contents: `
         export { loadLessons, loadLocale } from './src/i18n/index.ts';
-        export { allStaticRoutes } from './src/prerender.ts';
-        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles } from './src/seo.ts';
-        export { canonicalRoutePath } from './src/router.ts';
-        export { SITE_ORIGIN } from './src/meta.ts';
+        export { allStaticRoutes } from './src/site/prerender.ts';
+        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles } from './src/site/seo.ts';
+        export { canonicalRoutePath } from './src/site/router.ts';
+        export { SITE_ORIGIN } from './src/site/meta.ts';
       `,
       resolveDir: root,
       loader: 'ts',
@@ -73,7 +73,7 @@ try {
         // 与 prerender.mjs 一样跳过 Monaco 装配层，SEO 生成不需要浏览器环境。
         name: 'stub-client-only',
         setup(pluginBuild) {
-          pluginBuild.onResolve({ filter: /components\/lean-panel$/ }, () => ({
+          pluginBuild.onResolve({ filter: /(?:components\/|\.\/)lean-panel$/ }, () => ({
             path: 'lean-panel-stub',
             namespace: 'stub',
           }));

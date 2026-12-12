@@ -18,8 +18,8 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(isProtectedGatePath('scripts/check-agent-guard.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/trae-hook-guard.mjs')).toBe(true);
 
-    expect(isProtectedGatePath('src/nng-levels-implication.ts')).toBe(false);
-    expect(isProtectedGatePath('src/sw-download.test.ts')).toBe(false);
+    expect(isProtectedGatePath('src/games/nng-levels-implication.ts')).toBe(false);
+    expect(isProtectedGatePath('src/sw/sw-download.test.ts')).toBe(false);
     expect(isProtectedGatePath('scripts/verify-docs.test.mjs')).toBe(false);
     expect(isProtectedGatePath('scripts/check-anti-tamper.test.mjs')).toBe(false);
     expect(isProtectedGatePath('scripts/e2e-nng.mjs')).toBe(false);
@@ -27,7 +27,7 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
 
   it('未带 allow-gate-edit 标签修改受保护路径时给出对外部贡献者友好的双语指引', () => {
     const blocked = evaluateAntiTamper({
-      changedPaths: ['src/nng-levels.ts', '.github/workflows/ci.yml', 'vitest.config.ts'],
+      changedPaths: ['src/games/nng-levels.ts', '.github/workflows/ci.yml', 'vitest.config.ts'],
       labels: ['enhancement'],
       eventName: 'pull_request',
     });
@@ -49,7 +49,7 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(authorized.bypassed).toBe(true);
 
     const normal = evaluateAntiTamper({
-      changedPaths: ['src/games-set-theory.ts', 'src/sw-download.test.ts'],
+      changedPaths: ['src/games/games-set-theory.ts', 'src/sw/sw-download.test.ts'],
       labels: [],
       eventName: 'pull_request',
     });

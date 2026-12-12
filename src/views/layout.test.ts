@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor } from '../i18n';
-import { setAutoStart } from '../settings';
-import { getThemePreference, setThemePreference } from '../theme';
+import { setAutoStart } from '../site/settings';
+import { getThemePreference, setThemePreference } from '../site/theme';
 import { bindLayout, renderLayout, resolveSwitchHref } from './layout';
 
 const { clearRuntimeCache } = vi.hoisted(() => ({
   clearRuntimeCache: vi.fn(async () => undefined),
 }));
-vi.mock('../runtime-cache', () => ({ clearRuntimeCache }));
+vi.mock('../runtime/runtime-cache', () => ({ clearRuntimeCache }));
 
 const setPath = (path: string) => window.history.replaceState({}, '', path);
 

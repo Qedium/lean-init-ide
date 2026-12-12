@@ -99,7 +99,7 @@ describe('PR 分级刷新与门禁新鲜度单源策略', () => {
     expect(
       evaluatePrRefresh({
         gateFiles: ['scripts/e2e-lean.mjs'],
-        prFiles: ['src/sw.ts'],
+        prFiles: ['src/sw/sw.ts'],
       }),
     ).toMatchObject({
       shouldRefresh: true,

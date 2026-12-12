@@ -1,5 +1,5 @@
 **Read this when**: you are deploying to Cloudflare Pages, uploading or inspecting R2 / ModelScope assets, adjusting CSP/rate limits/telemetry fields, or troubleshooting production incidents.
-**Single source of truth**: manifests and source definitions live in [lean4-runtime.json](../config/lean4-runtime.json) and [asset-sources.mjs](../src/asset-sources.mjs); response headers live in [\_headers](../public/_headers).
+**Single source of truth**: manifests and source definitions live in [lean4-runtime.json](../config/lean4-runtime.json) and [asset-sources.mjs](../src/runtime/asset-sources.mjs); response headers live in [\_headers](../public/_headers).
 **Maintenance boundary**: hard decisions such as the browser-side GitHub ban and the flat mirror layout live in [DECISIONS.en.md](DECISIONS.en.md); daily local commands live in [DEVELOPMENT.en.md](DEVELOPMENT.en.md).
 
 [简体中文](OPERATIONS.md) | English
@@ -142,7 +142,7 @@ Local E2E reads the same `_headers` through `scripts/local-gateway.mjs`, so a ba
 browser tests before deployment.
 
 `sitemap.xml` and `robots.txt` are no longer kept in `public/`: `scripts/generate-seo.mjs` writes them
-into `dist/` during `build` / `build:web`. Routes come from `allStaticRoutes` in `src/prerender.ts`
+into `dist/` during `build` / `build:web`. Routes come from `allStaticRoutes` in `src/site/prerender.ts`
 (lesson data comes from `src/i18n/*.ts`), and `lastmod` uses the last git commit date of the corresponding
 source file, falling back to the file mtime on a shallow clone or without git history. Adding lessons or
 routes no longer requires editing the sitemap by hand.
@@ -198,7 +198,7 @@ pnpm run verify:manifest      # verify the structure of config/lean4-runtime.jso
   `LEAN_ASSETS` binding and needs no R2 S3 write key.
 
 Asset manifests and distribution sources are defined by `config/lean4-runtime.json` +
-`src/asset-sources.mjs` and shared by `functions/`, `scripts/fetch-assets.mjs` and `src/sw.ts`, so byte
+`src/runtime/asset-sources.mjs` and shared by `functions/`, `scripts/fetch-assets.mjs` and `src/sw/sw.ts`, so byte
 counts and key names cannot drift.
 
 For assets with `encoding: "zstd"`, the manifest keeps the upstream `.gz.bin` key name, but the delivered

@@ -39,10 +39,10 @@ flag, so add the pnpm install directory and the project `node_modules` to the ex
 ## Self-built wasm32 / wasm64 runtime
 
 Both `wasm32` (production default) and experimental `wasm64` run on this repository's self-built runtime
-stack: asset loaders (`src/lean-wasm32-runtime.ts` / `src/lean-wasm64-runtime.ts`), lazy OPFS mounting
-(`src/lean-library-mount.ts`), shared ring-buffer stdin (`src/lean-wasm64-frames.ts`), and the shared LSP
-supervisor (`src/lean-wasm64-supervisor.ts`). Updating `config/lean4-runtime.json` is validated directly
-by `verify:manifest` and `src/lean-wasm32-*.test.ts`, with no external package patches required.
+stack: asset loaders (`src/runtime/lean-wasm32-runtime.ts` / `src/runtime/lean-wasm64-runtime.ts`), lazy OPFS mounting
+(`src/runtime/lean-library-mount.ts`), shared ring-buffer stdin (`src/runtime/lean-wasm64-frames.ts`), and the shared LSP
+supervisor (`src/runtime/lean-wasm64-supervisor.ts`). Updating `config/lean4-runtime.json` is validated directly
+by `verify:manifest` and `src/runtime/lean-wasm32-*.test.ts`, with no external package patches required.
 
 After upgrading the Lean version, regress `dropSpuriousRedeclarations` in `src/views/lesson-markup.ts`
 to check whether the FileWorker still occasionally emits duplicate-elaboration "already declared"
@@ -55,7 +55,7 @@ for Lean wasm32 and the wasm64 soft fork have moved to the separate
 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) repository; see its
 [WASM64-SPIKE](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/docs/WASM64-SPIKE.md).
 This repository only keeps the browser-side adapter and manifest-consumption logic
-(`config/lean4-wasm64-runtime.json`, `src/lean-wasm64-*.ts`).
+(`config/lean4-wasm64-runtime.json`, `src/runtime/lean-wasm64-*.ts`).
 
 ## Quality gates
 
@@ -94,8 +94,8 @@ UI-only, full runtime, etc.) and documents the required checks in [CI](CI.en.md)
 ### Game level Lean verification
 
 The Set Theory and Logic game data modules live in
-[`src/games-set-theory.ts`](../src/games-set-theory.ts) and
-[`src/games-logic.ts`](../src/games-logic.ts). In addition to the regular unit tests, verify every
+[`src/games/games-set-theory.ts`](../src/games/games-set-theory.ts) and
+[`src/games/games-logic.ts`](../src/games/games-logic.ts). In addition to the regular unit tests, verify every
 level with the real Lean 4.36.0 kernel:
 
 ```bash

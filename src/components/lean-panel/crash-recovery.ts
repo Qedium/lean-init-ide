@@ -2,10 +2,10 @@
  * 运行时崩溃恢复、启动失败退避与下载源切换控制器：
  * 管理 60s 单次自动重启阈值、崩溃提示横幅，以及源切换重试逻辑。
  */
-import { setSourcePreference, type AssetSourcePreference } from '../../asset-source';
+import { setSourcePreference, type AssetSourcePreference } from '../../runtime/asset-source';
 import type { CoreMessages } from '../../i18n/core';
-import { decideCrashRecovery, nextAutoRestartDelayMs } from '../../lean-recovery';
-import { reportError } from '../../telemetry';
+import { decideCrashRecovery, nextAutoRestartDelayMs } from '../../runtime/lean-recovery';
+import { reportError } from '../../site/telemetry';
 import type { LeanPanelVariant } from '../lean-markup';
 
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';

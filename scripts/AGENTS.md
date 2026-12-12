@@ -11,7 +11,7 @@
 ## 2. 路径与安全红线
 
 - **禁止硬编码域名**：资产探测、本地网关、线上冒烟统一读 `LEAN_ASSET_ORIGIN` / `LEAN_ASSET_BASE_URL`。
-- **魔搭镜像扁平约束**：前端与构建脚本共用 `src/asset-sources.mjs` 的扁平路径 `<prefix>/<asset.name>`，严禁引入嵌套子目录差异（见 [ADR-02](../docs/DECISIONS.md#adr-02)）。
+- **魔搭镜像扁平约束**：前端与构建脚本共用 `src/runtime/asset-sources.mjs` 的扁平路径 `<prefix>/<asset.name>`，严禁引入嵌套子目录差异（见 [ADR-02](../docs/DECISIONS.md#adr-02)）。
 - **禁止静默吞错与假通过**：任何资产校验、清单校验或构建门禁失败必须显式非零退出，禁止用 `continue-on-error: true` 掩盖失败。
 
 ## 3. 强联动

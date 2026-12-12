@@ -128,9 +128,9 @@ describe('i18n 不变量', () => {
 
     const allowedRootImporters = new Set([
       'src/main.ts',
-      'src/page-meta.ts',
-      'src/prerender.ts',
-      'src/seo.ts',
+      'src/site/page-meta.ts',
+      'src/site/prerender.ts',
+      'src/site/seo.ts',
       'src/test-setup.ts',
       'src/views/layout.ts',
     ]);

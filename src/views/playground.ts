@@ -1,12 +1,16 @@
-import { playgroundStarter, resolveChallengeParam, type LocalizedText } from '../challenges';
-import { decodeSharedCode } from '../code-share';
+import {
+  playgroundStarter,
+  resolveChallengeParam,
+  type LocalizedText,
+} from '../challenges/challenges';
+import { decodeSharedCode } from '../site/code-share';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
-import { currentMemoryTier } from '../device';
-import { draftKeyFor, hashStarter, readDraft } from '../draft';
+import { currentMemoryTier } from '../site/device';
+import { draftKeyFor, hashStarter, readDraft } from '../site/draft';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { loadLessons, type LessonPage } from '../i18n/lessons';
-import type { RuntimeExtensionId } from '../runtime-extensions';
-import { getAutoStart } from '../settings';
+import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
+import { getAutoStart } from '../site/settings';
 import { escapeHtml, renderInlineCode } from './html';
 
 export type PlaygroundTemplate = {

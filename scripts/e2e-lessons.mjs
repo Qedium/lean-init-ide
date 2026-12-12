@@ -5,7 +5,7 @@
  *
  * 依赖 scripts/local-gateway.mjs 已在 LEAN_GATEWAY_PORT（默认 4174）上服务 dist。
  * 新增或删除课程时同步下面的 SLUGS（与 src/i18n/zh.ts 保持一致）；
- * 新增或删除挑战题时同步 CHALLENGE_SLUGS（与 src/challenges.ts 保持一致）。
+ * 新增或删除挑战题时同步 CHALLENGE_SLUGS（与 src/challenges/challenges.ts 保持一致）。
  *
  * 挑战题不只看骨架能否编译：脚本会展开「参考解法」并载入编辑器，
  * 只有 Lean 对参考解法给出零 error 级诊断、run-ok 重新出现才算通过。
@@ -18,7 +18,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { CHALLENGES } from '../src/challenges.ts';
+import { CHALLENGES } from '../src/challenges/challenges.ts';
 import { LESSON_CATALOG } from '../src/i18n/lesson-catalog.ts';
 
 const port = Number(process.env.LEAN_GATEWAY_PORT ?? 4174);

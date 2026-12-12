@@ -86,7 +86,7 @@ const UI_COPY_FILES = [
   'src/i18n/challenges/zh.ts',
   'src/i18n/challenges/en.ts',
   'src/components/lean-markup.ts',
-  'src/seo.ts',
+  'src/site/seo.ts',
 ];
 
 /** 当 config/lean4-wasm64-runtime.json 已启用全量按需 mathlib-full 时，严禁回流的旧子集/无 Mathlib 过期表述。 */
@@ -124,7 +124,7 @@ const MATHLIB_FULL_SYNC_SURFACES = [
   'src/i18n/core/en.ts',
   'src/i18n/challenges/zh.ts',
   'src/i18n/challenges/en.ts',
-  'src/seo.ts',
+  'src/site/seo.ts',
 ];
 
 const MATHLIB_DOCS = ['docs/MATHLIB-SUBSET.md', 'docs/MATHLIB-SUBSET.en.md'];
@@ -472,7 +472,7 @@ const checkWasm64AndMathlibSync = (rootDir, liveDocs, readDoc, errors) => {
 };
 
 const checkContentCountsSync = (rootDir, readDoc, errors) => {
-  const challengesPath = resolve(rootDir, 'src/challenges.ts');
+  const challengesPath = resolve(rootDir, 'src/challenges/challenges.ts');
   if (existsSync(challengesPath)) {
     const src = readFileSync(challengesPath, 'utf8');
     const count = (src.match(/\bslug:\s*'[^']+'/g) ?? []).length;
@@ -486,21 +486,21 @@ const checkContentCountsSync = (rootDir, readDoc, errors) => {
       ]) {
         const text = readDoc(relPath);
         if (text !== null && !text.includes(needle)) {
-          errors.push(`${relPath}: 未与 src/challenges.ts 实际挑战总数 ${count} 同步`);
+          errors.push(`${relPath}: 未与 src/challenges/challenges.ts 实际挑战总数 ${count} 同步`);
         }
       }
     }
   }
 
-  const srcDir = resolve(rootDir, 'src');
-  if (existsSync(srcDir)) {
-    const nngLevelFiles = readdirSync(srcDir).filter((name) =>
+  const gamesDir = resolve(rootDir, 'src/games');
+  if (existsSync(gamesDir)) {
+    const nngLevelFiles = readdirSync(gamesDir).filter((name) =>
       /^nng-levels-[a-z-]+\.ts$/.test(name),
     );
     if (nngLevelFiles.length > 0) {
       let nngCount = 0;
       for (const file of nngLevelFiles) {
-        const content = readFileSync(resolve(srcDir, file), 'utf8');
+        const content = readFileSync(resolve(gamesDir, file), 'utf8');
         nngCount += (content.match(/\bslug:\s*'[^']+'/g) ?? []).length;
       }
       if (nngCount > 0) {

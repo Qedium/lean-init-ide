@@ -7,15 +7,15 @@ import {
   challengesPath,
   CHALLENGES,
   type Challenge,
-} from '../challenges';
+} from '../challenges/challenges';
 import { renderLeanMarkup } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
-import { draftKeyFor } from '../draft';
-import type { ChallengeMode } from '../exercise';
-import { issueUrl } from '../feedback';
+import { draftKeyFor } from '../site/draft';
+import type { ChallengeMode } from '../lean/exercise';
+import { issueUrl } from '../site/feedback';
 import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
-import { renderNotFound } from '../page-meta';
+import { renderNotFound } from '../site/page-meta';
 import { renderProgressBackup } from './challenge-progress-ui';
 import { escapeHtml } from './html';
 import { renderProofTower } from './proof-tower-ui';

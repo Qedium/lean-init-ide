@@ -4,27 +4,27 @@
  * - 点击战术/定理药丸优先展开极简用法说明书（不直接盲目执行），支持「填入输入框」「点示例填入」「立即执行」；
  * - 顶部步骤标签页 + 屏幕中心唯一焦点目标卡片，并兜底修正晚到 Lean 诊断，杜绝失败步误标绿勾与光秃秃 `⊢`。
  */
-import { playArcadeSound } from '../challenge-fx';
+import { playArcadeSound } from '../challenges/challenge-fx';
 import type { InteractiveProofShell } from '../components/interactive-proof-shell';
 import { buttonClass, ghostButtonClass } from '../components/ui';
-import { gameAnchorId, nextGameLevel, type gameLevelBySlug } from '../game-registry';
+import { gameAnchorId, nextGameLevel, type gameLevelBySlug } from '../games/game-registry';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
-import type { LspDiagnostic } from '../lean-session';
+import type { LspDiagnostic } from '../runtime/lean-session';
 import {
   readGoalDisplayMode,
   writeGoalDisplayMode,
   type GoalDisplayMode,
-} from '../nng-goal-translator';
-import type { NngTacticId } from '../nng-level-types';
-import { gameLevelPath, gamePath } from '../nng-levels';
-import { readNngRuntimeAck } from '../nng-progress';
-import { suggestStepCompletions, type StepCompletionItem } from '../nng-step-autocomplete';
+} from '../games/nng-goal-translator';
+import type { NngTacticId } from '../games/nng-level-types';
+import { gameLevelPath, gamePath } from '../games/nng-levels';
+import { readNngRuntimeAck } from '../games/nng-progress';
+import { suggestStepCompletions, type StepCompletionItem } from '../games/nng-step-autocomplete';
 import {
   getLemmaInspectorDoc,
   getTacticInspectorDoc,
   type InventoryInspectorDoc,
-} from '../nng-tactic-docs';
+} from '../games/nng-tactic-docs';
 import {
   applyCandidateStep,
   assembleProofFromSteps,
@@ -35,7 +35,7 @@ import {
   isUnsolvedGoalsDiagnostic,
   safeApplyEditorSnippet,
   type TimelineEntry,
-} from '../nng-typewriter';
+} from '../games/nng-typewriter';
 import {
   LEMMA_PILL_ACTIVE_CLASS,
   LEMMA_PILL_INACTIVE_CLASS,
