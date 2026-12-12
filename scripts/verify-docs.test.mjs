@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { verifyDocs } from './verify-docs.mjs';
+import {
+  checkBilingualReadmeParity,
+  checkRelativeMarkdownLinksAndImages,
+  checkStaleArchitecturePhrases,
+  verifyDocs,
+} from './verify-docs.mjs';
 
 const tempDirs = [];
 
@@ -77,7 +82,7 @@ describe('verify-docs 文档不变量门禁', () => {
       'src/i18n/AGENTS.md': Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n'),
       'README.md':
         '# Project\n\nLean 4.35.0 · 1 lesson\n\n## Quick Start\n\n## Docs\n\n## Thanks\n',
-      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1 节课\n\n## 快速开始\n\n## 文档\n\n## 致谢\n',
       'docs/LATE_HEADER.md': [
         '# Title',
         ...Array.from({ length: 14 }, () => ''),
@@ -539,5 +544,159 @@ describe('verify-docs 文档不变量门禁', () => {
     expect(
       errors.some((e) => e.includes('src/i18n/AGENTS.md') && e.includes('functions/legacy-*.ts')),
     ).toBe(true);
+  });
+
+  it('校验相对路径 Markdown 链接与图片存在性（剥离 #anchor 与 ?query，扫描 docs/**/*.md，忽略外链与代码块）', () => {
+    const okRoot = makeFixture({
+      'docs/assets/demo.png': 'fake-png',
+      'docs/guides/sub.md': [
+        '# Sub Guide',
+        '',
+        '有效相对链接：[CI](../CI.md?view=full#top)',
+        '有效相对图片：![demo](../assets/demo.png?v=1#gh-light-mode-only)',
+        '外链与锚点：[web](https://example.com) [mail](mailto:a@b.com) [sec](#sub-guide)',
+        '```md',
+        '![ignored](docs/assets/not-real.png)',
+        '[ignored](does-not-exist.md)',
+        '```',
+      ].join('\n'),
+      'docs/archive/legacy.md': '![archived-broken](missing.png)\n[archived-broken](missing.md)\n',
+      'README.md':
+        '# Project\n\nLean 4.35.0 · 1\n\n![demo](docs/assets/demo.png?v=1)\n\n## Quick Start\n\n[guide](docs/guides/sub.md?ref=1#sub-guide)\n\n## Docs\n',
+      'README.zh-CN.md':
+        '# 项目\n\nLean 4.35.0 · 1\n\n![演示](./docs/assets/demo.png#top)\n\n## 快速开始\n\n[指南](docs/guides/sub.md#sub-guide)\n\n## 文档\n',
+    });
+    expect(verifyDocs(okRoot)).toEqual([]);
+
+    const directOk = checkRelativeMarkdownLinksAndImages(
+      okRoot,
+      'README.md',
+      '![ok](docs/assets/demo.png?raw=1#pic)\n[ok](docs/CI.md?tab=1#ci)\n',
+    );
+    expect(directOk).toEqual([]);
+
+    const badRoot = makeFixture({
+      'README.md':
+        '# Project\n\nLean 4.35.0 · 1\n\n![broken](docs/assets/missing.png?v=2#dark)\n\n## Quick Start\n\n[broken](docs/MISSING.md?foo=1#sec)\n\n## Docs\n',
+      'README.zh-CN.md':
+        '# 项目\n\nLean 4.35.0 · 1\n\n![broken](docs/assets/missing.png?v=2#dark)\n\n## 快速开始\n\n## 文档\n',
+      'docs/guides/broken-sub.md':
+        '# Broken Sub\n\n![sub-img](../assets/ghost.png)\n[sub-link](../GHOST.md?x=1)\n',
+    });
+    const errors = verifyDocs(badRoot);
+    expect(
+      errors.some((e) => e.includes('README.md') && e.includes('docs/assets/missing.png')),
+    ).toBe(true);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('docs/MISSING.md'))).toBe(true);
+    expect(
+      errors.some(
+        (e) => e.includes('docs/guides/broken-sub.md') && e.includes('../assets/ghost.png'),
+      ),
+    ).toBe(true);
+    expect(
+      errors.some((e) => e.includes('docs/guides/broken-sub.md') && e.includes('../GHOST.md')),
+    ).toBe(true);
+  });
+
+  it('校验双语 README.md 与 README.zh-CN.md 的二级标题数量与本地配图集合 1:1 对齐（忽略代码块内 ##）', () => {
+    const enSynced = [
+      '# Project',
+      '[![Badge](https://img.shields.io/badge/en-only-blue)](https://example.com)',
+      '![Shot](docs/assets/shot.png)',
+      '## Overview',
+      '```md',
+      '## Heading inside fence should be ignored',
+      '![Ignored](docs/assets/fence-only.png)',
+      '```',
+      '## Architecture',
+    ].join('\n');
+    const zhSynced = [
+      '# 项目',
+      '[![徽章](https://img.shields.io/badge/zh-only-orange)](https://example.com)',
+      '![截图](./docs/assets/shot.png?v=1)',
+      '## 概览',
+      '## 架构',
+    ].join('\n');
+    expect(checkBilingualReadmeParity(enSynced, zhSynced)).toEqual([]);
+
+    const zhDrifted = ['# 项目', '![截图](docs/assets/zh-extra.png)', '## 概览'].join('\n');
+    const parityErrors = checkBilingualReadmeParity(enSynced, zhDrifted);
+    expect(parityErrors.some((e) => e.includes('二级标题 (##) 数量不一致'))).toBe(true);
+    expect(
+      parityErrors.some((e) => e.includes('README.zh-CN.md') && e.includes('docs/assets/shot.png')),
+    ).toBe(true);
+    expect(
+      parityErrors.some((e) => e.includes('README.md') && e.includes('docs/assets/zh-extra.png')),
+    ).toBe(true);
+
+    const driftedRoot = makeFixture({
+      'docs/assets/shot.png': 'fake-png',
+      'README.md':
+        '# Project\n\nLean 4.35.0 · 1\n\n![Shot](docs/assets/shot.png)\n\n## A\n\n## B\n',
+      'README.zh-CN.md': '# 项目\n\nLean 4.35.0 · 1\n\n## A\n',
+    });
+    const rootErrors = verifyDocs(driftedRoot);
+    expect(rootErrors.some((e) => e.includes('二级标题 (##) 数量不一致'))).toBe(true);
+    expect(rootErrors.some((e) => e.includes('docs/assets/shot.png'))).toBe(true);
+  });
+
+  it('拦截核心文档中已废弃的浏览器直连/回退魔搭镜像表述，不误伤 Node 构建说明与历史 ADR', () => {
+    expect(
+      checkStaleArchitecturePhrases(
+        'docs/ARCHITECTURE.md',
+        '魔搭镜像（`modelscope.cn`）仅保留给 Node 构建与探活脚本（`fetch:assets`）使用，浏览器端无跨源镜像回退源。',
+      ),
+    ).toEqual([]);
+    expect(
+      checkStaleArchitecturePhrases(
+        'docs/ARCHITECTURE.en.md',
+        'Both the ModelScope mirror (`modelscope.cn`) and GitHub Release remain Node-only for build scripts (`fetch:assets`).',
+      ),
+    ).toEqual([]);
+    expect(
+      checkStaleArchitecturePhrases(
+        'docs/DECISIONS.md',
+        '历史决策曾考虑失败回退魔搭与 fallback to ModelScope。',
+      ),
+    ).toEqual([]);
+
+    expect(
+      checkStaleArchitecturePhrases('README.zh-CN.md', '主源失败回退魔搭镜像。').length,
+    ).toBeGreaterThan(0);
+    expect(
+      checkStaleArchitecturePhrases('README.md', 'Assets fallback to ModelScope on failure.')
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      checkStaleArchitecturePhrases('docs/ARCHITECTURE.md', '旧版设计支持浏览器直连魔搭镜像。')
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      checkStaleArchitecturePhrases(
+        'docs/ARCHITECTURE.en.md',
+        'Uses a ModelScope fallback in the browser.',
+      ).length,
+    ).toBeGreaterThan(0);
+
+    const badRoot = makeFixture({
+      'README.md':
+        '# Project\n\nLean 4.35.0 · 1\n\n## Quick Start\n\nFalls back to ModelScope when R2 fails.\n\n## Docs\n',
+      'README.zh-CN.md':
+        '# 项目\n\nLean 4.35.0 · 1\n\n## 快速开始\n\n主源失败回退魔搭镜像。\n\n## 文档\n',
+      'docs/ARCHITECTURE.md':
+        '**何时读我**：架构\n**单一事实来源**：代码\n**维护边界**：架构\n\n支持回退魔搭镜像。\n',
+      'docs/ARCHITECTURE.en.md':
+        '**Read this when**: arch\n**Single source of truth**: code\n**Maintenance boundary**: arch\n\nBrowser fetches directly from ModelScope.\n',
+      'docs/DECISIONS.md':
+        '**何时读我**：ADR\n**单一事实来源**：历史\n**维护边界**：ADR\n\n历史记录：曾讨论过失败回退魔搭。\n',
+    });
+    const errors = verifyDocs(badRoot);
+    expect(errors.some((e) => e.includes('README.md') && e.includes('ModelScope'))).toBe(true);
+    expect(errors.some((e) => e.includes('README.zh-CN.md') && e.includes('魔搭'))).toBe(true);
+    expect(errors.some((e) => e.includes('docs/ARCHITECTURE.md') && e.includes('魔搭'))).toBe(true);
+    expect(
+      errors.some((e) => e.includes('docs/ARCHITECTURE.en.md') && e.includes('ModelScope')),
+    ).toBe(true);
+    expect(errors.some((e) => e.includes('docs/DECISIONS.md'))).toBe(false);
   });
 });
