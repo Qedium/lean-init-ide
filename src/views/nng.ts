@@ -24,7 +24,7 @@ import { nngMessagesFor } from '../i18n/nng';
 import type { GameId, GameWorldEntry, GameWorldId } from '../games/nng-level-types';
 import { NngProgressStore, type NngProgressData } from '../games/nng-progress';
 import { escapeHtml } from './html';
-import { renderGameMarkdown } from './nng-level-markup';
+import { renderGameMarkdown, renderInlineCode } from './nng-level-markup';
 
 export { applyNngChipSnippet, mountGameLevel, renderGameLevel } from './nng-level-view';
 
@@ -108,7 +108,7 @@ const renderWorldPanel = (
         >${escapeHtml(g.multiGame.continueWorldLevel(firstWorldLevel.title[locale]))}</a>
       </div>
       <h3 class="m-0 text-[20px] font-bold text-fg">${escapeHtml(world.title[locale])}</h3>
-      <p class="mt-1 mb-2.5 text-xs font-semibold text-accent">${escapeHtml(world.subtitle[locale])}</p>
+      <p data-nng-world-subtitle="${escapeHtml(world.id)}" class="mt-1 mb-2.5 text-xs font-semibold text-accent">${renderInlineCode(world.subtitle[locale])}</p>
       ${prerequisiteHtml}
       <details class="mb-4 rounded-xl border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-muted">
         <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</summary>

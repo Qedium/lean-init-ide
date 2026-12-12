@@ -9,6 +9,7 @@ vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 
 const { applyNngChipSnippet, mountGameHub, mountGameLevel, renderGameHub, renderGameLevel } =
   await import('./nng');
+const { renderInlineCode } = await import('./nng-level-markup');
 
 const makeFakePanel = (
   initial: string,
@@ -927,5 +928,111 @@ describe('自然数游戏视图渲染与防呆交互挂载', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(acList.hidden).toBe(true);
     expect(input.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('运行时热启或进入 ready 时自动隐藏首启提示横幅与忽略提示条', async () => {
+    const level = nngLevelBySlug('tutorial-1')!;
+    let capturedOnProgress:
+      | ((p: {
+          label: string;
+          kind: 'idle' | 'loading' | 'ready' | 'error';
+          ratio: number | null;
+        }) => void)
+      | undefined;
+
+    // 场景 1：首次访问（ack=null），缓存运行时异步进入 ready 后横幅自动隐藏
+    const panel1 = makeFakePanel(level.starter.zh, { ready: false });
+    createLeanPanel.mockImplementation(
+      (_host: HTMLElement, opts: { onProgress?: typeof capturedOnProgress }) => {
+        capturedOnProgress = opts.onProgress;
+        return panel1;
+      },
+    );
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+    const prompt1 = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-prompt"]')!;
+    const dismissed1 = document.body.querySelector<HTMLElement>('[data-role="nng-dismissed-bar"]')!;
+    expect(prompt1.hidden).toBe(false);
+    expect(dismissed1.hidden).toBe(true);
+
+    capturedOnProgress?.({ label: 'Lean 4.36 已就绪', kind: 'ready', ratio: 1 });
+    expect(prompt1.hidden).toBe(true);
+    expect(dismissed1.hidden).toBe(true);
+
+    // 场景 2：用户点过忽略（ack=dismissed），运行时就绪后同样隐藏忽略提示条
+    setNngRuntimeAck('dismissed');
+    const panel2 = makeFakePanel(level.starter.zh, { ready: false });
+    createLeanPanel.mockImplementation(
+      (_host: HTMLElement, opts: { onProgress?: typeof capturedOnProgress }) => {
+        capturedOnProgress = opts.onProgress;
+        return panel2;
+      },
+    );
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+    const prompt2 = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-prompt"]')!;
+    const dismissed2 = document.body.querySelector<HTMLElement>('[data-role="nng-dismissed-bar"]')!;
+    expect(prompt2.hidden).toBe(true);
+    expect(dismissed2.hidden).toBe(false);
+
+    capturedOnProgress?.({ label: 'Lean 4.36 已就绪', kind: 'ready', ratio: 1 });
+    expect(prompt2.hidden).toBe(true);
+    expect(dismissed2.hidden).toBe(true);
+
+    // 场景 3：挂载时已有活跃就绪会话（ack=null 且 isReady()=true），首启横幅直接隐藏
+    localStorage.clear();
+    const panel3 = makeFakePanel(level.starter.zh, { ready: true });
+    createLeanPanel.mockReturnValue(panel3);
+    document.body.innerHTML = renderGameLevel('zh', level.slug);
+    await mountGameLevel(document.body, 'zh', level.slug);
+    const prompt3 = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-prompt"]')!;
+    const dismissed3 = document.body.querySelector<HTMLElement>('[data-role="nng-dismissed-bar"]')!;
+    expect(prompt3.hidden).toBe(true);
+    expect(dismissed3.hidden).toBe(true);
+  });
+
+  it('游戏主页世界卡片描述安全渲染行内反引号为 code 标签且防止 XSS', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      document.body.innerHTML = renderGameHub(locale);
+      const subtitles = document.body.querySelectorAll<HTMLElement>('[data-nng-world-subtitle]');
+      expect(subtitles.length).toBe(ALL_GAME_WORLDS.length);
+      for (const el of subtitles) {
+        expect(el.textContent).not.toContain('`');
+      }
+      const additionSub = document.body.querySelector<HTMLElement>(
+        '[data-nng-world-subtitle="addition"]',
+      )!;
+      expect(additionSub.querySelector('code')?.textContent).toBe('induction');
+    }
+
+    document.body.innerHTML = renderGameHub('zh');
+    const tutorialSub = document.body.querySelector<HTMLElement>(
+      '[data-nng-world-subtitle="tutorial"]',
+    )!;
+    expect(tutorialSub.querySelector('code')?.textContent).toBe('2 + 2 = 4');
+
+    const safeHtml = renderInlineCode('证明 `2 + 2 = 4` <img src=x onerror=alert(1)>');
+    expect(safeHtml).toContain('<code');
+    expect(safeHtml).toContain('2 + 2 = 4</code>');
+    expect(safeHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(safeHtml).not.toContain('<img');
+  });
+
+  it('单步模式策略输入框具备防截断最小宽度、中栏最小列宽与精简中英文 placeholder', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      document.body.innerHTML = renderGameLevel(locale, 'tutorial-1');
+      const grid = document.body.querySelector<HTMLElement>('[data-role="nng-stage-grid"]')!;
+      const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+      const wrapper = input.parentElement!;
+      const expected = messagesFor(locale).game.stepPlaceholder;
+
+      expect(grid.className).toContain('minmax(360px,1fr)');
+      expect(grid.className).toContain('minmax(420px,1fr)');
+      expect(wrapper.className).toContain('min-w-[min(100%,18rem)]');
+      expect(wrapper.className).not.toContain('min-w-0');
+      expect(input.placeholder).toBe(expected);
+      expect(expected).toContain('rw [add_zero]');
+      expect(expected.length).toBeLessThanOrEqual(36);
+    }
   });
 });

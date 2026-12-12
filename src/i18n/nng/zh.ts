@@ -63,7 +63,7 @@ export const nngZh: NngMessages = {
   liveGoalTitle: '当前待证目标（Live Goal）',
   subgoalCounter: (current, total) => `当前子目标 ${current} / ${total}`,
   pendingSubgoalsTitle: (count) => `待证子目标（还有 ${count} 个）`,
-  stepPlaceholder: '输入一步策略，如 rw [add_zero] 或直接点右侧引理…',
+  stepPlaceholder: '输入一步策略，如 rw [add_zero]',
   stepSubmit: '执行这一步',
   stepChecking: 'Lean 内核验证中…',
   undoButton: '↩ 撤销一步',

@@ -80,11 +80,11 @@ export const renderHome = (
   ) => {
     const ctaLabel = escapeHtml(`${t.courseCta}: ${lessonMsgs.tracks[track].title}`);
     return `
-    <article class="rounded-2xl border border-line bg-panel p-6">
+    <article class="flex flex-col rounded-2xl border border-line bg-panel p-6">
       <h3 class="mt-0 mb-2 text-[18px] font-bold">${lessonMsgs.tracks[track].title}</h3>
-      <p class="mt-0 mb-3 text-[15px] leading-relaxed text-muted">${lessonMsgs.tracks[track].lead}</p>
+      <p class="mt-0 mb-3 flex-1 text-[15px] leading-relaxed text-muted">${lessonMsgs.tracks[track].lead}</p>
       <p class="mt-0 mb-4 text-[13.5px] uppercase tracking-[0.08em] text-muted">${t.pathMeta(lessons.length)}</p>
-      <a class="${buttonClass}" data-home-cta="${track}" href="/${locale}/learn/${href}" aria-label="${ctaLabel}">${t.courseCta}</a>
+      <a class="${buttonClass} self-start" data-home-cta="${track}" href="/${locale}/learn/${href}" aria-label="${ctaLabel}">${t.courseCta}</a>
     </article>`;
   };
 

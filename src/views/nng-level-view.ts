@@ -76,6 +76,7 @@ export const mountGameLevel = async (
   let bestDownloadRatio: number | null = null;
   let slowStartTimer: number | undefined;
   let runtimeStartedRequested = false;
+  let runtimeReadySeen = false;
 
   const clearSlowStartTimer = () => {
     if (slowStartTimer !== undefined) {
@@ -96,6 +97,28 @@ export const mountGameLevel = async (
   };
 
   const syncRuntimeProgress = (progress: LeanPanelProgress) => {
+    if (progress.kind === 'ready') {
+      runtimeReadySeen = true;
+      clearSlowStartTimer();
+      bestDownloadRatio = 1;
+      if (promptEl) promptEl.hidden = true;
+      if (dismissedBarEl) dismissedBarEl.hidden = true;
+      if (runtimeStatusEl) {
+        runtimeStatusEl.dataset.state = 'ready';
+        runtimeStatusEl.hidden = true;
+      }
+      if (runtimeActionsEl) runtimeActionsEl.hidden = true;
+      if (runtimeBarEl) runtimeBarEl.style.width = '100%';
+      if (runtimeMetaEl) runtimeMetaEl.textContent = '100%';
+      if (runtimeLabelEl) runtimeLabelEl.textContent = g.runtimeStatus.readyBadge;
+      if (statusEl && !solvedFired) {
+        const remaining = countGoalTargets(latestGoalText);
+        statusEl.textContent = remaining > 0 ? g.statusGoalRemaining(remaining) : g.statusWaiting;
+        statusEl.className = IDLE_STATUS_CLASS;
+      }
+      return;
+    }
+
     if (!runtimeStatusEl) return;
     if (progress.kind === 'idle' && !runtimeStartedRequested) {
       runtimeStatusEl.hidden = true;
@@ -136,23 +159,6 @@ export const mountGameLevel = async (
       }
       if (slowStartTimer === undefined && runtimeActionsEl?.hidden) {
         armSlowStartTimer();
-      }
-      return;
-    }
-
-    if (progress.kind === 'ready') {
-      clearSlowStartTimer();
-      bestDownloadRatio = 1;
-      runtimeStatusEl.dataset.state = 'ready';
-      runtimeStatusEl.hidden = true;
-      if (runtimeActionsEl) runtimeActionsEl.hidden = true;
-      if (runtimeBarEl) runtimeBarEl.style.width = '100%';
-      if (runtimeMetaEl) runtimeMetaEl.textContent = '100%';
-      if (runtimeLabelEl) runtimeLabelEl.textContent = g.runtimeStatus.readyBadge;
-      if (statusEl && !solvedFired) {
-        const remaining = countGoalTargets(latestGoalText);
-        statusEl.textContent = remaining > 0 ? g.statusGoalRemaining(remaining) : g.statusWaiting;
-        statusEl.className = IDLE_STATUS_CLASS;
       }
       return;
     }
@@ -398,16 +404,15 @@ export const mountGameLevel = async (
     });
 
     const ack = readNngRuntimeAck();
-    if (ack === 'accepted') {
+    if (activeShell.isReady() || runtimeReadySeen) {
+      runtimeStartedRequested = true;
+      syncRuntimeProgress({ label: g.runtimeStatus.readyBadge, kind: 'ready', ratio: 1 });
+    } else if (ack === 'accepted') {
       runtimeStartedRequested = true;
       if (promptEl) promptEl.hidden = true;
       if (dismissedBarEl) dismissedBarEl.hidden = true;
-      if (!activeShell.isReady()) {
-        syncRuntimeProgress(activeShell.getProgress());
-        void activeShell.start();
-      } else {
-        syncRuntimeProgress({ label: g.runtimeStatus.readyBadge, kind: 'ready', ratio: 1 });
-      }
+      syncRuntimeProgress(activeShell.getProgress());
+      void activeShell.start();
     } else if (ack === 'dismissed') {
       if (promptEl) promptEl.hidden = true;
       if (dismissedBarEl) dismissedBarEl.hidden = false;

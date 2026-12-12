@@ -191,7 +191,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       <img data-role="nng-poster-img" class="mt-3 max-w-full rounded-xl border border-line" alt="NNG Victory Poster" hidden />
     </section>
 
-    <div data-role="nng-stage-grid" class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(270px,340px)_minmax(0,1fr)_minmax(290px,380px)] xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)_minmax(330px,420px)] lg:items-start">
+    <div data-role="nng-stage-grid" class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(240px,300px)_minmax(360px,1fr)_minmax(260px,320px)] xl:grid-cols-[minmax(270px,330px)_minmax(420px,1fr)_minmax(290px,360px)] lg:items-start">
       <aside data-role="nng-left-pane" class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
         <article class="rounded-2xl border border-line bg-panel p-4">
           <h2 class="m-0 mb-2 text-[13.5px] font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.storyLabel)}</h2>
@@ -243,7 +243,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
           <form data-role="nng-step-form" class="mt-1 flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <span class="font-mono text-[15px] font-bold text-accent" aria-hidden="true">&gt;</span>
-            <div class="relative min-w-0 flex-1">
+            <div class="relative min-w-[min(100%,18rem)] flex-1">
               <ul
                 id="nng-step-autocomplete"
                 data-role="nng-step-autocomplete"
@@ -262,7 +262,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="${escapeHtml(g.stepPlaceholder)}"
-                class="min-h-10 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[14.5px] text-fg focus:border-accent disabled:opacity-50"
+                class="min-h-10 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[14.5px] text-fg placeholder:text-[13px] focus:border-accent disabled:opacity-50"
               />
             </div>
             <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0 disabled:opacity-50">${escapeHtml(g.stepSubmit)}</button>

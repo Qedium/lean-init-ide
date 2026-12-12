@@ -1,4 +1,5 @@
 import type { LessonMessages, LessonPage } from '../i18n/lessons';
+import { renderInlineCode } from './html';
 import { extractStructuredGoalSteps, type LessonGoalStep } from './lesson-goal-steps';
 import {
   codeLineClass,
@@ -72,7 +73,7 @@ export const bindLessonGoalPanel = (
     }
     if (goalNoteEl) {
       goalNoteEl.hidden = !step?.note;
-      goalNoteEl.textContent = step?.note ?? '';
+      goalNoteEl.innerHTML = step?.note ? renderInlineCode(step.note) : '';
     }
     if (goalBadgeEl) {
       goalBadgeEl.textContent = t.goalStepLabel(goalStep + 1, goalSteps.length);

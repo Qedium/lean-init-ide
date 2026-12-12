@@ -406,7 +406,7 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
             data-role="lesson-goal-note"
             ${firstStep?.note ? '' : 'hidden'}
             class="mt-2.5 mb-0 rounded-lg border border-line bg-panel-soft px-3 py-2 text-[13.5px] leading-relaxed text-muted"
-          >${escapeHtml(firstStep?.note ?? '')}</p>
+          >${renderInlineCode(firstStep?.note ?? '')}</p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
             ${
               goalSteps.length > 1

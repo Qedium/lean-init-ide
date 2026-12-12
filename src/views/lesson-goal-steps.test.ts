@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { lessonsFor } from '../i18n';
+import { lessonsFor, messagesFor } from '../i18n';
 import type { LessonPage } from '../i18n/types';
+import { bindLessonGoalPanel } from './lesson-goal-controller';
 import { extractStructuredGoalSteps, formatGoalStepText } from './lesson-goal-steps';
 
 describe('extractStructuredGoalSteps', () => {
@@ -108,5 +109,63 @@ describe('extractStructuredGoalSteps', () => {
         }
       }
     }
+  });
+
+  it('bindLessonGoalPanel 切换步骤时将反引号渲染为行内 code 并严格转义 XSS', () => {
+    const page: LessonPage = {
+      slug: 'xss-demo',
+      navTitle: 'Demo',
+      title: 'Demo',
+      lead: 'Lead',
+      blocks: [
+        {
+          kind: 'code',
+          code: 'theorem demo (P : Prop) (hp : P) : P := by\n  exact hp',
+        },
+        {
+          kind: 'goal',
+          text: [
+            '证明开始：hp : P ⊢ P',
+            '说明：冒号前声明的 `hp : P` 会出现在 `⊢` 上方。',
+            '执行 exact hp：没有剩余目标',
+            '说明：`exact hp` 与 `<script>alert(1)</script>` 以及 <img src=x onerror=alert(1)> 均安全转义。',
+          ].join('\n'),
+        },
+      ],
+    };
+
+    document.body.innerHTML = `
+      <aside data-role="lesson-goal-panel" data-goal-step="0">
+        <span data-role="lesson-goal-badge"></span>
+        <p data-role="lesson-goal-step-label"></p>
+        <pre data-role="lesson-goal-text"></pre>
+        <p data-role="lesson-goal-note"></p>
+        <button type="button" data-role="lesson-goal-prev"></button>
+        <button type="button" data-role="lesson-goal-next"></button>
+        <button type="button" data-role="lesson-goal-reset" hidden></button>
+      </aside>
+    `;
+
+    bindLessonGoalPanel(document.body, page, messagesFor('zh').lesson);
+    const nextBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="lesson-goal-next"]',
+    )!;
+    const prevBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="lesson-goal-prev"]',
+    )!;
+    const noteEl = document.body.querySelector<HTMLElement>('[data-role="lesson-goal-note"]')!;
+
+    nextBtn.click();
+    const step2Codes = Array.from(noteEl.querySelectorAll('code')).map((el) => el.textContent);
+    expect(step2Codes).toEqual(['exact hp', '<script>alert(1)</script>']);
+    expect(noteEl.querySelector('script')).toBeNull();
+    expect(noteEl.querySelector('img')).toBeNull();
+    expect(noteEl.textContent).not.toContain('`');
+    expect(noteEl.textContent).toContain('<img src=x onerror=alert(1)>');
+
+    prevBtn.click();
+    const step1Codes = Array.from(noteEl.querySelectorAll('code')).map((el) => el.textContent);
+    expect(step1Codes).toEqual(['hp : P', '⊢']);
+    expect(noteEl.textContent).not.toContain('`');
   });
 });

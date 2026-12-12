@@ -604,6 +604,31 @@ describe('课程页交互绑定', () => {
     expect(firstLinked.dataset.activeLine).toBe('true');
   });
 
+  it('first-proof 课程右侧 Goal 面板步骤说明在初始渲染与步进切换时都将反引号渲染为行内 code', () => {
+    const panel = makePanel();
+    createLeanPanel.mockReturnValue(panel);
+    document.body.innerHTML = renderLesson('zh', 'first-proof');
+    bindLesson(document.body, 'zh', 'first-proof');
+
+    const noteEl = document.body.querySelector<HTMLElement>('[data-role="lesson-goal-note"]')!;
+    const nextBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="lesson-goal-next"]',
+    )!;
+
+    expect(noteEl.hidden).toBe(false);
+    expect(Array.from(noteEl.querySelectorAll('code')).map((el) => el.textContent)).toEqual([
+      'hp : P',
+      '⊢',
+    ]);
+    expect(noteEl.textContent).not.toContain('`');
+
+    nextBtn.click();
+    expect(Array.from(noteEl.querySelectorAll('code')).map((el) => el.textContent)).toEqual([
+      'exact hp',
+    ]);
+    expect(noteEl.textContent).not.toContain('`');
+  });
+
   it('运行代码块期间显示 Checking 状态，完成后分别展示编译报错或运行输出', async () => {
     let finish!: (list: LspDiagnostic[]) => void;
     const panel = makePanel();

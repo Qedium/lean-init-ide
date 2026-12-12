@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_SHARE_CODE_BYTES,
   buildShareUrl,
+  clearSharedCodeHash,
   decodeSharedCode,
   encodeSharedCode,
+  isSharedCodeHash,
+  stripSharedCodeHash,
 } from './code-share';
 
 describe('code-share', () => {
@@ -94,5 +97,45 @@ describe('code-share', () => {
     expect(parsed.searchParams.has('lesson')).toBe(false);
     expect(parsed.searchParams.has('challenge')).toBe(false);
     expect(await decodeSharedCode(parsed.hash)).toBe('#eval 42');
+  });
+
+  it('isSharedCodeHash / stripSharedCodeHash 仅匹配 #codez= 与 #code=，不误伤普通 hash', () => {
+    expect(isSharedCodeHash('#codez=abc')).toBe(true);
+    expect(isSharedCodeHash('codez=abc')).toBe(true);
+    expect(isSharedCodeHash('#code=abc')).toBe(true);
+    expect(isSharedCodeHash('code=abc')).toBe(true);
+    expect(isSharedCodeHash('')).toBe(false);
+    expect(isSharedCodeHash('#')).toBe(false);
+    expect(isSharedCodeHash('#section-1')).toBe(false);
+    expect(isSharedCodeHash('#other=123')).toBe(false);
+    expect(isSharedCodeHash('#code_other=1')).toBe(false);
+
+    expect(
+      stripSharedCodeHash('https://criticalthinking.de5.net/zh/playground?foo=1#codez=abc'),
+    ).toBe('https://criticalthinking.de5.net/zh/playground?foo=1');
+    expect(stripSharedCodeHash('https://criticalthinking.de5.net/zh/playground#code=abc')).toBe(
+      'https://criticalthinking.de5.net/zh/playground',
+    );
+    expect(
+      stripSharedCodeHash('https://criticalthinking.de5.net/zh/playground#section-1'),
+    ).toBeNull();
+    expect(stripSharedCodeHash('https://criticalthinking.de5.net/zh/playground')).toBeNull();
+  });
+
+  it('clearSharedCodeHash 通过 history.replaceState 清除分享 hash 并保留普通 hash', () => {
+    history.replaceState(null, '', '/zh/playground#codez=abc123');
+    expect(clearSharedCodeHash()).toBe(true);
+    expect(location.hash).toBe('');
+    expect(location.pathname).toBe('/zh/playground');
+
+    history.replaceState(null, '', '/zh/playground#code=abc123');
+    expect(clearSharedCodeHash()).toBe(true);
+    expect(location.hash).toBe('');
+
+    history.replaceState(null, '', '/zh/playground#section-1');
+    expect(clearSharedCodeHash()).toBe(false);
+    expect(location.hash).toBe('#section-1');
+
+    history.replaceState(null, '', '/zh/playground');
   });
 });

@@ -288,6 +288,44 @@ describe('playground 页面', () => {
     expect(panel.enableExtension).toHaveBeenCalledWith('mathlib');
   });
 
+  it('确认重置代码后清空模板提示与按钮选中态，并清除 #codez= / #code= 分享 hash 但保留普通 hash', async () => {
+    document.body.innerHTML = renderPlayground('zh');
+    await mountPlayground(document.body, 'zh');
+
+    const [, options] = createLeanPanel.mock.calls[0] as [HTMLElement, { onReset?: () => void }];
+    expect(typeof options.onReset).toBe('function');
+
+    const bar = document.body.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
+    const status = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]')!;
+    const realBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
+
+    // 先载入模板并写入 #codez=... 分享 hash
+    realBtn.click();
+    expect(realBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(status.textContent).toBe(
+      messagesFor('zh').playground.templateLoaded('AxiomaticReal（ε-δ 极限）'),
+    );
+    const sharedHash = await encodeSharedCode('#eval 42');
+    history.replaceState(null, '', `/zh/playground${sharedHash}`);
+    expect(location.hash).toBe(sharedHash);
+
+    // 确认重置后：模板提示恢复默认提示、按钮取消选中、分享 hash 被清除
+    options.onReset?.();
+    expect(realBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(status.textContent).toBe(messagesFor('zh').playground.templatesHint);
+    expect(status.textContent).not.toContain('AxiomaticReal');
+    expect(location.hash).toBe('');
+    expect(location.pathname).toBe('/zh/playground');
+
+    // 非分享类的普通 hash 不应被误删
+    realBtn.click();
+    history.replaceState(null, '', '/zh/playground#custom-anchor');
+    options.onReset?.();
+    expect(realBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(status.textContent).toBe(messagesFor('zh').playground.templatesHint);
+    expect(location.hash).toBe('#custom-anchor');
+  });
+
   it('英文模式也渲染完整一键示例模板，且在 ?lesson= / ?challenge= 模式下隐藏模板栏', async () => {
     history.replaceState(null, '', '/en/playground');
     document.body.innerHTML = renderPlayground('en');
