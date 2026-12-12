@@ -563,6 +563,57 @@ describe('边缘缓存', () => {
       const largeCoreCount = manifest.assets.filter((a) => a.bytes >= 1024 * 1024).length;
       expect(Object.keys(data.urls)).toHaveLength(largeCoreCount);
       expect(fetchSpy).toHaveBeenCalledTimes(largeCoreCount);
+
+      // 测试 arch=wasm64 + 边缘缓存命中 + 损坏缓存回退 + 网络异常兜底
+      const store = new Map<string, Response>();
+      const fakeCache = {
+        match: vi.fn(async (req: Request) => store.get(req.url)?.clone()),
+        put: vi.fn(async (req: Request, res: Response) => {
+          store.set(req.url, res.clone());
+        }),
+      };
+      vi.stubGlobal('caches', { default: fakeCache });
+      fetchSpy.mockClear();
+      fetchSpy.mockResolvedValue(new Response(null, { status: 302, headers: { Location: hop2 } }));
+      try {
+        const w64Req1 = new Request(
+          'https://example.test/cdn/_cn-mirror-batch?arch=wasm64',
+        ) as Request & { cf?: { country?: string } };
+        w64Req1.cf = { country: 'CN' };
+        const w64Res1 = await onRequest({
+          request: w64Req1,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(w64Res1.headers.get('X-Cdn-Cache')).toBe('MISS');
+        const firstCalls = fetchSpy.mock.calls.length;
+        expect(firstCalls).toBeGreaterThan(0);
+
+        const w64Req2 = new Request(
+          'https://example.test/cdn/_cn-mirror-batch?arch=wasm64',
+        ) as Request & { cf?: { country?: string } };
+        w64Req2.cf = { country: 'CN' };
+        const w64Res2 = await onRequest({
+          request: w64Req2,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(w64Res2.headers.get('X-Cdn-Cache')).toBe('HIT');
+        expect(fetchSpy).toHaveBeenCalledTimes(firstCalls);
+
+        // 损坏缓存条目 + 上游抛错时安全返回 unavailable
+        const firstKey = [...store.keys()][0]!;
+        store.set(firstKey, new Response('not-json', { status: 200 }));
+        fetchSpy.mockRejectedValueOnce(new Error('network down'));
+        const w64Res3 = await onRequest({
+          request: w64Req2,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(w64Res3.status).toBe(200);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     } finally {
       fetchSpy.mockRestore();
     }
