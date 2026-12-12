@@ -34,7 +34,19 @@ describe('adaptWasm32Glue', () => {
 
   it('缺少关键锚点或 poolSize 非法时立即抛错', () => {
     expect(() => adaptWasm32Glue(MINIMAL_UPSTREAM_GLUE, 0)).toThrow(/poolSize/);
+    expect(() => adaptWasm32Glue(MINIMAL_UPSTREAM_GLUE, 1.5)).toThrow(/poolSize/);
     expect(() => adaptWasm32Glue('var x = 1;', 8)).toThrow(/Unexpected wasm32 Lean glue format/);
+  });
+
+  it('proxiedFunctionTable 缺失或未闭合时拒绝产出损坏胶水', () => {
+    const withoutTable = MINIMAL_UPSTREAM_GLUE.replace('var proxiedFunctionTable=[fn0,fn1];', '');
+    expect(() => adaptWasm32Glue(withoutTable, 8)).toThrow(/proxiedFunctionTable/);
+
+    const unterminated = MINIMAL_UPSTREAM_GLUE.replace(
+      'var proxiedFunctionTable=[fn0,fn1];',
+      'var proxiedFunctionTable=[fn0,fn1',
+    );
+    expect(() => adaptWasm32Glue(unterminated, 8)).toThrow(/proxiedFunctionTable/);
   });
 
   it('注入的 32 位 _fd_read 钩子与 RingWriter 完整互通（含环绕与 EOF）', () => {
