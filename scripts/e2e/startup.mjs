@@ -9,24 +9,18 @@ const WASM32_CACHE_KEY = JSON.parse(
 ).cacheKey;
 
 export const runStartupAndLspChecks = async (page, stamp) => {
-  // 设置面板里可以直接选有效下载源（自动 / 站点 CDN / 国内镜像），不包含浏览器侧不可用的 GitHub。
+  // 设置面板保留自动启动与清理缓存，不再渲染已失效的下载源下拉框。
   await page.click('#settings-toggle');
-  const sourceSetting = await page.evaluate(() => {
-    const select = globalThis.document.querySelector('#asset-source');
-    return {
-      value: select?.value ?? null,
-      options: select ? [...select.options].map((option) => option.value) : [],
-    };
-  });
-  if (
-    sourceSetting.value !== 'auto' ||
-    ['auto', 'cdn', 'mirror'].some((mode) => !sourceSetting.options.includes(mode)) ||
-    sourceSetting.options.includes('github')
-  ) {
-    throw new Error(`设置里的下载源不符合预期: ${JSON.stringify(sourceSetting)}`);
+  const settingsUi = await page.evaluate(() => ({
+    hasAutoStart: Boolean(globalThis.document.querySelector('#auto-start')),
+    hasClearCache: Boolean(globalThis.document.querySelector('#clear-cache')),
+    hasAssetSource: Boolean(globalThis.document.querySelector('#asset-source')),
+  }));
+  if (!settingsUi.hasAutoStart || !settingsUi.hasClearCache || settingsUi.hasAssetSource) {
+    throw new Error(`设置面板控件不符合预期: ${JSON.stringify(settingsUi)}`);
   }
   await page.click('#settings-toggle');
-  console.log(`[${stamp()}] 设置里的下载源正常`);
+  console.log(`[${stamp()}] 设置面板控件正常`);
 
   await page.click('[data-role="start"]');
   console.log(`[${stamp()}] 启动 Lean（默认示例）`);
@@ -272,30 +266,59 @@ export const runStartupAndLspChecks = async (page, stamp) => {
   if (!fallbackLogged) throw new Error('屏障不可用时没有记录未确认日志');
   console.log(`[${stamp()}] 屏障不可用时未误亮通过提示，已记录未确认日志`);
 
-  // 第七阶段：资产下载失败时给出可换源的恢复入口。
+  // 第七阶段：资产下载失败给出重试入口，发版旧分片失效给出刷新页面提示（无失效换源按钮）。
   await page.evaluate(() =>
     globalThis.__showLoadFailure('Failed to load runtime asset lean-init-00.pack.gz.bin'),
   );
   const failureUi = await page.evaluate(() => {
     const card = globalThis.document.querySelector('[data-role="load-failure"]');
+    const retry = card?.querySelector('[data-role="retry-load"]');
+    const reload = card?.querySelector('[data-role="reload-page"]');
     return {
       visible: !!card && !card.hidden,
       text: card?.textContent ?? '',
       sources: [...(card?.querySelectorAll('[data-source]') ?? [])].map(
         (button) => button.dataset.source,
       ),
+      retryVisible: !!retry && !retry.hidden,
+      reloadVisible: !!reload && !reload.hidden,
     };
   });
   if (
     !failureUi.visible ||
     !failureUi.text.includes('运行时资产下载失败') ||
     !failureUi.text.includes('lean-init-00.pack.gz.bin') ||
-    ['cdn', 'mirror', 'auto'].some((mode) => !failureUi.sources.includes(mode)) ||
-    failureUi.sources.includes('github')
+    failureUi.sources.length > 0 ||
+    !failureUi.retryVisible ||
+    failureUi.reloadVisible
   ) {
     throw new Error(`资产失败恢复入口不符合预期: ${JSON.stringify(failureUi)}`);
   }
-  console.log(`[${stamp()}] 资产失败换源入口正常`);
+  await page.evaluate(() =>
+    globalThis.__showLoadFailure(
+      'TypeError: Failed to fetch dynamically imported module: https://site/assets/stale.js',
+    ),
+  );
+  const staleChunkUi = await page.evaluate(() => {
+    const card = globalThis.document.querySelector('[data-role="load-failure"]');
+    const retry = card?.querySelector('[data-role="retry-load"]');
+    const reload = card?.querySelector('[data-role="reload-page"]');
+    return {
+      visible: !!card && !card.hidden,
+      text: card?.textContent ?? '',
+      retryVisible: !!retry && !retry.hidden,
+      reloadVisible: !!reload && !reload.hidden,
+    };
+  });
+  if (
+    !staleChunkUi.visible ||
+    !staleChunkUi.text.includes('站点刚发布了新版本') ||
+    staleChunkUi.retryVisible ||
+    !staleChunkUi.reloadVisible
+  ) {
+    throw new Error(`旧分片失效刷新提示不符合预期: ${JSON.stringify(staleChunkUi)}`);
+  }
+  console.log(`[${stamp()}] 资产失败与旧分片刷新恢复入口正常`);
   await page.evaluate(() => globalThis.__hideLoadFailure());
 
   // 第八阶段：练习通过后写入完成进度，而不只是显示一次徽章。
