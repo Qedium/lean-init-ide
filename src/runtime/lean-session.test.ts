@@ -658,6 +658,85 @@ describe('LeanSession', () => {
     h.completeRun();
     await runPromise;
   });
+
+  it('stop() 在 start() 在途期间清理 startPromise，紧接着重建 start() 不会复用已作废的启动', async () => {
+    let resolveFirst!: (server: LeanSessionServer) => void;
+    let calls = 0;
+    const secondServer: LeanSessionServer = {
+      transport: {
+        reader: {} as LeanSessionServer['transport']['reader'],
+        writer: {} as LeanSessionServer['transport']['writer'],
+      },
+      dispose: vi.fn(),
+    };
+    const firstServer: LeanSessionServer = {
+      transport: {
+        reader: {} as LeanSessionServer['transport']['reader'],
+        writer: {} as LeanSessionServer['transport']['writer'],
+      },
+      dispose: vi.fn(),
+    };
+
+    const h = makeHarness({
+      createServer: vi.fn(() => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise<LeanSessionServer>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(secondServer);
+      }),
+    });
+
+    const firstStart = h.session.start('import Mathlib.Data.Nat.Basic');
+    const firstRejection = firstStart.catch((error: Error) => error);
+    h.session.stop();
+
+    const secondStart = h.session.start('#eval 1 + 1');
+    await secondStart;
+    expect(h.session.isReady).toBe(true);
+    expect(calls).toBe(2);
+
+    resolveFirst(firstServer);
+    expect(((await firstRejection) as Error).message).toContain('stopped');
+    expect(firstServer.dispose).toHaveBeenCalledTimes(1);
+    expect(h.session.isReady).toBe(true);
+  });
+
+  it('底层连接意外关闭时立即离开 ready 状态并结算在途 run', async () => {
+    let onCloseCb: (() => void) | undefined;
+    const h = makeHarness();
+    (h.connection as unknown as { onClose: (cb: () => void) => void }).onClose = (cb) => {
+      onCloseCb = cb;
+    };
+
+    await h.session.start('#eval 1 + 1');
+    expect(h.session.isReady).toBe(true);
+
+    const runPromise = h.session.run('#eval 2 + 2', () => {});
+    await vi.advanceTimersByTimeAsync(0);
+
+    onCloseCb?.();
+    expect(h.session.isReady).toBe(false);
+    expect(h.session.state).toBe('error');
+    expect(await runPromise).toEqual([]);
+  });
+
+  it('change() 写入已关闭连接抛错时转入 error 状态而不静默僵死', async () => {
+    const h = makeHarness();
+    await h.session.start('#eval 1 + 1');
+    h.connection.sendNotification.mockImplementationOnce(() =>
+      Promise.reject(new Error('Lean LSP is closed.')),
+    );
+
+    h.session.change('#eval 2 + 2');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(h.session.isReady).toBe(false);
+    expect(h.session.state).toBe('error');
+  });
 });
 
 describe('anchorImportDiagnostic', () => {

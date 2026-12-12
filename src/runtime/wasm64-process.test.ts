@@ -6,6 +6,7 @@ vi.mock('./wasm64-process-worker.ts?worker', () => {
   class FakeWorker {
     onmessage: ((event: MessageEvent) => void) | null = null;
     onerror: ((event: ErrorEvent) => void) | null = null;
+    onmessageerror: ((event: MessageEvent) => void) | null = null;
     readonly posted: unknown[] = [];
     terminated = false;
     constructor(readonly options?: { name?: string }) {
@@ -28,6 +29,7 @@ import type { LspMessage } from './lean-wasm64-supervisor';
 type FakeWorker = {
   onmessage: ((event: MessageEvent) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
+  onmessageerror: ((event: MessageEvent) => void) | null;
   readonly posted: unknown[];
   terminated: boolean;
   readonly options?: { name?: string };
@@ -297,5 +299,15 @@ describe('createWasm64ProcessFactory', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('worker.onmessageerror 触发失败并终止 Worker', () => {
+    const { process, failures, worker } = setup();
+    void process.ready.catch(() => undefined);
+
+    worker.onmessageerror?.({} as MessageEvent);
+
+    expect(failures[0]).toContain('deserialization failed');
+    expect(worker.terminated).toBe(true);
   });
 });

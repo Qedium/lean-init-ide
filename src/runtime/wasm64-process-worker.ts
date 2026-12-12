@@ -58,24 +58,38 @@ const scope = self as unknown as PostScope;
 const errorStack = (error: unknown, fallback?: string): string =>
   formatWorkerError(error, fallback);
 
+/** Emscripten JS 错误通道中明确代表运行时/pthread 致命崩溃的模式（不匹配正常 Lean 诊断）。 */
+const FATAL_RUNTIME_STDERR_RE =
+  /\bpthread sent an error\b|Aborted\(|RuntimeError:\s*(?:memory access out of bounds|unreachable|table index is out of bounds)|RangeError:\s*(?:Maximum call stack size exceeded|call stack size exceeded)|cannot enlarge memory/i;
+
 let activeLean: LeanModule | null = null;
+let activeCloseReaders: (() => void) | null = null;
+let failureReported = false;
+
+const reportFailure = (error: unknown, fallback?: string): void => {
+  if (failureReported) return;
+  failureReported = true;
+  activeCloseReaders?.();
+  scope.postMessage({ failure: errorStack(error, fallback) });
+};
 
 // pthread 的未捕获异常会冒泡到本 Worker；Chrome 会再包一层 ErrorEvent，必须解包后再回传。
 self.addEventListener('error', (event: ErrorEvent) => {
   event.preventDefault();
-  scope.postMessage({
-    failure: errorStack(event.error ?? event, event.message || 'Lean wasm64 worker failed.'),
-  });
+  reportFailure(event.error ?? event, event.message || 'Lean wasm64 worker failed.');
 });
 
 self.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
   event.preventDefault();
-  scope.postMessage({
-    failure: errorStack(event.reason, 'Lean wasm64 worker unhandled rejection.'),
-  });
+  reportFailure(event.reason, 'Lean wasm64 worker unhandled rejection.');
+});
+
+self.addEventListener('messageerror', () => {
+  reportFailure('Lean wasm64 worker message deserialization failed.');
 });
 
 const start = async (data: StartMessage): Promise<void> => {
+  failureReported = false;
   let openedReaders: SyncPackReader[] = [];
   const closeReaders = (): void => {
     for (const reader of openedReaders) {
@@ -87,6 +101,7 @@ const start = async (data: StartMessage): Promise<void> => {
     }
     openedReaders = [];
   };
+  activeCloseReaders = closeReaders;
 
   try {
     const { default: createLean } = (await import(/* @vite-ignore */ data.glueUrl)) as {
@@ -102,6 +117,7 @@ const start = async (data: StartMessage): Promise<void> => {
         scope.postMessage({ exit: code });
       },
       onMemoryResize: (memoryBytes: number) => scope.postMessage({ memoryBytes }),
+      onAbort: (what: unknown) => reportFailure(what, 'Lean wasm64 process aborted.'),
       instantiateWasm(
         imports: WebAssembly.Imports,
         receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void,
@@ -116,7 +132,12 @@ const start = async (data: StartMessage): Promise<void> => {
         throw new Error(`Unexpected unverified Lean file: ${name}`);
       },
       print: (text: string) => scope.postMessage({ stderr: `${text}\n` }),
-      printErr: (text: string) => scope.postMessage({ stderr: `${text}\n` }),
+      printErr: (text: string) => {
+        scope.postMessage({ stderr: `${text}\n` });
+        if (FATAL_RUNTIME_STDERR_RE.test(text)) {
+          reportFailure(text, 'Lean wasm64 runtime failed.');
+        }
+      },
     });
     activeLean = lean;
 
@@ -202,5 +223,5 @@ self.onmessage = (event: MessageEvent<StartMessage | PollMessage>) => {
     }
     return;
   }
-  start(data).catch((error: unknown) => scope.postMessage({ failure: errorStack(error) }));
+  start(data).catch((error: unknown) => reportFailure(error));
 };

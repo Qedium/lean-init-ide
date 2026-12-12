@@ -82,6 +82,10 @@ export type Wasm64SupervisorOptions = {
   maxRestarts?: number;
   /** 重启计数的时间窗（毫秒）。 */
   restartWindowMs?: number;
+  /** didChange 后无任何服务端输出多久后触发内部健康探测（毫秒）；0 表示禁用。 */
+  healthCheckSilenceMs?: number;
+  /** 内部健康探测发出后无响应的超时阈值（毫秒）。 */
+  healthCheckTimeoutMs?: number;
 };
 
 type ActiveDocument = {
@@ -93,8 +97,12 @@ type ActiveDocument = {
 
 const RESTART_EXIT_CODE = 2;
 const INTERNAL_INIT_ID = 'lean-browser:init';
+const INTERNAL_HEALTH_PREFIX = 'lean-browser:health:';
 const DEFAULT_MAX_RESTARTS = 5;
 const DEFAULT_RESTART_WINDOW_MS = 60_000;
+const DEFAULT_HEALTH_SILENCE_MS = 8_000;
+const DEFAULT_OPEN_HEALTH_SILENCE_MS = 30_000;
+const DEFAULT_HEALTH_PROBE_TIMEOUT_MS = 8_000;
 /** 只有启动后很快退出（而不是用户改 header 后正常重启）才计入重启风暴。 */
 const FAST_RESTART_MS = 15_000;
 const MAX_EARLY_REQUESTS = 128;
@@ -180,7 +188,53 @@ export const createWasm64Supervisor = async (
   const now = options.now ?? Date.now;
   const maxRestarts = options.maxRestarts ?? DEFAULT_MAX_RESTARTS;
   const restartWindowMs = options.restartWindowMs ?? DEFAULT_RESTART_WINDOW_MS;
+  const healthSilenceMs = options.healthCheckSilenceMs ?? DEFAULT_HEALTH_SILENCE_MS;
+  const openHealthSilenceMs =
+    options.healthCheckSilenceMs !== undefined
+      ? options.healthCheckSilenceMs
+      : DEFAULT_OPEN_HEALTH_SILENCE_MS;
+  const healthTimeoutMs = options.healthCheckTimeoutMs ?? DEFAULT_HEALTH_PROBE_TIMEOUT_MS;
   let restartTimestamps: number[] = [];
+  let healthSeq = 0;
+  let activeHealthProbeId: string | undefined;
+  let healthSilenceTimer: ReturnType<typeof setTimeout> | undefined;
+  let healthProbeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearHealthCheck = (): void => {
+    if (healthSilenceTimer !== undefined) {
+      clearTimeout(healthSilenceTimer);
+      healthSilenceTimer = undefined;
+    }
+    if (healthProbeTimer !== undefined) {
+      clearTimeout(healthProbeTimer);
+      healthProbeTimer = undefined;
+    }
+    activeHealthProbeId = undefined;
+  };
+
+  const armHealthCheck = (delayMs: number, expectedToken: number): void => {
+    clearHealthCheck();
+    if (delayMs <= 0 || healthTimeoutMs <= 0 || disposed) return;
+    healthSilenceTimer = setTimeout(() => {
+      healthSilenceTimer = undefined;
+      if (disposed || expectedToken !== generation || !fileProcess || !active) return;
+      healthSeq += 1;
+      const probeId = `${INTERNAL_HEALTH_PREFIX}${healthSeq}`;
+      activeHealthProbeId = probeId;
+      fileProcess.send({
+        jsonrpc: '2.0',
+        id: probeId,
+        method: 'textDocument/documentSymbol',
+        params: { textDocument: { uri: active.uri } },
+      });
+      healthProbeTimer = setTimeout(() => {
+        healthProbeTimer = undefined;
+        if (disposed || expectedToken !== generation || activeHealthProbeId !== probeId) return;
+        activeHealthProbeId = undefined;
+        fail('Lean document process became unresponsive (LSP health check timed out).');
+      }, healthTimeoutMs);
+    }, delayMs);
+  };
 
   /** 已转发给文件进程、尚未收到响应的请求。 */
   const pending = new Set<number | string>();
@@ -222,6 +276,7 @@ export const createWasm64Supervisor = async (
     if (disposed) return;
     disposed = true;
     generation += 1;
+    clearHealthCheck();
     inboundQueue.length = 0;
     disposeProcesses();
     // 崩溃的监督器无法再回答，settle 所有还没有响应的请求，避免调用方永远挂起。
@@ -264,7 +319,27 @@ export const createWasm64Supervisor = async (
         }
         return;
       }
+      if (typeof message.id === 'string' && message.id.startsWith(INTERNAL_HEALTH_PREFIX)) {
+        if (message.id === activeHealthProbeId) clearHealthCheck();
+        return;
+      }
+      clearHealthCheck();
       pending.delete(message.id);
+    } else if (
+      message.method === 'textDocument/publishDiagnostics' ||
+      message.method === '$/lean/fileProgress'
+    ) {
+      const msgVersion =
+        message.method === '$/lean/fileProgress'
+          ? message.params?.textDocument?.version
+          : (message.params as { version?: unknown } | undefined)?.version;
+      if (
+        typeof msgVersion !== 'number' ||
+        active?.version === undefined ||
+        msgVersion >= active.version
+      ) {
+        clearHealthCheck();
+      }
     }
     emit(message);
   };
@@ -358,6 +433,7 @@ export const createWasm64Supervisor = async (
       throw new Error('Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).');
     }
     const switchingDocument = Boolean(active && active.uri !== document.uri);
+    clearHealthCheck();
     cancelPending('Lean document process was replaced.', switchingDocument);
     fileProcess?.dispose();
     serverRequests.clear();
@@ -372,6 +448,7 @@ export const createWasm64Supervisor = async (
       },
       onExit: (code) => {
         if (token !== generation) return;
+        clearHealthCheck();
         process.dispose();
         fileProcess = undefined;
         if (code === RESTART_EXIT_CODE && active) {
@@ -416,6 +493,7 @@ export const createWasm64Supervisor = async (
       method: 'textDocument/didOpen',
       params: { textDocument: active },
     });
+    armHealthCheck(openHealthSilenceMs, token);
     for (const message of early.splice(0)) forward(message);
   };
 
@@ -491,6 +569,7 @@ export const createWasm64Supervisor = async (
       case 'textDocument/didClose': {
         if (message.params?.textDocument?.uri === active?.uri) {
           generation += 1;
+          clearHealthCheck();
           fileProcess?.dispose();
           fileProcess = undefined;
           active = undefined;
@@ -517,10 +596,12 @@ export const createWasm64Supervisor = async (
         const version = message.params.textDocument.version;
         if (typeof version === 'number') active.version = version;
         forward(message);
+        if (fileProcess) armHealthCheck(healthSilenceMs, generation);
         return;
       }
       case 'shutdown': {
         generation += 1;
+        clearHealthCheck();
         disposeProcesses();
         cancelPending('Lean LSP shut down.', true);
         if (message.id !== undefined)

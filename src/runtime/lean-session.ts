@@ -182,6 +182,7 @@ export class LeanSession {
 
   stop(): void {
     this.generation += 1;
+    this.startPromise = null;
     this.fileProcessingCount = 0;
     this.releaseResources();
     this.settleRun([], undefined, false);
@@ -209,10 +210,21 @@ export class LeanSession {
   change(code: string): void {
     if (!this.isReady || !this.connection) return;
     this.version += 1;
-    this.connection.sendNotification('textDocument/didChange', {
+    const connection = this.connection;
+    const generation = this.generation;
+    const sendResult = connection.sendNotification('textDocument/didChange', {
       textDocument: { uri: this.uri, version: this.version },
       contentChanges: [{ text: code }],
-    });
+    }) as PromiseLike<void> | undefined;
+    if (sendResult && typeof sendResult.then === 'function') {
+      void Promise.resolve(sendResult).catch(() => {
+        if (generation !== this.generation || this.connection !== connection) return;
+        this.fileProcessingCount = 0;
+        this.releaseResources();
+        this.settleRun([], undefined, false);
+        this.setState('error');
+      });
+    }
     // 只输入一行 import 时 Lean 可能先发布空诊断，等下一个命令才解析模块依赖。
     // import 集合变化时补一次 documentSymbol 屏障，让 .olean 缺失错误立即出现。
     const imports = importLines(code);
@@ -299,6 +311,19 @@ export class LeanSession {
       connection.onRequest('workspace/workspaceFolders', () => [
         { uri: 'file:///workspace', name: 'workspace' },
       ]);
+      const handleTransportClose = () => {
+        if (generation !== this.generation || this.connection !== connection) return;
+        if (this.stateValue !== 'ready') return;
+        this.fileProcessingCount = 0;
+        this.releaseResources();
+        this.settleRun([], undefined, false);
+        this.setState('error');
+      };
+      if (typeof connection.onClose === 'function') {
+        connection.onClose(handleTransportClose);
+      } else if (typeof server.transport?.reader?.onClose === 'function') {
+        server.transport.reader.onClose(handleTransportClose);
+      }
       connection.listen();
 
       await connection.sendRequest('initialize', {

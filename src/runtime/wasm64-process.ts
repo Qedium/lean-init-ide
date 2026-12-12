@@ -46,6 +46,7 @@ type ProcessEvent = {
 export type Wasm64ProcessHooks = {
   onMemoryBytes?: (bytes: number) => void;
   startupTimeoutMs: number;
+  drainTimeoutMs?: number;
 };
 
 export const createWasm64ProcessFactory =
@@ -78,6 +79,7 @@ export const createWasm64ProcessFactory =
 
     const memorySampler = createWorkerMemorySampler((message) => worker.postMessage(message));
     const outbound = new RingFrameQueue(ring, {
+      ...(hooks.drainTimeoutMs !== undefined ? { drainTimeoutMs: hooks.drainTimeoutMs } : {}),
       onError: (error) => fail(error instanceof Error ? error.message : String(error)),
     });
 
@@ -124,6 +126,9 @@ export const createWasm64ProcessFactory =
           event.message || 'Lean wasm64 process worker failed.',
         ),
       );
+    };
+    worker.onmessageerror = () => {
+      fail('Lean wasm64 process worker message deserialization failed.');
     };
 
     const isServerBootstrap = args.includes('--server');
