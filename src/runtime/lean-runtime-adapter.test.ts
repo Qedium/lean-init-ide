@@ -1,30 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLeanRuntime, type Wasm32ServerLoader } from './lean-runtime-adapter';
+import { describe, expect, it, vi } from 'vitest';
 import { WASM32_MEMORY_BYTES } from '../site/device';
+import { createLeanRuntime } from './lean-runtime-adapter';
 import type { LeanSessionServer } from './lean-session';
-
-type Wasm32ServerOptions = Exclude<Parameters<Wasm32ServerLoader>[0], string | undefined>;
-
-class FakeWorker {
-  readonly posted: unknown[] = [];
-  private readonly listeners = new Set<(event: MessageEvent) => void>();
-
-  addEventListener(_type: 'message', listener: (event: MessageEvent) => void): void {
-    this.listeners.add(listener);
-  }
-
-  removeEventListener(_type: 'message', listener: (event: MessageEvent) => void): void {
-    this.listeners.delete(listener);
-  }
-
-  postMessage(message: unknown): void {
-    this.posted.push(message);
-  }
-
-  emit(data: unknown): void {
-    for (const listener of this.listeners) listener({ data } as MessageEvent);
-  }
-}
+import type { Wasm32ServerOptions } from './lean-wasm32-server';
 
 const fakeServer = (): LeanSessionServer =>
   ({
@@ -33,14 +11,8 @@ const fakeServer = (): LeanSessionServer =>
   }) as unknown as LeanSessionServer;
 
 describe('createLeanRuntime', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('wasm32 模式透传 extensionPacks、内存事件与非阻塞 pollMemory 采样，并在 dispose 后清理', async () => {
-    vi.useFakeTimers();
-    const worker = new FakeWorker();
-    const rawServer = fakeServer();
+  it('wasm32 模式透传 maxMemoryBytes、extensionPacks、内存事件与采样回调', async () => {
+    const statuses: Array<{ state: string; message?: string }> = [];
     const memoryEvents: number[] = [];
     const seenOptions: Wasm32ServerOptions[] = [];
     const sab = new SharedArrayBuffer(4);
@@ -50,54 +22,38 @@ describe('createLeanRuntime', () => {
       fileName: 'std.bin',
       bytes: 64,
     };
+    const baseServer = {
+      ...fakeServer(),
+      sampleMemoryBytes: vi.fn(async () => 300_000_000),
+    };
 
     const handle = await createLeanRuntime({
       arch: 'wasm32',
       memoryTier: 'standard',
       extensionPacks: { 'lean-std.index.json': sab, 'lean-std-00.pack': opfsRef },
       activeExtensions: ['std'],
-      onStatus: () => {},
+      onStatus: (status) => statuses.push(status),
       onMemoryBytes: (bytes) => memoryEvents.push(bytes),
-      createWasm32Worker: () => worker as unknown as Worker,
-      getWasm32Server: (async (options: Wasm32ServerOptions) => {
-        seenOptions.push(options);
-        options.createWorker!();
-        return rawServer;
-      }) as unknown as Wasm32ServerLoader,
+      createWasm32Server: async (opts) => {
+        seenOptions.push(opts);
+        opts.onMemoryBytes?.(268_435_456);
+        return baseServer;
+      },
     });
 
     expect(handle.arch).toBe('wasm32');
-    expect(seenOptions[0]?.lean4?.maxMemoryBytes).toBe(WASM32_MEMORY_BYTES);
-    expect(seenOptions[0]?.lean4?.extensionPacks?.['lean-std.index.json']).toBe(sab);
-    expect(
-      (seenOptions[0]?.lean4 as { extensionOpfsPacks?: Record<string, unknown> })
-        ?.extensionOpfsPacks?.['lean-std-00.pack'],
-    ).toEqual(opfsRef);
-
-    worker.emit({ memoryBytes: 268_435_456 });
+    expect(seenOptions[0]?.maxMemoryBytes).toBe(WASM32_MEMORY_BYTES);
+    expect(seenOptions[0]?.extensionPacks?.['lean-std.index.json']).toBe(sab);
+    expect(seenOptions[0]?.extensionPacks?.['lean-std-00.pack']).toEqual(opfsRef);
     expect(memoryEvents).toEqual([268_435_456]);
+    expect(statuses).toEqual([{ state: 'loading' }, { state: 'ready' }]);
+    expect(await handle.sampleMemoryBytes()).toBe(300_000_000);
 
-    // 主动采样命中对应的 memorySample 且不会再走事件回调。
-    const samplePromise = handle.sampleMemoryBytes();
-    expect(worker.posted).toEqual([{ type: 'pollMemory', id: 1 }]);
-    worker.emit({ type: 'memorySample', id: 1, memoryBytes: 300_000_000 });
-    expect(await samplePromise).toBe(300_000_000);
-    expect(memoryEvents).toEqual([268_435_456]);
-
-    // 超时场景安全返回 null。
-    const timeoutSample = handle.sampleMemoryBytes();
-    await vi.advanceTimersByTimeAsync(1500);
-    expect(await timeoutSample).toBeNull();
-
-    // 在途采样遇到 dispose 立即收敛为 null，且后续采样直接返回 null。
-    const inflight = handle.sampleMemoryBytes();
     handle.server.dispose();
-    expect(await inflight).toBeNull();
-    expect(rawServer.dispose).toHaveBeenCalledTimes(1);
-    expect(await handle.sampleMemoryBytes()).toBeNull();
+    expect(baseServer.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('wasm64 模式转发状态/阶段/采样回调，并在启动失败时传播异常', async () => {
+  it('wasm64 模式转发状态/阶段/采样回调，并在运行期报错时转成 error 状态', async () => {
     const statuses: Array<{ state: string; message?: string }> = [];
     const stages: string[] = [];
     const memoryEvents: number[] = [];
@@ -140,8 +96,7 @@ describe('createLeanRuntime', () => {
     expect(await handle.sampleMemoryBytes()).toBe(512_000_000);
   });
 
-  it('wasm64 资产未发布时记日志并自动回退 wasm32；wasm32 启动失败清理 sampler', async () => {
-    const worker = new FakeWorker();
+  it('wasm64 资产未发布时记日志并自动回退 wasm32；wasm32 启动失败传播异常', async () => {
     const fallbackLog = vi.fn();
 
     const handle = await createLeanRuntime({
@@ -153,11 +108,10 @@ describe('createLeanRuntime', () => {
       onMemoryBytes: () => {},
       onWasm64FallbackLog: fallbackLog,
       isWasm64Available: () => false,
-      createWasm32Worker: () => worker as unknown as Worker,
-      getWasm32Server: (async (options: Wasm32ServerOptions) => {
-        options.createWorker!();
-        return fakeServer();
-      }) as unknown as Wasm32ServerLoader,
+      createWasm32Server: async () => ({
+        ...fakeServer(),
+        sampleMemoryBytes: async () => null,
+      }),
     });
     expect(fallbackLog).toHaveBeenCalledTimes(1);
     expect(handle.arch).toBe('wasm32');
@@ -171,11 +125,9 @@ describe('createLeanRuntime', () => {
         activeExtensions: [],
         onStatus: () => {},
         onMemoryBytes: () => {},
-        createWasm32Worker: () => worker as unknown as Worker,
-        getWasm32Server: (async (options: Wasm32ServerOptions) => {
-          options.createWorker!();
+        createWasm32Server: async () => {
           throw new Error('boot failed');
-        }) as unknown as Wasm32ServerLoader,
+        },
       }),
     ).rejects.toThrow('boot failed');
   });

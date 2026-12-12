@@ -54,7 +54,7 @@ const finalizeResponse = async (
   }
 };
 
-/** @wasm-idle/lsp 会校验 response.url === request.url，合成响应需要固定回同源地址。 */
+/** 合成响应固定回同源地址，保证同源校验与缓存键一致。 */
 export const assembleResponse = (
   request: Request,
   body: Blob,

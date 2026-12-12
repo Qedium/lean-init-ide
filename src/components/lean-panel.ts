@@ -16,6 +16,7 @@ import {
 import { createDiagnosticsView } from './lean-panel/diagnostics-view';
 import { createEditorBindings } from './lean-panel/editor-bindings';
 import { createExtensionController } from './lean-panel/extension-controller';
+import { hasProofGoal, renderGoalWithDiff } from './lean-panel/goal-diff';
 import { createLayoutController } from './lean-panel/layout-controller';
 import { createLspProvidersController } from './lean-panel/lsp-providers';
 import { createSessionController } from './lean-panel/session-controller';
@@ -59,6 +60,7 @@ export type LeanPanel = {
   whenReady: () => Promise<boolean>;
   getProgress: () => LeanPanelProgress;
   restart: () => Promise<boolean>;
+  enableExtension?: (id: RuntimeExtensionId) => void;
 };
 
 const WORKSPACE_URI = 'file:///workspace/Main.lean';
@@ -103,8 +105,13 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     logEl.textContent += `[${new Date().toLocaleTimeString()}] ${message}\n`;
     logEl.scrollTop = logEl.scrollHeight;
   };
+  let lastGoalText: string | null = null;
   const setGoalText = (text: string) => {
-    goalEl.textContent = text;
+    renderGoalWithDiff(goalEl, lastGoalText, text, {
+      added: t.goalHypAdded,
+      changed: t.goalHypChanged,
+    });
+    lastGoalText = hasProofGoal(text) ? text : null;
     onGoal?.(text);
   };
 
@@ -313,5 +320,6 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     whenReady: sessionCtrl.whenReady,
     getProgress: () => ({ label: progressLabel, kind: progressKind, ratio: progressRatio }),
     restart: sessionCtrl.restart,
+    enableExtension: extensions.enableFromQuickFix,
   };
 };

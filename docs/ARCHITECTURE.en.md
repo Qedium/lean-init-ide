@@ -21,7 +21,7 @@ Each layer talks to the others only through a narrow interface:
 Application layer   src/main.ts → views/ → components/lean-panel.ts
                     Routing, i18n, theming; render functions return strings, bind* attaches events
                     ↓
-Language layer      Monaco editor + @wasm-idle/lsp (Lean 4.36.0 inside a Web Worker)
+Language layer      Monaco editor + self-built Lean Wasm runtime (Lean 4.36.0 inside Web Workers)
                     LSP over postMessage: diagnostics, hover, completion, go-to-definition, $/lean/plainGoal
                     ↓
 Asset layer         Service Worker → /cdn/<key> → Pages Functions → R2
@@ -80,7 +80,7 @@ The roughly 102 MiB "persistent cache" does not live in the Service Worker layer
 - Every chunk and whole-file request in `src/sw/sw.ts` explicitly uses `cache: 'no-store'` and returns an
   in-memory `Response` assembled from Blobs. The Service Worker's CacheStorage only stores the
   `?source=` forced-source preference (`lean-source`); it does not cache asset bytes.
-- The wasm32 runtime cache is managed by `@wasm-idle/core` (through the `persistentCache` passed by
+- Both wasm32 and wasm64 runtime caches are managed by the self-built runtime loaders (CacheStorage + OPFS `lean-packs-v1/`;
   `src/components/lean-panel.ts`) and lives in CacheStorage under
   `wasm-idle-assets-v1:<namespace>`; IndexedDB stores only metadata, and a missing body counts as a cache
   miss. The budget is tiered by device: 512 MiB standard, 128 MiB low-memory (`src/site/device.ts`).

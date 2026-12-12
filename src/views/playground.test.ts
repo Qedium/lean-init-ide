@@ -7,9 +7,14 @@ const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 
-const { mountPlayground, renderPlayground } = await import('./playground');
+const { mountPlayground, PLAYGROUND_TEMPLATES, renderPlayground } = await import('./playground');
 
-const makePanel = () => ({ setCode: vi.fn(), getCode: vi.fn(() => ''), dispose: vi.fn() });
+const makePanel = () => ({
+  setCode: vi.fn(),
+  getCode: vi.fn(() => ''),
+  dispose: vi.fn(),
+  enableExtension: vi.fn(),
+});
 
 describe('playground 页面', () => {
   beforeEach(() => {
@@ -240,6 +245,65 @@ describe('playground 页面', () => {
     expect(options.requiredExtensions).toEqual(['std']);
   });
 
+  it('独立进入 Playground 展示双语一键示例模板栏，点击 AxiomaticReal / Std / Mathlib 模板载入代码并按需启用扩展库', async () => {
+    document.body.innerHTML = renderPlayground('zh');
+    await mountPlayground(document.body, 'zh');
+
+    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
+    const bar = document.body.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
+    expect(bar).not.toBeNull();
+    expect(bar.querySelectorAll('[data-template-id]')).toHaveLength(PLAYGROUND_TEMPLATES.length);
+
+    const status = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]')!;
+
+    // 1. AxiomaticReal（wasm32 零下载）：直接载入代码，不触发额外扩展库
+    const realBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
+    realBtn.click();
+    expect(panel.setCode).toHaveBeenLastCalledWith(
+      expect.stringContaining('structure AxiomaticReal'),
+      { focus: true },
+    );
+    expect(panel.enableExtension).not.toHaveBeenCalled();
+    expect(realBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(status.textContent).toContain('AxiomaticReal');
+
+    // 2. Std / Batteries 模板：载入并启用 std
+    const stdBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="std-batteries"]')!;
+    stdBtn.click();
+    expect(panel.setCode).toHaveBeenLastCalledWith(expect.stringContaining('Std.Data.HashMap'), {
+      focus: true,
+    });
+    expect(panel.enableExtension).toHaveBeenCalledWith('std');
+    expect(realBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(stdBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // 3. Mathlib (wasm64) 模板：包含 ring / linarith / omega 并自动触发 mathlib 扩展
+    const mathlibBtn = bar.querySelector<HTMLButtonElement>(
+      '[data-template-id="mathlib-tactics"]',
+    )!;
+    mathlibBtn.click();
+    expect(panel.setCode).toHaveBeenLastCalledWith(expect.stringContaining('Mathlib.Tactic.Ring'), {
+      focus: true,
+    });
+    expect(panel.enableExtension).toHaveBeenCalledWith('mathlib');
+  });
+
+  it('英文模式也渲染完整一键示例模板，且在 ?lesson= / ?challenge= 模式下隐藏模板栏', async () => {
+    history.replaceState(null, '', '/en/playground');
+    document.body.innerHTML = renderPlayground('en');
+    await mountPlayground(document.body, 'en');
+
+    const enBar = document.body.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
+    expect(enBar).not.toBeNull();
+    expect(enBar.textContent).toContain(messagesFor('en').playground.templatesTitle);
+    expect(enBar.textContent).toContain('AxiomaticReal');
+    expect(enBar.textContent).toContain('ring / linarith / omega');
+
+    history.replaceState(null, '', '/en/playground?lesson=math-parity');
+    document.body.innerHTML = renderPlayground('en');
+    await mountPlayground(document.body, 'en');
+    expect(document.body.querySelector('[data-role="playground-templates"]')).toBeNull();
+  });
   it('编辑器主包加载失败时展示错误与重试按钮，点击重试可恢复挂载', async () => {
     vi.resetModules();
     let shouldFail = true;

@@ -1,21 +1,21 @@
 /**
- * 统一 Lean 运行时适配层：收敛 wasm32（@wasm-idle/lsp）与实验性 wasm64 的启动、
- * 扩展包挂载、线性内存事件转发、主动采样（pollMemory）以及释放清理。
+ * 统一 Lean 运行时适配层：将 wasm32 与实验性 wasm64 收敛到同一套自研运行时栈
+ * （资产加载、进程监督器、OPFS 懒挂载、LSP 传输与内存采样），让 LeanPanel / SessionController
+ * 只需面对统一句柄，彻底告别上游第三方包补丁。
  */
-import type { ExtensionPacks, RuntimeExtensionId } from './runtime-extensions';
-import {
-  cacheBudgetBytes,
-  WASM32_MEMORY_BYTES,
-  type LeanRuntimeArch,
-  type MemoryTier,
-} from '../site/device';
-import { createWorkerMemorySampler } from './lean-memory-guard';
+import { WASM32_MEMORY_BYTES, type LeanRuntimeArch, type MemoryTier } from '../site/device';
 import type { LeanSessionServer } from './lean-session';
+import {
+  createLeanWasm32Server,
+  type LeanWasm32Server,
+  type Wasm32ServerOptions,
+} from './lean-wasm32-server';
 import { wasm64Available } from './lean-wasm64-available';
+import { createWasm64LanguageServer, type Wasm64ServerOptions } from './lean-wasm64-server';
 import type { Wasm64SessionServer } from './lean-wasm64-supervisor';
-import { isOpfsPackRef, type OpfsPackRef } from './opfs-pack-store';
+import type { ExtensionPacks, RuntimeExtensionId } from './runtime-extensions';
 
-export type EngineStatus = {
+export type LeanRuntimeStatus = {
   readonly state: string;
   readonly message?: string;
 };
@@ -23,35 +23,18 @@ export type EngineStatus = {
 export type LeanRuntimeHandle = {
   readonly arch: LeanRuntimeArch;
   readonly server: LeanSessionServer;
-  /** 向活跃文件进程请求一次瞬时 wasmMemory.buffer.byteLength，不可用或释放后返回 null。 */
-  readonly sampleMemoryBytes: () => Promise<number | null>;
+  /** 读取当前 Wasm 线性内存字节数；不支持或未就绪时返回 null。 */
+  sampleMemoryBytes(): Promise<number | null>;
 };
-
-export type Wasm32ServerLoader = typeof import('@wasm-idle/lsp/lean4').getLean4LanguageServer;
-export type Wasm64ServerLoader = (options: {
-  extensions?: readonly string[];
-  onDemandImports?: readonly string[];
-  memoryTier?: MemoryTier;
-  onMemoryBytes?: (bytes: number) => void;
-  onError?: (message: string) => void;
-  onStage?: (stage: string) => void;
-  onMathlibPlan?: (plan: {
-    readonly modules: number;
-    readonly chunks: number;
-    readonly heaviestImport?: string;
-  }) => void;
-  startupTimeoutMs?: number;
-}) => Promise<Wasm64SessionServer>;
 
 export type CreateLeanRuntimeOptions = {
   readonly arch: LeanRuntimeArch;
   readonly memoryTier: MemoryTier;
   readonly extensionPacks: ExtensionPacks;
   readonly activeExtensions: readonly RuntimeExtensionId[];
+  /** 按需扩展（如全量 Mathlib）解析所需的当前代码 import 模块列表。 */
   readonly onDemandImports?: readonly string[];
-  readonly startupTimeoutMs?: number;
-  readonly assetTimeoutMs?: number;
-  readonly onStatus: (status: EngineStatus) => void;
+  readonly onStatus: (status: LeanRuntimeStatus) => void;
   readonly onMemoryBytes: (bytes: number) => void;
   readonly onWasm64FallbackLog?: () => void;
   readonly onWasm64LoadingLog?: () => void;
@@ -61,125 +44,58 @@ export type CreateLeanRuntimeOptions = {
     readonly chunks: number;
     readonly heaviestImport?: string;
   }) => void;
+  /** 测试注入：覆盖 wasm64 可用性判定与各架构服务端工厂。 */
   readonly isWasm64Available?: () => boolean;
-  readonly getWasm32Server?: Wasm32ServerLoader;
-  readonly createWasm64Server?: Wasm64ServerLoader;
-  readonly createWasm32Worker?: () => Worker;
+  readonly createWasm32Server?: (options: Wasm32ServerOptions) => Promise<LeanWasm32Server>;
+  readonly createWasm64Server?: (options: Wasm64ServerOptions) => Promise<Wasm64SessionServer>;
 };
 
-type WorkerMemoryMessage = {
-  readonly type?: unknown;
-  readonly id?: unknown;
-  readonly memoryBytes?: unknown;
-};
-
-const DEFAULT_TIMEOUT_MS = 60 * 60_000;
-
-/** 按架构创建统一的 Lean LSP 运行时句柄，并保证 dispose 时清空采样器与事件监听。 */
+/**
+ * 创建并启动对应架构的 Lean 运行时，返回统一句柄。
+ * wasm64 清单未发布时自动回退到 wasm32 并通过 `onWasm64FallbackLog` 提示调用方。
+ */
 export const createLeanRuntime = async (
   options: CreateLeanRuntimeOptions,
 ): Promise<LeanRuntimeHandle> => {
-  const startupTimeoutMs = options.startupTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const assetTimeoutMs = options.assetTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-
-  if (options.arch === 'wasm64') {
-    const published = (options.isWasm64Available ?? wasm64Available)();
-    if (published) {
-      const loadWasm64 =
-        options.createWasm64Server ??
-        (await import('./lean-wasm64-server')).createWasm64LanguageServer;
-      options.onStatus({ state: 'loading' });
-      options.onWasm64LoadingLog?.();
-      const server = await loadWasm64({
-        extensions: [...options.activeExtensions],
-        ...(options.onDemandImports ? { onDemandImports: options.onDemandImports } : {}),
-        memoryTier: options.memoryTier,
-        onMemoryBytes: options.onMemoryBytes,
-        onError: (message) => options.onStatus({ state: 'error', message }),
-        ...(options.onWasm64Stage ? { onStage: options.onWasm64Stage } : {}),
-        ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
-        startupTimeoutMs,
-      });
-      options.onStatus({ state: 'ready' });
-      return {
-        arch: 'wasm64',
-        server,
-        sampleMemoryBytes: () => server.sampleMemoryBytes?.() ?? Promise.resolve(null),
-      };
-    }
+  let effectiveArch: LeanRuntimeArch = options.arch;
+  if (effectiveArch === 'wasm64' && !(options.isWasm64Available ?? wasm64Available)()) {
     options.onWasm64FallbackLog?.();
+    effectiveArch = 'wasm32';
   }
 
-  const workerRef: { current: Worker | null } = { current: null };
-  const sampler = createWorkerMemorySampler((message) => workerRef.current?.postMessage(message));
-  const onWorkerMessage = (event: MessageEvent<WorkerMemoryMessage>) => {
-    const data = event.data;
-    if (!data || sampler.handleMessage(data)) return;
-    if (typeof data.memoryBytes === 'number') {
-      options.onMemoryBytes(data.memoryBytes);
-    }
-  };
-
-  try {
-    const loadWasm32 =
-      options.getWasm32Server ?? (await import('@wasm-idle/lsp/lean4')).getLean4LanguageServer;
-    const workerFactory: () => Worker =
-      options.createWasm32Worker ??
-      (await import('../../node_modules/.pnpm/@wasm-idle+lsp@1.3.0_patch_hash=111098bd3b1c7a3ae59e5bc9f0044b7d74600421b597ae8713d7c591bebac1ec_typescript@6.0.3/node_modules/@wasm-idle/lsp/dist/lean4/worker.js?worker').then(
-        (mod) => () => new mod.default(),
-      ));
-
-    const sabExtensionPacks: Record<string, ArrayBufferLike> = {};
-    const opfsExtensionPacks: Record<string, OpfsPackRef> = {};
-    for (const [name, value] of Object.entries(options.extensionPacks)) {
-      if (isOpfsPackRef(value)) opfsExtensionPacks[name] = value;
-      else sabExtensionPacks[name] = value;
-    }
-
-    const rawServer = await loadWasm32({
-      rootUrl: '/',
-      startupTimeoutMs,
-      assetTimeoutMs,
-      persistentCache: {
-        maxBytes: cacheBudgetBytes(options.memoryTier),
-        maxEntryBytes: cacheBudgetBytes(options.memoryTier),
-      },
-      lean4: {
-        maxMemoryBytes: WASM32_MEMORY_BYTES,
-        ...(Object.keys(sabExtensionPacks).length > 0 ? { extensionPacks: sabExtensionPacks } : {}),
-        ...(Object.keys(opfsExtensionPacks).length > 0
-          ? { extensionOpfsPacks: opfsExtensionPacks }
-          : {}),
-      },
-      createWorker: () => {
-        workerRef.current?.removeEventListener('message', onWorkerMessage);
-        const created = workerFactory();
-        workerRef.current = created;
-        created.addEventListener('message', onWorkerMessage);
-        return created;
-      },
-      onStatus: options.onStatus,
+  if (effectiveArch === 'wasm64') {
+    options.onStatus({ state: 'loading' });
+    options.onWasm64LoadingLog?.();
+    const createServer = options.createWasm64Server ?? createWasm64LanguageServer;
+    const server = await createServer({
+      extensions: options.activeExtensions,
+      memoryTier: options.memoryTier,
+      ...(options.onDemandImports ? { onDemandImports: options.onDemandImports } : {}),
+      ...(options.onWasm64Stage ? { onStage: options.onWasm64Stage } : {}),
+      ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
+      onMemoryBytes: options.onMemoryBytes,
+      onError: (message) => options.onStatus({ state: 'error', message }),
     });
-
-    const server: LeanSessionServer = {
-      ...rawServer,
-      dispose: () => {
-        sampler.dispose();
-        workerRef.current?.removeEventListener('message', onWorkerMessage);
-        workerRef.current = null;
-        rawServer.dispose();
-      },
-    };
-
+    options.onStatus({ state: 'ready' });
     return {
-      arch: 'wasm32',
+      arch: 'wasm64',
       server,
-      sampleMemoryBytes: () => (workerRef.current ? sampler.sample() : Promise.resolve(null)),
+      sampleMemoryBytes: () => server.sampleMemoryBytes?.() ?? Promise.resolve(null),
     };
-  } catch (error) {
-    sampler.dispose();
-    workerRef.current?.removeEventListener('message', onWorkerMessage);
-    workerRef.current = null;
-    throw error;
   }
+
+  options.onStatus({ state: 'loading' });
+  const createServer = options.createWasm32Server ?? createLeanWasm32Server;
+  const server = await createServer({
+    maxMemoryBytes: WASM32_MEMORY_BYTES,
+    extensionPacks: options.extensionPacks,
+    onMemoryBytes: options.onMemoryBytes,
+    onError: (message) => options.onStatus({ state: 'error', message }),
+  });
+  options.onStatus({ state: 'ready' });
+  return {
+    arch: 'wasm32',
+    server,
+    sampleMemoryBytes: () => server.sampleMemoryBytes(),
+  };
 };

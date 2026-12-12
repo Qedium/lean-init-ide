@@ -19,7 +19,7 @@
 应用层   src/main.ts → views/ → components/lean-panel.ts
          路由、i18n、主题；渲染函数只产出字符串，事件在 bind* 里绑定
           ↓
-语言层   Monaco 编辑器 + @wasm-idle/lsp（Web Worker 内的 Lean 4.36.0）
+语言层   Monaco 编辑器 + 自研 Lean Wasm 运行时（Web Worker 内的 Lean 4.36.0）
          LSP over postMessage：诊断、悬停、补全、跳转定义、$/lean/plainGoal
           ↓
 资产层   Service Worker → /cdn/<key> → Pages Functions → R2
@@ -64,7 +64,7 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 
 - `src/sw/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 Blob 后直接返回内存中的
   `Response`。SW 的 CacheStorage 只存 `?source=` 强制源偏好（`lean-source`），不缓存资产字节。
-- wasm32 的运行时缓存由 `@wasm-idle/core` 管理（`src/components/lean-panel.ts` 传入的
+- wasm32 与 wasm64 的运行时缓存均由自研运行时加载器管理（CacheStorage + OPFS `lean-packs-v1/`；
   `persistentCache`），落在 CacheStorage 的 `wasm-idle-assets-v1:<namespace>`；IndexedDB 只存元数据，
   body 缺失时按未命中处理。预算按设备分档：标准 512MiB、低内存 128MiB（`src/site/device.ts`）。
 - 实验性 wasm64 由 `src/runtime/lean-wasm64-runtime.ts` 直接写 CacheStorage，命名空间为

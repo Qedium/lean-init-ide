@@ -1,7 +1,7 @@
 /**
  * 实验性 wasm64 语言服务器入口：加载 64 位运行时 → 起监督器 → 返回与 wasm32
  * 相同形状的 LeanSessionServer。不稳定，仅在用户手动选择 wasm64 且浏览器支持
- * Memory64 时使用；默认生产路径仍是 @wasm-idle/lsp 的 wasm32。
+ * Memory64 时使用；默认生产路径为自研 wasm32 运行时。
  */
 import type { MemoryTier } from '../site/device';
 import { wasm64Available } from './lean-wasm64-available';

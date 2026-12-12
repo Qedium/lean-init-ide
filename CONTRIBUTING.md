@@ -25,7 +25,7 @@ Issues 提交**；本仓只通过 `config/lean4-runtime.json` 与 `config/lean4-
 需要 **Node 24+**，包管理只允许 `pnpm`（`pnpm-lock.yaml` 是唯一锁文件，npm / yarn 会污染它）。
 
 ```bash
-pnpm install         # 安装依赖并应用 patches/ 里的 @wasm-idle/lsp 补丁
+pnpm install         # 安装依赖
 pnpm run dev         # 开发服务器，首次会下载并校验运行时资产
 pnpm run build:web   # 只构建前端，跳过资产下载（CI 使用的就是这条）
 pnpm run preview     # 预览构建产物

@@ -1,4 +1,4 @@
-**Read this when**: you are setting up a local environment, upgrading the `@wasm-idle/lsp` patches, checking local quality-gate commands, or troubleshooting release rules.
+**Read this when**: you are setting up a local environment, working on the self-built wasm32/wasm64 runtime, checking local quality-gate commands, or troubleshooting release rules.
 **Single source of truth**: script command definitions live in [package.json](../package.json); the CI tier matrix lives in [CI.md](CI.en.md).
 **Maintenance boundary**: this document does not duplicate the CI tier table; for lesson authoring details read [src/i18n/AGENTS.md](../src/i18n/AGENTS.md), and for script conventions read [scripts/AGENTS.md](../scripts/AGENTS.md).
 
@@ -13,7 +13,7 @@ for the CI workflow map see [CI](CI.en.md).
 ## Common commands
 
 ```bash
-pnpm install         # install dependencies and apply the @wasm-idle/lsp patches
+pnpm install         # install dependencies
 pnpm run dev         # dev server (downloads and verifies the runtime on first run)
 pnpm run build       # production build (includes asset download)
 pnpm run build:web   # front-end build only, skipping runtime assets (used by CI)
@@ -22,7 +22,7 @@ pnpm run smoke       # production smoke test, after a release
 ```
 
 Dependencies are managed by pnpm 12: `pnpm-lock.yaml` pins versions, and `pnpm-workspace.yaml` holds
-overrides, `allowBuilds` and `patchedDependencies`. Do not generate a `package-lock.json` with npm.
+overrides and `allowBuilds`. Do not generate a `package-lock.json` with npm.
 
 The build machine needs **Node 24+** (pinned in `.node-version`): `fetch:assets` recompresses the upstream
 gzip into zstd with Node's built-in `zlib.zstdCompressSync`. All Node-based CI workflows pin Node 24 via
@@ -36,25 +36,17 @@ Local pitfalls: `pnpm audit` needs `--registry=https://registry.npmjs.org` (the 
 audit POST requests); the first pnpm install downloads native binaries, which Windows antivirus may
 flag, so add the pnpm install directory and the project `node_modules` to the exclusion list if needed.
 
-## Upgrading @wasm-idle/lsp
+## Self-built wasm32 / wasm64 runtime
 
-Runtime patches live in `patches/` and are applied automatically through `patchedDependencies` during
-install. Regenerate them after an upgrade:
+Both `wasm32` (production default) and experimental `wasm64` run on this repository's self-built runtime
+stack: asset loaders (`src/runtime/lean-wasm32-runtime.ts` / `src/runtime/lean-wasm64-runtime.ts`), lazy OPFS mounting
+(`src/runtime/lean-library-mount.ts`), shared ring-buffer stdin (`src/runtime/lean-wasm64-frames.ts`), and the shared LSP
+supervisor (`src/runtime/lean-wasm64-supervisor.ts`). Updating `config/lean4-runtime.json` is validated directly
+by `verify:manifest` and `src/runtime/lean-wasm32-*.test.ts`, with no external package patches required.
 
-```bash
-pnpm run patch:lsp          # reads the version from package.json
-pnpm install --no-frozen-lockfile
-pnpm exec vitest run src/runtime/lsp-patches.test.ts
-```
-
-`patch:lsp` downloads the matching version from the npm registry, verifies the tarball integrity, applies
-the patches and updates `pnpm-workspace.yaml`. It does not rely on `pnpm patch-commit`, avoiding its
-temporary-directory cleanup issues on Windows.
-
-After upgrading, also regress the lesson-page diagnostic filter: `dropSpuriousRedeclarations` in
-`src/views/lesson.ts` masks the occasional "already declared" false positive caused by duplicate
-elaboration in the FileWorker. Check whether upstream has fixed it; if so, remove the filter and update
-the related tests. If not, keep it.
+After upgrading the Lean version, regress `dropSpuriousRedeclarations` in `src/views/lesson-markup.ts`
+to check whether the FileWorker still occasionally emits duplicate-elaboration "already declared"
+diagnostics.
 
 ## wasm64 runtime and build chain
 
@@ -63,7 +55,7 @@ for Lean wasm32 and the wasm64 soft fork have moved to the separate
 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) repository; see its
 [WASM64-SPIKE](https://github.com/Qedium/lean4-wasm/blob/wasm64-v4.36.0/wasm-foundry/docs/WASM64-SPIKE.md).
 This repository only keeps the browser-side adapter and manifest-consumption logic
-(`config/lean4-wasm64-runtime.json`, `src/lean-wasm64-*.ts`).
+(`config/lean4-wasm64-runtime.json`, `src/runtime/lean-wasm64-*.ts`).
 
 ## Quality gates
 

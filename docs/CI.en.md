@@ -69,4 +69,4 @@ gh workflow run perf-ab.yml --ref <branch>
 - Old runs can be filtered by workflow on the Actions page; do not delete historical releases, to keep
   external links traceable.
 - After a runtime release or extension-pack update, sync the `config/` manifests in this repository and
-  re-run `pnpm run patch:lsp && pnpm install --no-frozen-lockfile` locally.
+  run `pnpm run verify:manifest` to validate it (both wasm32 and wasm64 consume `config/` manifests directly with no upstream patch step).

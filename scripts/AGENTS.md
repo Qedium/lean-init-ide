@@ -6,7 +6,7 @@
 
 ## 1. 脚本职责与运行环境
 
-- `scripts/*.mjs`（`fetch-assets`、`patch-lsp`、`generate-seo`、`prerender`、`verify-*`、`e2e-*`、`detect-changes`、`smoke`、`local-gateway`、`probe-sources`）均使用 **Node 24+ 原生 ESM**，无编译步骤，受根目录 ESLint 与 `vitest.config.ts` 管理。
+- `scripts/*.mjs`（`fetch-assets`、`generate-seo`、`prerender`、`verify-*`、`e2e-*`、`detect-changes`、`smoke`、`local-gateway`、`probe-sources`）均使用 **Node 24+ 原生 ESM**，无编译步骤，受根目录 ESLint 与 `vitest.config.ts` 管理。
 
 ## 2. 路径与安全红线
 

@@ -1,7 +1,12 @@
-import type { getLean4LanguageServer } from '@wasm-idle/lsp/lean4';
-import type { MessageConnection } from 'vscode-jsonrpc/browser';
+import type { MessageConnection, MessageReader, MessageWriter } from 'vscode-jsonrpc/browser';
 
-export type LeanSessionServer = Awaited<ReturnType<typeof getLean4LanguageServer>>;
+export type LeanSessionServer = {
+  readonly transport: {
+    readonly reader: MessageReader;
+    readonly writer: MessageWriter;
+  };
+  dispose(): void;
+};
 export type LeanSessionState = 'idle' | 'starting' | 'ready' | 'error';
 
 export type LspDiagnostic = {

@@ -46,24 +46,31 @@ const RUNTIME_EXACT = new Set([
   'src/runtime/asset-sources.mjs',
   'src/runtime/asset-source.ts',
   'src/sw/cdn-range.ts',
-  'src/site/device.ts',
+  'src/device.ts',
   'src/runtime/runtime-extensions.ts',
   'src/runtime/lean-session.ts',
-  'src/runtime/lean-recovery.ts',
-  'src/runtime/lean-memory-guard.ts',
+  'src/lean-recovery.ts',
+  'src/lean-memory-guard.ts',
+  'src/runtime/lean-library-mount.ts',
+  'src/runtime/lean-runtime-adapter.ts',
+  'src/runtime/lean-wasm32-glue.ts',
+  'src/runtime/lean-wasm32-runtime.ts',
+  'src/runtime/lean-wasm32-server.ts',
+  'src/runtime/wasm32-process.ts',
+  'src/runtime/wasm32-process-worker.ts',
   'src/runtime/lean-wasm64-available.ts',
   'src/runtime/lean-wasm64-frames.ts',
   'src/runtime/lean-wasm64-runtime.ts',
   'src/runtime/lean-wasm64-server.ts',
   'src/runtime/lean-wasm64-supervisor.ts',
+  'src/runtime/wasm64-process.ts',
+  'src/runtime/wasm64-process-worker.ts',
   'scripts/e2e-lean.mjs',
   'scripts/e2e-lessons.mjs',
   'scripts/local-gateway.mjs',
   'scripts/fetch-assets.mjs',
-  'scripts/patch-lsp.mjs',
-  'scripts/generate-lsp-patch.mjs',
 ]);
-const RUNTIME_PREFIXES = ['config/', 'functions/', 'patches/', 'public/'];
+const RUNTIME_PREFIXES = ['config/', 'functions/', 'public/'];
 
 /** 明确只做离线校验 / 独立运维探活的脚本，修改它们不会影响构建或线上产物。 */
 const NON_DEPLOY_SCRIPTS = new Set([
@@ -93,7 +100,6 @@ const E2E_HARNESS = '.github/actions/e2e-prepare/action.yml';
 const isRuntimeFile = (file) =>
   RUNTIME_EXACT.has(file) ||
   file.startsWith('scripts/e2e/') ||
-  file.startsWith('scripts/patch-lsp/') ||
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
   /^src\/lean\/lsp-/.test(file);
 
@@ -152,13 +158,9 @@ const isDeployableFile = (file) => {
     file.startsWith('functions/') ||
     file.startsWith('public/') ||
     file.startsWith('config/') ||
-    file.startsWith('patches/') ||
     SHIPPED_EXACT.has(file) ||
     file.startsWith('scripts/assets/') ||
     file === 'scripts/fetch-assets.mjs' ||
-    file === 'scripts/patch-lsp.mjs' ||
-    file.startsWith('scripts/patch-lsp/') ||
-    file === 'scripts/generate-lsp-patch.mjs' ||
     (file.startsWith('scripts/') && !isNonDeployScript(file) && !SHIPPED_EXACT.has(file))
   );
 };

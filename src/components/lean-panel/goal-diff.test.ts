@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { computeGoalHypothesisDiff, hasProofGoal, renderGoalWithDiff } from './goal-diff';
+
+describe('Goal 面板假设变化 Diff 高亮（goal-diff）', () => {
+  it('首次展示 Goal 或非证明目标文本时不产生误报高亮', () => {
+    const first = 'n : Nat\n⊢ n + 0 = n';
+    expect(hasProofGoal(first)).toBe(true);
+    expect(hasProofGoal('移动光标到证明内部查看 Goal')).toBe(false);
+
+    const initial = computeGoalHypothesisDiff(null, first);
+    expect(initial.addedCount).toBe(0);
+    expect(initial.changedCount).toBe(0);
+    expect(initial.lines.every((line) => line.diff === 'unchanged')).toBe(true);
+
+    const placeholder = computeGoalHypothesisDiff(first, '当前光标没有 Goal');
+    expect(placeholder.addedCount).toBe(0);
+    expect(placeholder.changedCount).toBe(0);
+  });
+
+  it('推进证明步骤时准确识别新增（added）与变更（changed）的假设，目标行保持 unchanged', () => {
+    const step1 = ['n : Nat', 'h : n = 0', '⊢ n + 0 = 0'].join('\n');
+    const step2 = ['n : Nat', 'h : 0 = n', 'h2 : n + 0 = n', '⊢ n + 0 = 0'].join('\n');
+
+    const diff = computeGoalHypothesisDiff(step1, step2);
+    expect(diff.addedCount).toBe(1);
+    expect(diff.changedCount).toBe(1);
+    expect(diff.lines.map((line) => [line.kind, line.diff])).toEqual([
+      ['hypothesis', 'unchanged'],
+      ['hypothesis', 'changed'],
+      ['hypothesis', 'added'],
+      ['target', 'unchanged'],
+    ]);
+  });
+
+  it('支持归纳分支 case 标题、多变量声明与多行续行假设', () => {
+    const before = ['a b : Nat', '⊢ a + b = b + a'].join('\n');
+    const after = [
+      'case succ',
+      'a : Nat',
+      'd : Nat',
+      'hd :',
+      '  a + d = d + a',
+      '⊢ a + (d + 1) = d + 1 + a',
+    ].join('\n');
+
+    const diff = computeGoalHypothesisDiff(before, after);
+    expect(diff.addedCount).toBe(2);
+    expect(diff.changedCount).toBe(0);
+    expect(diff.lines[0]).toMatchObject({ kind: 'case', diff: 'unchanged' });
+    expect(diff.lines[1]).toMatchObject({ kind: 'hypothesis', diff: 'unchanged' });
+    expect(diff.lines[2]).toMatchObject({ kind: 'hypothesis', diff: 'added' });
+    expect(diff.lines[3]).toMatchObject({ kind: 'hypothesis', diff: 'added' });
+    expect(diff.lines[4]).toMatchObject({ kind: 'hypothesis', diff: 'added' });
+    expect(diff.lines[5]).toMatchObject({ kind: 'target', diff: 'unchanged' });
+  });
+
+  it('renderGoalWithDiff 在 DOM 中高亮新增/变更行，同时完整保留原始 textContent', () => {
+    const pre = document.createElement('pre');
+    const prev = 'x : Nat\nh : x = 1\n⊢ x + 1 = 2';
+    const next = 'x : Nat\nh : 1 = x\nhk : x > 0\n⊢ x + 1 = 2';
+
+    const result = renderGoalWithDiff(pre, prev, next, {
+      added: '新增假设',
+      changed: '假设已变更',
+    });
+
+    expect(result.addedCount).toBe(1);
+    expect(result.changedCount).toBe(1);
+    expect(pre.textContent).toBe(next);
+
+    const addedEl = pre.querySelector<HTMLElement>('[data-goal-diff="added"]')!;
+    const changedEl = pre.querySelector<HTMLElement>('[data-goal-diff="changed"]')!;
+    expect(addedEl.textContent).toBe('hk : x > 0');
+    expect(addedEl.title).toBe('新增假设');
+    expect(changedEl.textContent).toBe('h : 1 = x');
+    expect(changedEl.title).toBe('假设已变更');
+  });
+});

@@ -11,7 +11,7 @@ import {
 import { assetSources } from '../src/runtime/asset-sources.mjs';
 
 /**
- * Downloads the pinned Lean 4.36.0 Init runtime used by @wasm-idle/lsp.
+ * Downloads the pinned Lean 4.36.0 Init runtime used by the wasm32 runtime.
  *
  * The manifest in config/lean4-runtime.json is shared with the Service Worker and
  * Pages Functions: the primary source is the same-origin /cdn/ gateway; the optional
