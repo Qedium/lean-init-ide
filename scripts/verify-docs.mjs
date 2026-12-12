@@ -6,7 +6,8 @@
  * 3. 工作流列表（.github/workflows <-> docs/CI.md）、Lean 版本与课时总数 SSOT 强同步；
  * 4. docs 定位头校验（首个 H2 之前或前 25 行内）；
  * 5. 已废弃过期表述与旧组织名黑名单拦截；
- * 6. README / CONTRIBUTING / AGENTS / ISSUE_TEMPLATE 与 Discussions 入口强联动（双语对齐 + 拦截已关闭/已迁移工单回流）。
+ * 6. README / CONTRIBUTING / AGENTS / ISSUE_TEMPLATE 与 Discussions 入口强联动（双语对齐 + 拦截已关闭/已迁移工单回流）；
+ * 7. 相对路径 Markdown 链接/图片存在性、双语 README 结构与配图 1:1 对齐、过时架构（浏览器回退魔搭）防回归。
  */
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -187,6 +188,31 @@ const COMMUNITY_BILINGUAL_PAIRS = [
   ['CONTRIBUTING.md', 'CONTRIBUTING.en.md'],
 ];
 
+/** 校验过时架构表述（浏览器直连/回退魔搭镜像）的目标活文档，不扫描历史 ADR（docs/DECISIONS*.md）。 */
+const ARCHITECTURE_REGRESSION_DOCS = new Set([
+  'README.md',
+  'README.zh-CN.md',
+  'docs/ARCHITECTURE.md',
+  'docs/ARCHITECTURE.en.md',
+]);
+
+const STALE_BROWSER_MODELSCOPE_RULES = [
+  { label: '失败回退魔搭', pattern: /失败(?:后)?(?:自动)?回退(?:到|至)?魔搭/ },
+  { label: '回退魔搭镜像', pattern: /回退(?:到|至)?魔搭(?:镜像)?/ },
+  { label: '魔搭镜像回退/兜底', pattern: /魔搭(?:镜像)?(?:回退|兜底)/ },
+  { label: '浏览器直连/回退魔搭', pattern: /浏览器(?:端|侧)?(?:直连|回退(?:到|至)?)魔搭/ },
+  { label: '直连魔搭镜像', pattern: /直连魔搭(?:镜像)?/ },
+  {
+    label: 'fallback to ModelScope',
+    pattern: /\bfall(?:s|ing)?\s*back\s+to\s+(?:the\s+)?ModelScope\b/i,
+  },
+  { label: 'ModelScope fallback', pattern: /\bModelScope\s+(?:mirror\s+)?fallback\b/i },
+  {
+    label: 'browser direct ModelScope',
+    pattern: /\bbrowser\s+(?:fetches?|loads?|connects?)\s+directly\s+(?:from|to)\s+ModelScope\b/i,
+  },
+];
+
 /** 收集受 Docs-as-Code 校验的活文档（相对路径，正斜杠，排除 docs/archive）。 */
 export const collectLiveDocs = (rootDir) => {
   const files = [];
@@ -227,27 +253,138 @@ const isIgnoredRepoPath = (candidate) => {
   );
 };
 
-const checkLinksAndPaths = (rootDir, relFile, content, errors) => {
+const isExternalOrAnchorTarget = (target) =>
+  target.startsWith('http://') ||
+  target.startsWith('https://') ||
+  target.startsWith('mailto:') ||
+  target.startsWith('#') ||
+  target.startsWith('data:') ||
+  target.startsWith('//');
+
+const normalizeMarkdownTarget = (rawTarget) => rawTarget.replace(/^<|>$/g, '');
+
+// 递归收集 docs/**/*.md（排除 docs/archive），用于相对路径链接与图片存在性扫描。
+const collectDocsMarkdownFiles = (rootDir) => {
+  const docsDir = resolve(rootDir, 'docs');
+  if (!existsSync(docsDir)) return [];
+  const out = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = resolve(dir, entry.name);
+      const rel = relative(rootDir, full).replace(/\\/g, '/');
+      if (entry.isDirectory()) {
+        if (rel === 'docs/archive') continue;
+        walk(full);
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        out.push(rel);
+      }
+    }
+  };
+  walk(docsDir);
+  return out.sort();
+};
+
+/** 校验 Markdown 相对路径链接 `[...](path)` 与图片 `![...](path)` 的目标文件存在性。 */
+export const checkRelativeMarkdownLinksAndImages = (rootDir, relFile, content, errors = []) => {
   const proseOnly = stripCodeFences(content);
   const baseDir = dirname(resolve(rootDir, relFile));
 
-  for (const match of proseOnly.matchAll(/(?<!!)\[[^\]\n]+\]\(([^)\s]+)\)/g)) {
-    const rawTarget = match[1];
-    if (
-      rawTarget.startsWith('http://') ||
-      rawTarget.startsWith('https://') ||
-      rawTarget.startsWith('mailto:') ||
-      rawTarget.startsWith('#')
-    ) {
-      continue;
-    }
-    const [targetPath] = rawTarget.split('#');
-    if (!targetPath) continue;
+  const verifyTarget = (rawTarget, isImage) => {
+    const normalized = normalizeMarkdownTarget(rawTarget);
+    if (!normalized || isExternalOrAnchorTarget(normalized)) return;
+    const [targetPath] = normalized.split(/[?#]/);
+    if (!targetPath) return;
     const resolved = resolve(baseDir, targetPath);
     if (!existsSync(resolved)) {
-      errors.push(`${relFile}: 存在断链 (${rawTarget})`);
+      errors.push(
+        isImage
+          ? `${relFile}: 引用的相对图片不存在 (${rawTarget})`
+          : `${relFile}: 存在断链 (${rawTarget})`,
+      );
+    }
+  };
+
+  for (const match of proseOnly.matchAll(/!\[[^\]\n]*\]\(([^)\s]+)(?:\s+[^)\n]*)?\)/g)) {
+    verifyTarget(match[1], true);
+  }
+  for (const match of proseOnly.matchAll(/(?<!!)\[[^\]\n]+\]\(([^)\s]+)(?:\s+[^)\n]*)?\)/g)) {
+    verifyTarget(match[1], false);
+  }
+  for (const match of proseOnly.matchAll(
+    /\[!\[[^\]\n]*\]\([^)\n]+\)\]\(([^)\s]+)(?:\s+[^)\n]*)?\)/g,
+  )) {
+    verifyTarget(match[1], false);
+  }
+
+  return errors;
+};
+
+const countH2Headings = (markdown) =>
+  stripCodeFences(markdown)
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => /^##\s+\S/.test(line)).length;
+
+const extractLocalMarkdownImages = (markdown) => {
+  const proseOnly = stripCodeFences(markdown);
+  const images = new Set();
+  for (const match of proseOnly.matchAll(/!\[[^\]\n]*\]\(([^)\s]+)(?:\s+[^)\n]*)?\)/g)) {
+    const normalized = normalizeMarkdownTarget(match[1]);
+    if (!normalized || isExternalOrAnchorTarget(normalized)) continue;
+    const [targetPath] = normalized.split(/[?#]/);
+    if (!targetPath) continue;
+    images.add(targetPath.replace(/^\.\//, ''));
+  }
+  return images;
+};
+
+/** 校验双语 README.md 与 README.zh-CN.md 的二级标题数量与本地配图集合 1:1 对齐。 */
+export const checkBilingualReadmeParity = (enContent, zhContent, errors = []) => {
+  if (enContent === null || zhContent === null) return errors;
+
+  const enH2Count = countH2Headings(enContent);
+  const zhH2Count = countH2Headings(zhContent);
+  if (enH2Count !== zhH2Count) {
+    errors.push(
+      `README.md / README.zh-CN.md: 二级标题 (##) 数量不一致（README.md 有 ${enH2Count} 个，README.zh-CN.md 有 ${zhH2Count} 个）`,
+    );
+  }
+
+  const enImages = extractLocalMarkdownImages(enContent);
+  const zhImages = extractLocalMarkdownImages(zhContent);
+  for (const img of [...enImages].sort()) {
+    if (!zhImages.has(img)) {
+      errors.push(`README.zh-CN.md: 缺少与 README.md 对齐的本地配图 (${img})`);
     }
   }
+  for (const img of [...zhImages].sort()) {
+    if (!enImages.has(img)) {
+      errors.push(`README.md: 缺少与 README.zh-CN.md 对齐的本地配图 (${img})`);
+    }
+  }
+
+  return errors;
+};
+
+/** 拦截核心架构文档与双语 README 中已废弃的浏览器直连/回退魔搭镜像表述。 */
+export const checkStaleArchitecturePhrases = (relFile, content, errors = []) => {
+  if (!ARCHITECTURE_REGRESSION_DOCS.has(relFile) || content === null) return errors;
+  const proseOnly = stripCodeFences(content);
+  for (const rule of STALE_BROWSER_MODELSCOPE_RULES) {
+    const match = rule.pattern.exec(proseOnly);
+    if (match) {
+      errors.push(
+        `${relFile}: 仍包含已废弃的浏览器直连/回退魔搭镜像表述「${rule.label}」（${match[0]}）`,
+      );
+    }
+  }
+  return errors;
+};
+
+const checkLinksAndPaths = (rootDir, relFile, content, errors) => {
+  checkRelativeMarkdownLinksAndImages(rootDir, relFile, content, errors);
+  const proseOnly = stripCodeFences(content);
 
   for (const match of proseOnly.matchAll(/`([^`\n]+)`/g)) {
     const candidate = match[1].trim().replace(/^\.\//, '');
@@ -969,6 +1106,23 @@ export const verifyDocs = (rootDir) => {
     checkCommands('.github/PULL_REQUEST_TEMPLATE.md', prTemplate, knownScripts, errors);
   }
 
+  const liveDocsSet = new Set(liveDocs);
+  for (const relFile of collectDocsMarkdownFiles(rootDir)) {
+    if (liveDocsSet.has(relFile)) continue;
+    const content = readDoc(relFile);
+    if (content !== null) {
+      checkRelativeMarkdownLinksAndImages(rootDir, relFile, content, errors);
+    }
+  }
+
+  for (const relFile of ARCHITECTURE_REGRESSION_DOCS) {
+    const content = readDoc(relFile);
+    if (content !== null) {
+      checkStaleArchitecturePhrases(relFile, content, errors);
+    }
+  }
+
+  checkBilingualReadmeParity(readDoc('README.md'), readDoc('README.zh-CN.md'), errors);
   checkBilingualFoldPlacement(liveDocs, readDoc, errors);
   checkToolchainSync(rootDir, pkg, readDoc, errors);
   checkDocsBilingualParityAndIndex(rootDir, readDoc, errors);
