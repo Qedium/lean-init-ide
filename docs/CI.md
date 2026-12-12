@@ -62,3 +62,5 @@ gh workflow run perf-ab.yml --ref <branch>
 
 - **禁用 Node.js 20 Action**：GitHub Actions Runner 已废弃 Node.js 20 运行时（详见 [GitHub Changelog](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)），任何新增或修改的工作流（包括 Qedium 组织下所有仓库）严禁使用基于 Node 20 的旧版标签（如 `actions/checkout@v4`、`actions/setup-node@v4` 等）。
 - **原生 Node 24 + 全量 SHA 锁定**：所有第三方/官方 Action 必须使用支持 Node 24 的版本，并锁定到完整 40 位 commit SHA（末尾附版本注释），例如 `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7`。
+
+- **CI 自动拦截**：`CI · PR 治理门禁` 通过 [check-actions-runtime.mjs](../scripts/check-actions-runtime.mjs) 自动扫描 `.github/workflows/` 与 `.github/actions/`，任何未锁定 40 位 SHA 或低于 Node 24 最低主版本的官方 Action 都会在 PR 阶段直接红灯拦截。
