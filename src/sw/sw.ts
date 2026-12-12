@@ -10,7 +10,7 @@
  * 资产清单与分发源来自 config/lean4-runtime.json + src/asset-sources.mjs，
  * 与 Pages Functions、构建脚本 scripts/fetch-assets.mjs 共用同一份定义。
  *
- * 构建期由 `npm run build:sw` 编译为 public/sw.js，仓库里不保留手写 JS。
+ * 构建期由 `pnpm run build:sw` 编译为 public/sw.js，仓库里不保留手写 JS。
  */
 import manifestJson from '../../config/lean4-runtime.json';
 import wasm64ManifestJson from '../../config/lean4-wasm64-runtime.json';
@@ -26,12 +26,26 @@ import {
   type RuntimeManifest,
   type SourceMode,
 } from '../runtime/asset-sources.mjs';
-import { downloadRanges, downloadStream, isStallError, probeRangeSupport } from './sw-download';
+import {
+  DownloadHttpError,
+  downloadRanges,
+  downloadStream,
+  isRateLimitError,
+  isStallError,
+  probeRangeSupport,
+} from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
 const manifest = manifestJson as unknown as RuntimeManifest;
 const wasm64Manifest = wasm64ManifestJson as unknown as RuntimeManifest;
+
+const RUNTIME_CACHE_PREFIX = 'wasm-idle-assets-v1:';
+const ACTIVE_RUNTIME_CACHES = new Set(
+  [manifest.cacheKey, wasm64Manifest.cacheKey]
+    .filter((key): key is string => typeof key === 'string' && key.length > 0)
+    .map((key) => `${RUNTIME_CACHE_PREFIX}${key}`),
+);
 
 type RangeAsset = {
   bytes: number;
@@ -138,15 +152,35 @@ const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-sw.addEventListener('install', () => {
+const pruneStaleRuntimeCaches = async (): Promise<void> => {
+  try {
+    const names = await caches.keys();
+    await Promise.all(
+      names
+        .filter((name) => name.startsWith(RUNTIME_CACHE_PREFIX) && !ACTIVE_RUNTIME_CACHES.has(name))
+        .map((name) => caches.delete(name)),
+    );
+  } catch {
+    // 缓存清理失败不阻塞 SW 激活。
+  }
+};
+
+sw.addEventListener('install', (event) => {
   // 首次安装要立刻接管，否则首个页面的大文件下载不经过 SW。
   // 已有旧版本时等待所有受控页面关闭再激活：新清单的资产字节可能已变化，
   // 直接 claim 会让还停留在旧版页面的用户按旧清单校验新字节。
-  if (!sw.registration.active) void sw.skipWaiting();
+  if (!sw.registration.active) {
+    event.waitUntil(sw.skipWaiting());
+  }
 });
 
 sw.addEventListener('activate', (event) => {
-  event.waitUntil(sw.clients.claim());
+  event.waitUntil(
+    (async () => {
+      await pruneStaleRuntimeCaches();
+      await sw.clients.claim();
+    })(),
+  );
 });
 
 /**
@@ -154,28 +188,42 @@ sw.addEventListener('activate', (event) => {
  * 这里启动后读一次并缓存在内存；SW 被回收重启后仍能恢复。
  */
 let forcedMode: SourceMode | null | undefined;
+let forcedModeVersion = 0;
 
 const readForcedMode = async (): Promise<SourceMode | null> => {
   if (forcedMode !== undefined) return forcedMode;
+  const versionAtStart = forcedModeVersion;
+  let resolved: SourceMode | null;
   try {
     const cache = await caches.open(SOURCE_PREFERENCE_CACHE);
     const hit = await cache.match(SOURCE_PREFERENCE_KEY);
     const value = hit ? (await hit.text()).trim() : '';
-    forcedMode = isSourceMode(value) ? value : null;
+    resolved = isSourceMode(value) ? value : null;
   } catch {
-    forcedMode = null;
+    resolved = null;
   }
-  return forcedMode;
+  if (forcedModeVersion === versionAtStart) {
+    forcedMode = resolved;
+  }
+  return forcedMode ?? resolved;
 };
 
 sw.addEventListener('message', (event) => {
   const data = event.data as { type?: string; mode?: unknown };
   if (data?.type !== 'lean-source-mode') return;
   const next = typeof data.mode === 'string' ? data.mode : null;
+  forcedModeVersion += 1;
   forcedMode = isSourceMode(next) ? next : null;
   crossOriginRanges.clear();
   crossOriginCooldownUntil.clear();
 });
+
+const isNonRetryableClientError = (error: unknown): boolean =>
+  error instanceof DownloadHttpError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 429;
 
 sw.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -258,7 +306,13 @@ sw.addEventListener('fetch', (event) => {
                 });
               } catch (rangeError) {
                 if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
-                if (isStallError(rangeError)) throw rangeError;
+                if (
+                  isStallError(rangeError) ||
+                  isRateLimitError(rangeError) ||
+                  isNonRetryableClientError(rangeError)
+                ) {
+                  throw rangeError;
+                }
                 return await streamFallback();
               }
             } catch (error) {

@@ -12,12 +12,12 @@ export type RateLimiterOptions = {
   /** 当前 isolate 在窗口内允许的总请求数，防止大量来源同时打满。 */
   globalLimit: number;
   windowMs: number;
-  /** 最多记忆多少个 key；超过后先清过期项，仍满则整体清空。 */
+  /** 最多记忆多少个 key；超过后先清过期项，仍满则按插入顺序淘汰最旧键。 */
   maxKeys: number;
 };
 
 export type RateLimiter = {
-  /** key 为空时直接放行：本地预览拿不到 CF-Connecting-IP，不能误伤开发环境。 */
+  /** key 缺失时跳过单 IP 限流，但仍受全局限流约束。 */
   allow(key: string | null | undefined, now?: number): boolean;
 };
 
@@ -29,27 +29,42 @@ export const createRateLimiter = (options: RateLimiterOptions): RateLimiter => {
     for (const [key, bucket] of buckets) {
       if (bucket.resetAt <= now) buckets.delete(key);
     }
-    // 仍然满说明都是活跃 key：放弃精确计数，优先保证内存不无限增长。
-    if (buckets.size >= options.maxKeys) buckets.clear();
+    // 仍然满说明都是活跃 key：按插入顺序淘汰最旧条目，避免 buckets.clear() 一次性清空所有限流计数。
+    while (buckets.size >= options.maxKeys) {
+      const oldest = buckets.keys().next().value;
+      if (oldest === undefined) break;
+      buckets.delete(oldest);
+    }
   };
 
   return {
     allow(key, now = Date.now()) {
-      if (!key) return true;
+      if (global.resetAt <= now) global = { count: 0, resetAt: now + options.windowMs };
 
-      const bucket = buckets.get(key);
-      if (!bucket || bucket.resetAt <= now) {
+      if (!key) {
+        if (global.count >= options.globalLimit) return false;
+        global.count += 1;
+        return true;
+      }
+
+      // 先检查单 key 是否超限：被单 key 限额挡下的请求不消耗全局额度。
+      const existing = buckets.get(key);
+      if (existing && existing.resetAt > now && existing.count >= options.perKeyLimit) {
+        return false;
+      }
+
+      // 再检查全局额度：全局已满时不写入或递增单 key 计数，避免误伤正常用户或刷爆 buckets。
+      if (global.count >= options.globalLimit) return false;
+
+      if (!existing || existing.resetAt <= now) {
         if (buckets.size >= options.maxKeys) prune(now);
         buckets.set(key, { count: 1, resetAt: now + options.windowMs });
       } else {
-        bucket.count += 1;
-        if (bucket.count > options.perKeyLimit) return false;
+        existing.count += 1;
       }
 
-      // 被单 key 限额挡下的请求不消耗全局额度，避免一个来源拖垮同一 isolate 的其他用户。
-      if (global.resetAt <= now) global = { count: 0, resetAt: now + options.windowMs };
       global.count += 1;
-      return global.count <= options.globalLimit;
+      return true;
     },
   };
 };

@@ -28,56 +28,76 @@ export type AssembleOptions = {
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-const finalizeResponse = async (
-  request: Request,
-  body: BodyInit,
-  size: number,
-  fallbackFetch: (request: Request) => Promise<Response>,
-): Promise<Response> => {
-  const response = new Response(body, {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'Content-Length': String(size),
-      'Accept-Ranges': 'bytes',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-    },
-  });
+const finalizeResponse = (body: BodyInit, size: number): Promise<Response> =>
+  Promise.resolve(
+    new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(size),
+        'Accept-Ranges': 'bytes',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      },
+    }),
+  );
 
-  try {
-    Object.defineProperty(response, 'url', { value: request.url });
-    Object.defineProperty(response, 'redirected', { value: false });
-    Object.defineProperty(response, 'type', { value: 'basic' });
-    return response;
-  } catch {
-    return fallbackFetch(request);
-  }
+/** 合成响应由 FetchEvent.respondWith 返回给受控页面，天然同源，无需改写 Response 只读槽位。 */
+export const assembleResponse = (
+  _request: Request,
+  body: Blob,
+  _fallbackFetch?: (request: Request) => Promise<Response>,
+): Promise<Response> => {
+  void _fallbackFetch;
+  return finalizeResponse(body, body.size);
 };
 
-/** 合成响应固定回同源地址，保证同源校验与缓存键一致。 */
-export const assembleResponse = (
-  request: Request,
-  body: Blob,
-  fallbackFetch: (request: Request) => Promise<Response>,
-): Promise<Response> => finalizeResponse(request, body, body.size, fallbackFetch);
-
 /**
- * 分片直接以 `ReadableStream` 交还页面，而不是先拼成一个大 `Blob`：
- * Blob 组装会在 SW 内再复制一份百 MB 级数据，流式响应只保留分片引用本身。
+ * 分片直接以按需拉取的 `ReadableStream` 交还页面，而不是先拼成一个大 `Blob`
+ * 或在 start() 中同步入队全部缓冲区：每拉取一片后即释放数组槽位引用。
  */
 export const assemblePartsResponse = (
-  request: Request,
+  _request: Request,
   parts: readonly ArrayBuffer[],
   size: number,
-  fallbackFetch: (request: Request) => Promise<Response>,
+  _fallbackFetch?: (request: Request) => Promise<Response>,
 ): Promise<Response> => {
+  void _fallbackFetch;
+  const queue: Array<ArrayBuffer | undefined> = [...parts];
+  let index = 0;
   const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const part of parts) controller.enqueue(new Uint8Array(part));
-      controller.close();
+    pull(controller) {
+      if (index >= queue.length) {
+        controller.close();
+        return;
+      }
+      const part = queue[index]!;
+      queue[index] = undefined;
+      index += 1;
+      controller.enqueue(new Uint8Array(part));
     },
   });
-  return finalizeResponse(request, stream, size, fallbackFetch);
+  return finalizeResponse(stream, size);
+};
+
+const validateFallbackResponse = (response: Response, expectedBytes: number): Response => {
+  if (!response.ok) return response;
+  const contentType = response.headers?.get('content-type')?.toLowerCase() ?? '';
+  const contentLengthHeader = response.headers?.get('content-length');
+  const parsedLength = contentLengthHeader !== null ? Number(contentLengthHeader) : null;
+  const isHtmlFallback = contentType.includes('text/html');
+  const isLengthMismatch =
+    parsedLength !== null && Number.isFinite(parsedLength) && parsedLength !== expectedBytes;
+  if (isHtmlFallback || isLengthMismatch) {
+    if (response.body) void response.body.cancel().catch(() => {});
+    return new Response('Invalid fallback asset response', {
+      status: 502,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      },
+    });
+  }
+  return response;
 };
 
 export const loadRangedAsset = async (options: AssembleOptions): Promise<Response> => {
@@ -116,5 +136,6 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
     options.name,
     `all remote sources failed, falling back to origin: ${errorMessage(lastError)}`,
   );
-  return options.fallbackFetch(options.request);
+  const fallback = await options.fallbackFetch(options.request);
+  return validateFallbackResponse(fallback, options.bytes);
 };

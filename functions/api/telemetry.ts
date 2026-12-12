@@ -14,6 +14,8 @@ const MAX_BODY_BYTES = 8192;
 const MAX_EVENTS = 16;
 const MAX_FIELDS = 12;
 const MAX_STRING = 120;
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 // Cloudflare 免费计划的 WAF 自定义/限流规则额度有限，端点自己兜一层：
@@ -37,7 +39,17 @@ const EVENT_NAMES = new Set([
 
 const FIELD_KEY = /^[a-z][a-z0-9_]{0,23}$/;
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Cache-Control': 'no-store',
+};
+
+const withHeaders = (extra?: Record<string, string>): Headers =>
+  new Headers({ ...SECURITY_HEADERS, ...extra });
 
 type TelemetryFields = Record<string, string | number | boolean>;
 type TelemetryEvent = { name: string; ts: number; fields?: TelemetryFields };
@@ -76,16 +88,18 @@ const normalizeFields = (value: unknown): TelemetryFields | undefined => {
 const normalizeEvents = (value: unknown): TelemetryEvent[] => {
   if (!Array.isArray(value)) return [];
 
+  const now = Date.now();
   const events: TelemetryEvent[] = [];
   for (const item of value.slice(0, MAX_EVENTS)) {
     if (!item || typeof item !== 'object') continue;
     const candidate = item as { name?: unknown; ts?: unknown; fields?: unknown };
     if (typeof candidate.name !== 'string' || !EVENT_NAMES.has(candidate.name)) continue;
 
-    const ts =
+    const rawTs =
       typeof candidate.ts === 'number' && Number.isFinite(candidate.ts)
         ? Math.round(candidate.ts)
-        : Date.now();
+        : now;
+    const ts = Math.abs(rawTs - now) <= MAX_CLOCK_SKEW_MS ? rawTs : now;
     const event: TelemetryEvent = { name: candidate.name, ts };
     const fields = normalizeFields(candidate.fields);
     if (fields) event.fields = fields;
@@ -108,43 +122,119 @@ const record = (env: Env, event: TelemetryEvent): void => {
   console.log(JSON.stringify({ telemetry: event }));
 };
 
-const badRequest = (message: string): Response => new Response(message, { status: 400 });
+const badRequest = (message: string): Response =>
+  new Response(message, { status: 400, headers: withHeaders() });
+
+const isCrossOriginRequest = (request: Request): boolean => {
+  const fetchSite = request.headers.get('Sec-Fetch-Site')?.trim().toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return true;
+  }
+  const origin = request.headers.get('Origin')?.trim();
+  if (origin) {
+    try {
+      const requestOrigin = new URL(request.url).origin;
+      if (origin !== requestOrigin) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+};
+
+const readBodyWithLimit = async (
+  request: Request,
+  limitBytes: number,
+): Promise<{ ok: true; text: string } | { ok: false; status: 400 | 413; message: string }> => {
+  if (!request.body) {
+    try {
+      const text = await request.text();
+      if (encoder.encode(text).byteLength > limitBytes) {
+        return { ok: false, status: 413, message: 'Payload too large' };
+      }
+      return { ok: true, text };
+    } catch {
+      return { ok: false, status: 400, message: 'Unreadable body' };
+    }
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limitBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore cancel errors
+        }
+        return { ok: false, status: 413, message: 'Payload too large' };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try {
+      await reader.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+    return { ok: false, status: 400, message: 'Unreadable body' };
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: decoder.decode(merged) };
+};
 
 export const onRequest = async ({ request, env }: Context): Promise<Response> => {
   if (request.method !== 'POST') {
-    return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: withHeaders({ Allow: 'POST' }),
+    });
+  }
+
+  if (isCrossOriginRequest(request)) {
+    return new Response('Forbidden', { status: 403, headers: withHeaders() });
   }
 
   if (!limiter.allow(request.headers.get('CF-Connecting-IP'))) {
     return new Response('Too many requests', {
       status: 429,
-      headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' },
+      headers: withHeaders({ 'Retry-After': '60' }),
     });
   }
 
   const contentType = request.headers.get('Content-Type') ?? '';
-  if (!contentType.includes('application/json')) {
-    return new Response('Unsupported media type', { status: 415 });
+  const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  if (mediaType !== 'application/json') {
+    return new Response('Unsupported media type', { status: 415, headers: withHeaders() });
   }
 
   const declared = Number(request.headers.get('Content-Length') ?? '0');
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    return new Response('Payload too large', { status: 413 });
+    return new Response('Payload too large', { status: 413, headers: withHeaders() });
   }
 
-  let text: string;
-  try {
-    text = await request.text();
-  } catch {
-    return badRequest('Unreadable body');
-  }
-  if (text.length > MAX_BODY_BYTES || encoder.encode(text).byteLength > MAX_BODY_BYTES) {
-    return new Response('Payload too large', { status: 413 });
+  const bodyResult = await readBodyWithLimit(request, MAX_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return new Response(bodyResult.message, {
+      status: bodyResult.status,
+      headers: withHeaders(),
+    });
   }
 
   let payload: unknown;
   try {
-    payload = JSON.parse(text);
+    payload = JSON.parse(bodyResult.text);
   } catch {
     return badRequest('Invalid JSON');
   }
@@ -154,5 +244,5 @@ export const onRequest = async ({ request, env }: Context): Promise<Response> =>
 
   for (const event of events) record(env, event);
 
-  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+  return new Response(null, { status: 204, headers: withHeaders() });
 };
