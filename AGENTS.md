@@ -4,7 +4,7 @@
 
 ## 1. 八条绝对红线
 
-1. **工具链**：唯一用 `pnpm` + `Node >= 24`，禁 `npm`/`npx`/`yarn`；`scripts/assets/**` 保持 `-text`。
+1. **工具链**：唯一用 `pnpm` + `Node >= 24`，禁 `npm`/`npx`/`yarn`；保持 `.gitattributes` 统一 `eol=lf`。
 2. **跨源隔离**：保留 COOP (`same-origin`) + COEP (`require-corp`)、`SharedArrayBuffer`，禁增第二用户 origin。
 3. **CSP 底线**：保留 `'wasm-unsafe-eval'`、`blob:`、`data:`、`https://*.modelscope.cn`、`static.cloudflareinsights.com`；浏览器禁直连 GitHub。
 4. **R2 与缓存**：binding 固定 `LEAN_ASSETS`（三环境对齐）；扩展只改 `h=<sha256>`，禁改基础 `cacheKey`，`wasm32`/`wasm64` `.olean` 禁混挂。

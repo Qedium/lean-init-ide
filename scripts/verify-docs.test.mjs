@@ -452,4 +452,92 @@ describe('verify-docs 文档不变量门禁', () => {
       errors.some((e) => e.includes('docs/DEVELOPMENT.en.md') && e.includes('check:new-gate')),
     ).toBe(true);
   });
+
+  it('校验 AGENTS.md 代码块中的 vitest run / node 仓内路径，且不误伤普通教程文档', () => {
+    const okRoot = makeFixture({
+      'scripts/check-ok.mjs': 'console.log("ok");\n',
+      'src/i18n/sample.test.ts': 'export {};\n',
+      'AGENTS.md': [
+        '# AGENTS',
+        '',
+        '```bash',
+        'pnpm exec vitest run --maxWorkers=2 --no-coverage src/i18n/ src/i18n/sample.test.ts',
+        'NODE_ENV=test node scripts/check-ok.mjs --dry-run',
+        'node -e "console.log(\'src/does-not-exist.ts\')"',
+        '```',
+      ].join('\n'),
+      'docs/TUTORIAL.md': [
+        '**何时读我**：教程',
+        '**单一事实来源**：示例',
+        '**维护边界**：教程',
+        '',
+        '```bash',
+        'pnpm exec vitest run src/example-only.test.ts',
+        'node scripts/example-only.mjs',
+        '```',
+      ].join('\n'),
+    });
+    expect(verifyDocs(okRoot)).toEqual([]);
+
+    const badRoot = makeFixture({
+      'AGENTS.md': [
+        '# AGENTS',
+        '',
+        '```bash',
+        'pnpm exec vitest run --maxWorkers=2 src/challenges.test.ts',
+        'node scripts/ghost-script.mjs',
+        '```',
+      ].join('\n'),
+      'src/i18n/AGENTS.md': [
+        '# i18n AGENTS',
+        '',
+        '```bash',
+        'pnpm exec vitest run src/sw-*.test.ts',
+        '```',
+      ].join('\n'),
+    });
+    const errors = verifyDocs(badRoot);
+    expect(
+      errors.some((e) => e.includes('AGENTS.md') && e.includes('src/challenges.test.ts')),
+    ).toBe(true);
+    expect(
+      errors.some((e) => e.includes('AGENTS.md') && e.includes('scripts/ghost-script.mjs')),
+    ).toBe(true);
+    expect(
+      errors.some((e) => e.includes('src/i18n/AGENTS.md') && e.includes('src/sw-*.test.ts')),
+    ).toBe(true);
+  });
+
+  it('校验 AGENTS.md 行内反引号仓内 glob 至少匹配 1 个真实文件，排除占位符且不误伤普通文档', () => {
+    const okRoot = makeFixture({
+      'scripts/helper.mjs': 'export {};\n',
+      'AGENTS.md': [
+        '# AGENTS',
+        '',
+        '有效通配：`src/i18n/*.ts`、`scripts/*.mjs`、`.github/workflows/*.yml`',
+        '占位符与非仓内排除：`docs/<NAME>*.md`、`public/wasm-lean4/*.bin`、`https://*.modelscope.cn`、`agent/*`',
+      ].join('\n'),
+      'docs/TUTORIAL.md': [
+        '**何时读我**：教程',
+        '**单一事实来源**：示例',
+        '**维护边界**：教程',
+        '',
+        '普通文档示例：`src/sw-*.ts`',
+      ].join('\n'),
+    });
+    expect(verifyDocs(okRoot)).toEqual([]);
+
+    const badRoot = makeFixture({
+      'AGENTS.md': ['# AGENTS', '', '陈旧通配：`src/sw-*.ts`、`scripts/assets/**`'].join('\n'),
+      'src/i18n/AGENTS.md': '# i18n AGENTS\n\n失效通配：`functions/legacy-*.ts`\n',
+    });
+    const errors = verifyDocs(badRoot);
+    expect(errors.some((e) => e.includes('AGENTS.md') && e.includes('src/sw-*.ts'))).toBe(true);
+    expect(errors.some((e) => e.includes('AGENTS.md') && e.includes('scripts/assets/**'))).toBe(
+      true,
+    );
+    expect(
+      errors.some((e) => e.includes('src/i18n/AGENTS.md') && e.includes('functions/legacy-*.ts')),
+    ).toBe(true);
+  });
 });
