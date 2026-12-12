@@ -46,29 +46,25 @@ describe('NNG 与扩展游戏单步输入框自动补全（nng-step-autocomplete
     expect(indMatches[0]?.nextValue).toMatch(/^induction\b/);
   });
 
-  it('集合论游戏：补全 ext/funext/propext 等战术与 mem_union/mem_inter_iff 等引理，且前缀匹配优先于子串匹配', () => {
-    // 行首 `ex`：前缀命中 `exact` / `ext` 排在子串命中 `funext` / `propext` 之前
+  it('集合论游戏：补全纯 Init 实际存在的 funext/propext 与 MySet.* 引理，不再推荐不存在的 ext 或 Mathlib 引理', () => {
+    // 行首 `ex`：只推荐实际存在的 exact / funext / propext，不推荐不存在的 ext
     const exMatches = suggestStepCompletions('ex', 2, stgUnion, 'zh');
-    expect(exMatches.slice(0, 2).map((item) => item.label)).toEqual(['exact', 'ext']);
-    expect(exMatches.map((item) => item.label)).toContain('funext');
-    expect(exMatches.map((item) => item.label)).toContain('propext');
-    const extItem = exMatches.find((item) => item.label === 'ext');
-    expect(extItem?.nextValue).toBe('ext x');
-    expect(extItem?.detail).toContain('∈');
+    expect(exMatches.map((item) => item.label)).toEqual(['exact', 'funext', 'propext']);
+    expect(exMatches.find((item) => item.label === 'ext')).toBeUndefined();
+    const funextItem = exMatches.find((item) => item.label === 'funext');
+    expect(funextItem?.nextValue).toBe('funext x');
+    const propextItem = exMatches.find((item) => item.label === 'propext');
+    expect(propextItem?.nextValue).toBe('apply propext');
 
-    // `rw [mem_` 与 `simp [mem_`：前缀命中 `mem_*` 排在子串命中 `stg_mem_*` 之前
+    // `rw [MySet.` 补全 SET_THEORY_BASE_PRELUDE 中真实存在的声明，且不含 Mathlib 的 mem_union
+    const mySetMatches = suggestStepCompletions('rw [MySet.', 10, stgUnion, 'en', 10);
+    expect(mySetMatches.map((item) => item.label)).toContain('MySet.union');
+    expect(mySetMatches.map((item) => item.label)).toContain('MySet.inter');
+
     const memMatches = suggestStepCompletions('rw [mem_', 8, stgUnion, 'en');
-    expect(memMatches.slice(0, 4).map((item) => item.label)).toEqual([
-      'mem_compl_iff',
-      'mem_inter_iff',
-      'mem_sdiff',
-      'mem_union',
-    ]);
-    expect(memMatches.slice(4).map((item) => item.label)).toEqual([
-      'stg_mem_inter',
-      'stg_mem_union_left',
-    ]);
-    expect(memMatches[0]?.nextValue).toBe('rw [mem_compl_iff]');
+    expect(memMatches.map((item) => item.label)).not.toContain('mem_union');
+    expect(memMatches.map((item) => item.label)).not.toContain('mem_inter_iff');
+    expect(memMatches.map((item) => item.label)).toContain('stg_mem_inter');
 
     // `exact Or.` 与 `apply prop` 补全集合论常用构造子与公理
     const orMatches = suggestStepCompletions('exact Or.', 9, stgUnion, 'en');
@@ -81,21 +77,25 @@ describe('NNG 与扩展游戏单步输入框自动补全（nng-step-autocomplete
     expect(applyProp[0]?.nextValue).toBe('apply propext');
   });
 
-  it('逻辑游戏：补全 intro/cases/constructor/left/right/by_contra 及 Classical/Or/And 引理，保持前缀优先排序', () => {
-    // `c`：前缀命中 `cases` / `constructor` / `contradiction` 排在子串命中 `by_contra` 之前
+  it('逻辑游戏：按 level.allowedTactics 严格过滤战术补全，不推荐未解锁战术，同时保留 Classical/Or/And 引理', () => {
+    // logic-by-contra 的 allowedTactics 不含 contradiction/by_contra/left/right，不应误推
     const cMatches = suggestStepCompletions('c', 1, logicByContra, 'en');
-    expect(cMatches.slice(0, 3).map((item) => item.label)).toEqual([
-      'cases',
-      'constructor',
-      'contradiction',
-    ]);
-    expect(cMatches.map((item) => item.label)).toContain('by_contra');
+    expect(cMatches.map((item) => item.label)).toEqual(['cases', 'constructor', 'exact']);
+    expect(cMatches.map((item) => item.label)).not.toContain('contradiction');
+    expect(cMatches.map((item) => item.label)).not.toContain('by_contra');
 
-    // 精确/前缀命中 `by_contra`、`left`、`right`、`intro`
-    expect(suggestStepCompletions('by_', 3, logicByContra, 'zh')[0]?.label).toBe('by_contra');
-    expect(suggestStepCompletions('le', 2, logicByContra, 'en')[0]?.label).toBe('left');
-    expect(suggestStepCompletions('ri', 2, logicByContra, 'en')[0]?.label).toBe('right');
+    expect(suggestStepCompletions('by_', 3, logicByContra, 'zh')).toEqual([]);
+    expect(suggestStepCompletions('le', 2, logicByContra, 'en')).toEqual([]);
     expect(suggestStepCompletions('in', 2, logicByContra, 'zh')[0]?.label).toBe('intro');
+
+    // 当关卡显式允许 by_contra / left / right 时正常推荐
+    const expandedLogic = {
+      ...logicByContra,
+      allowedTactics: [...logicByContra.allowedTactics, 'by_contra', 'left', 'right'] as const,
+    };
+    expect(suggestStepCompletions('by_', 3, expandedLogic, 'zh')[0]?.label).toBe('by_contra');
+    expect(suggestStepCompletions('le', 2, expandedLogic, 'en')[0]?.label).toBe('left');
+    expect(suggestStepCompletions('ri', 2, expandedLogic, 'en')[0]?.label).toBe('right');
 
     // `exact Classical.` 与 `exact logic_` 参数位补全
     const classicalMatches = suggestStepCompletions('exact Classical.', 16, logicByContra, 'zh');

@@ -168,8 +168,11 @@ export function registerLean(monaco: {
         [/"([^"\\]|\\.)*"/, 'string'],
         [/'([^'\\]|\\.)'/, 'string.char'],
         [/\b\d+(\.\d+)?\b/, 'number'],
+        [/[{}()[\]⟨⟩]/, '@brackets'],
+        [/[→←↔∧∨¬∀∃λ≤≥≠∘∈∉⊆∪∩×⊢]/, 'operator'],
+        [/[=<>+\-*/%^&|!~:]+/, 'operator'],
         [
-          /[A-Za-z_\u00C0-\uFFFF][\w'!?\u00C0-\uFFFF]*/,
+          /[A-Za-z_\u00C0-\u024F\u0370-\u03FF\u1F00-\u1FFF\u2100-\u214F\u4E00-\u9FFF][\w'!?\u00C0-\u024F\u0370-\u03FF\u1F00-\u1FFF\u2070-\u209F\u2100-\u214F\u4E00-\u9FFF]*/,
           {
             cases: {
               '@keywords': 'keyword',
@@ -178,8 +181,6 @@ export function registerLean(monaco: {
             },
           },
         ],
-        [/[{}()\]⟨⟩]/, '@brackets'],
-        [/[=<>+\-*/%^&|!~:]+/, 'operator'],
         [/[;,.]/, 'delimiter'],
         [/\s+/, 'white'],
       ],

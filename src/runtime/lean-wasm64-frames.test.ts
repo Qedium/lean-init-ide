@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { FrameDecoder, FrameError, RingError, RingWriter, encodeFrame } from './lean-wasm64-frames';
+import {
+  FrameDecoder,
+  FrameError,
+  RingError,
+  RingFrameQueue,
+  RingWriter,
+  encodeFrame,
+} from './lean-wasm64-frames';
 
 const utf8 = new TextEncoder();
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (char) => char.charCodeAt(0));
@@ -21,12 +28,15 @@ describe('encodeFrame / FrameDecoder', () => {
     expect(messages).toEqual([{ jsonrpc: '2.0', id: 1, method: 'initialize' }]);
   });
 
-  it('分片输入也能拼出整帧', () => {
+  it('分片输入也能拼出整帧（包括跨分片分隔符 \\r\\n\\r\\n）', () => {
     const frame = encodeFrame({ id: 2, result: { ok: true } });
     const decoder = new FrameDecoder();
-    expect(decoder.push(frame.subarray(0, 5))).toEqual([]);
-    expect(decoder.push(frame.subarray(5, 12))).toEqual([]);
-    expect(decoder.push(frame.subarray(12))).toEqual([{ id: 2, result: { ok: true } }]);
+    const out: unknown[] = [];
+    // 逐字节推入，覆盖头部分隔符与正文跨 chunk 边界。
+    for (let i = 0; i < frame.length; i += 1) {
+      out.push(...decoder.push(frame.subarray(i, i + 1)));
+    }
+    expect(out).toEqual([{ id: 2, result: { ok: true } }]);
   });
 
   it('一次 push 多条消息', () => {
@@ -52,16 +62,39 @@ describe('encodeFrame / FrameDecoder', () => {
     const garbage = latin1('X-Test: 1\r\n\r\n');
     expect(new FrameDecoder().push(concat(garbage, encodeFrame({ id: 3 })))).toEqual([{ id: 3 }]);
   });
+
+  it('超出 MAX_FRAME_BYTES 上限的帧或垃圾头立即抛 FrameError', () => {
+    const decoder = new FrameDecoder(64);
+    expect(() => decoder.push(latin1('Content-Length: 65\r\n\r\n'))).toThrowError(FrameError);
+    expect(() => decoder.push(new Uint8Array(65))).toThrowError(FrameError);
+    // 抛出错误后内部状态已重置，后续合法帧仍可正常解码。
+    expect(decoder.push(encodeFrame({ ok: 1 }))).toEqual([{ ok: 1 }]);
+  });
 });
 
 describe('RingWriter', () => {
-  it('写入并推进 write 游标', () => {
+  it('写入并推进 write 游标，关闭后拒绝继续写入', () => {
     const writer = new RingWriter(new SharedArrayBuffer(16 + 64), 64);
     expect(writer.capacity).toBe(64);
     writer.write(utf8.encode('abc'));
     expect(writer.stats()).toEqual({ write: 3, read: 0, closed: false });
     writer.close();
     expect(writer.stats().closed).toBe(true);
+    expect(() => writer.write(utf8.encode('d'))).toThrowError(/已关闭/);
+    expect(() => writer.tryWrite(utf8.encode('d'))).toThrowError(/已关闭/);
+  });
+
+  it('stats() 以无符号 32 位整数返回游标', () => {
+    const buffer = new SharedArrayBuffer(16 + 64);
+    const ctrl = new Int32Array(buffer, 0, 4);
+    const writer = new RingWriter(buffer, 64);
+    Atomics.store(ctrl, 0, 0x80000010 | 0);
+    Atomics.store(ctrl, 1, 0x80000000 | 0);
+    expect(writer.stats()).toEqual({
+      write: 0x80000010,
+      read: 0x80000000,
+      closed: false,
+    });
   });
 
   it('容量与控制区不一致时拒绝构造', () => {
@@ -88,5 +121,55 @@ describe('RingWriter', () => {
     Atomics.store(new Int32Array(buffer, 0, 4), 1, 6);
     writer.write(Uint8Array.from([9, 10]));
     expect([...new Uint8Array(buffer, 16)]).toEqual([9, 10, 3, 4, 5, 6, 7, 8]);
+  });
+});
+
+describe('RingFrameQueue', () => {
+  it('环形缓冲暂满时排队背压，合并被覆盖的同 key 帧，并在读游标前进后异步排空', async () => {
+    const buffer = new SharedArrayBuffer(16 + 8);
+    const ctrl = new Int32Array(buffer, 0, 4);
+    const writer = new RingWriter(buffer, 8);
+    const errors: unknown[] = [];
+    const queue = new RingFrameQueue(writer, {
+      maxFrames: 4,
+      maxBytes: 32,
+      pollMs: 5,
+      onError: (err) => errors.push(err),
+    });
+
+    // 占满整个 8 字节环形缓冲。
+    queue.enqueue(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]));
+    expect(queue.queuedFrames).toBe(0);
+
+    // 连续入队两条同 key 的全量 didChange，旧帧应被新帧合并替换。
+    queue.enqueue(Uint8Array.from([10, 11]), 'didChange:file:///main.lean');
+    queue.enqueue(Uint8Array.from([20, 21, 22]), 'didChange:file:///main.lean');
+    expect(queue.queuedFrames).toBe(1);
+    expect(queue.queuedBytes).toBe(3);
+
+    // 模拟 Worker 消费完前 8 字节并通知 ctrl[1]。
+    Atomics.store(ctrl, 1, 8);
+    Atomics.notify(ctrl, 1);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(queue.queuedFrames).toBe(0);
+    expect(writer.stats().write).toBe(11);
+    expect([...new Uint8Array(buffer, 16, 3)]).toEqual([20, 21, 22]);
+    expect(errors).toEqual([]);
+    queue.dispose();
+  });
+
+  it('排队超限时立即抛 RingError', () => {
+    const buffer = new SharedArrayBuffer(16 + 8);
+    const writer = new RingWriter(buffer, 8);
+    const queue = new RingFrameQueue(writer, {
+      maxFrames: 1,
+      maxBytes: 8,
+      onError: () => {},
+    });
+    queue.enqueue(new Uint8Array(8));
+    queue.enqueue(new Uint8Array(4));
+    expect(() => queue.enqueue(new Uint8Array(4))).toThrowError(/发送队列已满/);
+    queue.dispose();
   });
 });

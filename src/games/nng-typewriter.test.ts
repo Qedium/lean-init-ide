@@ -136,6 +136,15 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
     const s2 = safeApplyEditorSnippet(s1.code, 'rfl');
     expect(s2.changed).toBe(false);
 
+    // 注释和字符串里提到 sorry 时不得误替换，只替换真实代码中的 sorry
+    const commentedSorry = `-- 提示：不要保留 sorry\n/- 块注释里的 sorry -/\ntheorem t : True := by\n  sorry\n`;
+    const s3 = safeApplyEditorSnippet(commentedSorry, 'trivial');
+    expect(s3.changed).toBe(true);
+    expect(s3.code).toContain('-- 提示：不要保留 sorry');
+    expect(s3.code).toContain('/- 块注释里的 sorry -/');
+    expect(s3.code).toContain('  trivial');
+    expect(s3.code).not.toMatch(/^\s*sorry\s*$/m);
+
     expect(
       explainNngStepError([{ severity: 1, message: "tactic 'rfl' failed" }], 'rfl', 'en'),
     ).toContain('not equal yet');

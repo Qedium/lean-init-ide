@@ -25,6 +25,7 @@ type FsApi = LazyFsApi & {
 
 type LeanModule = {
   FS: FsApi;
+  _free?: (ptr: number) => void;
   callMain: (args: string[]) => number;
 };
 
@@ -180,7 +181,7 @@ const start = async (data: StartMessage): Promise<void> => {
           if (length > 0) {
             const chunk = Uint8Array.from(buffer.subarray(offset, offset + length));
             if (fd === 1) scope.postMessage({ stdout: chunk }, [chunk.buffer]);
-            else scope.postMessage({ stderr: stderrDecoder.decode(chunk) });
+            else scope.postMessage({ stderr: stderrDecoder.decode(chunk, { stream: true }) });
           }
           return length;
         },
@@ -193,12 +194,15 @@ const start = async (data: StartMessage): Promise<void> => {
     const isServerBootstrap = Array.isArray(data.args) && data.args.includes('--server');
     if (!isServerBootstrap) {
       const heapView = () => new Uint8Array(wasmMemory.buffer);
+      const freePtr =
+        typeof lean._free === 'function' ? (ptr: number) => lean._free!(ptr) : undefined;
       openedReaders = await mountLibraries(
         lean.FS,
         data.library,
         data.opfsPacks,
         undefined,
         heapView,
+        freePtr,
       );
     }
     (data as { library: unknown }).library = null;

@@ -19,18 +19,25 @@ const dist = resolve(root, 'dist');
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** 最近一次改动这些文件的提交日期；路径不存在或没有历史时返回 null。 */
+const gitLastModifiedCache = new Map();
+
+/** 最近一次改动这些文件的提交日期；路径不存在或没有历史时返回 null。按路径组合缓存，避免重复 fork git。 */
 const gitLastModified = (paths) => {
+  const key = paths.join('\0');
+  if (gitLastModifiedCache.has(key)) return gitLastModifiedCache.get(key);
+  let result;
   try {
     const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...paths], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-    return /^\d{4}-\d{2}-\d{2}$/.test(out) ? out : null;
+    result = /^\d{4}-\d{2}-\d{2}$/.test(out) ? out : null;
   } catch {
-    return null;
+    result = null;
   }
+  gitLastModifiedCache.set(key, result);
+  return result;
 };
 
 /**
@@ -45,8 +52,10 @@ const fileModified = (paths) => {
   return null;
 };
 
-const lastModifiedFor = (route, routeSourceFiles) =>
-  gitLastModified(routeSourceFiles(route)) ?? fileModified(routeSourceFiles(route)) ?? today();
+const lastModifiedFor = (route, routeSourceFiles) => {
+  const paths = routeSourceFiles(route);
+  return gitLastModified(paths) ?? fileModified(paths) ?? today();
+};
 
 const tempDir = await mkdtemp(join(tmpdir(), 'lean-seo-'));
 try {

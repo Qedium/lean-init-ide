@@ -419,6 +419,39 @@ describe('createLeanMemoryGuard', () => {
       }),
     ).toThrow(RangeError);
   });
+
+  it('setMemoryProfile 下调阈值时立即重评估已观测 lastBytes 并触发 warning/soft/hard 回调', () => {
+    const warnings: MemoryThresholdEvent[] = [];
+    const softs: MemoryThresholdEvent[] = [];
+    const hards: MemoryThresholdEvent[] = [];
+    const guard = createLeanMemoryGuard({
+      maxBytes: 2000 * MIB,
+      onWarning: (event) => warnings.push(event),
+      onSoftLimit: (event) => softs.push(event),
+      onHardLimit: (event) => hards.push(event),
+    });
+
+    guard.reportBytes(800 * MIB, 'event');
+    expect(guard.getSnapshot().level).toBe('normal');
+    expect(warnings).toHaveLength(0);
+
+    // 下调至 1200 MiB：warning=720, soft=864 -> 800 进入 warning。
+    guard.setMemoryProfile({ maxBytes: 1200 * MIB });
+    expect(guard.getSnapshot().level).toBe('warning');
+    expect(warnings).toHaveLength(1);
+
+    // 继续下调至 1000 MiB：soft=720, hard=900 -> 800 进入 soft。
+    guard.setMemoryProfile({ maxBytes: 1000 * MIB });
+    expect(guard.getSnapshot().level).toBe('soft');
+    expect(guard.getSnapshot().needsRecycle).toBe(true);
+    expect(softs).toHaveLength(1);
+
+    // 继续下调至 850 MiB：hard=765 -> 800 触发 hard。
+    guard.setMemoryProfile({ maxBytes: 850 * MIB });
+    expect(guard.getSnapshot().level).toBe('hard');
+    expect(guard.getSnapshot().hardTriggered).toBe(true);
+    expect(hards).toHaveLength(1);
+  });
 });
 
 describe('sampleBrowserMemoryBytes', () => {

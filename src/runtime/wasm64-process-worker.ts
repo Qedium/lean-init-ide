@@ -36,6 +36,7 @@ type FsApi = LazyFsApi & {
 type LeanModule = {
   FS: FsApi;
   wasmMemory?: { readonly buffer: ArrayBufferLike };
+  _free?: (ptr: number) => void;
   callMain: (args: string[]) => number;
 };
 
@@ -127,12 +128,15 @@ const start = async (data: StartMessage): Promise<void> => {
     if (!isServerBootstrap) {
       // 每次 mmap 都重新取视图：Wasm 内存可能在挂载/编译期间扩容。
       const heapView = lean.wasmMemory ? () => new Uint8Array(lean.wasmMemory!.buffer) : undefined;
+      const freePtr =
+        typeof lean._free === 'function' ? (ptr: number) => lean._free!(ptr) : undefined;
       openedReaders = await mountLibraries(
         lean.FS,
         data.library,
         data.opfsPacks,
         undefined,
         heapView,
+        freePtr,
       );
     }
     // 挂载完成后立刻断开包映射引用，避免 callMain 同步阻塞期间闭锁 SAB/引用对象。
@@ -153,7 +157,8 @@ const start = async (data: StartMessage): Promise<void> => {
           }
           const chunk = Uint8Array.from(buffer.subarray(offset, offset + length));
           if (fd === 1) scope.postMessage({ stdout: chunk }, [chunk.buffer]);
-          else if (length > 0) scope.postMessage({ stderr: stderrDecoder.decode(chunk) });
+          else if (length > 0)
+            scope.postMessage({ stderr: stderrDecoder.decode(chunk, { stream: true }) });
           return length;
         },
       };

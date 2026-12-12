@@ -2,7 +2,7 @@
  * Lean 在线编辑器面板主装配入口：
  * 将布局、SW 资产通道、扩展架构、诊断渲染、LSP/Goal、崩溃恢复与会话生命周期控制器拼装成 LeanPanel。
  */
-import { createMessageConnection } from 'vscode-jsonrpc/browser';
+import { createMessageConnection } from './lean-panel/jsonrpc';
 import { currentMemoryTier } from '../site/device';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { normalizePrefix } from '../lean/lean-prefix';
@@ -61,6 +61,7 @@ export type LeanPanel = {
   getProgress: () => LeanPanelProgress;
   restart: () => Promise<boolean>;
   enableExtension?: (id: RuntimeExtensionId) => void;
+  dispose: () => void;
 };
 
 const WORKSPACE_URI = 'file:///workspace/Main.lean';
@@ -298,7 +299,11 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     sessionCtrl.scheduleAutoStart();
   }
 
-  window.addEventListener('pagehide', () => {
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    window.removeEventListener('pagehide', dispose);
     sessionCtrl.dispose();
     extensions.dispose();
     crashRecovery.dispose();
@@ -307,7 +312,8 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     swBridge.dispose();
     layout.dispose();
     editorBindings.dispose();
-  });
+  };
+  window.addEventListener('pagehide', dispose);
 
   return {
     setCode: editorBindings.setCode,
@@ -321,5 +327,6 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     getProgress: () => ({ label: progressLabel, kind: progressKind, ratio: progressRatio }),
     restart: sessionCtrl.restart,
     enableExtension: extensions.enableFromQuickFix,
+    dispose,
   };
 };

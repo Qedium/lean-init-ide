@@ -7,6 +7,7 @@
  *    并对 `external-request` PR 强制锁死受保护门禁路径（即使被贴 `allow-gate-edit` 也拒绝放行）。
  */
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
@@ -52,10 +53,7 @@ const SECRET_RULES = [
   },
 ];
 
-const SELF_GUARD_PATHS = new Set([
-  'scripts/check-agent-guard.mjs',
-  'scripts/check-agent-guard.test.mjs',
-]);
+const SELF_GUARD_PATHS = new Set(['scripts/check-agent-guard.mjs']);
 
 export const triageMention = ({
   commentBody = '',
@@ -205,7 +203,7 @@ const writeGithubOutputs = (outputs) => {
   for (const [key, value] of Object.entries(outputs)) {
     const str = String(value ?? '');
     if (str.includes('\n')) {
-      const delimiter = `EOF_${key}_${Date.now()}`;
+      const delimiter = `EOF_${key}_${randomBytes(12).toString('hex')}`;
       lines.push(`${key}<<${delimiter}\n${str}\n${delimiter}\n`);
     } else {
       lines.push(`${key}=${str}\n`);

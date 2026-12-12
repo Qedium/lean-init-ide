@@ -2,7 +2,7 @@
  * 自然数与多游戏单步输入框轻量自动补全（Autocomplete）引擎：
  * - 在 `rw [...]` / `nth_rewrite k [...]` / `simp [...]` 括号内自动提示本关已解锁定理及集合论/逻辑常用引理；
  * - 在 `exact ...` / `apply ...` 参数位自动提示本关已解锁定理与集合论/逻辑核心构造子/公理；
- * - 在行首输入战术前缀时自动提示本关允许战术（含集合论 `ext`、逻辑 `left`/`right`/`by_contra` 等），补全 `rw` 时自动补齐 `rw []` 并把光标落入括号内；
+ * - 在行首输入战术前缀时自动提示本关允许战术（含集合论 `funext`/`propext`、逻辑允许战术等），补全 `rw` 时自动补齐 `rw []` 并把光标落入括号内；
  * - 纯函数设计，零 DOM 耦合，便于单元测试全覆盖。
  */
 import type { LocalizedText } from '../challenges/challenges';
@@ -20,6 +20,7 @@ export type StepCompletionItem = {
 };
 
 type ExtraTacticCompletion = {
+  readonly id: NngTacticId;
   readonly label: string;
   readonly insertSnippet: string;
   readonly cursorOffset?: number;
@@ -34,43 +35,58 @@ type ScopedLemmaEntry = {
 const BRACKET_CONTEXT_RE = /^(?:(?:repeat\s+)?(?:rw|nth_rewrite\s+\d+|simp)\s*\[)([^\]]*)$/;
 const TERM_ARG_CONTEXT_RE = /^(?:exact|apply)\s+([A-Za-z0-9_.']*)$/;
 
-/** 集合论 / 逻辑游戏在默认 allowedTactics 之外的常用战术补全。 */
+/** 逻辑游戏在 allowedTactics 内允许时的补充候选（按 level.allowedTactics 严格过滤）。 */
 const GAME_EXTRA_TACTIC_IDS: Readonly<Partial<Record<GameId, readonly NngTacticId[]>>> = {
   logic: ['left', 'right', 'by_contra', 'exfalso', 'assumption', 'contradiction', 'tauto'],
 };
 
+/** 集合论游戏在纯 Init 下实际存在的外延性起手（替换不存在的 Mathlib `ext x`）。 */
 const GAME_CUSTOM_TACTICS: Readonly<Partial<Record<GameId, readonly ExtraTacticCompletion[]>>> = {
   'set-theory': [
     {
-      label: 'ext',
-      insertSnippet: 'ext x',
-      cursorOffset: 5,
+      id: 'funext',
+      label: 'funext',
+      insertSnippet: 'funext x',
+      cursorOffset: 8,
       summary: {
-        zh: '集合外延性：把 s = t 归约到对任意元素 x 证明 x ∈ s ↔ x ∈ t。',
-        en: 'Set extensionality: reduce s = t to proving x ∈ s ↔ x ∈ t for arbitrary x.',
+        zh: '函数外延性：把函数/集合等式 f = g 归约到对任意元素 x 证明 f x = g x。',
+        en: 'Function extensionality: reduce f = g to proving f x = g x for arbitrary x.',
+      },
+    },
+    {
+      id: 'propext',
+      label: 'propext',
+      insertSnippet: 'apply propext',
+      cursorOffset: 13,
+      summary: {
+        zh: '命题外延性：把命题等式 P = Q 归约到双向等价 P ↔ Q。',
+        en: 'Propositional extensionality: reduce P = Q to proving P ↔ Q.',
       },
     },
   ],
 };
 
-/** 集合论 / 逻辑游戏常用的核心引理与构造子（用于 rw/simp 括号内与 exact/apply 参数位补全）。 */
+/** 集合论 / 逻辑游戏常用的核心引理与构造子（严格限定于 SET_THEORY_BASE_PRELUDE 与 Lean 4 Init 实际存在的声明）。 */
 const GAME_SCOPED_LEMMAS: Readonly<Partial<Record<GameId, readonly ScopedLemmaEntry[]>>> = {
   'set-theory': [
-    { name: 'mem_union', sig: 'x ∈ s ∪ t ↔ x ∈ s ∨ x ∈ t' },
-    { name: 'mem_inter_iff', sig: 'x ∈ s ∩ t ↔ x ∈ s ∧ x ∈ t' },
-    { name: 'mem_compl_iff', sig: 'x ∈ sᶜ ↔ x ∉ s' },
-    { name: 'mem_sdiff', sig: 'x ∈ s \\ t ↔ x ∈ s ∧ x ∉ t' },
-    { name: 'subset_def', sig: 's ⊆ t ↔ ∀ x, x ∈ s → x ∈ t' },
+    { name: 'MySet.mem', sig: 's x' },
+    { name: 'MySet.empty', sig: 'fun _ => False' },
+    { name: 'MySet.univ', sig: 'fun _ => True' },
     { name: 'MySet.subset', sig: '∀ x, s x → t x' },
     { name: 'MySet.union', sig: 'fun x => s x ∨ t x' },
     { name: 'MySet.inter', sig: 'fun x => s x ∧ t x' },
     { name: 'MySet.compl', sig: 'fun x => ¬ s x' },
     { name: 'MySet.sdiff', sig: 'fun x => s x ∧ ¬ t x' },
+    { name: 'MySet.powerset', sig: 'fun t => MySet.subset t s' },
+    { name: 'And.intro', sig: 'P → Q → P ∧ Q' },
     { name: 'Or.inl', sig: 'P → P ∨ Q' },
     { name: 'Or.inr', sig: 'Q → P ∨ Q' },
-    { name: 'False.elim', sig: 'False → P' },
+    { name: 'Iff.intro', sig: '(P → Q) → (Q → P) → (P ↔ Q)' },
     { name: 'Iff.rfl', sig: 'P ↔ P' },
+    { name: 'False.elim', sig: 'False → P' },
     { name: 'Classical.em', sig: 'P ∨ ¬ P' },
+    { name: 'Classical.byContradiction', sig: '(¬ P → False) → P' },
+    { name: 'funext', sig: '(∀ x, f x = g x) → f = g' },
     { name: 'propext', sig: '(P ↔ Q) → P = Q' },
   ],
   logic: [
@@ -200,6 +216,7 @@ export const suggestStepCompletions = (
 
   const items: Array<{ item: StepCompletionItem; rank: number }> = [];
   const seenLabels = new Set<string>();
+  const allowedSet = new Set(level.allowedTactics);
 
   const pushTacticId = (tac: NngTacticId) => {
     const label = tac === 'rw_rev' ? 'rw [← ...]' : tac;
@@ -226,16 +243,9 @@ export const suggestStepCompletions = (
     });
   };
 
-  for (const tac of level.allowedTactics) {
-    pushTacticId(tac);
-  }
-
   if (level.game) {
-    for (const extraId of GAME_EXTRA_TACTIC_IDS[level.game] ?? []) {
-      pushTacticId(extraId);
-    }
     for (const custom of GAME_CUSTOM_TACTICS[level.game] ?? []) {
-      if (seenLabels.has(custom.label)) continue;
+      if (!allowedSet.has(custom.id) || seenLabels.has(custom.label)) continue;
       seenLabels.add(custom.label);
       const rank = scoreMatch(custom.label, query);
       if (rank >= 99) continue;
@@ -251,6 +261,17 @@ export const suggestStepCompletions = (
           nextCaret,
         },
       });
+    }
+  }
+
+  for (const tac of level.allowedTactics) {
+    pushTacticId(tac);
+  }
+
+  if (level.game) {
+    for (const extraId of GAME_EXTRA_TACTIC_IDS[level.game] ?? []) {
+      if (!allowedSet.has(extraId)) continue;
+      pushTacticId(extraId);
     }
   }
 

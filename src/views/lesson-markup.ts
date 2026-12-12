@@ -467,7 +467,7 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
       </article>
       ${goalPanel}
     </div>
-    <div data-role="runner" class="sr-only" aria-hidden="true"></div>
+    <div data-role="runner" class="sr-only" aria-hidden="true" inert></div>
   `;
 };
 

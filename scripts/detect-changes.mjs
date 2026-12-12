@@ -37,7 +37,7 @@ const isDocFile = (file) =>
   /(?:^|\/)AGENTS\.md$/i.test(file);
 
 /** 只有这些路径的改动才需要全量课程 E2E：它们决定 Lean 运行时、资产分发或 LSP 行为。 */
-const RUNTIME_EXACT = new Set([
+export const RUNTIME_EXACT = new Set([
   'index.html',
   'vite.config.ts',
   'wrangler.toml',
@@ -46,11 +46,11 @@ const RUNTIME_EXACT = new Set([
   'src/runtime/asset-sources.mjs',
   'src/runtime/asset-source.ts',
   'src/sw/cdn-range.ts',
-  'src/device.ts',
+  'src/site/device.ts',
   'src/runtime/runtime-extensions.ts',
   'src/runtime/lean-session.ts',
-  'src/lean-recovery.ts',
-  'src/lean-memory-guard.ts',
+  'src/runtime/lean-recovery.ts',
+  'src/runtime/lean-memory-guard.ts',
   'src/runtime/lean-library-mount.ts',
   'src/runtime/lean-runtime-adapter.ts',
   'src/runtime/lean-wasm32-glue.ts',
@@ -104,7 +104,7 @@ const isRuntimeFile = (file) =>
   /^src\/lean\/lsp-/.test(file);
 
 /** 需要启动真实 102MB Lean WASM 冒烟的非 runtime 应用文件（排除纯视图/样式/i18n）。 */
-const SMOKE_EXACT = new Set([
+export const SMOKE_EXACT = new Set([
   'src/main.ts',
   'src/lean/monaco-contrib.ts',
   'src/site/telemetry.ts',
@@ -317,25 +317,6 @@ export const slugsForHunks = (source, hunks) => {
     for (const owner of owners) hit.add(owner.slug);
   }
   return { slugs: ranges.map((range) => range.slug).filter((slug) => hit.has(slug)), outside };
-};
-
-/** 从 `const NAME = [...]` 数组字面量里取出所有字符串项。 */
-export const listFromArray = (source, name) => {
-  const start = source.indexOf(`const ${name} = [`);
-  if (start === -1) return null;
-  const end = source.indexOf('];', start);
-  if (end === -1) return null;
-  return [...source.slice(start, end).matchAll(/'([^']+)'/g)].map((match) => match[1]);
-};
-
-/** 比较内容源与 E2E 清单；任一方向不一致都返回出来。 */
-export const listMismatch = (expected, actual) => {
-  if (!actual) return { unknown: true, missing: [], extra: [] };
-  return {
-    unknown: false,
-    missing: expected.filter((slug) => !actual.includes(slug)),
-    extra: actual.filter((slug) => !expected.includes(slug)),
-  };
 };
 
 const git = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim();

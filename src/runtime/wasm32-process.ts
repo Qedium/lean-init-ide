@@ -6,7 +6,13 @@ import Wasm32ProcessWorker from './wasm32-process-worker.ts?worker';
 import { WASM32_MEMORY_BYTES } from '../site/device';
 import { adaptWasm32Glue } from './lean-wasm32-glue';
 import type { LoadedWasm32Runtime } from './lean-wasm32-runtime';
-import { FrameDecoder, RING_CONTROL_BYTES, RingWriter, encodeFrame } from './lean-wasm64-frames';
+import {
+  FrameDecoder,
+  RING_CONTROL_BYTES,
+  RingFrameQueue,
+  RingWriter,
+  encodeFrame,
+} from './lean-wasm64-frames';
 import type { LeanProcessFactory, LspMessage } from './lean-wasm64-supervisor';
 import { WASM32_SERVER_MAX_MEMORY_BYTES } from './wasm32-memory';
 import { formatWorkerError } from './wasm64-error';
@@ -15,6 +21,21 @@ import { formatWorkerError } from './wasm64-error';
 const RING_BYTES = 8 * 1024 * 1024 + 8192;
 const SERVER_PTHREAD_POOL = 8;
 const WORKER_PTHREAD_POOL = 16;
+
+const fullTextDidChangeKey = (message: LspMessage): string | undefined => {
+  if (message.method !== 'textDocument/didChange') return undefined;
+  const uri = message.params?.textDocument?.uri;
+  const changes = message.params?.contentChanges;
+  if (
+    typeof uri !== 'string' ||
+    !Array.isArray(changes) ||
+    changes.length === 0 ||
+    changes.some((change) => change.range !== undefined)
+  ) {
+    return undefined;
+  }
+  return `didChange:${uri.toLowerCase()}`;
+};
 
 type ThreadControl =
   | { readonly type: 'create'; readonly id: number; readonly url: string }
@@ -79,6 +100,7 @@ export const createWasm32ProcessFactory =
       disposed = true;
       clearTimeout(startupTimer);
       rejectReady(new DOMException('Lean process was disposed.', 'AbortError'));
+      outbound.dispose();
       ring.close();
       processWasmMemory = undefined;
       for (const pthread of pthreads.values()) pthread.terminate();
@@ -93,6 +115,10 @@ export const createWasm32ProcessFactory =
       dispose();
       callbacks.onFailure(message);
     };
+
+    const outbound = new RingFrameQueue(ring, {
+      onError: (error) => fail(error instanceof Error ? error.message : String(error)),
+    });
 
     worker.onmessage = (event: MessageEvent<ProcessEvent>) => {
       if (disposed) return;
@@ -183,7 +209,7 @@ export const createWasm32ProcessFactory =
       send(message) {
         if (disposed) return;
         try {
-          ring.write(encodeFrame(message));
+          outbound.enqueue(encodeFrame(message), fullTextDidChangeKey(message));
         } catch (error) {
           fail(error instanceof Error ? error.message : String(error));
         }

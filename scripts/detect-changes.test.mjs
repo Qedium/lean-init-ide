@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  RUNTIME_EXACT,
+  SMOKE_EXACT,
   classifyFiles,
-  listFromArray,
-  listMismatch,
   parseHunkRanges,
   slugRanges,
   slugsForHunks,
@@ -107,7 +108,7 @@ describe('CI 变更分类', () => {
   });
 
   it('纯 UI / 样式 / 文案改动走轻量多视口 UI E2E，不启动 102MB WASM 冒烟', () => {
-    for (const path of [
+    for (const filePath of [
       'src/index.css',
       'src/views/home.ts',
       'src/views/layout.ts',
@@ -116,13 +117,13 @@ describe('CI 变更分类', () => {
       'src/i18n/lessons-en.ts',
       'scripts/generate-seo.mjs',
     ]) {
-      const result = flags([path]);
-      expect(result.build, path).toBe(true);
-      expect(result.ui, path).toBe(true);
-      expect(result.smoke, path).toBe(false);
-      expect(result.fullLessons, path).toBe(false);
-      expect(result.deps, path).toBe(false);
-      expect(result.deployable, path).toBe(true);
+      const result = flags([filePath]);
+      expect(result.build, filePath).toBe(true);
+      expect(result.ui, filePath).toBe(true);
+      expect(result.smoke, filePath).toBe(false);
+      expect(result.fullLessons, filePath).toBe(false);
+      expect(result.deps, filePath).toBe(false);
+      expect(result.deployable, filePath).toBe(true);
     }
   });
 
@@ -148,21 +149,24 @@ describe('CI 变更分类', () => {
   });
 
   it('运行时 / 资产 / LSP 改动才触发全量 E2E、UI E2E 与冒烟', () => {
-    for (const path of [
+    for (const filePath of [
       'src/sw/sw.ts',
       'src/lean/lsp-completion.ts',
+      'src/site/device.ts',
+      'src/runtime/lean-recovery.ts',
+      'src/runtime/lean-memory-guard.ts',
       'src/runtime/asset-sources.mjs',
       'src/runtime/runtime-extensions.ts',
       'config/lean4-runtime.json',
       'functions/cdn/[[path]].ts',
       'public/_headers',
     ]) {
-      const result = flags([path]);
-      expect(result.runtime, path).toBe(true);
-      expect(result.ui, path).toBe(true);
-      expect(result.smoke, path).toBe(true);
-      expect(result.fullLessons, path).toBe(true);
-      expect(result.deployable, path).toBe(true);
+      const result = flags([filePath]);
+      expect(result.runtime, filePath).toBe(true);
+      expect(result.ui, filePath).toBe(true);
+      expect(result.smoke, filePath).toBe(true);
+      expect(result.fullLessons, filePath).toBe(true);
+      expect(result.deployable, filePath).toBe(true);
     }
   });
 
@@ -269,6 +273,42 @@ describe('CI 变更分类', () => {
   });
 });
 
+describe('CI 路径清单存在性防漂移守卫', () => {
+  it('RUNTIME_EXACT 与 SMOKE_EXACT 中的所有字面文件路径必须在磁盘上真实存在', () => {
+    for (const filePath of [...RUNTIME_EXACT, ...SMOKE_EXACT]) {
+      expect(existsSync(filePath), `stale path in detect-changes.mjs: ${filePath}`).toBe(true);
+    }
+  });
+
+  it('mathlib-memory-e2e.yml 中的路径触发规则必须全部指向真实存在的文件', () => {
+    const workflow = readFileSync('.github/workflows/mathlib-memory-e2e.yml', 'utf8');
+    const pathsBlockMatch = /\bpaths:\s*\n((?:\s+-\s+['"][^'"]+['"]\s*\n?)+)/.exec(workflow);
+    expect(pathsBlockMatch).not.toBeNull();
+
+    const entries = [...pathsBlockMatch[1].matchAll(/^\s+-\s+['"]([^'"]+)['"]\s*$/gm)].map(
+      (match) => match[1],
+    );
+    expect(entries.length).toBeGreaterThan(0);
+
+    for (const entry of entries) {
+      if (!/[*?[\]{}]/.test(entry)) {
+        expect(existsSync(entry), `stale literal path in mathlib-memory-e2e.yml: ${entry}`).toBe(
+          true,
+        );
+      } else {
+        const dir = path.dirname(entry);
+        const prefix = path.basename(entry).replace(/\*.*$/, '');
+        expect(existsSync(dir), `stale glob dir in mathlib-memory-e2e.yml: ${entry}`).toBe(true);
+        const matches = readdirSync(dir).filter((name) => name.startsWith(prefix));
+        expect(
+          matches.length,
+          `glob pattern in mathlib-memory-e2e.yml matched zero files: ${entry}`,
+        ).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
 describe('diff 行区间与课程归属', () => {
   it('解析 unified=0 的新文件侧区间', () => {
     expect(parseHunkRanges('@@ -1 +1 @@')).toEqual([{ start: 1, end: 1 }]);
@@ -309,37 +349,5 @@ describe('diff 行区间与课程归属', () => {
 
   it('改动落在对象之外时标记为无法细分', () => {
     expect(slugsForHunks(source, [{ start: 1, end: 1 }])).toEqual({ slugs: [], outside: true });
-  });
-});
-
-describe('E2E 清单与内容源同步检查', () => {
-  const script = [
-    'const SLUGS = [',
-    "  'a',",
-    "  'b',",
-    '];',
-    'const CHALLENGE_SLUGS = [',
-    "  'c',",
-    '];',
-  ].join('\n');
-
-  it('从数组字面量里取出 slug', () => {
-    expect(listFromArray(script, 'SLUGS')).toEqual(['a', 'b']);
-    expect(listFromArray(script, 'CHALLENGE_SLUGS')).toEqual(['c']);
-    expect(listFromArray(script, 'MISSING')).toBeNull();
-  });
-
-  it('两个方向的不一致都要报出来', () => {
-    expect(listMismatch(['a', 'b'], ['a', 'b'])).toEqual({
-      unknown: false,
-      missing: [],
-      extra: [],
-    });
-    expect(listMismatch(['a', 'b', 'd'], ['a', 'b', 'x'])).toEqual({
-      unknown: false,
-      missing: ['d'],
-      extra: ['x'],
-    });
-    expect(listMismatch(['a'], null)).toEqual({ unknown: true, missing: [], extra: [] });
   });
 });

@@ -56,6 +56,7 @@ jobs:
         with:
           # 需要与基线做 diff，必须拿全历史。
           fetch-depth: 0
+          persist-credentials: false
       - name: 门禁新鲜度硬校验
         if: github.ref != 'refs/heads/main'
         env:
@@ -108,6 +109,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: Actions 工作流静态检查
@@ -116,7 +119,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: needs.changes.outputs.static != 'true' && (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true')
         with:
-          node-version: 24
+          node-version-file: .node-version
       - name: 文档不变量校验（纯文档 / 工作流快速路径）
         if: needs.changes.outputs.static != 'true' && (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true')
         run: node scripts/verify-docs.mjs
@@ -158,6 +161,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
@@ -180,6 +185,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
@@ -210,6 +217,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
@@ -250,6 +259,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 准备 E2E 环境
@@ -286,6 +297,8 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 准备 E2E 环境
@@ -322,6 +335,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 准备 E2E 环境
@@ -377,6 +392,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: 安装 Node、pnpm 与依赖
         uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197
       - name: 缓存官方 Lean v4.36.0 CLI

@@ -27,6 +27,7 @@ describe('挑战战绩 UI 与导入导出', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('格式化卡片勋章与悬赏层数，缺少两者时回退已通关文案', () => {
@@ -67,9 +68,15 @@ describe('挑战战绩 UI 与导入导出', () => {
     const onImported = vi.fn();
     bindProgressBackup(document.body, t, store, onImported);
 
+    vi.useFakeTimers();
     document.body.querySelector<HTMLButtonElement>('[data-role="export-progress"]')!.click();
     expect(createObjectURL).toHaveBeenCalledOnce();
+    // MobileSafari 需要延迟释放 ObjectURL，避免下载尚未启动即失效。
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:lean-arcade');
+    vi.useRealTimers();
+
     const statusEl = document.body.querySelector<HTMLElement>(
       '[data-role="progress-backup-status"]',
     )!;

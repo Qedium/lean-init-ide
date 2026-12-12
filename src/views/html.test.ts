@@ -8,6 +8,10 @@ describe('escapeHtml', () => {
     );
   });
 
+  it('escapes single quotes for single-quoted HTML attributes', () => {
+    expect(escapeHtml("declaration uses 'sorry'")).toBe('declaration uses &#39;sorry&#39;');
+  });
+
   it('escapes ampersands before other entities', () => {
     expect(escapeHtml('a & b')).toBe('a &amp; b');
     expect(escapeHtml('&lt;')).toBe('&amp;lt;');

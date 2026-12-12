@@ -111,4 +111,36 @@ describe('createAssetLoaderPool', () => {
     await expect(inflight).rejects.toThrow('disposed');
     await expect(queued).rejects.toThrow('disposed');
   });
+
+  it('连续崩溃达到上限时触发熔断，不再无限重启并拒绝全部排队与后续任务', async () => {
+    const workers: FakeWorker[] = [];
+    const pool = createAssetLoaderPool({
+      size: 1,
+      maxConsecutiveFailures: 2,
+      createWorker: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker;
+      },
+    });
+
+    const first = pool.decode(job('t1.pack'));
+    const queued = pool.decode(job('t2.pack'));
+    const queued2 = pool.decode(job('t3.pack'));
+
+    // 第 1 次崩溃：拒绝 t1，补位 1 个新 Worker 并派发 t2。
+    workers[0]!.fail('boot failed 1');
+    await expect(first).rejects.toThrow('boot failed 1');
+    expect(workers).toHaveLength(2);
+
+    // 第 2 次连续崩溃：达到熔断上限，拒绝 t2 和排队中的 t3，不再补位新 Worker。
+    workers[1]!.fail('boot failed 2');
+    await expect(queued).rejects.toThrow('boot failed 2');
+    await expect(queued2).rejects.toThrow(/failed 2 times consecutively/);
+    expect(workers).toHaveLength(2);
+    expect(workers.every((w) => w.terminated)).toBe(true);
+
+    // 熔断后新提交的任务立即拒绝。
+    await expect(pool.decode(job('t4.pack'))).rejects.toThrow(/failed 2 times consecutively/);
+  });
 });

@@ -589,4 +589,38 @@ describe('wasm64-process-worker 消息与运行生命周期', () => {
     expect(posted).toContainEqual({ exit: 2 });
     expect(() => readLazyOlean()).toThrow(/already closed/);
   });
+
+  it('mountLibraries 混合分片回退拷贝遇到 OPFS 短读时显式抛错，不静默零填充', async () => {
+    const index = {
+      chunks: [
+        { path: 'c0.zst', offset: 0, uncompressedBytes: 4 },
+        { path: 'c1.zst', offset: 4, uncompressedBytes: 4 },
+      ],
+      files: [{ path: 'Init/Span.olean', offset: 2, bytes: 4 }],
+    };
+    const fs = {
+      mkdirTree: () => {},
+      writeFile: () => {},
+      lookupPath: () => ({
+        node: { usedBytes: 0, contents: null, stream_ops: { read: () => 0 } },
+      }),
+    };
+    const truncatedReader = {
+      read: () => 0,
+      close: vi.fn(),
+    };
+
+    await expect(
+      mountLibraries(
+        fs,
+        {
+          'lean-init-64.index.json': encodeIndex(index),
+          c1: new Uint8Array([10, 11, 12, 13]),
+        },
+        { c0: { __opfsPack: true, dir: 'wasm64-test', fileName: 'c0.bin', bytes: 4 } },
+        async () => truncatedReader,
+      ),
+    ).rejects.toThrow(/OPFS 分片短读/);
+    expect(truncatedReader.close).toHaveBeenCalledTimes(1);
+  });
 });

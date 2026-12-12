@@ -84,30 +84,63 @@ export const createLayoutController = (
     if (editorWrap) editorWrap.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
   };
 
+  let activeDragCleanup: (() => void) | null = null;
+  cleanups.push(() => activeDragCleanup?.());
+
+  const capturePointer = (target: HTMLElement, pointerId: number) => {
+    try {
+      target.setPointerCapture?.(pointerId);
+    } catch {
+      // 忽略合成事件或非活动 pointerId 的捕获异常。
+    }
+  };
+  const releasePointer = (target: HTMLElement, pointerId: number) => {
+    try {
+      if (target.hasPointerCapture?.(pointerId)) {
+        target.releasePointerCapture?.(pointerId);
+      }
+    } catch {
+      // 忽略已释放 pointerId 的异常。
+    }
+  };
+
   if (editorWrap && resizeHandle) {
     applyEditorRatio(layout.editorRatio);
     const onResizeDown = (event: PointerEvent) => {
       event.preventDefault();
       const container = editorWrap.parentElement;
       if (!container) return;
+      activeDragCleanup?.();
+      capturePointer(resizeHandle, event.pointerId);
       const total = container.clientHeight || 1;
       const startY = event.clientY;
       const startRatio = layout.editorRatio;
+      const pointerId = event.pointerId;
+      let finished = false;
       const onMove = (moveEvent: PointerEvent) => {
         const next = startRatio + (moveEvent.clientY - startY) / total;
         layout.editorRatio = Math.min(0.7, Math.max(0.2, next));
         applyEditorRatio(layout.editorRatio);
       };
-      const onUp = () => {
+      const finishDrag = () => {
+        if (finished) return;
+        finished = true;
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', finishDrag);
+        window.removeEventListener('pointercancel', finishDrag);
+        window.removeEventListener('blur', finishDrag);
+        releasePointer(resizeHandle, pointerId);
+        if (activeDragCleanup === finishDrag) activeDragCleanup = null;
         persistJson(LAYOUT_KEY, {
           editorRatio: layout.editorRatio,
           panelWidth: layout.panelWidth,
         });
       };
+      activeDragCleanup = finishDrag;
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', finishDrag);
+      window.addEventListener('pointercancel', finishDrag);
+      window.addEventListener('blur', finishDrag);
     };
     resizeHandle.addEventListener('pointerdown', onResizeDown);
     cleanups.push(() => resizeHandle.removeEventListener('pointerdown', onResizeDown));
@@ -137,10 +170,14 @@ export const createLayoutController = (
   if (splitHandle && workspaceEl) {
     const onSplitDown = (event: PointerEvent) => {
       event.preventDefault();
+      activeDragCleanup?.();
+      capturePointer(splitHandle, event.pointerId);
       const startX = event.clientX;
       const asideEl = host.querySelector<HTMLElement>('[data-role="aside"]');
       const startWidth = asideEl?.getBoundingClientRect().width ?? 340;
       const maxWidth = computeMaxPanelWidth(workspaceEl);
+      const pointerId = event.pointerId;
+      let finished = false;
       const onMove = (moveEvent: PointerEvent) => {
         const next = startWidth + (startX - moveEvent.clientX);
         layout.panelWidth = Math.min(maxWidth, Math.max(300, next));
@@ -148,16 +185,25 @@ export const createLayoutController = (
           workspaceEl.style.gridTemplateColumns = splitColumns(layout.panelWidth);
         }
       };
-      const onUp = () => {
+      const finishDrag = () => {
+        if (finished) return;
+        finished = true;
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', finishDrag);
+        window.removeEventListener('pointercancel', finishDrag);
+        window.removeEventListener('blur', finishDrag);
+        releasePointer(splitHandle, pointerId);
+        if (activeDragCleanup === finishDrag) activeDragCleanup = null;
         persistJson(LAYOUT_KEY, {
           editorRatio: layout.editorRatio,
           panelWidth: layout.panelWidth,
         });
       };
+      activeDragCleanup = finishDrag;
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', finishDrag);
+      window.addEventListener('pointercancel', finishDrag);
+      window.addEventListener('blur', finishDrag);
     };
     splitHandle.addEventListener('pointerdown', onSplitDown);
     cleanups.push(() => splitHandle.removeEventListener('pointerdown', onSplitDown));

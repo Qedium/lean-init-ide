@@ -99,6 +99,7 @@ const DEFAULT_RESTART_WINDOW_MS = 60_000;
 const FAST_RESTART_MS = 15_000;
 const MAX_EARLY_REQUESTS = 128;
 const MAX_DOCUMENT_BYTES = 8 * 1024 ** 2;
+const utf8Encoder = new TextEncoder();
 
 // 这些操作需要原生项目 watchdog，浏览器里没有。
 const UNSUPPORTED_METHODS = new Set([
@@ -122,13 +123,36 @@ const WATCHDOG_CAPABILITIES = [
   'workspaceSymbolProvider',
 ] as const;
 
+const isFullTextDidChange = (message: LspMessage): string | undefined => {
+  if (message.method !== 'textDocument/didChange') return undefined;
+  const uri = message.params?.textDocument?.uri;
+  const changes = message.params?.contentChanges;
+  if (
+    typeof uri !== 'string' ||
+    !Array.isArray(changes) ||
+    changes.length === 0 ||
+    changes.some((change) => change.range !== undefined)
+  ) {
+    return undefined;
+  }
+  return uri.toLowerCase();
+};
+
 const offsetOf = (text: string, position: { line: number; character: number }): number => {
   let offset = 0;
-  for (let line = 0; line < position.line; line += 1) {
+  const targetLine = Math.max(0, position.line);
+  for (let line = 0; line < targetLine; line += 1) {
     const end = text.indexOf('\n', offset);
-    offset = end < 0 ? text.length : end + 1;
+    if (end < 0) return text.length;
+    offset = end + 1;
   }
-  return offset + position.character;
+  const nextNewline = text.indexOf('\n', offset);
+  let lineEnd = nextNewline < 0 ? text.length : nextNewline;
+  if (lineEnd > offset && text.charCodeAt(lineEnd - 1) === 13) {
+    lineEnd -= 1;
+  }
+  const character = Math.max(0, position.character);
+  return Math.min(offset + character, lineEnd);
 };
 
 export const createWasm64Supervisor = async (
@@ -198,6 +222,7 @@ export const createWasm64Supervisor = async (
     if (disposed) return;
     disposed = true;
     generation += 1;
+    inboundQueue.length = 0;
     disposeProcesses();
     // 崩溃的监督器无法再回答，settle 所有还没有响应的请求，避免调用方永远挂起。
     const reason = terminalError ?? 'Lean LSP is closed.';
@@ -328,11 +353,12 @@ export const createWasm64Supervisor = async (
       !url.pathname.endsWith('.lean') ||
       typeof document.text !== 'string' ||
       // 环形缓冲按 UTF-8 字节计容量；非 ASCII 文档不能按 UTF-16 长度放行。
-      new TextEncoder().encode(document.text).byteLength > MAX_DOCUMENT_BYTES
+      utf8Encoder.encode(document.text).byteLength > MAX_DOCUMENT_BYTES
     ) {
       throw new Error('Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).');
     }
-    cancelPending('Lean document process was replaced.');
+    const switchingDocument = Boolean(active && active.uri !== document.uri);
+    cancelPending('Lean document process was replaced.', switchingDocument);
     fileProcess?.dispose();
     serverRequests.clear();
     active = { ...document };
@@ -396,15 +422,20 @@ export const createWasm64Supervisor = async (
   const startBootstrap = (): LeanProcess => {
     const process = factory(['-j2', '--server'], {
       onMessage: (message) => {
-        if (!message.method && message.id === initializeId && message.result) {
-          // 这些能力属于原生 watchdog，不属于 FileWorker。
-          const capabilities = { ...message.result.capabilities };
-          for (const key of WATCHDOG_CAPABILITIES) delete capabilities[key];
-          delete capabilities.experimental;
-          const filteredResult = { ...message.result, capabilities };
-          initialized = true;
-          options.onInitializeResult?.(filteredResult);
-          emit({ ...message, result: filteredResult });
+        if (!message.method && message.id === initializeId && (message.result || message.error)) {
+          if (message.result) {
+            // 这些能力属于原生 watchdog，不属于 FileWorker。
+            const capabilities = { ...message.result.capabilities };
+            for (const key of WATCHDOG_CAPABILITIES) delete capabilities[key];
+            delete capabilities.experimental;
+            const filteredResult = { ...message.result, capabilities };
+            initialized = true;
+            options.onInitializeResult?.(filteredResult);
+            emit({ ...message, result: filteredResult });
+          } else {
+            emit(message);
+          }
+          initializeId = undefined;
           bootstrap?.dispose();
           bootstrap = undefined;
         } else {
@@ -463,7 +494,7 @@ export const createWasm64Supervisor = async (
           fileProcess?.dispose();
           fileProcess = undefined;
           active = undefined;
-          cancelPending('Lean document was closed.');
+          cancelPending('Lean document was closed.', true);
           serverRequests.clear();
         }
         return;
@@ -471,13 +502,18 @@ export const createWasm64Supervisor = async (
       case 'textDocument/didChange': {
         if (!active || message.params?.textDocument?.uri !== active.uri) return;
         // 保留当前缓冲区，供 FileWorker 请求重启时重放；增量编辑原样转发给 Lean 处理。
+        let nextText = active.text;
         for (const change of message.params.contentChanges ?? []) {
-          active.text = change.range
-            ? active.text.slice(0, offsetOf(active.text, change.range.start)) +
+          nextText = change.range
+            ? nextText.slice(0, offsetOf(nextText, change.range.start)) +
               change.text +
-              active.text.slice(offsetOf(active.text, change.range.end))
+              nextText.slice(offsetOf(nextText, change.range.end))
             : change.text;
         }
+        if (utf8Encoder.encode(nextText).byteLength > MAX_DOCUMENT_BYTES) {
+          throw new Error('Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).');
+        }
+        active.text = nextText;
         const version = message.params.textDocument.version;
         if (typeof version === 'number') active.version = version;
         forward(message);
@@ -496,27 +532,66 @@ export const createWasm64Supervisor = async (
     }
   };
 
-  // 保持消息顺序：文档进程准备期间，后续消息排队。
-  let queued: Promise<void> = Promise.resolve();
+  // 保持消息顺序：文档进程准备或重启期间，后续消息排队；被覆盖的全量 didChange 直接合并。
+  const inboundQueue: LspMessage[] = [];
+  let pumping = false;
+
+  const pump = async (): Promise<void> => {
+    while (!disposed && inboundQueue.length > 0) {
+      const message = inboundQueue.shift()!;
+      try {
+        await restarting;
+        if (disposed) return;
+        if (terminalError !== undefined) {
+          if (message.id !== undefined && message.method)
+            emitError(message.id, -32603, terminalError);
+          continue;
+        }
+        await handle(message);
+      } catch (cause: unknown) {
+        if (message.id !== undefined && message.method)
+          emitError(message.id, -32603, String(cause));
+        fail(cause);
+      }
+    }
+  };
+
   const write = (raw: Message): Promise<void> => {
     if (disposed) return Promise.reject(new Error(terminalError ?? 'Lean LSP is closed.'));
     const message = raw as unknown as LspMessage;
     if (message.method && message.id !== undefined) inflight.add(message.id);
-    queued = queued
-      .then(async () => {
-        await restarting;
-        if (terminalError !== undefined) {
-          if (message.id !== undefined && message.method)
-            emitError(message.id, -32603, terminalError);
-          return;
+
+    const fullChangeUri = isFullTextDidChange(message);
+    if (fullChangeUri !== undefined) {
+      for (let i = inboundQueue.length - 1; i >= 0; i -= 1) {
+        const queuedMsg = inboundQueue[i]!;
+        if (
+          queuedMsg.method === 'textDocument/didOpen' ||
+          queuedMsg.method === 'textDocument/didClose' ||
+          queuedMsg.method === 'shutdown'
+        ) {
+          break;
         }
-        await handle(message);
-      })
-      .catch((cause: unknown) => {
-        if (message.id !== undefined && message.method)
-          emitError(message.id, -32603, String(cause));
-        fail(cause);
+        if (
+          queuedMsg.method === 'textDocument/didChange' &&
+          queuedMsg.params?.textDocument?.uri?.toLowerCase() === fullChangeUri
+        ) {
+          inboundQueue.splice(i, 1);
+        }
+      }
+    }
+
+    inboundQueue.push(message);
+    if (!pumping) {
+      pumping = true;
+      void pump().finally(() => {
+        pumping = false;
+        if (!disposed && inboundQueue.length > 0) {
+          pumping = true;
+          void pump();
+        }
       });
+    }
     return Promise.resolve();
   };
 

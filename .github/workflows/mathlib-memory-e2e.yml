@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'src/mathlib-on-demand*'
-      - 'src/lean-wasm64-*'
-      - 'src/wasm64-*'
-      - 'src/device.ts'
-      - 'src/lean-memory-guard.ts'
-      - 'src/runtime-extensions.ts'
+      - 'src/runtime/mathlib-on-demand*'
+      - 'src/runtime/lean-wasm64-*'
+      - 'src/runtime/wasm64-*'
+      - 'src/site/device.ts'
+      - 'src/runtime/lean-memory-guard.ts'
+      - 'src/runtime/runtime-extensions.ts'
       - 'src/components/lean-panel/session-controller.ts'
       - 'src/components/lean-panel/extension-controller.ts'
       - 'src/components/lean-panel/crash-recovery.ts'
@@ -34,6 +34,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 安装 Node、pnpm 与依赖
         uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197

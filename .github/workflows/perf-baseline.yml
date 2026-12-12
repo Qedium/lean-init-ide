@@ -35,6 +35,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       - name: 安装 Node、pnpm 与依赖
         uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197
@@ -108,6 +109,7 @@ jobs:
       - name: 发起或更新基线同步 PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -121,7 +123,7 @@ jobs:
           git checkout -B "$branch"
           git add config/perf-baseline.json docs/OPERATIONS.md docs/OPERATIONS.en.md
           git commit -m "chore(perf): sync CI baseline metrics (#${GITHUB_RUN_NUMBER})"
-          git push --force-with-lease origin "$branch"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)" push --force-with-lease origin "$branch"
           existing=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
           body=$(printf "由工作流 [Perf · 性能基线同步](%s/actions/runs/%s) 自动生成，基于 \`main\` (%s) 在 \`ubuntu-latest\` + \`chrome\` 下的真实采样中位数。\n\n- 更新 \`config/perf-baseline.json\`\n- 自动渲染 \`docs/OPERATIONS.md\` 与 \`docs/OPERATIONS.en.md\` 内 \`PERF-FACTS\` 区块\n" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA")
           if [ -n "$existing" ]; then

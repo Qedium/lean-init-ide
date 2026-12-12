@@ -4,6 +4,7 @@ import * as monaco from 'monaco-editor/editor/editor.api';
 export type LspPosition = { line: number; character: number };
 export type LspRange = { start: LspPosition; end: LspPosition };
 export type LspTextEdit = { range: LspRange; newText: string };
+export type LspInsertReplaceEdit = { newText: string; insert: LspRange; replace: LspRange };
 export type LspCompletionItem = {
   label: string | { label: string };
   kind?: number;
@@ -11,7 +12,7 @@ export type LspCompletionItem = {
   documentation?: string | { value: string };
   insertText?: string;
   insertTextFormat?: number;
-  textEdit?: LspTextEdit | { insert: LspTextEdit; replace: LspTextEdit };
+  textEdit?: LspTextEdit | LspInsertReplaceEdit;
   sortText?: string;
   filterText?: string;
   preselect?: boolean;
@@ -61,25 +62,33 @@ const rangeOf = (range: LspRange): monaco.Range =>
 const labelOf = (label: LspCompletionItem['label']): string =>
   typeof label === 'string' ? label : label.label;
 
+const isInsertReplaceEdit = (
+  edit: LspTextEdit | LspInsertReplaceEdit | undefined,
+): edit is LspInsertReplaceEdit => edit !== undefined && 'insert' in edit && 'replace' in edit;
+
 /**
  * 把 LSP CompletionItem 转成 Monaco 的补全项。
  *
  * 优先采用服务端给的 textEdit 范围：字段补全时 Lean 会把 `.` 一起纳入替换范围，
- * 只用当前单词的范围会插出 `Nat.Nat.add` 这类重复前缀。
+ * 只用当前单词的范围会插出 `Nat.Nat.add` 这类重复前缀；同时支持 LSP 3.16+ InsertReplaceEdit。
  */
 export const toMonacoCompletion = (
   item: LspCompletionItem,
   fallbackRange: monaco.Range,
 ): monaco.languages.CompletionItem => {
   const edit = item.textEdit;
-  const textEdit = edit && 'insert' in edit ? edit.insert : edit;
-  const insertText = textEdit?.newText ?? item.insertText ?? labelOf(item.label);
+  const insertText = edit?.newText ?? item.insertText ?? labelOf(item.label);
+  const range: monaco.languages.CompletionItem['range'] = isInsertReplaceEdit(edit)
+    ? { insert: rangeOf(edit.insert), replace: rangeOf(edit.replace) }
+    : edit
+      ? rangeOf(edit.range)
+      : fallbackRange;
 
   return {
     label: labelOf(item.label),
     kind: kindOf(item.kind),
     insertText,
-    range: textEdit ? rangeOf(textEdit.range) : fallbackRange,
+    range,
     insertTextRules:
       item.insertTextFormat === 2
         ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet

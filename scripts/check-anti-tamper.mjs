@@ -27,6 +27,7 @@ export const PROTECTED_GATE_EXACT = new Set([
   'scripts/pr-refresh-policy.mjs',
   'scripts/check-anti-tamper.mjs',
   'scripts/check-agent-guard.mjs',
+  'scripts/check-agent-guard.test.mjs',
   'scripts/check-pr-body.mjs',
   'scripts/sync-issue-checklist.mjs',
   'scripts/sync-perf-docs.mjs',
@@ -44,9 +45,10 @@ export const normalizeRepoPath = (rawPath) =>
 export const isProtectedGatePath = (rawPath) => {
   const path = normalizeRepoPath(rawPath);
   if (!path) return false;
-  // 任何新增或补充单元测试文件（*.test.ts / *.test.mjs 等）一律放行，绝不拦截外部贡献者或 AI 补充测试。
-  if (/\.test\.[cm]?[jt]sx?$/i.test(path)) return false;
+  // 显式列入 PROTECTED_GATE_EXACT 的安全门禁文件（含 check-agent-guard.test.mjs）优先受保护，防止借 *.test.* 豁免形成盲区。
   if (PROTECTED_GATE_EXACT.has(path)) return true;
+  // 其余新增或补充单元测试文件（*.test.ts / *.test.mjs 等）一律放行，绝不拦截外部贡献者或 AI 补充测试。
+  if (/\.test\.[cm]?[jt]sx?$/i.test(path)) return false;
   if (PROTECTED_GATE_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
   return PROTECTED_GATE_REGEXES.some((re) => re.test(path));
 };

@@ -256,7 +256,7 @@ export const renderGameHub = (locale: Locale): string => {
         </div>
         <p data-role="nng-import-status" hidden class="mt-3 mb-0 text-xs font-medium"></p>
       </div>
-      <nav role="tablist" class="mb-4 flex flex-wrap gap-2" aria-label="${escapeHtml(g.multiGame.tabs.nng)}">${renderGameTabs(locale)}</nav>
+      <div role="tablist" class="mb-4 flex flex-wrap gap-2" aria-label="${escapeHtml(g.title)}">${renderGameTabs(locale)}</div>
     </section>
 
     <div class="mt-4">
@@ -514,7 +514,7 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
       anchor.href = url;
       anchor.download = 'lean-proof-games-progress.json';
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     });
 
   root

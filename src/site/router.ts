@@ -1,5 +1,3 @@
-import { CHALLENGES } from '../challenges/challenges';
-import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { isLocale, type Locale } from '../i18n/core';
 
 export type Page =
@@ -25,6 +23,12 @@ export type RouteResolution = { kind: 'route'; route: Route } | { kind: 'redirec
 
 /** 课程入口默认跳到的第一节课。新增课时时同步这里。 */
 export const FIRST_LESSON_SLUG = 'what-is-lean';
+
+/** 挑战区默认回退的首题 slug，避免路由层静态拉入完整 CHALLENGES 数据。 */
+export const FIRST_CHALLENGE_SLUG = 'even-plus-even';
+
+/** 证明游戏默认回退的首关 slug，避免路由层静态拉入完整 ALL_GAME_LEVELS 数据。 */
+export const FIRST_GAME_LEVEL_SLUG = 'tutorial-1';
 
 /** 各语言首页的规范路径：英文首页固定为根路径，与 Search Console 选定的规范网址一致。 */
 export const localeHomePath = (locale: Locale): string => (locale === 'en' ? '/' : '/zh/');
@@ -88,11 +92,11 @@ export const canonicalRoutePath = (route: Route): string => {
     case 'game':
       return `/${route.locale}/game`;
     case 'gameLevel':
-      return `/${route.locale}/game/${route.slug ?? ALL_GAME_LEVELS[0]!.slug}`;
+      return `/${route.locale}/game/${route.slug ?? FIRST_GAME_LEVEL_SLUG}`;
     case 'challenges':
       return `/${route.locale}/challenges`;
     case 'challenge':
-      return `/${route.locale}/challenges/${route.slug ?? CHALLENGES[0]!.slug}`;
+      return `/${route.locale}/challenges/${route.slug ?? FIRST_CHALLENGE_SLUG}`;
     default:
       return localeHomePath(route.locale);
   }

@@ -60,4 +60,58 @@ describe('NNG 战术白名单校验', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.codeChars).toBeGreaterThan(20);
   });
+
+  it('拦截 `-- /- ... -- -/` 注释混淆绕过、`exact?`/`apply?`/`rw?` 与 `xyzzyAxiom`', () => {
+    const commentBypass =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  -- /-\n  omega\n  -- -/\n';
+    expect(validateNngProof(level1, commentBypass, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'forbidden-tactic',
+      token: 'omega',
+    });
+
+    for (const qTactic of ['exact?', 'apply?', 'rw?']) {
+      const code = `theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  ${qTactic}\n`;
+      expect(validateNngProof(level1, code, [], 'zh')).toEqual({
+        ok: false,
+        reason: 'forbidden-tactic',
+        token: qTactic,
+      });
+    }
+
+    const xyzzyAx =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  exact xyzzyAxiom _\n';
+    expect(validateNngProof(level1, xyzzyAx, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'not-solved',
+    });
+  });
+
+  it('锁定战术仅在 tactic-head 位置触发，局部变量名 left/right/use 不误报', () => {
+    const levelWithIntro = {
+      starter: {
+        zh: 'theorem demo (P : Prop) : P → P := by\n  sorry\n',
+        en: 'theorem demo (P : Prop) : P → P := by\n  sorry\n',
+      },
+      allowedTactics: ['intro', 'exact'] as const,
+    };
+    const varNamedLeft = 'theorem demo (P : Prop) : P → P := by\n  intro left\n  exact left\n';
+    expect(validateNngProof(levelWithIntro, varNamedLeft, [], 'zh')).toEqual({
+      ok: true,
+      codeChars: expect.any(Number),
+    });
+
+    const varNamedUse = 'theorem demo (P : Prop) : P → P := by\n  intro use\n  exact use\n';
+    expect(validateNngProof(levelWithIntro, varNamedUse, [], 'zh')).toEqual({
+      ok: true,
+      codeChars: expect.any(Number),
+    });
+
+    const realLeftTactic = 'theorem demo (P : Prop) : P → P := by\n  intro h\n  left\n';
+    expect(validateNngProof(levelWithIntro, realLeftTactic, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'left',
+    });
+  });
 });

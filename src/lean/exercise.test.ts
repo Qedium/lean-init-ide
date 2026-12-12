@@ -228,11 +228,83 @@ describe('isChallengeSolved 的其它判题模式', () => {
     const bronzeOnly = bountySpec.solution.zh.replace(/theorem tier_silver[\s\S]*$/, '');
     expect(solvedChallengeTiers(spec, bronzeOnly, [])).toEqual(['bronze']);
     expect(isChallengeSolved(spec, bronzeOnly, [])).toBe(true);
-    const legendOnly = `theorem tier_legend : True := trivial`;
-    expect(solvedChallengeTiers(spec, legendOnly, [])).toEqual(['legend']);
-    expect(isChallengeSolved(spec, legendOnly, [])).toBe(true);
+    // 篡改传说层定理头签名不得通关
+    const tamperedLegend = `theorem tier_legend : True := trivial`;
+    expect(solvedChallengeTiers(spec, tamperedLegend, [])).toEqual([]);
+    expect(isChallengeSolved(spec, tamperedLegend, [])).toBe(false);
+    // 保留原定理头签名时才认定传说层通关
+    const validLegend = `theorem tier_legend : ∀ n : Nat, n ≠ 0 → ∃ k : Nat, collatzReach n k := by
+  decide`;
+    expect(solvedChallengeTiers(spec, validLegend, [])).toEqual(['legend']);
+    expect(isChallengeSolved(spec, validLegend, [])).toBe(true);
+    // 悬赏厅顶部插入作弊公理时整份提交作废
+    const cheatBounty = `axiom cheat : False
+${bountySpec.solution.zh}`;
+    expect(solvedChallengeTiers(spec, cheatBounty, [])).toEqual([]);
     const noSlots = bountySpec.solution.zh.replace(/theorem tier_bronze[\s\S]*$/, '');
     expect(solvedChallengeTiers(spec, noSlots, [])).toEqual([]);
     expect(isChallengeSolved(spec, noSlots, [])).toBe(false);
+  });
+});
+
+describe('防作弊绕过与高级词法边界（Issue #195）', () => {
+  it('拦截 `-- /- ... -- -/` 注释混淆绕过、`sorryAx` 与 `xyzzyAxiom`', () => {
+    const commentBypass = `-- /-
+axiom cheat : False
+-- -/
+theorem add_zero (a : Nat) : a + 0 = a := cheat.elim
+theorem zero_add (a : Nat) : 0 + a = a := cheat.elim`;
+    expect(isExerciseSolved(STARTER, commentBypass, [])).toBe(false);
+
+    const withSorryAx = `theorem add_zero (a : Nat) : a + 0 = a := sorryAx _ false
+theorem zero_add (a : Nat) : 0 + a = a := by simp`;
+    expect(isExerciseSolved(STARTER, withSorryAx, [])).toBe(false);
+
+    const withXyzzyAx = `theorem add_zero (a : Nat) : a + 0 = a := xyzzyAxiom _
+theorem zero_add (a : Nat) : 0 + a = a := by simp`;
+    expect(isExerciseSolved(STARTER, withXyzzyAx, [])).toBe(false);
+  });
+
+  it('verdict 与 bugfix 模式拒绝 SORRY_DIAGNOSTIC 警告', () => {
+    const verdictSpec = CHALLENGES.find((challenge) => challenge.slug === 'nat-sub-trap')!;
+    const bugfixSpec = CHALLENGES.find((challenge) => challenge.slug === 'clamp-contract')!;
+    const sorryDiag = [{ severity: 2, message: "declaration uses 'sorry'" }];
+
+    expect(
+      isChallengeSolved(
+        {
+          mode: verdictSpec.mode,
+          starter: verdictSpec.starter.zh,
+          verdict: verdictSpec.verdict,
+          requiredConclusion: verdictSpec.requiredConclusion,
+        },
+        verdictSpec.solution.zh,
+        sorryDiag,
+      ),
+    ).toBe(false);
+
+    expect(
+      isChallengeSolved(
+        {
+          mode: bugfixSpec.mode,
+          starter: bugfixSpec.starter.zh,
+          requiredConclusion: bugfixSpec.requiredConclusion,
+        },
+        bugfixSpec.solution.zh,
+        sorryDiag,
+      ),
+    ).toBe(false);
+  });
+
+  it('支持 Unicode、命名空间、`«...»` 标识符以及默认参数 `(x : Nat := 0)` 的顶层 `:=` 截断', () => {
+    const code = `theorem Foo.bar_α (x : Nat := 0) : x = x := by
+  sorry
+theorem «my theorem» : True := by
+  sorry`;
+    expect(declarationNames(code)).toEqual(['Foo.bar_α', '«my theorem»']);
+    expect(theoremHeaders(code)).toEqual([
+      'theorem Foo.bar_α (x : Nat := 0) : x = x :=',
+      'theorem «my theorem» : True :=',
+    ]);
   });
 });

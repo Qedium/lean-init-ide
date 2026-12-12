@@ -65,6 +65,22 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('href="/zh/playground"');
   });
 
+  it('状态胶囊声明 live region，紧凑面板按钮提供 aria-label 且装饰 SVG 隐藏', () => {
+    const t = messagesFor('en').playground;
+    document.body.innerHTML = renderLeanMarkup('en', 'compact', t);
+
+    const status = document.body.querySelector<HTMLElement>('[data-role="status"]')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+
+    const panelsSummary = document.body.querySelector<HTMLElement>(
+      'details[data-role="panels"] > summary',
+    )!;
+    expect(panelsSummary.getAttribute('aria-label')).toBe(t.panelsTitle);
+    const svg = panelsSummary.querySelector('svg')!;
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('库菜单提供启动默认勾选与独立的全部释放按钮', () => {
     const t = messagesFor('zh').playground;
     const html = renderLeanMarkup('zh', 'full', t);
