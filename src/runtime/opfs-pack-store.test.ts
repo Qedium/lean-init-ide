@@ -176,6 +176,26 @@ describe('opfs-pack-store', () => {
     expect(dirs.size).toBe(0);
   });
 
+  it('Safari 主线程无 createWritable/createSyncAccessHandle 时仍成功打开 OPFS 以便透传命名空间', async () => {
+    const { storage, dirs } = createFakeOpfs({ noWritable: true });
+    const sha = '1234567890abcdef'.repeat(4);
+    const fileName = opfsPackFileName('lean-init-00.pack', sha);
+    dirs.set('wasm32-safari', new Map([[fileName, { bytes: new Uint8Array([1, 2, 3]) }]]));
+
+    vi.stubGlobal('navigator', { storage });
+    vi.stubGlobal('FileSystemFileHandle', function FileSystemFileHandle() {});
+
+    const store = await openOpfsPackStore('wasm32-safari');
+    expect(store).not.toBeNull();
+    expect(store!.dir).toBe('wasm32-safari');
+    expect(await store!.has('lean-init-00.pack', sha, 3)).toEqual({
+      __opfsPack: true,
+      dir: 'wasm32-safari',
+      fileName,
+      bytes: 3,
+    });
+  });
+
   it('pruneStaleWasm64Namespaces 只清理旧 wasm64 目录，保留当前与其它架构', async () => {
     const { storage, dirs, removedNamespaces } = createFakeOpfs();
     dirs.set('wasm64-old', new Map());
@@ -226,12 +246,13 @@ describe('opfs-pack-store', () => {
     await expect(clearOpfsPackRoot(throwingStorage)).resolves.toBeUndefined();
   });
 
-  it('Dedicated Worker 存在 SyncAccessHandle 时优先原地分段同步写，失败清理残片并关闭句柄', async () => {
+  it('Dedicated Worker 存在 SyncAccessHandle + move() 时先写临时文件再原子重命名，失败时安全关闭并清理临时文件', async () => {
     const files = new Map<string, Uint8Array>();
     const events: string[] = [];
     let failOnSecondChunk = false;
+    let throwOnClose = false;
 
-    const makeSyncStorage = (): OpfsStorageLike => ({
+    const makeAtomicSyncStorage = (): OpfsStorageLike => ({
       getDirectory: async () => ({
         getDirectoryHandle: async () => ({
           getDirectoryHandle: async () => ({
@@ -239,9 +260,15 @@ describe('opfs-pack-store', () => {
               throw new Error('unused');
             },
             getFileHandle: async (fileName) => {
-              if (!files.has(fileName)) files.set(fileName, new Uint8Array([99, 99, 99, 99]));
+              if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
               return {
                 getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+                move: async (newName: string) => {
+                  events.push(`move:${newName}`);
+                  const data = files.get(fileName);
+                  if (data) files.set(newName, data);
+                  files.delete(fileName);
+                },
                 createSyncAccessHandle: async () => ({
                   read: () => 0,
                   truncate: (size: number) => {
@@ -270,6 +297,7 @@ describe('opfs-pack-store', () => {
                   },
                   close: () => {
                     events.push('close');
+                    if (throwOnClose) throw new Error('close failed');
                   },
                 }),
               };
@@ -291,20 +319,32 @@ describe('opfs-pack-store', () => {
       }),
     });
 
-    const store = await openOpfsPackStore('worker-sync', makeSyncStorage());
+    const store = await openOpfsPackStore('worker-sync', makeAtomicSyncStorage());
     const sha = 'fedcba9876543210'.repeat(4);
     const ref = await store!.write('lean-init-00.pack', sha, new Uint8Array([1, 2, 3, 4, 5]));
     expect([...(files.get(ref.fileName) ?? [])]).toEqual([1, 2, 3, 4, 5]);
-    expect(events).toEqual(['truncate:0', 'write:0+2', 'write:2+2', 'write:4+1', 'flush', 'close']);
+    expect(files.size).toBe(1);
+    expect(events).toEqual([
+      'truncate:0',
+      'write:0+2',
+      'write:2+2',
+      'write:4+1',
+      'flush',
+      'close',
+      `move:${ref.fileName}`,
+    ]);
 
+    // 写入失败且 sync.close() 也抛错时，仍能清理临时文件并透传原始写入错误。
     events.length = 0;
     failOnSecondChunk = true;
+    throwOnClose = true;
     await expect(
       store!.write('lean-init-01.pack', sha, new Uint8Array([9, 8, 7, 6])),
     ).rejects.toThrow('sync disk full');
     const failedFileName = opfsPackFileName('lean-init-01.pack', sha);
     expect(files.has(failedFileName)).toBe(false);
+    expect([...files.keys()].some((k) => k.includes('.tmp.'))).toBe(false);
     expect(events).toContain('close');
-    expect(events).toContain(`remove:${failedFileName}`);
+    expect(events.some((e) => e.startsWith(`remove:${failedFileName}.tmp.`))).toBe(true);
   });
 });

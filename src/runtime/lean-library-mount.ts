@@ -8,6 +8,7 @@ import {
   openOpfsSyncReader,
   readSegments,
   type LazyFileSegment,
+  type LazyFreePtr,
   type LazyFsApi,
   type LazyHeapView,
   type LazyMemfsStreamOps,
@@ -157,6 +158,7 @@ export const mountLibraries = async (
   opfsPacks?: Readonly<Record<string, OpfsPackRef>>,
   openReader: OpenOpfsReader = (dir, file) => openOpfsSyncReader(dir, file),
   heapView?: LazyHeapView,
+  freePtr?: LazyFreePtr,
 ): Promise<SyncPackReader[]> => {
   const indexes = parseSortedIndexes(library);
   const createdDirs = new Set<string>();
@@ -265,7 +267,7 @@ export const mountLibraries = async (
             fileOffset: item.localStart,
             byteLength: item.localEnd - item.localStart,
           }));
-          mountLazyMemfsFile(fs, target, file.bytes, segments, opsCache, heapView);
+          mountLazyMemfsFile(fs, target, file.bytes, segments, opsCache, heapView, freePtr);
         } else if (overlaps.length === 1 && overlaps[0]!.chunk.kind === 'sab') {
           const only = overlaps[0]!;
           fs.writeFile(
@@ -281,13 +283,18 @@ export const mountLibraries = async (
             if (item.chunk.kind === 'sab') {
               out.set(item.chunk.bytes.subarray(item.localStart, item.localEnd), written);
             } else {
-              readSegments(
+              const read = readSegments(
                 [{ reader: item.chunk.reader, fileOffset: item.localStart, byteLength: len }],
                 0,
                 out,
                 written,
                 len,
               );
+              if (read !== len) {
+                throw new Error(
+                  `OPFS 分片短读 (${file.path}): 预期 ${len} 字节，实际 ${read} 字节`,
+                );
+              }
             }
             written += len;
           }
