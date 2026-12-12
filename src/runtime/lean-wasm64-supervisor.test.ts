@@ -558,4 +558,142 @@ describe('createWasm64Supervisor', () => {
     ]);
     hot.server.dispose();
   });
+
+  it('bootstrap 收到 initialize JSON-RPC error 响应时也释放 --server 进程', async () => {
+    const { processes, send, received } = await connect();
+    const bootstrap = processes[0]!;
+    await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+
+    bootstrap.callbacks.onMessage({
+      jsonrpc: '2.0',
+      id: 1,
+      error: { code: -32602, message: 'bad init' },
+    });
+
+    expect(received[0]?.error).toEqual({ code: -32602, message: 'bad init' });
+    expect(bootstrap.disposed).toBe(true);
+  });
+
+  it('didChange 超过 8 MiB UTF-8 上限时拒绝且不发送给文件进程', async () => {
+    const onError = vi.fn();
+    const { processes, send } = await connect({ onError });
+    await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+    processes[0]!.callbacks.onMessage({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } });
+    await send(openMessage('def x := 1'));
+
+    const sentBefore = processes[1]!.sent.length;
+    await send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: URI, version: 2 },
+        contentChanges: [{ text: 'a'.repeat(8 * 1024 ** 2 + 1) }],
+      },
+    });
+
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('8 MiB (UTF-8)'));
+    expect(processes[1]!.sent.length).toBe(sentBefore);
+  });
+
+  it('队列中积压的全量 didChange 会合并覆盖，只发送最新版本', async () => {
+    let releaseReady: () => void = () => {};
+    const h = harness((args) =>
+      args.includes('--worker')
+        ? new Promise<void>((resolve) => {
+            releaseReady = resolve;
+          })
+        : Promise.resolve(),
+    );
+    const server = await createWasm64Supervisor(h.factory);
+    await server.transport.writer.write({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { rootUri: null },
+    } as never);
+    await flush();
+    h.processes[0]!.callbacks.onMessage({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } });
+
+    // didOpen 阻塞在 ready 期间连续写入 3 条全量 didChange，前 2 条应被第 3 条合并。
+    const openDone = server.transport.writer.write(openMessage('v1') as never);
+    await Promise.resolve();
+    await Promise.resolve();
+    void server.transport.writer.write({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: URI, version: 2 }, contentChanges: [{ text: 'v2' }] },
+    } as never);
+    void server.transport.writer.write({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: URI, version: 3 }, contentChanges: [{ text: 'v3' }] },
+    } as never);
+    void server.transport.writer.write({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: URI, version: 4 }, contentChanges: [{ text: 'v4' }] },
+    } as never);
+
+    releaseReady();
+    await openDone;
+    await flush();
+
+    const changes = h.processes[1]!.sent.filter((m) => m.method === 'textDocument/didChange');
+    expect(changes).toHaveLength(1);
+    expect(changes[0]?.params?.contentChanges).toEqual([{ text: 'v4' }]);
+    server.dispose();
+  });
+
+  it('didClose 与切换文档时清理 early 队列，offsetOf 正确钳位行尾与 CRLF', async () => {
+    const { processes, send, received } = await connect();
+    await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+    processes[0]!.callbacks.onMessage({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } });
+    await send(openMessage('abc\r\ndef\r\nghi'));
+
+    // character 超出行尾时钳位到 \r 之前，保留 \r\n 换行结构。
+    await send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: URI, version: 2 },
+        contentChanges: [
+          {
+            range: { start: { line: 0, character: 1 }, end: { line: 0, character: 99 } },
+            text: 'XYZ',
+          },
+        ],
+      },
+    });
+    processes[1]!.callbacks.onExit(2);
+    await flush();
+    const replayed = processes[2]!.sent.find((m) => m.method === 'textDocument/didOpen');
+    expect(replayed?.params?.textDocument?.text).toBe('aXYZ\r\ndef\r\nghi');
+
+    // 关闭文档后排队 early 请求，再打开其它文档前再次 didClose / 切换文档应清理 early。
+    await send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didClose',
+      params: { textDocument: { uri: URI } },
+    });
+    await send({
+      jsonrpc: '2.0',
+      id: 41,
+      method: 'textDocument/hover',
+      params: { textDocument: { uri: URI } },
+    });
+    // 切换打开新文档 B.lean 时，归属于旧文档的 early 请求在重放时收到错误。
+    await send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didOpen',
+      params: {
+        textDocument: {
+          uri: 'file:///workspace/Other.lean',
+          languageId: 'lean4',
+          version: 1,
+          text: 'def y := 2',
+        },
+      },
+    });
+    expect(received.find((m) => m.id === 41)?.error?.code).toBe(-32801);
+  });
 });

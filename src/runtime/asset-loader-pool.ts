@@ -34,6 +34,7 @@ export type AssetLoaderPool = {
 
 export type AssetLoaderPoolOptions = {
   readonly size?: number;
+  readonly maxConsecutiveFailures?: number;
   readonly createWorker?: () => AssetLoaderWorker;
 };
 
@@ -60,9 +61,14 @@ type Slot = {
 
 const DEFAULT_POOL_SIZE = 2;
 const MAX_POOL_SIZE = 4;
+const DEFAULT_MAX_CONSECUTIVE_FAILURES = 4;
 
 export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): AssetLoaderPool => {
   const size = Math.max(1, Math.min(MAX_POOL_SIZE, Math.floor(options.size ?? DEFAULT_POOL_SIZE)));
+  const maxConsecutiveFailures = Math.max(
+    1,
+    Math.floor(options.maxConsecutiveFailures ?? DEFAULT_MAX_CONSECUTIVE_FAILURES),
+  );
   const createWorker: () => AssetLoaderWorker =
     options.createWorker ??
     (() => {
@@ -77,12 +83,38 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
   const slots = new Map<number, Slot>();
   const queue: PendingTask[] = [];
   let disposed = false;
+  let brokenError: Error | null = null;
+  let consecutiveFailures = 0;
   let nextWorkerId = 1;
   let nextTaskId = 1;
 
+  const tripCircuitBreaker = (reason: Error): void => {
+    if (brokenError) return;
+    brokenError = new Error(
+      `Asset Loader Worker failed ${consecutiveFailures} times consecutively: ${reason.message}`,
+    );
+    for (const activeSlot of slots.values()) {
+      activeSlot.task?.reject(brokenError);
+      activeSlot.task = null;
+      activeSlot.worker.terminate();
+    }
+    slots.clear();
+    for (const task of queue.splice(0)) task.reject(brokenError);
+  };
+
   const spawn = (): void => {
     const id = nextWorkerId++;
-    const worker = createWorker();
+    let worker: AssetLoaderWorker;
+    try {
+      worker = createWorker();
+    } catch (error) {
+      consecutiveFailures += 1;
+      const err = error instanceof Error ? error : new Error(String(error));
+      if (consecutiveFailures >= maxConsecutiveFailures) {
+        tripCircuitBreaker(err);
+      }
+      throw err;
+    }
     const slot: Slot = { worker, task: null };
     slots.set(id, slot);
 
@@ -91,6 +123,7 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
       if (!data || typeof data.id !== 'number') return;
       const task = slot.task;
       if (!task || task.id !== data.id) return;
+      consecutiveFailures = 0;
       slot.task = null;
       if (data.ok === true) {
         const pack = isOpfsPackRef(data.pack) ? data.pack : undefined;
@@ -107,20 +140,33 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
     });
 
     worker.addEventListener('error', (event) => {
+      const reason = new Error((event as ErrorEvent).message || 'Asset Loader Worker crashed');
       const task = slot.task;
       slot.task = null;
-      task?.reject(new Error((event as ErrorEvent).message || 'Asset Loader Worker crashed'));
+      task?.reject(reason);
       slots.delete(id);
       worker.terminate();
-      if (!disposed) {
+      if (disposed || brokenError) return;
+      consecutiveFailures += 1;
+      if (consecutiveFailures >= maxConsecutiveFailures) {
+        tripCircuitBreaker(reason);
+        return;
+      }
+      try {
         spawn();
         dispatch();
+      } catch (spawnError) {
+        if (!brokenError) {
+          tripCircuitBreaker(
+            spawnError instanceof Error ? spawnError : new Error(String(spawnError)),
+          );
+        }
       }
     });
   };
 
   const dispatch = (): void => {
-    if (disposed) return;
+    if (disposed || brokenError) return;
     while (queue.length > 0) {
       let target: Slot | undefined;
       for (const slot of slots.values()) {
@@ -142,6 +188,7 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
   return {
     decode: (job) => {
       if (disposed) return Promise.reject(new Error('Asset Loader pool is disposed.'));
+      if (brokenError) return Promise.reject(brokenError);
       return new Promise<AssetLoaderResult>((resolve, reject) => {
         queue.push({ id: nextTaskId++, job, resolve, reject });
         dispatch();

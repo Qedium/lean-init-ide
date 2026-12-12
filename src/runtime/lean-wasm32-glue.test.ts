@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { adaptWasm32Glue } from './lean-wasm32-glue';
 import { RING_CONTROL_BYTES, RingWriter } from './lean-wasm64-frames';
 
@@ -27,6 +27,9 @@ describe('adaptWasm32Glue', () => {
     expect(adapted).toContain('function _proc_exit(code){Module["lspProcessExit"]?.(code);');
     expect(adapted).toContain('throw new Error("Lean LSP exhausted its 16-thread pool")');
     expect(adapted).toContain('if(fd===0&&Module["lspStdin"]){');
+    expect(adapted).toContain('_emscripten_main_thread_process_queued_calls');
+    expect(adapted).toContain('updateMemoryViews');
+    expect(adapted).toContain('Atomics.notify(ctrl,1)');
   });
 
   it('缺少关键锚点或 poolSize 非法时立即抛错', () => {
@@ -81,5 +84,73 @@ describe('adaptWasm32Glue', () => {
 
     // 非 stdin（fd != 0）回落到原实现（这里 mock 返回 8）。
     expect(fdRead(1, 0, 1, pnum)).toBe(8);
+  });
+
+  it('Atomics.wait 期间泵送主线程代理队列、唤醒后刷新扩容后的 Wasm 内存视图并通知 ctrl[1]', () => {
+    const adapted = adaptWasm32Glue(MINIMAL_UPSTREAM_GLUE, 8);
+    const fnStart = adapted.indexOf('function _fd_read(fd,iov,iovcnt,pnum){');
+    const fdReadSource = adapted.slice(fnStart);
+
+    const capacity = 32;
+    const sab = new SharedArrayBuffer(RING_CONTROL_BYTES + capacity);
+    const writer = new RingWriter(sab, capacity);
+    const Module = { lspStdin: { buffer: sab, capacity } };
+
+    const oldBuffer = new ArrayBuffer(256);
+    const grownBuffer = new ArrayBuffer(512);
+    const wasmMemory = { buffer: oldBuffer };
+    let pumped = 0;
+    let updatedViews = 0;
+
+    // 模拟在等待 stdin 期间：第一次泵送代理队列时发生并发 memory.grow() 并有新数据到达。
+    const processQueued = vi.fn(() => {
+      pumped += 1;
+      if (pumped === 1) {
+        wasmMemory.buffer = grownBuffer;
+        const grownU32 = new Uint32Array(grownBuffer);
+        grownU32[0] = 64; // iov[0].ptr
+        grownU32[1] = 5; // iov[0].len
+        writer.write(new TextEncoder().encode('hello'));
+      }
+    });
+
+    const waitSpy = vi.spyOn(Atomics, 'wait').mockReturnValue('not-equal');
+    const notifySpy = vi.spyOn(Atomics, 'notify');
+    try {
+      const runner = new Function(
+        'Module',
+        'wasmMemory',
+        'ENVIRONMENT_IS_PTHREAD',
+        '_emscripten_main_thread_process_queued_calls',
+        'onViewsUpdated',
+        `var HEAPU8 = new Uint8Array(wasmMemory.buffer);
+         var HEAPU32 = new Uint32Array(wasmMemory.buffer);
+         function updateMemoryViews() {
+           HEAPU8 = new Uint8Array(wasmMemory.buffer);
+           HEAPU32 = new Uint32Array(wasmMemory.buffer);
+           onViewsUpdated();
+         }
+         ${fdReadSource}
+         return { fdRead: _fd_read, getViews: () => ({ HEAPU8, HEAPU32 }) };`,
+      )(Module, wasmMemory, false, processQueued, () => {
+        updatedViews += 1;
+      }) as {
+        fdRead: (fd: number, iov: number, iovcnt: number, pnum: number) => number;
+        getViews: () => { HEAPU8: Uint8Array; HEAPU32: Uint32Array };
+      };
+
+      const pnum = 32;
+      expect(runner.fdRead(0, 0, 1, pnum)).toBe(0);
+      expect(processQueued).toHaveBeenCalled();
+      expect(updatedViews).toBe(1);
+      const { HEAPU8, HEAPU32 } = runner.getViews();
+      expect(HEAPU8.buffer).toBe(grownBuffer);
+      expect(HEAPU32[pnum >>> 2]).toBe(5);
+      expect(new TextDecoder().decode(HEAPU8.subarray(64, 69))).toBe('hello');
+      expect(notifySpy).toHaveBeenCalledWith(expect.any(Int32Array), 1);
+    } finally {
+      waitSpy.mockRestore();
+      notifySpy.mockRestore();
+    }
   });
 });

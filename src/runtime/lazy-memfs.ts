@@ -140,6 +140,7 @@ export const readSegments = (
 };
 
 export type LazyHeapView = () => Uint8Array;
+export type LazyFreePtr = (ptr: number) => void;
 
 type MmapResult = number | { readonly ptr?: unknown; readonly allocated?: unknown };
 
@@ -160,6 +161,7 @@ const mmapPointer = (result: MmapResult): number | null => {
 export const createLazyStreamOps = (
   baseOps: LazyMemfsStreamOps,
   heapView?: LazyHeapView,
+  freePtr?: LazyFreePtr,
 ): LazyMemfsStreamOps => {
   const scratch = new Uint8Array(SCRATCH_CHUNK_BYTES);
   const baseMmap = baseOps.mmap;
@@ -174,7 +176,11 @@ export const createLazyStreamOps = (
       const available = Math.max(0, stream.node.usedBytes - position);
       const toRead = Math.min(available, length);
       if (toRead <= 0) return 0;
-      return readSegments(segments, position, buffer, offset, toRead, scratch);
+      const read = readSegments(segments, position, buffer, offset, toRead, scratch);
+      if (read !== toRead) {
+        throw new Error(`OPFS short read: expected ${toRead} bytes, got ${read}`);
+      }
+      return read;
     },
     ...(baseMmap
       ? {
@@ -193,12 +199,30 @@ export const createLazyStreamOps = (
               try {
                 const mapped = baseMmap(stream, length, position, prot, flags) as MmapResult;
                 const ptr = mmapPointer(mapped);
+                const allocated =
+                  typeof mapped === 'object' && mapped !== null && Boolean(mapped.allocated);
                 if (actual > 0) {
-                  const heap = heapView();
-                  if (ptr === null || ptr < 0 || ptr + actual > heap.byteLength) {
-                    throw new Error('lazy mmap pointer is outside the wasm heap');
+                  try {
+                    const heap = heapView();
+                    if (ptr === null || ptr < 0 || ptr + actual > heap.byteLength) {
+                      throw new Error('lazy mmap pointer is outside the wasm heap');
+                    }
+                    const read = readSegments(segments, position, heap, ptr, actual, scratch);
+                    if (read !== actual) {
+                      throw new Error(
+                        `OPFS short read during mmap: expected ${actual} bytes, got ${read}`,
+                      );
+                    }
+                  } catch (error) {
+                    if (allocated && ptr !== null && ptr > 0) {
+                      try {
+                        freePtr?.(ptr);
+                      } catch {
+                        // 释放 Wasm 堆失败不覆盖原始 I/O 异常。
+                      }
+                    }
+                    throw error;
                   }
-                  readSegments(segments, position, heap, ptr, actual, scratch);
                 }
                 return mapped;
               } finally {
@@ -210,7 +234,12 @@ export const createLazyStreamOps = (
             // 按 64 MiB 分片读取，限制单次底层 read 的中间缓冲大小。
             for (let offset = 0; offset < actual; offset += OPFS_READ_CHUNK_BYTES) {
               const chunkLength = Math.min(OPFS_READ_CHUNK_BYTES, actual - offset);
-              readSegments(segments, position + offset, temp, offset, chunkLength);
+              const read = readSegments(segments, position + offset, temp, offset, chunkLength);
+              if (read !== chunkLength) {
+                throw new Error(
+                  `OPFS short read during mmap: expected ${chunkLength} bytes, got ${read}`,
+                );
+              }
             }
             stream.node.contents = temp;
             try {
@@ -226,7 +255,27 @@ export const createLazyStreamOps = (
   };
 };
 
-/** 在 Worker 内打开 OPFS 分片的同步读句柄；优先 `read-only`，遇到重启锁冲突时指数退避重试。 */
+const createMemoryFallbackReader = (bytes: Uint8Array): SyncPackReader => ({
+  read(buffer: Uint8Array, options?: { at?: number }): number {
+    const at = options?.at ?? 0;
+    if (at >= bytes.byteLength) return 0;
+    const count = Math.min(buffer.byteLength, bytes.byteLength - at);
+    if (count > 0) buffer.set(bytes.subarray(at, at + count), 0);
+    return count;
+  },
+  close(): void {
+    // 内存回退读器无底层 OPFS 句柄需要关闭。
+  },
+});
+
+/**
+ * 在 Worker 内打开 OPFS 分片的同步读句柄：
+ * 1. 优先 `read-only` 共享读锁；
+ * 2. 遇到 Safari/Firefox 不支持或忽略 `read-only` 导致 `NoModificationAllowedError` 时，
+ *    尝试 `readwrite-unsafe`（或默认模式）并指数退避重试；
+ * 3. 多标签页持续持锁导致重试耗尽时，优雅降级为 `file.getFile().arrayBuffer()` 内存读器，
+ *    避免崩溃多标签启动。
+ */
 export const openOpfsSyncReader = async (
   dirName: string,
   fileName: string,
@@ -255,8 +304,21 @@ export const openOpfsSyncReader = async (
       return await file.createSyncAccessHandle!({ mode: 'read-only' });
     } catch (error) {
       const name = (error as { name?: string })?.name;
-      if (error instanceof TypeError || name === 'NotSupportedError') {
-        return await file.createSyncAccessHandle!();
+      if (
+        error instanceof TypeError ||
+        name === 'NotSupportedError' ||
+        name === 'NoModificationAllowedError'
+      ) {
+        try {
+          return await file.createSyncAccessHandle!({ mode: 'readwrite-unsafe' });
+        } catch (unsafeError) {
+          const unsafeName = (unsafeError as { name?: string })?.name;
+          if (unsafeError instanceof TypeError || unsafeName === 'NotSupportedError') {
+            if (name === 'NoModificationAllowedError') throw error;
+            return await file.createSyncAccessHandle!();
+          }
+          throw unsafeError;
+        }
       }
       throw error;
     }
@@ -267,9 +329,16 @@ export const openOpfsSyncReader = async (
       return await openOnce();
     } catch (error) {
       const name = (error as { name?: string })?.name;
-      if (name === 'NoModificationAllowedError' && attempt < RETRY_DELAYS_MS.length) {
-        await sleep(RETRY_DELAYS_MS[attempt]!);
-        continue;
+      if (name === 'NoModificationAllowedError') {
+        if (attempt < RETRY_DELAYS_MS.length) {
+          await sleep(RETRY_DELAYS_MS[attempt]!);
+          continue;
+        }
+        // 多标签页/Safari/Firefox 排他锁持续占用时降级为 File.arrayBuffer() 内存读器。
+        const blob = await file.getFile();
+        if (typeof blob.arrayBuffer === 'function') {
+          return createMemoryFallbackReader(new Uint8Array(await blob.arrayBuffer()));
+        }
       }
       throw error;
     }
@@ -284,12 +353,13 @@ export const mountLazyMemfsFile = (
   segments: readonly LazyFileSegment[],
   opsCache: WeakMap<LazyMemfsStreamOps, LazyMemfsStreamOps>,
   heapView?: LazyHeapView,
+  freePtr?: LazyFreePtr,
 ): void => {
   fs.writeFile(target, EMPTY_BYTES);
   const node = fs.lookupPath!(target).node;
   let lazyOps = opsCache.get(node.stream_ops);
   if (!lazyOps) {
-    lazyOps = createLazyStreamOps(node.stream_ops, heapView);
+    lazyOps = createLazyStreamOps(node.stream_ops, heapView, freePtr);
     opsCache.set(node.stream_ops, lazyOps);
   }
   node.usedBytes = byteLength;

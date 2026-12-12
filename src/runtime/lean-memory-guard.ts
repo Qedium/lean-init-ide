@@ -291,14 +291,23 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     warningBytes = Math.round(maxBytes * warningThresholdRatio);
     softBytes = Math.round(maxBytes * softThresholdRatio);
     hardBytes = Math.round(maxBytes * hardThresholdRatio);
-    if (!hardTriggered && (lastBytes === 0 || lastBytes < warningBytes)) {
+    if (hardTriggered) return;
+    if (lastBytes === 0 || lastBytes < warningBytes) {
       level = 'normal';
       warningTriggered = false;
       needsRecycle = false;
-    } else if (!hardTriggered && lastBytes < softBytes) {
-      level = 'warning';
-      warningTriggered = true;
+      clearIdleTimer();
+    } else if (lastBytes < softBytes) {
+      clearIdleTimer();
       needsRecycle = false;
+      if (!warningTriggered) {
+        reportBytes(lastBytes, 'event');
+      } else {
+        level = 'warning';
+      }
+    } else {
+      // 阈值下调导致当前水位跨入 soft 或 hard 区间时立即重评估并触发对应回调。
+      reportBytes(lastBytes, 'event');
     }
   };
 
@@ -327,6 +336,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
       hardTriggered = true;
       needsRecycle = false;
       processing = false;
+      clearIdleTimer();
       stopPolling();
       onHardLimit({ bytes, maxBytes, ratio, source });
       return;

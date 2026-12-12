@@ -32,11 +32,12 @@ export type OpfsWritable = {
 };
 
 export type OpfsFileHandle = {
-  getFile: () => Promise<{ readonly size: number }>;
+  getFile: () => Promise<{ readonly size: number; arrayBuffer?: () => Promise<ArrayBuffer> }>;
   createWritable?: () => Promise<OpfsWritable>;
   createSyncAccessHandle?: (options?: {
-    mode?: 'read-only' | 'readwrite';
+    mode?: 'read-only' | 'readwrite' | 'readwrite-unsafe';
   }) => Promise<SyncPackAccessHandle>;
+  move?: (newName: string) => Promise<void>;
 };
 
 export type OpfsDirectoryHandle = {
@@ -78,6 +79,9 @@ export const isOpfsPackRef = (value: unknown): value is OpfsPackRef => {
 export const opfsPackFileName = (logicalName: string, sha256: string): string =>
   `${logicalName.replace(/[^A-Za-z0-9._-]/g, '_')}.${sha256.slice(0, 16)}.bin`;
 
+const makeTempFileName = (fileName: string): string =>
+  `${fileName}.tmp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`;
+
 const resolveStorage = (storage?: OpfsStorageLike): OpfsStorageLike | undefined =>
   storage ??
   (typeof navigator === 'undefined'
@@ -85,8 +89,12 @@ const resolveStorage = (storage?: OpfsStorageLike): OpfsStorageLike | undefined 
     : (navigator.storage as OpfsStorageLike | undefined));
 
 /**
- * 打开指定命名空间下的 OPFS 分片目录；若宿主不支持 OPFS 主线程写入（如隐私模式、
- * Safari 主线程无 `createWritable`）或权限受限，安全返回 `null` 以便回退到 SAB 内存路径。
+ * 打开指定命名空间下的 OPFS 分片目录。
+ *
+ * 注意：Safari/WebKit 主线程暴露 `navigator.storage.getDirectory()` 与目录/读取 API，
+ * 但不暴露 `FileSystemFileHandle.prototype.createWritable`（同步写入由 Dedicated Worker
+ * 的 `createSyncAccessHandle` 完成）。因此这里仅探测 `getDirectory` 与目录访问权限，
+ * 确保 Safari 主线程能正常执行 `has()`/`prune()` 并将 `opfsNamespace` 透传给 Asset Loader Worker。
  */
 export const openOpfsPackStore = async (
   namespace: string,
@@ -94,15 +102,6 @@ export const openOpfsPackStore = async (
 ): Promise<OpfsPackStore | null> => {
   const resolved = resolveStorage(storage);
   if (typeof resolved?.getDirectory !== 'function') return null;
-  if (
-    storage === undefined &&
-    (typeof FileSystemFileHandle === 'undefined' ||
-      (typeof FileSystemFileHandle.prototype?.createWritable !== 'function' &&
-        typeof (FileSystemFileHandle.prototype as unknown as { createSyncAccessHandle?: unknown })
-          ?.createSyncAccessHandle !== 'function'))
-  ) {
-    return null;
-  }
 
   let dirHandle: OpfsDirectoryHandle;
   try {
@@ -112,6 +111,8 @@ export const openOpfsPackStore = async (
   } catch {
     return null;
   }
+
+  let moveSupported: boolean | undefined;
 
   return {
     dir: namespace,
@@ -131,7 +132,6 @@ export const openOpfsPackStore = async (
     },
     async write(logicalName, sha256, bytes) {
       const fileName = opfsPackFileName(logicalName, sha256);
-      const handle = await dirHandle.getFileHandle(fileName, { create: true });
       // Dedicated Worker 与 WritableStream 均拒绝 SharedArrayBuffer 视图；若是共享视图先做一次隔离拷贝。
       const payload = (
         typeof SharedArrayBuffer === 'function' && bytes.buffer instanceof SharedArrayBuffer
@@ -139,7 +139,39 @@ export const openOpfsPackStore = async (
           : bytes
       ) as Uint8Array<ArrayBuffer>;
 
-      // Dedicated Worker 优先使用 SyncAccessHandle 原地同步写，绕开 Chrome createWritable 的临时 swap 拷贝。
+      // 优先写入临时文件再原子 move 到最终文件名，避免并发标签页 has() 观测到半写文件并误删。
+      let targetName = fileName;
+      let handle: OpfsFileHandle;
+      let useAtomicMove = false;
+
+      if (moveSupported !== false) {
+        const tmpName = makeTempFileName(fileName);
+        const tmpHandle = await dirHandle.getFileHandle(tmpName, { create: true });
+        if (typeof tmpHandle.move === 'function') {
+          moveSupported = true;
+          useAtomicMove = true;
+          targetName = tmpName;
+          handle = tmpHandle;
+        } else {
+          moveSupported = false;
+          await dirHandle.removeEntry(tmpName).catch(() => undefined);
+          handle = await dirHandle.getFileHandle(fileName, { create: true });
+        }
+      } else {
+        handle = await dirHandle.getFileHandle(fileName, { create: true });
+      }
+
+      const commitAtomicMove = async (): Promise<void> => {
+        if (!useAtomicMove) return;
+        try {
+          await handle.move!(fileName);
+        } catch (error) {
+          await dirHandle.removeEntry(targetName).catch(() => undefined);
+          throw error;
+        }
+      };
+
+      // Dedicated Worker 优先使用 SyncAccessHandle 同步写，绕开 Chrome createWritable 的额外拷贝。
       if (typeof handle.createSyncAccessHandle === 'function') {
         const sync = await handle.createSyncAccessHandle();
         if (typeof sync.write === 'function' && typeof sync.truncate === 'function') {
@@ -155,17 +187,29 @@ export const openOpfsPackStore = async (
             }
             sync.flush?.();
           } catch (error) {
-            sync.close();
-            await dirHandle.removeEntry(fileName).catch(() => undefined);
+            try {
+              sync.close();
+            } catch {
+              // 关闭句柄失败不掩盖原始写入错误，且保证后续清理残片仍能执行。
+            }
+            await dirHandle.removeEntry(targetName).catch(() => undefined);
             throw error;
           }
           sync.close();
+          await commitAtomicMove();
           return { __opfsPack: true, dir: namespace, fileName, bytes: bytes.byteLength };
         }
-        sync.close();
+        try {
+          sync.close();
+        } catch {
+          // 忽略只读句柄关闭异常。
+        }
       }
 
       if (typeof handle.createWritable !== 'function') {
+        if (useAtomicMove) {
+          await dirHandle.removeEntry(targetName).catch(() => undefined);
+        }
         throw new Error('OPFS createWritable is unavailable.');
       }
       const writable = await handle.createWritable();
@@ -174,8 +218,12 @@ export const openOpfsPackStore = async (
         await writable.close();
       } catch (error) {
         await writable.abort?.(error).catch(() => undefined);
+        if (useAtomicMove) {
+          await dirHandle.removeEntry(targetName).catch(() => undefined);
+        }
         throw error;
       }
+      await commitAtomicMove();
       return { __opfsPack: true, dir: namespace, fileName, bytes: bytes.byteLength };
     },
     async prune(keepFileNames) {

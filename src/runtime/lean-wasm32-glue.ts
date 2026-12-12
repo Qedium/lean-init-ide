@@ -10,22 +10,30 @@ const STDIN_FD_READ_HOOK =
   'ctrl=new Int32Array(s.buffer,0,4),data=new Uint8Array(s.buffer,16);' +
   'let w=Atomics.load(ctrl,0)>>>0,r=Atomics.load(ctrl,1)>>>0;' +
   'while(w===r&&Atomics.load(ctrl,2)===0){' +
+  'if((typeof ENVIRONMENT_IS_PTHREAD==="undefined"||!ENVIRONMENT_IS_PTHREAD)&&typeof _emscripten_main_thread_process_queued_calls==="function")_emscripten_main_thread_process_queued_calls();' +
   'Atomics.wait(ctrl,0,w|0,50);' +
   'w=Atomics.load(ctrl,0)>>>0;' +
   'r=Atomics.load(ctrl,1)>>>0;' +
   '}' +
+  'if((typeof ENVIRONMENT_IS_PTHREAD==="undefined"||!ENVIRONMENT_IS_PTHREAD)&&typeof _emscripten_main_thread_process_queued_calls==="function")_emscripten_main_thread_process_queued_calls();' +
+  'if(typeof wasmMemory!=="undefined"&&HEAPU8.buffer!==wasmMemory.buffer){' +
+  'if(typeof updateMemoryViews==="function")updateMemoryViews();' +
+  '}' +
+  'const u8=typeof wasmMemory!=="undefined"&&HEAPU8.buffer!==wasmMemory.buffer?new Uint8Array(wasmMemory.buffer):HEAPU8,' +
+  'u32=typeof wasmMemory!=="undefined"&&HEAPU32.buffer!==wasmMemory.buffer?new Uint32Array(wasmMemory.buffer):HEAPU32;' +
   'let avail=(w-r+range)%range,total=0;' +
   'for(let k=0;k<iovcnt&&avail>0;k++){' +
-  'const ptr=HEAPU32[(iov+k*8)>>>2],len=HEAPU32[(iov+k*8+4)>>>2],n=Math.min(len,avail);' +
+  'const ptr=u32[(iov+k*8)>>>2],len=u32[(iov+k*8+4)>>>2],n=Math.min(len,avail);' +
   'if(n>0){' +
   'const off=r%cap,first=Math.min(n,cap-off);' +
-  'HEAPU8.set(data.subarray(off,off+first),ptr);' +
-  'if(n>first)HEAPU8.set(data.subarray(0,n-first),ptr+first);' +
+  'u8.set(data.subarray(off,off+first),ptr);' +
+  'if(n>first)u8.set(data.subarray(0,n-first),ptr+first);' +
   'r=(r+n)%range;avail-=n;total+=n;' +
   '}' +
   '}' +
   'Atomics.store(ctrl,1,r|0);' +
-  'HEAPU32[pnum>>>2]=total;' +
+  'if(total>0)Atomics.notify(ctrl,1);' +
+  'u32[pnum>>>2]=total;' +
   'return 0;' +
   '}';
 

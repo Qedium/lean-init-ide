@@ -45,7 +45,13 @@ const scope = self as unknown as {
 let decoderPromise: Promise<ZstdDecoder> | null = null;
 
 const getDecoder = (): Promise<ZstdDecoder> => {
-  decoderPromise ??= createZstdDecoder();
+  if (!decoderPromise) {
+    const pending = createZstdDecoder().catch((error: unknown) => {
+      if (decoderPromise === pending) decoderPromise = null;
+      throw error;
+    });
+    decoderPromise = pending;
+  }
   return decoderPromise;
 };
 
@@ -57,7 +63,10 @@ const getStore = (namespace: string): Promise<OpfsPackStore | null> => {
   const pending = openOpfsPackStore(
     namespace,
     (navigator as unknown as { storage?: OpfsStorageLike }).storage,
-  );
+  ).catch((error: unknown) => {
+    if (stores.get(namespace) === pending) stores.delete(namespace);
+    throw error;
+  });
   stores.set(namespace, pending);
   return pending;
 };

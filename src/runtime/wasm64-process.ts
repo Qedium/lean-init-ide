@@ -4,12 +4,33 @@
 import Wasm64ProcessWorker from './wasm64-process-worker.ts?worker';
 import { formatWorkerError } from './wasm64-error';
 import { createWorkerMemorySampler } from './lean-memory-guard';
-import { FrameDecoder, RING_CONTROL_BYTES, RingWriter, encodeFrame } from './lean-wasm64-frames';
+import {
+  FrameDecoder,
+  RING_CONTROL_BYTES,
+  RingFrameQueue,
+  RingWriter,
+  encodeFrame,
+} from './lean-wasm64-frames';
 import type { LoadedWasm64Runtime } from './lean-wasm64-runtime';
 import type { LeanProcessFactory, LspMessage } from './lean-wasm64-supervisor';
 
 /** stdin 容量：单帧上限同时约束 didOpen 的文本大小（上层已限制 8 MiB）。 */
 const RING_BYTES = 8 * 1024 * 1024 + 8192;
+
+const fullTextDidChangeKey = (message: LspMessage): string | undefined => {
+  if (message.method !== 'textDocument/didChange') return undefined;
+  const uri = message.params?.textDocument?.uri;
+  const changes = message.params?.contentChanges;
+  if (
+    typeof uri !== 'string' ||
+    !Array.isArray(changes) ||
+    changes.length === 0 ||
+    changes.some((change) => change.range !== undefined)
+  ) {
+    return undefined;
+  }
+  return `didChange:${uri.toLowerCase()}`;
+};
 
 type ProcessEvent = {
   type?: string;
@@ -56,6 +77,9 @@ export const createWasm64ProcessFactory =
     };
 
     const memorySampler = createWorkerMemorySampler((message) => worker.postMessage(message));
+    const outbound = new RingFrameQueue(ring, {
+      onError: (error) => fail(error instanceof Error ? error.message : String(error)),
+    });
 
     const dispose = (): void => {
       if (disposed) return;
@@ -63,6 +87,7 @@ export const createWasm64ProcessFactory =
       clearTimeout(startupTimer);
       memorySampler.dispose();
       rejectReady(new DOMException('Lean process was disposed.', 'AbortError'));
+      outbound.dispose();
       ring.close();
       worker.terminate();
     };
@@ -118,7 +143,7 @@ export const createWasm64ProcessFactory =
       send(message) {
         if (disposed) return;
         try {
-          ring.write(encodeFrame(message));
+          outbound.enqueue(encodeFrame(message), fullTextDidChangeKey(message));
         } catch (error) {
           fail(error instanceof Error ? error.message : String(error));
         }
