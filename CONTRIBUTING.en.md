@@ -68,6 +68,16 @@ pnpm run e2e:ui      # multi-viewport WASM-free UI contract
 `pnpm run preview` cannot replace production judgement: it has no Pages Functions, and `/cdn` falls back
 to ranges.
 
+When adding or updating unit tests, follow function-scoped organization:
+
+- **Group `describe` blocks by exported function or module capability**: avoid appending every case
+  into a single top-level `describe`.
+- **Update in place instead of appending**: when changing existing behavior without expanding the
+  public API surface, update or consolidate existing function-scoped test cases rather than appending
+  new regression tests at the tail.
+- **Name contracts, not patch history**: avoid historical or patch-narrative titles (e.g., `fix…`,
+  `B2:`, `no longer…`, or Issue/PR numbers); keep cross-module scenario tests separate and concise.
+
 ## Opening a PR
 
 1. **Branch cleanly from the latest `origin/main`**, one concern per PR. Suggested branch names:
