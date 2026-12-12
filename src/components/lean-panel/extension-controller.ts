@@ -288,31 +288,36 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
 
   const loadMissingPacks = async (
     ids: readonly RuntimeExtensionId[],
-    showProgress = false,
     arch: RuntimeArch = selectedArch,
-  ) => {
-    for (const id of ids) {
-      if (extensionPackCache.has(id)) continue;
-      const onProgress = showProgress
-        ? (ratio: number) => {
-            const button = libraryButtons.find(
-              (item) => item.dataset.library === id && archOfElement(item) === arch,
-            );
-            if (button) button.textContent = t.libraryLoading(`${Math.round(ratio * 100)}%`);
-          }
-        : undefined;
-      const packs =
-        !showProgress && arch === 'wasm32'
-          ? await loadPacks([id])
-          : await loadPacks(
-              [id],
-              onProgress,
-              arch,
-              arch === 'wasm64' ? { retainInMemory: false } : undefined,
-            );
+  ): Promise<boolean> => {
+    const missing = ids.filter((id) => !extensionPackCache.has(id));
+    if (missing.length === 0) return false;
+    const total = missing.length;
+    for (let index = 0; index < total; index += 1) {
+      const id = missing[index]!;
+      const step = index + 1;
+      const fallbackLabel = extensionById(id, arch)?.label ?? id;
+      const updateProgress = (ratio: number, progressLabel?: string) => {
+        const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
+        const percent = `${Math.round(clamped * 100)}%`;
+        const label = progressLabel || fallbackLabel;
+        setStatus(t.statusLibraryProgress(label, percent, step, total), 'loading');
+        const button = libraryButtons.find(
+          (item) => item.dataset.library === id && archOfElement(item) === arch,
+        );
+        if (button) button.textContent = t.libraryLoading(percent);
+      };
+      updateProgress(0);
+      const packs = await loadPacks(
+        [id],
+        (ratio, progressLabel) => updateProgress(ratio, progressLabel),
+        arch,
+        arch === 'wasm64' ? { retainInMemory: false } : undefined,
+      );
       // wasm64 扩展包已由 OPFS 持久化，由 loadWasm64Runtime 按 id 挂载，无需在主线程保留 packs。
       extensionPackCache.set(id, arch === 'wasm64' ? {} : packs);
     }
+    return true;
   };
 
   const applyExtensionSelection = async (next: Set<RuntimeExtensionId>) => {
@@ -320,13 +325,15 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     const resolved = resolveForArch(next, selectedArch);
     const wasActive = isSessionActive();
     try {
-      await loadMissingPacks(resolved, true, selectedArch);
+      const downloaded = await loadMissingPacks(resolved, selectedArch);
       prunePackCache(new Set(resolved));
       commitExtensionSet(resolved, selectedArch !== 'wasm64');
       syncLibraryButtons();
       if (wasActive) {
         setStatus(t.libraryRestarting, 'loading');
         await restartSession();
+      } else if (downloaded) {
+        setStatus(t.statusIdle, 'idle');
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -420,7 +427,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         'loading',
       );
       try {
-        await loadMissingPacks(ids, false, arch);
+        await loadMissingPacks(ids, arch);
         commitExtensionSet(ids, arch !== 'wasm64');
       } catch (error) {
         log(t.libraryError(error instanceof Error ? error.message : String(error)));

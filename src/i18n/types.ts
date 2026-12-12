@@ -489,6 +489,13 @@ export type Messages = {
     statusLoading: string;
     /** 课程/带扩展的编辑器在下载 Std / Batteries 等扩展包时的状态，避免误以为在内核下载。 */
     statusLibraryLoading: (labels: string) => string;
+    /** 扩展包实时下载进度（顶部状态胶囊）：多库带序号，单库仅显示库名与百分比。 */
+    statusLibraryProgress: (
+      label: string,
+      percent: string,
+      current: number,
+      total: number,
+    ) => string;
     statusStarting: string;
     statusChunks: (loaded: string, total: string) => string;
     statusChunkFallback: (name: string, message: string) => string;
