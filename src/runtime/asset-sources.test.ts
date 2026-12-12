@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import manifestJson from '../../config/lean4-runtime.json';
 import {
   assetSources,
+  browserAssetSources,
   isSourceMode,
   pickClientLanguages,
   prefersDomesticMirror,
@@ -162,6 +163,17 @@ describe('assetSources', () => {
         'Pages Functions (R2)',
         manifest.fallback.label,
       ]);
+    });
+
+    it('browserAssetSources 统一收敛到同源 /cdn/，绝不排入 modelscope.cn 或 GitHub Release', () => {
+      const sources = browserAssetSources(mirrored, assetByName('lean.mjs'));
+      expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
+      expect(sources[0]?.url).toBe(`/cdn/${assetByName('lean.mjs').key}?r=${manifest.cacheKey}`);
+      expect(
+        sources.every(
+          (source) => new URL(source.url, 'https://example.test').origin === 'https://example.test',
+        ),
+      ).toBe(true);
     });
   });
 

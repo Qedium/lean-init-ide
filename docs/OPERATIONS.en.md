@@ -125,12 +125,12 @@ Global API Key.
 
 - `Content-Security-Policy`: same-origin by default; scripts additionally allow Cloudflare Web Analytics'
   `static.cloudflareinsights.com` and keep `'wasm-unsafe-eval'` (required for WebAssembly compilation).
-  `connect-src` must also allow the ModelScope mirror (`modelscope.cn` and its `*.modelscope.cn` redirect
-  domains), otherwise cross-origin range requests from the Service Worker are blocked by CSP, which shows
-  up as mirror fallback failing and only the slow same-origin R2 download remaining.
-  `raw.githubusercontent.com` has been removed from the allow-list: the browser does not access GitHub
-  (there is no Release fallback), and GitHub Releases are only an optional archive and build-time
-  reference.
+  `connect-src` only allows `'self'`, `data:`, and `https://cloudflareinsights.com`.
+  Both `modelscope.cn` and `raw.githubusercontent.com` have been removed from the browser allow-list and
+  fetch queue: neither returns CORS headers (browser cross-origin requests inevitably fail with
+  `Failed to fetch`), so both remain Node-only for build and probe scripts while browser downloads
+  converge on the same-origin `/cdn/` gateway (with main-thread exponential backoff retries) and the
+  same-origin static fallback.
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Permissions-Policy`: disable camera, microphone, geolocation, payment and USB.
 
@@ -188,7 +188,7 @@ pnpm run verify:manifest      # verify the structure of config/lean4-runtime.jso
 ```
 
 - Extension packs never enter the build directory (`public/wasm-lean4/`); at runtime the editor pulls
-  them on demand from `/cdn/` or ModelScope. The CI lesson-shard E2E uses
+  them on demand from same-origin `/cdn/`. The CI lesson-shard E2E uses
   `LEAN_FETCH_EXTENSIONS=1 pnpm run fetch:assets` to place them temporarily in the local gateway
   directory; they only go into CI artifacts and never participate in Pages deployment.
 - The ModelScope mirror uses a flat directory `<prefix>/<asset.name>` (see [ADR-02](DECISIONS.en.md#adr-02)).

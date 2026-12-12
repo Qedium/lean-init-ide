@@ -10,15 +10,13 @@
  *   清空 `library` 与 `opfsPacks` 引用。
  */
 import manifestJson from '../../config/lean4-wasm64-runtime.json';
-import {
-  assetSources,
-  pickClientLanguages,
-  resolveSourceGroup,
-  type RuntimeAsset,
-  type RuntimeManifest,
-} from './asset-sources.mjs';
+import { sha256Hex } from './asset-loader-core';
+import { browserAssetSources, type RuntimeAsset, type RuntimeManifest } from './asset-sources.mjs';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
-import { readSourcePreference } from './asset-source';
+import {
+  DEFAULT_ASSET_TIMEOUT_MS,
+  fetchVerifiedAsset as fetchVerifiedAssetWithRetry,
+} from './fetch-verified-asset';
 import { runtimeCacheName } from './runtime-cache-names';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
@@ -153,13 +151,7 @@ export type LoadWasm64Options = {
   readonly assetTimeoutMs?: number;
 };
 
-const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
-
-const toHex = (digest: ArrayBuffer): string =>
-  [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-
-const sha256Of = async (bytes: Uint8Array): Promise<string> =>
-  toHex(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+const sha256Of = (bytes: Uint8Array): Promise<string> => sha256Hex(bytes as BufferSource);
 
 const defaultZstd = async (): Promise<ZstdDecoder> => {
   const url = new URL('/vendor/zstddec.mjs', globalThis.location.origin).href;
@@ -181,32 +173,15 @@ export const wasm64AssetUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): st
 export const wasm64CdnUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): string =>
   `/cdn/${asset.key}?r=${manifest.cacheKey}&h=${asset.sha256.slice(0, 12)}`;
 
-/**
- * 与 wasm32 / Service Worker 共用同一套选源档位：读取 `?source=` 强制偏好 +
- * 客户端语言与时区，交给 `resolveSourceGroup` 统一判定，避免 wasm64 单独维护一套源顺序。
- */
-const resolveWasm64Domestic = async (): Promise<boolean> => {
-  let timeZone: string | null = null;
-  try {
-    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    // 隐私模式或裁剪 Intl 实现没有时区：按海外处理，默认 R2。
-  }
-  const nav = (globalThis as { navigator?: { languages?: readonly string[]; language?: string } })
-    .navigator;
-  const languages = pickClientLanguages(undefined, nav?.languages, nav?.language);
-  return resolveSourceGroup(await readSourcePreference(), languages, timeZone) === 'domestic';
-};
-
 export const wasm64CandidateUrls = (
   manifest: Wasm64Manifest,
   asset: Wasm64Asset,
-  domestic: boolean,
+  domestic = false,
 ): string[] => {
+  void domestic;
   const urls: string[] = [];
   if (asset.ranged) urls.push(wasm64AssetUrl(manifest, asset));
 
-  const fallbackBase = manifest.fallback?.baseUrl;
   const normalized: RuntimeManifest = {
     revision: manifest.cacheKey,
     cacheKey: manifest.cacheKey,
@@ -217,19 +192,11 @@ export const wasm64CandidateUrls = (
     ...(manifest.mirror ? { mirror: manifest.mirror } : {}),
     assets: [],
   };
-  const resolved = assetSources(
-    normalized,
-    asset as unknown as RuntimeAsset,
-    undefined,
-    domestic ? { mirrorFirst: true } : { includeMirror: true },
-  );
-  for (const source of resolved) {
-    // GitHub Release 没有 CORS 响应头，浏览器侧绝不请求。
-    if (fallbackBase && source.url.startsWith(fallbackBase)) continue;
+  for (const source of browserAssetSources(normalized, asset as unknown as RuntimeAsset)) {
     if (!urls.includes(source.url)) urls.push(source.url);
   }
   const cdn = wasm64CdnUrl(manifest, asset);
-  // assetSources 给的 /cdn/ 不带 h 参数；按 key 替换成带哈希的版本，既去重又能让扩展包更新后失效。
+  // browserAssetSources 给的 /cdn/ 不带 h 参数；按 key 替换成带哈希的版本，既去重又能让扩展包更新后失效。
   const cdnIndex = urls.findIndex((url) => url.startsWith(`/cdn/${asset.key}`));
   if (cdnIndex >= 0) urls[cdnIndex] = cdn;
   else urls.push(cdn);
@@ -333,7 +300,6 @@ export const loadWasm64Runtime = async (
     // 清理旧 cacheKey 的 wasm64 目录，避免历史版本在 OPFS 中长期占盘。
     void pruneStaleWasm64Namespaces(opfsStore.dir, options.opfsStorage).catch(() => undefined);
   }
-  const domestic = await resolveWasm64Domestic();
   let zstdPromise: Promise<ZstdDecoder> | undefined;
   const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (options.createZstd ?? defaultZstd)());
   // 浏览器默认把 Init 资产的 zstd 解压、SHA-256 与 OPFS 同步写入下沉到 2-Worker 池；
@@ -350,82 +316,17 @@ export const loadWasm64Runtime = async (
     }
   }
 
-  const verifyDelivered = async (asset: Wasm64Asset, bytes: Uint8Array): Promise<boolean> =>
-    bytes.byteLength === asset.bytes && (await sha256Of(bytes)) === asset.sha256;
-
-  const fetchVerifiedAsset = async (
-    asset: Wasm64Asset,
-    skipCachePut: boolean,
-  ): Promise<Uint8Array> => {
-    const cdnUrl = wasm64CdnUrl(manifest, asset);
-    if (cache) {
-      try {
-        const hit = await cache.match(cdnUrl);
-        if (hit) {
-          const cached = new Uint8Array(await hit.arrayBuffer());
-          if (await verifyDelivered(asset, cached)) return cached;
-          await cache.delete(cdnUrl);
-        }
-      } catch {
-        // CacheStorage 异常不阻断网络下载。
-      }
-    }
-
-    const errors: string[] = [];
-    const assetTimeoutMs = options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS;
-    for (const url of wasm64CandidateUrls(manifest, asset, domestic)) {
-      const sameOrigin = url.startsWith('/');
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), assetTimeoutMs);
-      try {
-        // 魔搭镜像会 302 到 cdn-lfs 域；同源路径仍禁止重定向。
-        const response = await fetchImpl(url, {
-          redirect: sameOrigin ? 'error' : 'follow',
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          errors.push(`${url}: HTTP ${response.status}`);
-          continue;
-        }
-        if (sameOrigin && (response.headers.get('content-type') ?? '').includes('text/html')) {
-          errors.push(`${url}: SPA HTML fallback`);
-          continue;
-        }
-        const delivered = new Uint8Array(await response.arrayBuffer());
-        if (delivered.byteLength !== asset.bytes) {
-          errors.push(`${url}: length ${delivered.byteLength} != ${asset.bytes}`);
-          continue;
-        }
-        if ((await sha256Of(delivered)) !== asset.sha256) {
-          errors.push(`${url}: SHA-256 mismatch`);
-          continue;
-        }
-        // 已确定会解压写入 OPFS 的 pack 不再重复写入 CacheStorage，避免双倍磁盘配额消耗。
-        if (cache && !skipCachePut) {
-          try {
-            await cache.put(
-              cdnUrl,
-              new Response(delivered as unknown as BodyInit, {
-                headers: { 'Content-Type': 'application/octet-stream' },
-              }),
-            );
-          } catch {
-            // 配额满或隐私模式写缓存失败时仍正常启动。
-          }
-        }
-        return delivered;
-      } catch (error) {
-        errors.push(
-          controller.signal.aborted
-            ? `${url}: timeout after ${assetTimeoutMs}ms`
-            : `${url}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    throw new Error(`wasm64 资产 ${asset.name} 所有源均失败: ${errors.join(' | ')}`);
-  };
+  const fetchVerifiedAsset = (asset: Wasm64Asset, skipCachePut: boolean): Promise<Uint8Array> =>
+    fetchVerifiedAssetWithRetry({
+      asset,
+      candidateUrls: wasm64CandidateUrls(manifest, asset),
+      cacheUrl: wasm64CdnUrl(manifest, asset),
+      cache,
+      skipCachePut,
+      fetchImpl,
+      timeoutMs: options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS,
+      label: 'wasm64',
+    });
 
   const decodeZstd = async (asset: Wasm64Asset, skipCachePut: boolean): Promise<Uint8Array> => {
     const expected = asset.uncompressedBytes;

@@ -1,13 +1,11 @@
 /**
  * Lean 运行时资产下载器（Service Worker）。
  *
- * Cloudflare Pages 的静态资源不处理 Range，所以 102MB 的 Lean 运行时按
- * Accept-Language 选择首选源：中文环境先走魔搭（ModelScope）镜像，其他环境
- * 先走站点同源的 /cdn/ 网关（Pages Function → R2 binding）；任一源失败都按
- * 顺序回退到另一个源，最后回退到同源全量请求。
- * 每个大文件切成 4MB 分片，按预期字节数校验后合成一个同源响应交还给 Lean 加载器。
+ * Cloudflare Pages 的静态资源不处理 Range，所以 Lean 运行时大文件统一走站点同源
+ * `/cdn/` 网关（Pages Function → R2 binding），切成 4MiB 分片并发下载并按预期字节数
+ * 校验后合成一个同源响应交还给 Lean 加载器；若网关异常则回退到同源静态副本。
  *
- * 资产清单与分发源来自 config/lean4-runtime.json + src/asset-sources.mjs，
+ * 资产清单与分发源来自 config/lean4-runtime.json + src/runtime/asset-sources.mjs，
  * 与 Pages Functions、构建脚本 scripts/fetch-assets.mjs 共用同一份定义。
  *
  * 构建期由 `pnpm run build:sw` 编译为 public/sw.js，仓库里不保留手写 JS。
@@ -15,25 +13,12 @@
 import manifestJson from '../../config/lean4-runtime.json';
 import wasm64ManifestJson from '../../config/lean4-wasm64-runtime.json';
 import {
-  assetSources,
-  isSourceMode,
-  pickClientLanguages,
+  browserAssetSources,
   rangedAssets,
-  resolveSourceGroup,
-  SOURCE_PREFERENCE_CACHE,
-  SOURCE_PREFERENCE_KEY,
   type AssetSource,
   type RuntimeManifest,
-  type SourceMode,
 } from '../runtime/asset-sources.mjs';
-import {
-  DownloadHttpError,
-  downloadRanges,
-  downloadStream,
-  isRateLimitError,
-  isStallError,
-  probeRangeSupport,
-} from './sw-download';
+import { downloadRanges } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { pruneStaleRuntimeCaches } from './sw-cache-prune';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
@@ -48,12 +33,7 @@ const ACTIVE_RUNTIME_CACHE_KEYS = {
 
 type RangeAsset = {
   bytes: number;
-  /** 中文环境：魔搭优先，R2 → 同源兜底。 */
-  domestic: AssetSource[];
-  /** 其他环境：R2 优先，魔搭 → 同源兜底。 */
-  overseas: AssetSource[];
-  /** 诊断（?source=github）：GitHub 回退排最前；zstd 资产会跳过，顺序不变。 */
-  github: AssetSource[];
+  sources: AssetSource[];
 };
 
 const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
@@ -62,9 +42,7 @@ const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
       asset.name,
       {
         bytes: asset.bytes,
-        domestic: assetSources(source, asset, undefined, { mirrorFirst: true }),
-        overseas: assetSources(source, asset, undefined, { includeMirror: true }),
-        github: assetSources(source, asset, undefined, { githubFirst: true }),
+        sources: browserAssetSources(source, asset),
       },
     ]),
   );
@@ -87,67 +65,15 @@ const RANGE_TOTAL_BYTES = sumBytes(RANGE_ASSETS);
 const progressTracker = createProgressTracker(RANGE_TOTAL_BYTES);
 const progressTracker64 = createProgressTracker(sumBytes(RANGE_ASSETS_64));
 
-// 运行时预取同时下载 6 个资产，每个资产再并发分片，所以这里的并发是全局并发的乘数。
-// 4MiB 对齐魔搭 CDN 的缓存块；实测 12–24 条流就到吞吐平台（约 400–500Mbps 链路），
-// 36 条不再更快。取 4 且由 src/sw-download.ts 的共享信号量兜底（全局最多 6 条在途
-// Range 请求），多个资产同时预取也不会把并发叠成尖峰。单分片 120s 预算
-//（4MiB 只需 35KB/s），预算耗尽后自动二分重试；遇到 429/503 则按 Retry-After 退避、
-// 禁止二分拆分，快速失败交给下一源，避免限流窗口内放大请求。
+// 单资产并发 4 路且由 sw-download.ts 的共享信号量兜底（全局最多 6 条在途 Range 请求），
+// 单分片 120s 预算（4MiB 只需 35KB/s），遇 429/503 按 Retry-After 退避并禁止二分放大。
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_PARALLEL = 4;
 const RETRIES = 3;
 const CHUNK_TIMEOUT_MS = 120_000;
 const SAME_ORIGIN_STALL_TIMEOUT_MS = 25_000;
-const CROSS_ORIGIN_PROBE_TIMEOUT_MS = 5_000;
-const CROSS_ORIGIN_CHUNK_TIMEOUT_MS = 30_000;
-const CROSS_ORIGIN_STREAM_TIMEOUT_MS = 90_000;
-const CROSS_ORIGIN_STALL_TIMEOUT_MS = 10_000;
-const CROSS_ORIGIN_COOLDOWN_MS = 5 * 60_000;
 const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
 const MAX_SPLIT_DEPTH = 2;
-
-/**
- * 跨源 Range 能力按 origin 缓存：魔搭入口统一 302 到同一组 LFS CDN，
- * 一次 1 字节探测即可判断是否能用并发分片。失败结果缓存 5 分钟（避免其余 6–9 个分片
- * 重复撞超时/403 预检），仅在 TTL 到期或用户切换下载源时重新探测。
- */
-const RANGE_PROBE_FAILURE_TTL_MS = 5 * 60_000;
-type RangeProbeEntry = {
-  readonly promise: Promise<boolean>;
-  failedUntil?: number;
-};
-const crossOriginRanges = new Map<string, RangeProbeEntry>();
-/** 跨源下载失败后短时熔断（5 分钟），避免并发拉取的其余 5 个资产轮流再撞同一个卡死镜像。 */
-const crossOriginCooldownUntil = new Map<string, number>();
-
-const supportsCrossOriginRanges = (url: string): Promise<boolean> => {
-  let origin: string;
-  try {
-    origin = new URL(url).origin;
-  } catch {
-    return Promise.resolve(false);
-  }
-  const existing = crossOriginRanges.get(origin);
-  if (existing) {
-    if (existing.failedUntil === undefined) return existing.promise;
-    if (Date.now() < existing.failedUntil) return existing.promise;
-    crossOriginRanges.delete(origin);
-  }
-  const entry: RangeProbeEntry = {
-    promise: probeRangeSupport(url, { timeoutMs: CROSS_ORIGIN_PROBE_TIMEOUT_MS }).then(
-      (supported) => {
-        if (!supported) entry.failedUntil = Date.now() + RANGE_PROBE_FAILURE_TTL_MS;
-        return supported;
-      },
-      () => {
-        entry.failedUntil = Date.now() + RANGE_PROBE_FAILURE_TTL_MS;
-        return false;
-      },
-    ),
-  };
-  crossOriginRanges.set(origin, entry);
-  return entry.promise;
-};
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
@@ -169,56 +95,16 @@ sw.addEventListener('activate', (event) => {
   );
 });
 
-/**
- * 页面通过 ?source= 写的强制源。SW 读不到页面 URL，所以页面把选择放进 CacheStorage，
- * 这里启动后读一次并缓存在内存；SW 被回收重启后仍能恢复。
- */
-let forcedMode: SourceMode | null | undefined;
-let forcedModeVersion = 0;
-
-const readForcedMode = async (): Promise<SourceMode | null> => {
-  if (forcedMode !== undefined) return forcedMode;
-  const versionAtStart = forcedModeVersion;
-  let resolved: SourceMode | null;
-  try {
-    const cache = await caches.open(SOURCE_PREFERENCE_CACHE);
-    const hit = await cache.match(SOURCE_PREFERENCE_KEY);
-    const value = hit ? (await hit.text()).trim() : '';
-    resolved = isSourceMode(value) ? value : null;
-  } catch {
-    resolved = null;
-  }
-  if (forcedModeVersion === versionAtStart) {
-    forcedMode = resolved;
-  }
-  return forcedMode ?? resolved;
-};
-
 sw.addEventListener('message', (event) => {
-  const data = event.data as { type?: string; mode?: unknown };
-  if (data?.type === 'lean-prune-caches') {
-    const port = event.ports?.[0];
-    event.waitUntil(
-      pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS).then((deleted) => {
-        port?.postMessage({ type: 'lean-prune-caches-done', deleted });
-      }),
-    );
-    return;
-  }
-  if (data?.type !== 'lean-source-mode') return;
-  const next = typeof data.mode === 'string' ? data.mode : null;
-  forcedModeVersion += 1;
-  forcedMode = isSourceMode(next) ? next : null;
-  crossOriginRanges.clear();
-  crossOriginCooldownUntil.clear();
+  const data = event.data as { type?: string };
+  if (data?.type !== 'lean-prune-caches') return;
+  const port = event.ports?.[0];
+  event.waitUntil(
+    pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS).then((deleted) => {
+      port?.postMessage({ type: 'lean-prune-caches-done', deleted });
+    }),
+  );
 });
-
-const isNonRetryableClientError = (error: unknown): boolean =>
-  error instanceof DownloadHttpError &&
-  error.status >= 400 &&
-  error.status < 500 &&
-  error.status !== 408 &&
-  error.status !== 429;
 
 sw.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -236,110 +122,32 @@ sw.addEventListener('fetch', (event) => {
   const asset = rangeAssets.get(name);
   if (!asset) return;
 
-  const acceptLanguage = pickClientLanguages(
-    request.headers.get('accept-language'),
-    sw.navigator?.languages,
-    sw.navigator?.language,
-  );
-  let timeZone: string | null = null;
-  try {
-    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    timeZone = null;
-  }
-
-  // respondWith 必须在事件同步阶段调用；强制源要读 CacheStorage，放到 promise 里再解析。
   event.respondWith(
-    (async () => {
-      const mode = await readForcedMode();
-      const sources = asset[resolveSourceGroup(mode, acceptLanguage, timeZone)];
-
-      return loadRangedAsset({
-        request,
-        name,
-        bytes: asset.bytes,
-        sources,
-        origin: sw.location.origin,
-        download: async (url, total, signal, onProgress) => {
-          const parsedUrl = new URL(url, sw.location.origin);
-          const sameOrigin = parsedUrl.origin === sw.location.origin;
-          if (!sameOrigin) {
-            const cooldownUntil = crossOriginCooldownUntil.get(parsedUrl.origin);
-            if (cooldownUntil !== undefined) {
-              if (Date.now() < cooldownUntil) {
-                throw new Error(`${parsedUrl.origin} cooling down after recent stall/failure`);
-              }
-              crossOriginCooldownUntil.delete(parsedUrl.origin);
-            }
-            const streamFallback = () =>
-              downloadStream({
-                url,
-                total,
-                timeoutMs: CROSS_ORIGIN_STREAM_TIMEOUT_MS,
-                stallTimeoutMs: CROSS_ORIGIN_STALL_TIMEOUT_MS,
-                retries: 0,
-                signal,
-                onProgress: ({ loaded }) => onProgress(loaded, total),
-              });
-            try {
-              if (!(await supportsCrossOriginRanges(url))) return await streamFallback();
-              try {
-                // 跨源分片仍受全局 6 条在途请求池约束，单资产 2 路即可跑满常见镜像带宽；
-                // 10s 无任何字节进账即视为卡死，快速切回同源 /cdn/，不让用户干等 2 分钟。
-                return await downloadRanges({
-                  url,
-                  total,
-                  chunkBytes: CHUNK_BYTES,
-                  parallel: 2,
-                  timeoutMs: CROSS_ORIGIN_CHUNK_TIMEOUT_MS,
-                  stallTimeoutMs: CROSS_ORIGIN_STALL_TIMEOUT_MS,
-                  retries: 1,
-                  minSplitBytes: MIN_SPLIT_BYTES,
-                  maxSplitDepth: 1,
-                  signal,
-                  onProgress: ({ loaded }) => onProgress(loaded, total),
-                });
-              } catch (rangeError) {
-                if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
-                if (
-                  isStallError(rangeError) ||
-                  isRateLimitError(rangeError) ||
-                  isNonRetryableClientError(rangeError)
-                ) {
-                  throw rangeError;
-                }
-                return await streamFallback();
-              }
-            } catch (error) {
-              if (!signal.aborted) {
-                crossOriginCooldownUntil.set(
-                  parsedUrl.origin,
-                  Date.now() + CROSS_ORIGIN_COOLDOWN_MS,
-                );
-              }
-              throw error;
-            }
-          }
-          return downloadRanges({
-            url,
-            total,
-            chunkBytes: CHUNK_BYTES,
-            parallel: MAX_PARALLEL,
-            timeoutMs: CHUNK_TIMEOUT_MS,
-            stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
-            retries: RETRIES,
-            minSplitBytes: MIN_SPLIT_BYTES,
-            maxSplitDepth: MAX_SPLIT_DEPTH,
-            signal,
-            onProgress: ({ loaded }) => onProgress(loaded, total),
-          });
-        },
-        onProgress: (loaded, total, source) =>
-          void notify(tracker, is64, name, loaded, total, source.label),
-        onFallback: (name, message) => notifyFallback(is64, name, message),
-        fallbackFetch: (request) => fetch(request),
-      });
-    })(),
+    loadRangedAsset({
+      request,
+      name,
+      bytes: asset.bytes,
+      sources: asset.sources,
+      origin: sw.location.origin,
+      download: (sourceUrl, total, signal, onProgress) =>
+        downloadRanges({
+          url: sourceUrl,
+          total,
+          chunkBytes: CHUNK_BYTES,
+          parallel: MAX_PARALLEL,
+          timeoutMs: CHUNK_TIMEOUT_MS,
+          stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
+          retries: RETRIES,
+          minSplitBytes: MIN_SPLIT_BYTES,
+          maxSplitDepth: MAX_SPLIT_DEPTH,
+          signal,
+          onProgress: ({ loaded }) => onProgress(loaded, total),
+        }),
+      onProgress: (loaded, total, source) =>
+        void notify(tracker, is64, name, loaded, total, source.label),
+      onFallback: (assetName, message) => notifyFallback(is64, assetName, message),
+      fallbackFetch: (req) => fetch(req),
+    }),
   );
 });
 

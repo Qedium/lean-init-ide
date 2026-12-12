@@ -7,8 +7,8 @@ import {
   type ZstdDecoder,
 } from './asset-loader-core';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
-import { readSourcePreference, type AssetSourcePreference } from './asset-source';
-import { assetSources, resolveSourceGroup } from './asset-sources.mjs';
+import type { AssetSourcePreference } from './asset-source';
+import { browserAssetSources, type RuntimeManifest } from './asset-sources.mjs';
 import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
 import { downloadRanges, downloadStream } from '../sw/sw-download';
 
@@ -60,8 +60,7 @@ export type ExtensionPackValue = ArrayBufferLike | OpfsPackRef;
 
 export type ExtensionPacks = Record<string, ExtensionPackValue>;
 
-type Manifest = Parameters<typeof assetSources>[0] & {
-  cacheKey?: string;
+type Manifest = RuntimeManifest & {
   extensions?: RuntimeExtension[];
 };
 
@@ -186,43 +185,25 @@ const withContentHash = (url: string, sha256: string): string => {
   return `${url}${url.includes('?') ? '&' : '?'}h=${hash}`;
 };
 
-/**
- * 扩展包与 Init 共用同一套选源策略：UTC+8 目标圈（中国大陆 + 港澳台 + 新马）优先魔搭镜像，
- * `?source=mirror|cdn` 显式选择时尊重设置。浏览器端不提供 GitHub 源，
- * 历史残留的 `github` 偏好按自动策略处理，避免丢掉镜像回退。
- */
+/** 保留兼容导出：浏览器端已剥离无 CORS 的魔搭直连，统一走同源 `/cdn/`。 */
 export const extensionMirrorFirst = (
   mode: AssetSourcePreference,
-  _acceptLanguage: string | null,
+  acceptLanguage: string | null,
   timeZone: string | null,
-): boolean => resolveSourceGroup(mode === 'github' ? null : mode, null, timeZone) === 'domestic';
-
-/** Node（单测 / 构建）没有 window，保持 primary-first，避免测试结果受宿主时区影响。 */
-const readExtensionMirrorFirst = async (): Promise<boolean> => {
-  if (typeof window === 'undefined') return false;
-  let timeZone: string | null = null;
-  try {
-    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    // 隐私模式或裁剪的 Intl 实现没有时区：按海外处理，默认 R2。
-  }
-  return extensionMirrorFirst(await readSourcePreference(), null, timeZone);
+): boolean => {
+  void mode;
+  void acceptLanguage;
+  void timeZone;
+  return false;
 };
 
 const fetchAsset = async (
   asset: ExtensionAsset,
   manifest: Manifest,
-  mirrorFirst: boolean,
   onChunkProgress?: (loaded: number) => void,
   fetchImpl?: typeof fetch,
 ): Promise<Uint8Array> => {
-  // 扩展包只发布在 R2/魔搭：用 zstd 标记跳过 GitHub Release 回退。
-  const resolved = assetSources(
-    manifest,
-    { ...asset, encoding: 'zstd' },
-    undefined,
-    mirrorFirst ? { mirrorFirst: true } : { includeMirror: true },
-  ).filter((source) => source.url.startsWith('/') || /^https?:/i.test(source.url));
+  const resolved = browserAssetSources(manifest, { ...asset, encoding: 'zstd' });
   const sources = resolved.map((source) =>
     source.url.startsWith(`/cdn/${asset.key}`)
       ? { ...source, url: withContentHash(source.url, asset.sha256) }
@@ -321,8 +302,6 @@ export const loadExtensionPacks = async (
   const retainInMemory = options?.retainInMemory !== false;
   // wasm64 无 OPFS 时无需预加载：运行时会在 Worker 内走纯内存挂载。
   if (!opfsStore && !retainInMemory) return {};
-  // 与 Init 的 Service Worker 选源保持一致：国内客户端优先魔搭，避免先撞不可达的 R2。
-  const mirrorFirst = await readExtensionMirrorFirst();
   const packs: ExtensionPacks = {};
   let loaded = 0;
   const state: { decoder?: ZstdDecoder } = {};
@@ -372,7 +351,6 @@ export const loadExtensionPacks = async (
         const indexBytes = await fetchAsset(
           indexAsset,
           manifest,
-          mirrorFirst,
           (chunkLoaded) =>
             reportChunkProgress(indexAsset.name, extension.label, chunkLoaded, indexAsset.bytes),
           options?.fetchImpl,
@@ -392,7 +370,6 @@ export const loadExtensionPacks = async (
           await fetchAsset(
             depAsset,
             manifest,
-            mirrorFirst,
             (chunkLoaded) =>
               reportChunkProgress(depAsset.name, extension.label, chunkLoaded, depAsset.bytes),
             options?.fetchImpl,
@@ -433,7 +410,6 @@ export const loadExtensionPacks = async (
             const compressed = await fetchAsset(
               asset,
               manifest,
-              mirrorFirst,
               (chunkLoaded) =>
                 reportChunkProgress(chunk.path, extension.label, chunkLoaded, asset.bytes),
               options?.fetchImpl,

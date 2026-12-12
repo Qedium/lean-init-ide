@@ -50,6 +50,12 @@ export declare function assetSources(
   primaryBaseUrl?: string,
   options?: AssetSourceOptions,
 ): AssetSource[];
+/** 浏览器侧专用候选源：仅保留同源路径（`/cdn/`），不排入无 CORS 的跨源镜像或 Release。 */
+export declare function browserAssetSources(
+  manifest: RuntimeManifest,
+  asset: RuntimeAsset,
+  primaryBaseUrl?: string,
+): AssetSource[];
 export declare function rangedAssets(manifest: RuntimeManifest): RuntimeAsset[];
 /** 从请求头或 Service Worker navigator 提取客户端语言列表。 */
 export declare function pickClientLanguages(

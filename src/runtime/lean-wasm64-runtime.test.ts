@@ -457,7 +457,7 @@ describe('loadWasm64Runtime', () => {
     );
   });
 
-  it('国内/海外源排序复用 mirror 与 /cdn/，且绝不在浏览器侧请求 GitHub Release', () => {
+  it('浏览器端候选源统一收敛到同源 /cdn/，绝不请求无 CORS 的魔搭镜像或 GitHub Release', () => {
     const manifest: Wasm64Manifest = {
       cacheKey: 'ck2',
       leanVersion: '4.36.0-rc2',
@@ -482,16 +482,11 @@ describe('loadWasm64Runtime', () => {
       bytes: 10,
       sha256: 'cd'.repeat(32),
     };
-    const domesticUrls = wasm64CandidateUrls(manifest, glue, true);
-    expect(domesticUrls).toEqual([
-      'https://modelscope.cn/datasets/HQZMSu/lean4-assets/resolve/master/wasm-lean4/4.36.0-rc2-wasm64/lean-lsp-adapted.mjs',
+    const expected = [
       '/cdn/wasm-lean4/4.36.0-rc2-wasm64/lean-lsp-adapted.mjs?r=ck2&h=cdcdcdcdcdcd',
-    ]);
-    const overseasUrls = wasm64CandidateUrls(manifest, glue, false);
-    expect(overseasUrls).toEqual([
-      '/cdn/wasm-lean4/4.36.0-rc2-wasm64/lean-lsp-adapted.mjs?r=ck2&h=cdcdcdcdcdcd',
-      'https://modelscope.cn/datasets/HQZMSu/lean4-assets/resolve/master/wasm-lean4/4.36.0-rc2-wasm64/lean-lsp-adapted.mjs',
-    ]);
+    ];
+    expect(wasm64CandidateUrls(manifest, glue, true)).toEqual(expected);
+    expect(wasm64CandidateUrls(manifest, glue, false)).toEqual(expected);
   });
 
   it('HTTP 非 2xx 或字节长度不符时把具体原因写入失败汇总', async () => {

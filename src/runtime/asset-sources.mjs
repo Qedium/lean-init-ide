@@ -78,6 +78,13 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
   return sources;
 };
 
+/**
+ * 浏览器侧专用资产源：统一收敛到同源 `/cdn/`，绝不把无 CORS 的 `modelscope.cn` 或
+ * GitHub Release 排入浏览器请求队列（Node 构建与探活脚本仍使用 `assetSources`）。
+ */
+export const browserAssetSources = (manifest, asset, primaryBaseUrl) =>
+  assetSources(manifest, asset, primaryBaseUrl).filter((source) => source.url.startsWith('/'));
+
 /** 只有大文件走 Range 分片；小文件由构建脚本直接下载/复制。 */
 export const rangedAssets = (manifest) => manifest.assets.filter((asset) => asset.ranged === true);
 

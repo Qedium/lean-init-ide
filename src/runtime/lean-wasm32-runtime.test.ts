@@ -86,7 +86,7 @@ const createMemoryOpfs = (): {
 };
 
 describe('loadWasm32Runtime', () => {
-  it('ranged 资产走 /wasm-lean4/ 供 SW 拦截并保留镜像/CDN 候选，跳过无 CORS 的 GitHub Release', () => {
+  it('ranged 资产走 /wasm-lean4/ 供 SW 拦截并收敛到同源 CDN，跳过无 CORS 的魔搭镜像与 GitHub Release', () => {
     const manifest: Wasm32Manifest = {
       cacheKey: 'ztest',
       runtime: 'Lean 4.36.0 Init',
@@ -109,10 +109,15 @@ describe('loadWasm32Runtime', () => {
     expect(wasm32AssetUrl(manifest, rangedAsset)).toBe(
       `/wasm-lean4/${WASM32_WASM}?v=${'a'.repeat(64)}`,
     );
-    const urls = wasm32CandidateUrls(manifest, rangedAsset, false);
-    expect(urls[0]).toBe(`/wasm-lean4/${WASM32_WASM}?v=${'a'.repeat(64)}`);
-    expect(urls.some((u) => u.startsWith('https://github.com/'))).toBe(false);
-    expect(urls).toContain(wasm32CdnUrl(manifest, rangedAsset));
+    for (const domestic of [false, true]) {
+      const urls = wasm32CandidateUrls(manifest, rangedAsset, domestic);
+      expect(urls).toEqual([
+        `/wasm-lean4/${WASM32_WASM}?v=${'a'.repeat(64)}`,
+        wasm32CdnUrl(manifest, rangedAsset),
+      ]);
+      expect(urls.some((u) => u.includes('modelscope.cn'))).toBe(false);
+      expect(urls.some((u) => u.startsWith('https://github.com/'))).toBe(false);
+    }
   });
 
   it('校验 SHA-256、解压 zstd、写入 OPFS 并合并 Std 扩展包（OPFS + SAB 索引）', async () => {
