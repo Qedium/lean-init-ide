@@ -37,5 +37,6 @@
 
 - **本地轻量、CI 重型**：本地必跑 `pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run verify:docs` 与目标单测（零 swap 限 `--maxWorkers=2 --no-coverage`）；重型 E2E 与覆盖率交 `CI · 应用`。
 - **Feature-with-Gate**：新增功能或脚本须在**同 PR** 补齐单测、E2E 或 `verify:*` 契约。
+- **函数级单测**：单测按导出函数/模块能力划分 `describe`（禁把全量用例堆入单个顶层 `describe`）；改既有行为且未扩公共 API 时就地更新或合并对应函数用例，禁在末尾追加回归；标题描述契约行为，禁补丁叙事（如 `修复…`、`B2:`、`不再…`、Issue/PR 编号），跨模块场景单测单独精简。
 - **性能 A/B**：标题含 `perf(` / `perf:` / `,perf)` 须带 `perf-ab` 触发 [perf-ab.yml](.github/workflows/perf-ab.yml)。
 - **PR 自证**：顶部 `<details><summary>简体中文</summary>...</details>` + 英文 `## Summary` + 勾选 `- [x]`（禁留空/删光复选框）；交付贴实跑结果。PowerShell 写 UTF-8 禁 `>` 重定向。
