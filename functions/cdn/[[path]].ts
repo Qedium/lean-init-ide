@@ -1,5 +1,10 @@
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
+import {
+  CN_MIRROR_QUERY_PARAM,
+  CN_MIRROR_QUERY_VALUE,
+  isAllowedCnMirrorUrl,
+} from '../../src/sw/cn-mirror';
 import { parseRangeHeader, type ByteRange } from '../../src/sw/cdn-range';
 
 type RuntimeAsset = { key: string; bytes: number; contentType: string; sha256: string };
@@ -19,14 +24,16 @@ type R2Bucket = {
   head?(key: string): Promise<R2ObjectMeta | null>;
 };
 type Env = { LEAN_ASSETS: R2Bucket };
+type CfRequest = Request & { cf?: { country?: string } };
 type Context = {
-  request: Request;
+  request: CfRequest;
   env: Env;
   params: Record<string, string | string[] | undefined>;
   waitUntil?: (promise: Promise<unknown>) => void;
 };
 
 type RuntimeManifestShape = {
+  mirror?: { baseUrl?: string };
   assets?: RuntimeAsset[];
   extensions?: Array<{ assets?: RuntimeAsset[]; depIndexAsset?: RuntimeAsset }>;
 };
@@ -48,7 +55,22 @@ const runtimeAssets = [
 ];
 const assets = new Map<string, RuntimeAsset>(runtimeAssets.map((asset) => [asset.key, asset]));
 
+const DEFAULT_MODELSCOPE_BASE_URL =
+  'https://modelscope.cn/datasets/HQZMSu/lean4-assets/resolve/master/';
+const resolveModelScopeBaseUrl = (): string => {
+  const raw = (manifest as unknown as RuntimeManifestShape).mirror?.baseUrl;
+  if (typeof raw === 'string' && raw.startsWith('https://modelscope.cn/')) {
+    return raw.endsWith('/') ? raw : `${raw}/`;
+  }
+  return DEFAULT_MODELSCOPE_BASE_URL;
+};
+const MODELSCOPE_BASE_URL = resolveModelScopeBaseUrl();
+
 const CACHE_CONTROL = 'public,max-age=31536000,immutable';
+const MIRROR_POSITIVE_TTL_SECONDS = 300;
+const MIRROR_NEGATIVE_TTL_SECONDS = 120;
+const MIRROR_RESOLVE_TIMEOUT_MS = 2_500;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** 命中情况写进响应头，冒烟脚本和排查时不用靠猜。 */
 const CACHE_STATUS_HEADER = 'X-Cdn-Cache';
@@ -96,7 +118,103 @@ const buildCacheKey = (request: Request, range: ByteRange | null, sha256: string
   return new Request(clean.toString(), { method: 'GET' });
 };
 
+const buildMirrorCacheKey = (request: Request, sha256: string): Request => {
+  const incoming = new URL(request.url);
+  const clean = new URL(incoming.pathname, incoming.origin);
+  clean.searchParams.set('sha', sha256.slice(0, 12));
+  clean.searchParams.set('mirror', 'cn-hop2');
+  return new Request(clean.toString(), { method: 'GET' });
+};
+
 const ignore = () => undefined;
+
+const jsonMirrorResponse = (
+  payload: { url: string | null; reason?: string },
+  cacheStatus: 'HIT' | 'MISS' | 'BYPASS',
+): Response =>
+  new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: withSecurityHeaders({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      Vary: 'CF-IPCountry',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      [CACHE_STATUS_HEADER]: cacheStatus,
+    }),
+  });
+
+/**
+ * 仅对中国大陆（`request.cf.country === 'CN'`）解析魔搭二跳阿里云 CDN 直链：
+ * 浏览器拿到二跳直链后直接发无 Range 的简单 CORS GET（绕开一跳无 CORS 与二跳 OPTIONS 403）。
+ * 非大陆地区直接返回 `{ url: null, reason: 'non-cn' }`，零上游请求。
+ */
+const handleCnMirrorResolve = async (
+  request: CfRequest,
+  asset: RuntimeAsset,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<Response> => {
+  const country = request.cf?.country?.toUpperCase();
+  if (country !== 'CN') {
+    return jsonMirrorResponse({ url: null, reason: 'non-cn' }, 'BYPASS');
+  }
+
+  const cache = getEdgeCache();
+  const cacheKey = cache ? buildMirrorCacheKey(request, asset.sha256) : null;
+  if (cache && cacheKey) {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const text = await cached.text();
+      return new Response(text, {
+        status: 200,
+        headers: withSecurityHeaders({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'private, no-store',
+          Vary: 'CF-IPCountry',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+          [CACHE_STATUS_HEADER]: 'HIT',
+        }),
+      });
+    }
+  }
+
+  let resolvedUrl: string | null = null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MIRROR_RESOLVE_TIMEOUT_MS);
+  try {
+    const upstream = await fetch(`${MODELSCOPE_BASE_URL}${asset.key}`, {
+      method: 'HEAD',
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+    if (REDIRECT_STATUSES.has(upstream.status)) {
+      const location = upstream.headers.get('Location');
+      if (location && isAllowedCnMirrorUrl(location)) {
+        resolvedUrl = location;
+      }
+    }
+  } catch {
+    resolvedUrl = null;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const payload = resolvedUrl ? { url: resolvedUrl } : { url: null, reason: 'unavailable' };
+  const ttl = resolvedUrl ? MIRROR_POSITIVE_TTL_SECONDS : MIRROR_NEGATIVE_TTL_SECONDS;
+  if (cache && cacheKey) {
+    const cacheable = new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': `public, max-age=${ttl}`,
+      },
+    });
+    const pending = cache.put(cacheKey, cacheable).catch(ignore);
+    if (waitUntil) waitUntil(pending);
+    else await pending;
+  }
+
+  return jsonMirrorResponse(payload, 'MISS');
+};
 
 const toCacheableResponse = (response: Response, range: ByteRange | null): Response => {
   const cloned = response.clone();
@@ -131,7 +249,8 @@ const withCacheStatus = (response: Response, head: boolean, range: ByteRange | n
 /**
  * 同源 Lean 运行时网关：/cdn/<key> 直接从 R2 binding 读取。
  * 浏览器只请求站点自己的域名，因此不需要跨源 CORS / COEP 例外，
- * 也不依赖任何公网 R2 自定义域。Range 请求返回 206 供 Service Worker 分片。
+ * 也不依赖任何公网 R2 自定义域。Range 请求返回 206 供 Service Worker 分片；
+ * 中国大陆请求带 `?mirror=1` 时额外提供魔搭二跳直链解析。
  */
 export const onRequest = async ({
   request,
@@ -155,6 +274,13 @@ export const onRequest = async ({
       status: 404,
       headers: withSecurityHeaders(),
     });
+  }
+
+  if (!isHead) {
+    const incomingUrl = new URL(request.url);
+    if (incomingUrl.searchParams.get(CN_MIRROR_QUERY_PARAM) === CN_MIRROR_QUERY_VALUE) {
+      return handleCnMirrorResolve(request, asset, waitUntil);
+    }
   }
 
   const header = request.headers.get('Range');

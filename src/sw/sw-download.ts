@@ -186,6 +186,8 @@ export type DownloadOptions = {
 
 export type StreamDownloadOptions = {
   url: string;
+  /** 跨源匿名 CORS 模式（mode: 'cors', credentials: 'omit'），兼容 COEP: require-corp。 */
+  anonymousCors?: boolean;
   total: number;
   /** 整文件流式下载的时间预算（含重试）。 */
   timeoutMs: number;
@@ -562,6 +564,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     sleep = defaultSleep,
     limiter = sharedDownloadLimiter,
     random = Math.random,
+    anonymousCors = false,
   } = options;
 
   if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
@@ -592,6 +595,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
       const response = await fetchImpl(url, {
         signal: watchdog.signal,
         cache: 'no-store',
+        ...(anonymousCors ? { mode: 'cors' as const, credentials: 'omit' as const } : {}),
       });
       watchdog.touch();
       if (!response.ok) {
