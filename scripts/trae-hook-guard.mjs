@@ -2,11 +2,11 @@
 /**
  * Trae 无人值守长跑监工 Hook（由 `.trae/hooks.json` 调用）：
  * 1. PreToolUse：全天 24 小时拦截高危清理/强推/直推主干命令、修改 `.trae/hooks.json`/`.github/workflows/**`/门禁脚本，
- *    以及根目录 `TODO.md` 写入污染；
- * 2. Stop：按 Trae 官方闲时/忙时规则（UTC+8 北京时间）控制：
+ *    以及根目录 `TODO.md` 写入污染（输出符合 Trae 官方 `hookSpecificOutput.permissionDecision` 协议）；
+ * 2. Stop：按 Trae 官方闲时/忙时规则（UTC+8 北京时间）控制（放行时按官方协议省略 `decision`，阻断时输出 `decision: "block"`）：
  *    - 忙时（周一至周五 09:00–12:00、14:00–18:00）：直接放行不续跑；
  *    - 提前半小时收工暂存窗口（周一至周五 08:30–09:00、13:30–14:00）：不再开新任务，若本地有未提交/未推送改动则要求 commit 带 `Check: #<Issue号> <关键词>` 并 push / 挂 Draft PR（无需依赖 `gh` CLI）后结束；
- *    - 闲时 5 折（工作日 18:00–次日 08:30、12:00–13:30，以及周六、周日全天）：若关联 GitHub PR/Issue 仍有待办 `- [ ]` 或本地门禁未通过则阻断续跑。
+ *    - 闲时 5 折（工作日 18:00–次日 08:30、12:00–13:30，以及周六、周日全天）：若关联 GitHub PR/Issue 仍有待办 `- [ ]`（优先 `gh`，云端无登录态时自动回退 GitHub REST API）或本地门禁未通过则阻断续跑。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -156,6 +156,31 @@ export const evaluatePreToolUse = (payload) => {
   return { decision: 'allow' };
 };
 
+/** 将内部 PreToolUse 裁决格式化为 Trae 官方 Hook 协议 JSON。 */
+export const formatPreToolUseOutput = (verdict) => {
+  if (verdict?.decision === 'block') {
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: verdict.reason || '[Trae Hook] 操作被监工策略拦截。',
+      },
+    };
+  }
+  return {};
+};
+
+/** 将内部 Stop 裁决格式化为 Trae 官方 Hook 协议 JSON（放行时省略 decision）。 */
+export const formatStopOutput = (verdict) => {
+  if (verdict?.decision === 'block') {
+    return {
+      decision: 'block',
+      reason: verdict.reason || '[Trae Hook] 当前轮次尚未满足结束条件。',
+    };
+  }
+  return {};
+};
+
 const PR_TASK_HEADING_RE = /(?:进度|任务|待办|todo|progress|tasks|remaining)/i;
 const METADATA_HEADING_RE = /(?:变更类型|验证方式|红线自查|change\s*type|verification|checklist)/i;
 
@@ -185,7 +210,105 @@ export const extractPendingTrackerTasks = (body, trackerKind = 'issue') => {
   return pending;
 };
 
-const fetchGithubTracker = (cwd) => {
+/** 从 git remote URL 解析 GitHub 仓库 owner/repo（支持 HTTPS 与 SSH）。 */
+export const parseGithubRepoFromRemote = (remoteUrl) => {
+  const raw = String(remoteUrl ?? '').trim();
+  if (!raw) return null;
+  const match = /(?:github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(raw);
+  if (!match) return null;
+  return { owner: match[1], repo: match[2] };
+};
+
+/** 云端无 `gh` CLI 登录态时，通过 GitHub REST API（公开仓库免鉴权或复用环境变量 Token）读取 PR/Issue 进度。 */
+export const fetchGithubTrackerViaApi = async ({
+  owner,
+  repo,
+  branch = '',
+  issueNum = '',
+  token = '',
+  fetchImpl = globalThis.fetch,
+}) => {
+  if (!owner || !repo || typeof fetchImpl !== 'function') return null;
+
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'trae-hook-guard',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const normalizedBranch = String(branch ?? '').trim();
+  if (normalizedBranch && !['HEAD', 'main', 'master'].includes(normalizedBranch)) {
+    try {
+      const prUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&head=${encodeURIComponent(`${owner}:${normalizedBranch}`)}`;
+      const res = await fetchImpl(prUrl, { headers, signal: AbortSignal.timeout(5_000) });
+      if (res.ok) {
+        const prs = await res.json();
+        const pr = Array.isArray(prs) ? prs[0] : null;
+        if (pr && pr.number) {
+          return {
+            source: `PR #${pr.number}`,
+            trackerKind: 'pr',
+            body: String(pr.body ?? ''),
+          };
+        }
+      }
+    } catch {
+      // 忽略网络错误，继续尝试 Issue 查询
+    }
+  }
+
+  const normalizedIssue = String(issueNum ?? '').trim();
+  if (/^\d+$/.test(normalizedIssue)) {
+    try {
+      const issueUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${normalizedIssue}`;
+      const res = await fetchImpl(issueUrl, { headers, signal: AbortSignal.timeout(5_000) });
+      if (res.ok) {
+        const issue = await res.json();
+        if (issue && issue.number) {
+          return {
+            source: `Issue #${issue.number}`,
+            trackerKind: 'issue',
+            body: String(issue.body ?? ''),
+          };
+        }
+      }
+    } catch {
+      // 离线或限流时静默降级
+    }
+  }
+
+  return null;
+};
+
+const resolveTrackingContext = (cwd) => {
+  let branch = '';
+  try {
+    branch = runGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  } catch {
+    // 非 git 目录或 detached 状态时保持空分支名
+  }
+
+  let issueNum = /^\d+$/.test((process.env.TRAE_TRACKING_ISSUE || '').trim())
+    ? process.env.TRAE_TRACKING_ISSUE.trim()
+    : '';
+  if (!issueNum && branch) {
+    const match = /(?:^|[/-])issue[/-]?(\d+)\b/i.exec(branch);
+    if (match) issueNum = match[1];
+  }
+
+  let remoteRepo = null;
+  try {
+    remoteRepo = parseGithubRepoFromRemote(runGit(cwd, ['remote', 'get-url', 'origin']));
+  } catch {
+    // 无 origin remote 时保持 null
+  }
+
+  return { branch, issueNum, remoteRepo };
+};
+
+const fetchGithubTracker = async (cwd) => {
   try {
     const prOut = execFileSync('gh', ['pr', 'view', '--json', 'number,body'], {
       cwd,
@@ -202,19 +325,13 @@ const fetchGithubTracker = (cwd) => {
       };
     }
   } catch {
-    // 当前分支尚无 PR 或 gh 离线时回退到关联 Issue 查询
+    // 当前分支尚无 PR 或 gh 离线/未登录时回退
   }
 
-  try {
-    let issueNum = /^\d+$/.test((process.env.TRAE_TRACKING_ISSUE || '').trim())
-      ? process.env.TRAE_TRACKING_ISSUE.trim()
-      : '';
-    if (!issueNum) {
-      const branch = runGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
-      const match = /issue-(\d+)/i.exec(branch);
-      if (match) issueNum = match[1];
-    }
-    if (issueNum) {
+  const { branch, issueNum, remoteRepo } = resolveTrackingContext(cwd);
+
+  if (issueNum) {
+    try {
       const issueOut = execFileSync('gh', ['issue', 'view', issueNum, '--json', 'number,body'], {
         cwd,
         encoding: 'utf8',
@@ -229,10 +346,22 @@ const fetchGithubTracker = (cwd) => {
           body: String(issue.body ?? ''),
         };
       }
+    } catch {
+      // gh 不可用时继续走公开 REST API 兜底
     }
-  } catch {
-    // 离线或无 gh 凭据时静默降级
   }
+
+  if (remoteRepo) {
+    const token = (process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '').trim();
+    return fetchGithubTrackerViaApi({
+      owner: remoteRepo.owner,
+      repo: remoteRepo.repo,
+      branch,
+      issueNum,
+      token,
+    });
+  }
+
   return null;
 };
 
@@ -291,7 +420,7 @@ const readStdinSafe = () => {
   }
 };
 
-const main = () => {
+const main = async () => {
   const eventFlagIdx = process.argv.indexOf('--event');
   const argEvent = eventFlagIdx >= 0 ? process.argv[eventFlagIdx + 1] : '';
   const rawInput = readStdinSafe();
@@ -312,12 +441,12 @@ const main = () => {
     const now = resolveHookNow();
     const window = getTraeScheduleWindow(now);
     if (window.mode === 'peak') {
-      process.stdout.write(`${JSON.stringify({ decision: 'allow' })}\n`);
+      process.stdout.write(`${JSON.stringify(formatStopOutput({ decision: 'allow' }))}\n`);
       return;
     }
 
     const cwd = process.cwd();
-    const tracker = fetchGithubTracker(cwd);
+    const tracker = await fetchGithubTracker(cwd);
     const content = tracker?.body ?? '';
     const gitState = getGitSyncState(cwd);
     const trackerMeta = {
@@ -327,15 +456,14 @@ const main = () => {
     };
 
     if (window.mode === 'wrap_up') {
-      process.stdout.write(
-        `${JSON.stringify(evaluateStopHook(content, { ...trackerMeta, gitState }))}\n`,
-      );
+      const verdict = evaluateStopHook(content, { ...trackerMeta, gitState });
+      process.stdout.write(`${JSON.stringify(formatStopOutput(verdict))}\n`);
       return;
     }
 
     const preCheck = evaluateStopHook(content, trackerMeta);
     if (preCheck.decision === 'block') {
-      process.stdout.write(`${JSON.stringify(preCheck)}\n`);
+      process.stdout.write(`${JSON.stringify(formatStopOutput(preCheck))}\n`);
       return;
     }
 
@@ -343,16 +471,15 @@ const main = () => {
       process.env.TRAE_HOOK_SKIP_LOCAL_GATE !== '1' &&
       (gitState.dirty || gitState.unpushed || Boolean(tracker));
     const gateResult = shouldRunGate ? runLocalGate(cwd) : { ok: true };
-    process.stdout.write(
-      `${JSON.stringify(evaluateStopHook(content, { ...trackerMeta, gitState, gateResult }))}\n`,
-    );
+    const finalVerdict = evaluateStopHook(content, { ...trackerMeta, gitState, gateResult });
+    process.stdout.write(`${JSON.stringify(formatStopOutput(finalVerdict))}\n`);
     return;
   }
 
   const verdict = evaluatePreToolUse(payload);
-  process.stdout.write(`${JSON.stringify(verdict)}\n`);
+  process.stdout.write(`${JSON.stringify(formatPreToolUseOutput(verdict))}\n`);
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
+  await main();
 }
