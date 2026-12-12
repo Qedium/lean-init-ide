@@ -4,15 +4,19 @@
  * 防止云端或本地 Agent 为图“过 CI”而擅自改松工作流、Lint/覆盖率规则、校验脚本、基准配置或监工 Hook。
  *
  * 默认任何 Pull Request 修改受保护门禁路径时均会直接红灯拦截；
- * 仅当仓库维护者在 PR 上显式添加 `allow-gate-edit` 标签时才放行。
+ * 仅当仓库维护者在 PR 上显式添加 `allow-gate-edit` 标签时才放行，
+ * 或由 `github-actions[bot]` 在 `chore/perf-baseline-sync` 分支上自动更新 `config/perf-baseline.json` 时自动豁免。
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const GATE_OVERRIDE_LABEL = 'allow-gate-edit';
+export const PERF_BASELINE_BOT_AUTHOR = 'github-actions[bot]';
+export const PERF_BASELINE_BOT_BRANCH = 'chore/perf-baseline-sync';
+export const PERF_BASELINE_PATH = 'config/perf-baseline.json';
 
-export const PROTECTED_GATE_PREFIXES = ['.github/workflows/', '.github/actions/'];
+export const PROTECTED_GATE_PREFIXES = ['.github/workflows/', '.github/actions/', 'scripts/e2e/'];
 
 export const PROTECTED_GATE_EXACT = new Set([
   '.trae/hooks.json',
@@ -22,19 +26,26 @@ export const PROTECTED_GATE_EXACT = new Set([
   'tsconfig.json',
   'tsconfig.sw.json',
   'tsconfig.functions.json',
-  'config/perf-baseline.json',
+  PERF_BASELINE_PATH,
   'scripts/detect-changes.mjs',
   'scripts/pr-refresh-policy.mjs',
   'scripts/check-anti-tamper.mjs',
   'scripts/check-agent-guard.mjs',
   'scripts/check-agent-guard.test.mjs',
   'scripts/check-pr-body.mjs',
+  'scripts/check-pr-scope.mjs',
+  'scripts/local-gateway.mjs',
+  'scripts/smoke.mjs',
   'scripts/sync-issue-checklist.mjs',
   'scripts/sync-perf-docs.mjs',
   'scripts/trae-hook-guard.mjs',
 ]);
 
-const PROTECTED_GATE_REGEXES = [/^scripts\/verify-[^/]+\.mjs$/, /(?:^|\/)AGENTS\.md$/];
+const PROTECTED_GATE_REGEXES = [
+  /^scripts\/verify-[^/]+\.mjs$/,
+  /^scripts\/e2e-[^/]+\.mjs$/,
+  /(?:^|\/)AGENTS\.md$/,
+];
 
 export const normalizeRepoPath = (rawPath) =>
   String(rawPath ?? '')
@@ -58,6 +69,8 @@ export const evaluateAntiTamper = ({
   changedPaths = [],
   labels = [],
   eventName = 'pull_request',
+  author = '',
+  headRef = '',
 }) => {
   const normalizedPaths = [...new Set(changedPaths.map(normalizeRepoPath).filter(Boolean))].sort();
   const protectedHits = normalizedPaths.filter(isProtectedGatePath);
@@ -68,6 +81,18 @@ export const evaluateAntiTamper = ({
   const labelSet = new Set(labels.map((item) => String(item).trim().toLowerCase()));
   if (labelSet.has(GATE_OVERRIDE_LABEL)) {
     return { ok: true, bypassed: true, protectedHits };
+  }
+
+  const normalizedAuthor = String(author ?? '')
+    .trim()
+    .toLowerCase();
+  const normalizedHeadRef = String(headRef ?? '').trim();
+  if (
+    normalizedAuthor === PERF_BASELINE_BOT_AUTHOR &&
+    normalizedHeadRef === PERF_BASELINE_BOT_BRANCH &&
+    protectedHits.every((file) => file === PERF_BASELINE_PATH)
+  ) {
+    return { ok: true, bypassed: true, bypassReason: 'perf-baseline-bot', protectedHits };
   }
 
   const fileList = protectedHits.map((file) => `  - ${file}`).join('\n');
@@ -93,6 +118,8 @@ const parseCliArgs = (argv) => {
     pathsFile: '',
     eventName: process.env.GITHUB_EVENT_NAME ?? 'pull_request',
     labelsJson: process.env.PR_LABELS_JSON ?? '[]',
+    author: process.env.PR_AUTHOR ?? '',
+    headRef: process.env.PR_HEAD_REF ?? process.env.GITHUB_HEAD_REF ?? '',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -100,6 +127,8 @@ const parseCliArgs = (argv) => {
     else if (arg === '--paths-file' && argv[i + 1]) out.pathsFile = argv[++i];
     else if (arg === '--event' && argv[i + 1]) out.eventName = argv[++i];
     else if (arg === '--labels-json' && argv[i + 1]) out.labelsJson = argv[++i];
+    else if (arg === '--author' && argv[i + 1]) out.author = argv[++i];
+    else if (arg === '--head-ref' && argv[i + 1]) out.headRef = argv[++i];
   }
   return out;
 };
@@ -144,6 +173,8 @@ const main = () => {
     changedPaths,
     labels,
     eventName: args.eventName,
+    author: args.author,
+    headRef: args.headRef,
   });
 
   if (!verdict.ok) {
@@ -152,6 +183,12 @@ const main = () => {
   }
 
   if (verdict.bypassed) {
+    if (verdict.bypassReason === 'perf-baseline-bot') {
+      console.log(
+        `Anti-Tamper Gate: 已豁免 ${PERF_BASELINE_BOT_AUTHOR} 在 \`${PERF_BASELINE_BOT_BRANCH}\` 分支自动更新 \`${PERF_BASELINE_PATH}\`。`,
+      );
+      return;
+    }
     console.log(
       `Anti-Tamper Gate: 已检测到授权标签 \`${GATE_OVERRIDE_LABEL}\`，放行门禁文件变更（${verdict.protectedHits.length} 项）。`,
     );

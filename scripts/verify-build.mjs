@@ -43,7 +43,7 @@ const walk = async (dir) => {
 };
 
 if (!(await exists(dist))) {
-  console.error('dist/ 不存在，请先运行 npm run build:web');
+  console.error('dist/ 不存在，请先运行 pnpm run build:web');
   process.exit(1);
 }
 

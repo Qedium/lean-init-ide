@@ -6,14 +6,15 @@
 
 # CI / CD workflow map
 
-Actions workflows are divided by responsibility: app CI / performance A/B / PR refresh, security scanning,
-production deployment, production inspection, and PR branch cleanup. Names consistently use the prefixes
-`CI ·` / `Perf ·` / `Security ·` / `Deploy ·` / `Smoke ·` / `Cleanup ·`, and `run-name` marks the branch or
-action so similar runs do not get mixed up.
+Actions workflows are divided by responsibility: PR governance, app CI / performance A/B / PR refresh,
+security scanning, production deployment, production inspection, and PR branch cleanup. Names consistently
+use the prefixes `CI ·` / `Perf ·` / `Security ·` / `Deploy ·` / `Smoke ·` / `Cleanup ·`, and `run-name`
+marks the branch or action so similar runs do not get mixed up.
 
 | Workflow | Trigger | Purpose | Output / impact |
 | --- | --- | --- | --- |
-| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR, manual, `Deploy` reuse | First runs a hard 3-second gate-freshness check, then `changes` classifies: docs-only/workflow/dependency changes run lightweight conditional steps inside `static` (`verify:docs` / `actionlint` / `pnpm audit` without installing `node_modules`); code changes run full `static` (including `verify:docs` and i18n invariants) / `test` / `build` in parallel; lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), and runtime-consumption/gateway changes run sharded parallel `e2e-lessons-full` | PR check results; no deployment |
+| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR (`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`) | Runs zero-`pnpm install` fast governance gates: gate freshness (`pr-refresh-policy.mjs --check-freshness`), anti-tamper (`check:anti-tamper`), bilingual PR body & checklist (`check:pr-body`), credential/external boundary guard (`check:agent-guard`), and PR scope & blast-radius gate (`pnpm run check:pr-scope`) | PR governance verdict (editing PR body or labels never re-triggers full app CI) |
+| [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR (`opened`/`synchronize`/`reopened`), manual, `Deploy` reuse | `changes` classifies changed files: docs-only/workflow/dependency changes run lightweight conditional steps inside `static` (`verify:docs` / `actionlint` / `pnpm audit` without installing `node_modules`); code changes run full `static` (including `verify:docs` and i18n invariants) / `test` / `build` in parallel; lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference), and runtime-consumption/gateway changes run sharded parallel `e2e-lessons-full` | PR check results; no deployment |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (PR gate paths), manual | Uses [pr-refresh-policy.mjs](../scripts/pr-refresh-policy.mjs) to classify open same-repo PRs: auto-merges `main` via `CI_BOT_TOKEN` only when a conflict-free, non-draft PR falls under the upgraded PR gate scope (skipping unrelated PRs and non-PR workflows such as `deploy`/`smoke`/`perf`) | Affected in-flight PR branches |
 | [mathlib-memory-e2e.yml](../.github/workflows/mathlib-memory-e2e.yml) `CI · Mathlib 内存与编译验证` | PR (Mathlib / wasm64 / memory-guard paths only), manual | Runs real Chrome + OPFS checks for zero default Mathlib preload in wasm32, umbrella `import Mathlib` budget blocking, real Mathlib proof compilation, and logs `wasmMemory` / JS heap peaks to Step Summary | PR Mathlib memory & compile verdict (zero-OOM gate) |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR label `perf-ab`, manual | Builds `main` and the current branch in the same workflow, samples twice per branch; covers wasm32 and wasm64 cold/hot startup, first-diagnostic latency, main-thread JS heap peaks, Wasm linear memory, OPFS hits and CacheStorage leftovers | PR performance verdict; fails when either architecture regresses cold/hot by >15% or OPFS / double-storage regresses |
@@ -24,26 +25,28 @@ action so similar runs do not get mixed up.
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | daily 01:00 UTC, manual | Inspects the home page, COOP/COEP, `sw.js`, `/cdn/` Range, and allow-list 404s | Read-only |
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`, every Monday 03:17 UTC, manual | `javascript-typescript` SAST static security analysis and SARIF upload | GitHub Security alerts |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | branch-protection changes, push `main`, every Monday 04:23 UTC, manual | OpenSSF supply-chain security scoring, result publication and SARIF upload | OpenSSF Scorecard / SARIF |
-| [agent-mention-guard.yml](../.github/workflows/agent-mention-guard.yml) `Security · Agent 外部 @ 分诊` | `issue_comment` (`created`) | Listens for `@androidpoeple-agent-bot` mentions, classifies `external-request` vs `maintainer-request` from server-side `author_association`, and labels/queues without touching secrets or untrusted PR code; paired with [check-agent-guard.mjs](../scripts/check-agent-guard.mjs) in `CI · 应用` to block credential leaks and external gate edits | Trust-tier labels & transparency reply |
+| [agent-mention-guard.yml](../.github/workflows/agent-mention-guard.yml) `Security · Agent 外部 @ 分诊` | `issue_comment` (`created`) | Listens for `@androidpoeple-agent-bot` mentions, classifies `external-request` vs `maintainer-request` from server-side `author_association`, and labels/queues without touching secrets or untrusted PR code; paired with [check-agent-guard.mjs](../scripts/check-agent-guard.mjs) in `CI · PR 治理门禁` to block credential leaks and external gate edits | Trust-tier labels & transparency reply |
 
 > The externally required checks of `CI · 应用` are fixed as: `静态检查` / `单元测试` / `构建产物` /
 > `浏览器端到端` (the lightweight `docs-check`, `actionlint`, and `audit` checks are folded as conditional steps
 > inside `静态检查` to save runner concurrency slots). Docs-only changes skip `pnpm install`; `浏览器端到端`
-> aggregates parallel `e2e-ui`, `e2e-smoke`, sharded `e2e-lessons-full`, and `e2e-lessons-changed`.
+> aggregates parallel `e2e-ui`, `e2e-smoke`, sharded `e2e-lessons-full`, and `e2e-lessons-changed`. PR
+> governance gates run in the standalone [pr-governance.yml](../.github/workflows/pr-governance.yml) workflow so
+> editing PR descriptions or labels never re-triggers full app CI.
 
 ## Naming and trigger conventions
 
-- The app CI workflow is only called `CI · 应用`. The compiler builds, stack patches, five-layer
-  consistency gates and R2 / ModelScope upload workflows for Lean wasm32 and the wasm64 soft fork (both
-  based on 4.36.0) have moved to [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
+- The app CI workflow is called `CI · 应用`, and lightweight PR governance is `CI · PR 治理门禁`. The compiler
+  builds, stack patches, five-layer consistency gates and R2 / ModelScope upload workflows for Lean wasm32
+  and the wasm64 soft fork (both based on 4.36.0) have moved to [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 - `delete_branch_on_merge` and `pr-cleanup.yml` ensure temporary branches are cleaned after PR merges;
-  `main` protection uses `strict: false` + `ci-refresh-open-prs.yml` + the `changes` gate-freshness hard
-  check (see [DECISIONS](DECISIONS.en.md#adr-04)). Day-to-day parallel PRs do not need to re-run for
+  `main` protection uses `strict: false` + `ci-refresh-open-prs.yml` + the `pr-governance.yml` gate-freshness
+  hard check (see [DECISIONS](DECISIONS.en.md#adr-04)). Day-to-day parallel PRs do not need to re-run for
   unrelated commits, but once the gate is upgraded every in-flight PR must pass the new CI.
 
-> Before merging, the PR's `CI · 应用` must be fully green. **Day-to-day changes do not need heavy local
-> E2E** — push a branch and open a PR, and GitHub Actions verifies it automatically. A direct push to
-> `main` reuses `CI · 应用` before deploying.
+> Before merging, both `CI · PR 治理门禁` and `CI · 应用` must be fully green. **Day-to-day changes do not need
+> heavy local E2E** — push a branch and open a PR, and GitHub Actions verifies it automatically. A direct push
+> to `main` reuses `CI · 应用` before deploying.
 
 ## Secrets / Variables
 

@@ -36,6 +36,7 @@
     "check:anti-tamper": "node scripts/check-anti-tamper.mjs",
     "check:agent-guard": "node scripts/check-agent-guard.mjs",
     "check:pr-body": "node scripts/check-pr-body.mjs",
+    "check:pr-scope": "node scripts/check-pr-scope.mjs",
     "sync:issue-checklist": "node scripts/sync-issue-checklist.mjs",
     "sync:perf-docs": "node scripts/sync-perf-docs.mjs",
     "probe:sources": "node scripts/probe-sources.mjs",

@@ -18,6 +18,6 @@
 ## 3. 验收标准
 
 ```bash
-pnpm exec vitest run src/i18n/ src/curriculum-invariants.test.ts src/views/lesson-goal-steps.test.ts src/challenges.test.ts
+pnpm exec vitest run src/i18n/ src/curriculum-invariants.test.ts src/views/lesson-goal-steps.test.ts src/challenges/challenges.test.ts
 pnpm run verify:docs && pnpm run build:web && pnpm run verify:build
 ```
