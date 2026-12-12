@@ -1,7 +1,12 @@
 /**
  * wasm32 启动、诊断、编辑器交互（分栏 / Goal / 缩写）、结算屏障、换源、进度持久化与崩溃恢复校验。
  */
+import { readFileSync } from 'node:fs';
 import { badLogPattern, origin, timeoutMs } from './browser.mjs';
+
+const WASM32_CACHE_KEY = JSON.parse(
+  readFileSync(new URL('../../config/lean4-runtime.json', import.meta.url), 'utf8'),
+).cacheKey;
 
 export const runStartupAndLspChecks = async (page, stamp) => {
   // 设置面板里可以直接选有效下载源（自动 / 站点 CDN / 国内镜像），不包含浏览器侧不可用的 GitHub。
@@ -76,6 +81,59 @@ export const runStartupAndLspChecks = async (page, stamp) => {
     throw new Error(`只有警告的默认示例应显示运行通过：${final.runOk.text}`);
   }
   console.log(`[${stamp()}] 默认示例运行通过: ${final.runOk.text}`);
+
+  // 第一阶段补充：真实浏览器 SW 缓存清理契约断言——确认活跃 wasm32 缓存已写入，
+  // 触发已激活 SW 执行过期缓存清理后，活跃缓存与非运行时缓存 lean-source 必须存活，伪造过期缓存被清理。
+  const expectedActiveCache = `wasm-idle-assets-v1:wasm32:${WASM32_CACHE_KEY}`;
+  const staleCacheName = 'wasm-idle-assets-v1:wasm32:stale0000';
+  const swCacheCheck = await page.evaluate(
+    async ({ staleName }) => {
+      const beforeKeys = await globalThis.caches.keys();
+      await globalThis.caches.open(staleName);
+      await globalThis.caches.open('lean-source');
+
+      const reg = await navigator.serviceWorker.ready;
+      const worker = navigator.serviceWorker.controller ?? reg.active;
+      if (!worker) throw new Error('active service worker missing for cache prune check');
+
+      const reply = await new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => reject(new Error('SW cache prune timed out')), 10_000);
+        channel.port1.onmessage = (event) => {
+          clearTimeout(timer);
+          resolve(event.data);
+        };
+        worker.postMessage({ type: 'lean-prune-caches' }, [channel.port2]);
+      });
+
+      const afterKeys = await globalThis.caches.keys();
+      return { beforeKeys, afterKeys, reply };
+    },
+    { staleName: staleCacheName },
+  );
+  if (!swCacheCheck.beforeKeys.includes(expectedActiveCache)) {
+    throw new Error(
+      `wasm32 启动后缺少活跃缓存 ${expectedActiveCache}: ${JSON.stringify(swCacheCheck.beforeKeys)}`,
+    );
+  }
+  if (!swCacheCheck.afterKeys.includes(expectedActiveCache)) {
+    throw new Error(
+      `SW 清理误删了活跃缓存 ${expectedActiveCache}: ${JSON.stringify(swCacheCheck.afterKeys)}`,
+    );
+  }
+  if (!swCacheCheck.afterKeys.includes('lean-source')) {
+    throw new Error(
+      `SW 清理误删了非运行时缓存 lean-source: ${JSON.stringify(swCacheCheck.afterKeys)}`,
+    );
+  }
+  if (swCacheCheck.afterKeys.includes(staleCacheName)) {
+    throw new Error(
+      `SW 清理未删除伪造过期缓存 ${staleCacheName}: ${JSON.stringify(swCacheCheck.afterKeys)}`,
+    );
+  }
+  console.log(
+    `[${stamp()}] SW 缓存清理契约通过（保留 ${expectedActiveCache} 与 lean-source，已删 ${staleCacheName}）`,
+  );
 
   // 第二阶段：换成无错误代码，确认界面上出现「运行通过」提示框，而不是只在日志里。
   let successText = '';
