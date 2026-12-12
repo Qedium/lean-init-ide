@@ -23,7 +23,7 @@
          LSP over postMessage：诊断、悬停、补全、跳转定义、$/lean/plainGoal
           ↓
 资产层   Service Worker → /cdn/<key> → Pages Functions → R2
-         4 MiB 分片并行下载 → SHA-256 校验 → zstd 解码 → 回退镜像/同源静态副本
+         4 MiB 分片并行下载 → SHA-256 校验 → zstd 解码 → 指数退避重试/同源静态副本
 ```
 
 三条主要数据流：
@@ -40,17 +40,17 @@
 
 - **主源**：同源 `/cdn/` 网关，支持 Range；Service Worker 按 4 MiB 分片并行下载后组装成同源响应。
   跨资产共享全局在途请求上限（6 条）；遇到 `429/503` 时按 `Retry-After` 或指数退避 + 抖动等待，
-  且**禁止二分拆分**——限流窗口内拆分会把一次失败放大成数十次请求，改为快速失败交给下一源。
-- **回退**：网关不可用 → 魔搭镜像（配置且可用时）→ 同源 `dist/wasm-lean4/` 全量请求。
-  清单里的 `fallback`（GitHub Release）只作可选归档与构建期参考（`fetch:assets` 拉上游 gzip）：
-  Release 下载不带 CORS 响应头且在 COOP/COEP 下会被拦截，**浏览器端无 Release 回退源**；
-  发版流水线不配置 `RELEASE_TOKEN` 也不会影响线上主源 R2（`/cdn/`）与魔搭镜像。
+  且**禁止二分拆分**——限流窗口内拆分会把一次失败放大成数十次请求，改为快速失败交由主线程统一指数退避重试。
+- **回退**：浏览器侧收敛到同源 `/cdn/` 网关（由主线程统一做指数退避重试），网关不可用时回退同源 `dist/wasm-lean4/` 静态副本。
+  魔搭镜像（`modelscope.cn`）与清单里的 `fallback`（GitHub Release）均不返回 CORS 响应头且在 COOP/COEP 下会被浏览器拦截，
+  两者仅保留给 Node 构建与探活脚本（`fetch:assets`）使用，**浏览器端无跨源镜像或 Release 回退源**；
+  发版流水线不配置 `RELEASE_TOKEN` 也不会影响线上主源 R2（`/cdn/`）。
 - **版本键**：4.36.0 的对象 key 带 `wasm-lean4/4.36.0/` 前缀；URL 仍带 `?r=<cacheKey>` 绕开旧缓存
   （`config/lean4-runtime.json`）。实验性 wasm64（`config/lean4-wasm64-runtime.json`，前缀 `wasm-lean4/4.36.0-wasm64/`）
-  共用同一个 `/cdn/` Pages Function 与 R2 / 魔搭分发路径，仅在用户手动切换时加载，默认仍是 wasm32。
+  共用同一个 `/cdn/` Pages Function 与 R2 分发路径，仅在用户手动切换时加载，默认仍是 wasm32。
 - **完整性**：清单固定每个资产的字节数与 SHA-256；构建期下载、SW 组装、上传前后分别校验。
-- **扩展包选源**：Std / Batteries 等扩展包与 Init 共用同一套策略——UTC+8 白名单（中国大陆 + 港澳台 + 新加坡 / 马来西亚）优先魔搭镜像，
-  其余时区（欧美、日韩、澳新等）默认 R2 优先；`?source=mirror|cdn` 可覆盖。
+- **扩展包分发**：Std / Batteries 以及 wasm64 的 Mathlib 4 分片与 Init 共用同一套同源 `/cdn/` 网关（R2 binding），
+  均经主线程统一校验与指数退避重试，不再走跨源镜像。
 - **单一入口**：`criticalthinking.de5.net` 是 Pages 自定义域，页面与 `/cdn/` 资产共用同一条连接；`*.pages.dev` 仅作回退。
 
 Init 与 wasm 以 zstd（level 19）重新压缩，运行时从 136.45 MiB 降到约 102 MiB；
@@ -62,8 +62,7 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 
 约 102 MiB 的「持久缓存」不在 Service Worker 层：
 
-- `src/sw/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 Blob 后直接返回内存中的
-  `Response`。SW 的 CacheStorage 只存 `?source=` 强制源偏好（`lean-source`），不缓存资产字节。
+- `src/sw/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 `ReadableStream` 或内存 `Response` 直接返回页面，不把大资产字节写入 SW 自己的 CacheStorage。
 - wasm32 与 wasm64 的运行时缓存均由自研运行时加载器管理（CacheStorage + OPFS `lean-packs-v1/`；
   `persistentCache`），落在 CacheStorage 的 `wasm-idle-assets-v1:<namespace>`；IndexedDB 只存元数据，
   body 缺失时按未命中处理。预算按设备分档：标准 512MiB、低内存 128MiB（`src/site/device.ts`）。
@@ -79,9 +78,9 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 ### 实验性 wasm64
 
 - 独立清单 `config/lean4-wasm64-runtime.json`，资产前缀 `wasm-lean4/4.36.0-wasm64/`，
-  与 wasm32 共用 `/cdn/` 网关、R2 桶和魔搭镜像；默认仍加载 wasm32。
+  与 wasm32 共用 `/cdn/` 网关与 R2 桶；默认仍加载 wasm32。
 - `src/runtime/lean-wasm64-runtime.ts` 逐资产校验字节数与 SHA-256、解 zstd 并校验解压回执；
-  单个源默认 60 分钟预算，失败按魔搭 / 同源 `/cdn/` 顺序回退。
+  统一经同源 `/cdn/` 网关拉取并由主线程按指数退避重试，单资产下载超时预算默认 60 分钟。
 - LSP 由 `src/runtime/lean-wasm64-supervisor.ts` 管理：bootstrap 进程拿 initialize 能力，
   文件进程负责文档；每个进程一个 Worker，stdin 走 SharedArrayBuffer 环形缓冲。
 - FileWorker 以退出码 2 请求重启时重放 initialize + didOpen；启动后 15s 内反复退出
@@ -90,7 +89,7 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 - wasm64 使用独立的内存护栏档位：桌面端（`standard`）守卫上限 8 GiB（低内存/移动端 `low` 维持保守 2.5 GiB）；常规 wasm64（仅 Init / Std）预警 / 软回收 / 硬限阈值为 `80% / 90% / 97%`（空闲 30s 软回收）；启用 Mathlib 时自动收紧至 `75% / 83% / 90%`（空闲 20s 软回收），叠加事前闭包预算拦截、跨浏览器 MEMFS Worker 重建与硬限重型 `import` 归因提示。
 - wasm64 扩展包优先落 OPFS 供 Worker 懒读；遇到无痕模式 / 存储配额不足（QuotaExceededError）时停止预落盘，由 Worker 纯内存流式挂载，不再阻断加载。
 - 扩展包分片的 zstd 解压、SHA-256 与 OPFS 落盘在浏览器里下沉到 `src/runtime/asset-loader-worker.ts`（由 `src/runtime/asset-loader-pool.ts` 调度 2 个 Worker），主线程只负责下载与进度；无 Worker 时回退到共享的 `src/runtime/asset-loader-core.ts` 主线程路径。
-- Service Worker 先对魔搭等跨源源做 1 字节 Range + CORS 预检探测（`probeRangeSupport`），支持时并发分片，否则回退单流；组装结果以 `ReadableStream` 交还页面，避免在 SW 内再复制一个大 Blob。
+- Service Worker 对同源 `/cdn/` 网关并发执行 4 MiB Range 分片下载，并将组装结果以 `ReadableStream` 交还页面，避免在 SW 内再复制一个大 Blob。
 - wasm64 懒读 `mmap` 让原生 MEMFS 先在 Wasm 堆分配目标区间，再把 OPFS 分片直接读进线性内存；`mountLibraries` 用双指针把文件与分片的重叠扫描降到 O(F+C)。
 
 ## 目录结构
