@@ -7,7 +7,14 @@ import {
 } from '../../src/sw/cn-mirror';
 import { parseRangeHeader, type ByteRange } from '../../src/sw/cdn-range';
 
-type RuntimeAsset = { key: string; bytes: number; contentType: string; sha256: string };
+type RuntimeAsset = {
+  name?: string;
+  key: string;
+  bytes: number;
+  contentType: string;
+  sha256: string;
+  mirrorUrl?: string;
+};
 type R2ObjectMeta = {
   size: number;
   etag?: string;
@@ -33,18 +40,38 @@ type Context = {
 };
 
 type RuntimeManifestShape = {
-  mirror?: { baseUrl?: string };
+  cacheKey?: string;
+  mirror?: { baseUrl?: string; prefix?: string };
   assets?: RuntimeAsset[];
   extensions?: Array<{ assets?: RuntimeAsset[]; depIndexAsset?: RuntimeAsset }>;
 };
 
-export const collectManifestAssets = (input: RuntimeManifestShape): RuntimeAsset[] => {
-  const collected = [...(input.assets ?? [])];
-  for (const extension of input.extensions ?? []) {
-    collected.push(...(extension.assets ?? []));
-    if (extension.depIndexAsset) collected.push(extension.depIndexAsset);
+const buildModelScopeHop1Url = (
+  input: RuntimeManifestShape,
+  asset: RuntimeAsset,
+): string | undefined => {
+  const rawBase = input.mirror?.baseUrl;
+  if (typeof rawBase !== 'string' || !rawBase.startsWith('https://modelscope.cn/')) {
+    return undefined;
   }
-  return collected;
+  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  // 魔搭镜像遵循 ADR-01 扁平布局：`<prefix>/<asset.name>`（扩展包不带 `extensions/<id>/` 子目录）。
+  const prefix = input.mirror?.prefix ?? input.cacheKey;
+  const leafName = asset.name ?? asset.key.split('/').pop();
+  if (!prefix || !leafName) return `${base}${asset.key}`;
+  return `${base}${prefix}/${leafName}`;
+};
+
+export const collectManifestAssets = (input: RuntimeManifestShape): RuntimeAsset[] => {
+  const raw = [...(input.assets ?? [])];
+  for (const extension of input.extensions ?? []) {
+    raw.push(...(extension.assets ?? []));
+    if (extension.depIndexAsset) raw.push(extension.depIndexAsset);
+  }
+  return raw.map((asset) => ({
+    ...asset,
+    mirrorUrl: buildModelScopeHop1Url(input, asset),
+  }));
 };
 
 // 实验性 wasm64 资产与 wasm32 共用同一个 /cdn/ 网关与 R2 binding，不需要单独的 Worker；
@@ -54,17 +81,6 @@ const runtimeAssets = [
   ...collectManifestAssets(wasm64Manifest as unknown as RuntimeManifestShape),
 ];
 const assets = new Map<string, RuntimeAsset>(runtimeAssets.map((asset) => [asset.key, asset]));
-
-const DEFAULT_MODELSCOPE_BASE_URL =
-  'https://modelscope.cn/datasets/HQZMSu/lean4-assets/resolve/master/';
-const resolveModelScopeBaseUrl = (): string => {
-  const raw = (manifest as unknown as RuntimeManifestShape).mirror?.baseUrl;
-  if (typeof raw === 'string' && raw.startsWith('https://modelscope.cn/')) {
-    return raw.endsWith('/') ? raw : `${raw}/`;
-  }
-  return DEFAULT_MODELSCOPE_BASE_URL;
-};
-const MODELSCOPE_BASE_URL = resolveModelScopeBaseUrl();
 
 const CACHE_CONTROL = 'public,max-age=31536000,immutable';
 const MIRROR_POSITIVE_TTL_SECONDS = 300;
@@ -178,24 +194,26 @@ const handleCnMirrorResolve = async (
   }
 
   let resolvedUrl: string | null = null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MIRROR_RESOLVE_TIMEOUT_MS);
-  try {
-    const upstream = await fetch(`${MODELSCOPE_BASE_URL}${asset.key}`, {
-      method: 'HEAD',
-      redirect: 'manual',
-      signal: controller.signal,
-    });
-    if (REDIRECT_STATUSES.has(upstream.status)) {
-      const location = upstream.headers.get('Location');
-      if (location && isAllowedCnMirrorUrl(location)) {
-        resolvedUrl = location;
+  if (asset.mirrorUrl) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MIRROR_RESOLVE_TIMEOUT_MS);
+    try {
+      const upstream = await fetch(asset.mirrorUrl, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (REDIRECT_STATUSES.has(upstream.status)) {
+        const location = upstream.headers.get('Location');
+        if (location && isAllowedCnMirrorUrl(location)) {
+          resolvedUrl = location;
+        }
       }
+    } catch {
+      resolvedUrl = null;
+    } finally {
+      clearTimeout(timer);
     }
-  } catch {
-    resolvedUrl = null;
-  } finally {
-    clearTimeout(timer);
   }
 
   const payload = resolvedUrl ? { url: resolvedUrl } : { url: null, reason: 'unavailable' };

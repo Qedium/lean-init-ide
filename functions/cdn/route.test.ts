@@ -455,8 +455,28 @@ describe('边缘缓存', () => {
     expect(await cnRes.json()).toEqual({ url: hop2 });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [upstreamUrl, upstreamInit] = fetchSpy.mock.calls[0]!;
-    expect(String(upstreamUrl)).toContain(sample.key);
+    expect(String(upstreamUrl)).toContain(`${manifest.mirror.prefix}/${sample.name}`);
     expect(upstreamInit).toMatchObject({ method: 'HEAD', redirect: 'manual' });
+
+    // 扩展包按 ADR-01 扁平布局解析 `<prefix>/<name>`（不含 `extensions/<id>/` 子目录）
+    const extAsset = manifest.extensions[0]!.assets[0]!;
+    fetchSpy.mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { Location: hop2 } }),
+    );
+    const extReq = new Request(`https://example.test/cdn/${extAsset.key}?mirror=1`) as Request & {
+      cf?: { country?: string };
+    };
+    extReq.cf = { country: 'CN' };
+    const extRes = await onRequest({
+      request: extReq,
+      env: createEnv(() => hit(extAsset.bytes)),
+      params: { path: extAsset.key },
+    });
+    expect(await extRes.json()).toEqual({ url: hop2 });
+    const [extUpstreamUrl] = fetchSpy.mock.calls[1]!;
+    expect(String(extUpstreamUrl)).toBe(
+      `${manifest.mirror.baseUrl}${manifest.mirror.prefix}/${extAsset.name}`,
+    );
 
     fetchSpy.mockRestore();
   });
