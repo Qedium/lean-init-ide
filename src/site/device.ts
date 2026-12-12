@@ -1,9 +1,14 @@
 /**
- * 设备能力分档：只影响持久缓存预算与是否自动启动 Lean。
+ * 设备能力分档：决定持久缓存预算、是否自动启动 Lean 以及 Wasm 堆上限。
  *
- * wasm 内存上限固定 1GiB（Init 导入峰值需要），这里不碰它。
- * 低端设备的问题不是堆上限不够，而是「下载 102MB + 写入缓存」会和解压、wasm 堆抢内存，
- * 所以只在低内存档位下调缓存预算，并把自动启动交还给用户。
+ * 低端/移动设备的问题在于：
+ * 1. 「下载 102MB + 写入缓存 + 解析 3.5MB Monaco」会和解压、wasm 堆抢内存与主线程；
+ * 2. Safari/iOS 不暴露 `navigator.deviceMemory` 且现代 iPhone 均为 6 核，
+ *    不能只看 `hardwareConcurrency <= 4`，需要结合 `(pointer: coarse)` 与 `(hover: none)` 识别触屏移动设备。
+ *
+ * wasm32 底层产物（`lean.wasm`）已以 `-sMAXIMUM_MEMORY=4294967296` 链接：
+ * - 低内存/移动端（`low`）保持保守 1 GiB，避免触发 iOS Jetsam / 标签页 OOM；
+ * - 桌面端（`standard`）释放完整 4 GiB 寻址上限，配合渐进式内存护栏与 RangeError 自动降级。
  */
 
 import {
@@ -22,6 +27,28 @@ export const CACHE_BUDGET_BYTES: Record<MemoryTier, number> = {
   /** 默认：标准 512MiB 内存档位。 */
   standard: 512 * MIB,
 };
+
+/**
+ * wasm32 运行时的单实例线性内存上限：按设备内存档位区分。
+ * - 低内存/移动端（`low`）维持 1 GiB，避免移动浏览器共享内存预留或物理内存触发 Jetsam；
+ * - 桌面端（`standard`）释放 wasm32 真正的 4 GiB（65,536 页）上限。
+ */
+export const WASM32_MEMORY_BUDGET_BYTES: Record<MemoryTier, number> = {
+  low: 1024 * MIB,
+  standard: 4096 * MIB,
+};
+
+/**
+ * 桌面端 4 GiB wasm32 护栏阈值：
+ * 相比 1 GiB 档位放宽告警/软回收比例，并留出 20 秒空闲回收宽限期，
+ * 避免用户在 4 GiB 堆下稍作停顿就触发不必要的 Worker 重建。
+ */
+export const WASM32_STANDARD_MEMORY_THRESHOLDS = {
+  warningThresholdRatio: 0.75,
+  softThresholdRatio: 0.85,
+  hardThresholdRatio: 0.94,
+  idleRecycleDelayMs: 20_000,
+} as const;
 
 /**
  * wasm64 运行时的单实例线性内存守卫上限：按设备内存档位区分。
@@ -70,7 +97,8 @@ export type LeanRuntimeArch = 'wasm32' | 'wasm64';
 
 export const DEFAULT_RUNTIME_ARCH: LeanRuntimeArch = 'wasm32';
 
-export const WASM32_MEMORY_BYTES = 1024 * MIB;
+/** 保守的 wasm32 兜底上限（1 GiB）；桌面端请优先通过 `wasm32MaxMemoryBytes(tier)` 获取 4 GiB。 */
+export const WASM32_MEMORY_BYTES = WASM32_MEMORY_BUDGET_BYTES.low;
 
 export type MemorySignals = {
   /** navigator.deviceMemory，单位 GiB；Safari / Firefox 不提供。 */
@@ -78,6 +106,8 @@ export type MemorySignals = {
   hardwareConcurrency?: number;
   /** 粗指针近似触屏设备；触屏笔记本也可能命中，所以只作辅助信号。 */
   coarsePointer?: boolean;
+  /** 无法悬停（`(hover: none)`）；与 `coarsePointer` 组合可准确识别手机/平板而不误伤触屏笔记本。 */
+  noHover?: boolean;
 };
 
 export const detectMemoryTier = (signals: MemorySignals): MemoryTier => {
@@ -85,7 +115,12 @@ export const detectMemoryTier = (signals: MemorySignals): MemoryTier => {
   if (typeof memory === 'number' && memory > 0) {
     return memory <= 4 ? 'low' : 'standard';
   }
-  // deviceMemory 缺失时只对「核数少 + 触屏」降档，避免桌面浏览器被误判。
+  // Safari/iOS 不暴露 deviceMemory 且现代 iPhone/iPad 多为 6–10 核；
+  // 命中「粗指针 + 无法悬停」即视为纯触屏移动设备，降为 low 避免首屏自动下载 102MB 与触发 Jetsam。
+  if (signals.coarsePointer === true && signals.noHover === true) {
+    return 'low';
+  }
+  // 缺少 hover 信号时退回到旧规则：只对「核数少 + 触屏」降档，避免桌面浏览器被误判。
   const cores = signals.hardwareConcurrency;
   if (typeof cores === 'number' && cores > 0 && cores <= 4 && signals.coarsePointer === true) {
     return 'low';
@@ -95,11 +130,13 @@ export const detectMemoryTier = (signals: MemorySignals): MemoryTier => {
 
 export const cacheBudgetBytes = (tier: MemoryTier): number => CACHE_BUDGET_BYTES[tier];
 
+export const wasm32MaxMemoryBytes = (tier: MemoryTier): number => WASM32_MEMORY_BUDGET_BYTES[tier];
+
 export const wasm64MaxMemoryBytes = (tier: MemoryTier): number => WASM64_MEMORY_BUDGET_BYTES[tier];
 
-/** 按用户所选运行时架构计算 Wasm 堆上限：默认 wasm32 固定 1 GiB，实验性 wasm64 按设备分档。 */
+/** 按用户所选运行时架构与设备档位计算 Wasm 堆上限：wasm32 为 1 GiB / 4 GiB，wasm64 为 2.5 GiB / 8 GiB。 */
 export const resolveRuntimeMemoryCeiling = (arch: LeanRuntimeArch, tier: MemoryTier): number =>
-  arch === 'wasm64' ? wasm64MaxMemoryBytes(tier) : WASM32_MEMORY_BYTES;
+  arch === 'wasm64' ? wasm64MaxMemoryBytes(tier) : wasm32MaxMemoryBytes(tier);
 
 export type RuntimeMemoryProfile = {
   readonly maxBytes: number;
@@ -115,27 +152,36 @@ export type RuntimeMemoryProfileOptions = {
 };
 
 /**
- * 按运行时架构给出内存护栏配置：wasm32 继续沿用 1 GiB + 默认三级阈值；
- * wasm64 使用更高的 warning / soft / hard 线，并在空闲后延迟回收；
- * 挂载 Mathlib 时进一步收紧硬限与空闲回收宽限期。
+ * 按运行时架构与设备档位给出内存护栏配置：
+ * - wasm32 低内存档沿用 1 GiB + 默认三级阈值；标准桌面档释放 4 GiB + 20s 空闲宽限期；
+ * - wasm64 使用更高的 warning / soft / hard 线，并在空闲后延迟回收；
+ * - 挂载 Mathlib 时进一步收紧硬限与空闲回收宽限期。
  */
 export const resolveRuntimeMemoryProfile = (
   arch: LeanRuntimeArch,
   tier: MemoryTier,
   options: RuntimeMemoryProfileOptions = {},
-): RuntimeMemoryProfile =>
-  arch === 'wasm64'
-    ? {
-        maxBytes: wasm64MaxMemoryBytes(tier),
-        ...(options.mathlibActive ? WASM64_MATHLIB_MEMORY_THRESHOLDS : WASM64_MEMORY_THRESHOLDS),
-      }
-    : {
-        maxBytes: WASM32_MEMORY_BYTES,
-        warningThresholdRatio: DEFAULT_WARNING_THRESHOLD_RATIO,
-        softThresholdRatio: DEFAULT_SOFT_THRESHOLD_RATIO,
-        hardThresholdRatio: DEFAULT_HARD_THRESHOLD_RATIO,
-        idleRecycleDelayMs: 0,
-      };
+): RuntimeMemoryProfile => {
+  if (arch === 'wasm64') {
+    return {
+      maxBytes: wasm64MaxMemoryBytes(tier),
+      ...(options.mathlibActive ? WASM64_MATHLIB_MEMORY_THRESHOLDS : WASM64_MEMORY_THRESHOLDS),
+    };
+  }
+  if (tier === 'standard') {
+    return {
+      maxBytes: WASM32_MEMORY_BUDGET_BYTES.standard,
+      ...WASM32_STANDARD_MEMORY_THRESHOLDS,
+    };
+  }
+  return {
+    maxBytes: WASM32_MEMORY_BUDGET_BYTES.low,
+    warningThresholdRatio: DEFAULT_WARNING_THRESHOLD_RATIO,
+    softThresholdRatio: DEFAULT_SOFT_THRESHOLD_RATIO,
+    hardThresholdRatio: DEFAULT_HARD_THRESHOLD_RATIO,
+    idleRecycleDelayMs: 0,
+  };
+};
 
 /** 查询浏览器持久存储剩余配额（字节）；不可用或受限时返回 null。 */
 export const probeStorageFreeBytes = async (
@@ -212,10 +258,13 @@ export const readMemorySignals = (scope: SignalScope = {}): MemorySignals => {
     (typeof window === 'undefined' ? undefined : window.matchMedia?.bind(window));
 
   let coarsePointer: boolean | undefined;
+  let noHover: boolean | undefined;
   try {
     coarsePointer = media ? media('(pointer: coarse)').matches : undefined;
+    noHover = media ? media('(hover: none)').matches : undefined;
   } catch {
     coarsePointer = undefined;
+    noHover = undefined;
   }
 
   return {
@@ -223,6 +272,7 @@ export const readMemorySignals = (scope: SignalScope = {}): MemorySignals => {
     hardwareConcurrency:
       typeof nav?.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : undefined,
     coarsePointer,
+    noHover,
   };
 };
 

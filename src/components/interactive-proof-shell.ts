@@ -33,6 +33,56 @@ export const shouldAutoStartPanel = (policy: ProofShellAutoStartPolicy = {}): bo
   return policy.respectUserPreference ? getAutoStart() && deviceAllowed : deviceAllowed;
 };
 
+type PageLoadScope = {
+  readonly document?: Pick<Document, 'readyState'>;
+  readonly window?: Pick<
+    Window,
+    'addEventListener' | 'removeEventListener' | 'setTimeout' | 'clearTimeout'
+  >;
+};
+
+/**
+ * 将非关键后台预挂载推迟到 `window.onload` 之后再执行，避免动态加载 3.5MB Monaco
+ * 与注册 Service Worker 阻塞首屏 `loadEventEnd`（尤其是 MobileSafari/WebKit）。
+ */
+export const scheduleAfterPageLoad = (
+  task: () => void,
+  scope: PageLoadScope = {},
+): (() => void) => {
+  const doc = scope.document ?? (typeof document === 'undefined' ? undefined : document);
+  const win = scope.window ?? (typeof window === 'undefined' ? undefined : window);
+  if (!win) {
+    task();
+    return () => {};
+  }
+
+  let disposed = false;
+  let timerId: number | undefined;
+  const enqueue = () => {
+    if (disposed) return;
+    timerId = win.setTimeout(() => {
+      timerId = undefined;
+      if (!disposed) task();
+    }, 0);
+  };
+
+  if (!doc || doc.readyState === 'complete') {
+    enqueue();
+    return () => {
+      disposed = true;
+      if (timerId !== undefined) win.clearTimeout(timerId);
+    };
+  }
+
+  const onLoad = () => enqueue();
+  win.addEventListener('load', onLoad, { once: true });
+  return () => {
+    disposed = true;
+    win.removeEventListener('load', onLoad);
+    if (timerId !== undefined) win.clearTimeout(timerId);
+  };
+};
+
 export type InteractiveProofShellOptions = {
   host: HTMLElement;
   locale: Locale;

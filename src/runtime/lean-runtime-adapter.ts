@@ -3,7 +3,7 @@
  * （资产加载、进程监督器、OPFS 懒挂载、LSP 传输与内存采样），让 LeanPanel / SessionController
  * 只需面对统一句柄，彻底告别上游第三方包补丁。
  */
-import { WASM32_MEMORY_BYTES, type LeanRuntimeArch, type MemoryTier } from '../site/device';
+import { resolveRuntimeMemoryCeiling, type LeanRuntimeArch, type MemoryTier } from '../site/device';
 import type { LeanSessionServer } from './lean-session';
 import {
   createLeanWasm32Server,
@@ -36,6 +36,8 @@ export type CreateLeanRuntimeOptions = {
   readonly onDemandImports?: readonly string[];
   readonly onStatus: (status: LeanRuntimeStatus) => void;
   readonly onMemoryBytes: (bytes: number) => void;
+  /** wasm32 Worker 触发 RangeError 自动降级后回传实际获批的线性内存上限。 */
+  readonly onMaxMemoryBytes?: (bytes: number) => void;
   readonly onWasm64FallbackLog?: () => void;
   readonly onWasm64LoadingLog?: () => void;
   readonly onWasm64Stage?: (stage: string) => void;
@@ -87,9 +89,10 @@ export const createLeanRuntime = async (
   options.onStatus({ state: 'loading' });
   const createServer = options.createWasm32Server ?? createLeanWasm32Server;
   const server = await createServer({
-    maxMemoryBytes: WASM32_MEMORY_BYTES,
+    maxMemoryBytes: resolveRuntimeMemoryCeiling('wasm32', options.memoryTier),
     extensionPacks: options.extensionPacks,
     onMemoryBytes: options.onMemoryBytes,
+    ...(options.onMaxMemoryBytes ? { onMaxMemoryBytes: options.onMaxMemoryBytes } : {}),
     onError: (message) => options.onStatus({ state: 'error', message }),
   });
   options.onStatus({ state: 'ready' });
