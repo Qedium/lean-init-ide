@@ -307,7 +307,11 @@ describe('loadExtensionPacks', () => {
 
       expect(seenUrls).toHaveLength(1);
       expect(seenUrls[0]?.startsWith('/cdn/')).toBe(true);
-      expect(seenUrls.some((url) => url.includes('mirror.example.com'))).toBe(false);
+      expect(
+        seenUrls.every(
+          (url) => new URL(url, 'https://example.test').origin === 'https://example.test',
+        ),
+      ).toBe(true);
     }
   });
 

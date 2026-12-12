@@ -169,8 +169,11 @@ describe('assetSources', () => {
       const sources = browserAssetSources(mirrored, assetByName('lean.mjs'));
       expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
       expect(sources[0]?.url).toBe(`/cdn/${assetByName('lean.mjs').key}?r=${manifest.cacheKey}`);
-      expect(sources.some((source) => source.url.includes('modelscope.cn'))).toBe(false);
-      expect(sources.some((source) => source.url.includes('github.com'))).toBe(false);
+      expect(
+        sources.every(
+          (source) => new URL(source.url, 'https://example.test').origin === 'https://example.test',
+        ),
+      ).toBe(true);
     });
   });
 
