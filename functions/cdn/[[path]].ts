@@ -1,6 +1,7 @@
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
 import {
+  CN_MIRROR_BATCH_KEY,
   CN_MIRROR_QUERY_PARAM,
   CN_MIRROR_QUERY_VALUE,
   isAllowedCnMirrorUrl,
@@ -74,18 +75,35 @@ export const collectManifestAssets = (input: RuntimeManifestShape): RuntimeAsset
   }));
 };
 
+const BATCH_MIN_BYTES = 1024 * 1024;
+const collectBatchCoreAssets = (input: RuntimeManifestShape): RuntimeAsset[] =>
+  (input.assets ?? [])
+    .filter((asset) => asset.bytes >= BATCH_MIN_BYTES)
+    .map((asset) => ({
+      ...asset,
+      mirrorUrl: buildModelScopeHop1Url(input, asset),
+    }));
+
+const wasm32ManifestShape = manifest as unknown as RuntimeManifestShape;
+const wasm64ManifestShape = wasm64Manifest as unknown as RuntimeManifestShape;
+
 // 实验性 wasm64 资产与 wasm32 共用同一个 /cdn/ 网关与 R2 binding，不需要单独的 Worker；
 // 白名单照样只认清单里登记的 key 与精确字节数（同时囊括 wasm32 与 wasm64 的基础与扩展资产）。
 const runtimeAssets = [
-  ...collectManifestAssets(manifest as unknown as RuntimeManifestShape),
-  ...collectManifestAssets(wasm64Manifest as unknown as RuntimeManifestShape),
+  ...collectManifestAssets(wasm32ManifestShape),
+  ...collectManifestAssets(wasm64ManifestShape),
 ];
 const assets = new Map<string, RuntimeAsset>(runtimeAssets.map((asset) => [asset.key, asset]));
 
+const BATCH_CORE_ASSETS: Record<'wasm32' | 'wasm64', RuntimeAsset[]> = {
+  wasm32: collectBatchCoreAssets(wasm32ManifestShape),
+  wasm64: collectBatchCoreAssets(wasm64ManifestShape),
+};
+
 const CACHE_CONTROL = 'public,max-age=31536000,immutable';
-const MIRROR_POSITIVE_TTL_SECONDS = 300;
+const MIRROR_POSITIVE_TTL_SECONDS = 900;
 const MIRROR_NEGATIVE_TTL_SECONDS = 120;
-const MIRROR_RESOLVE_TIMEOUT_MS = 2_500;
+const MIRROR_RESOLVE_TIMEOUT_MS = 15_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** 命中情况写进响应头，冒烟脚本和排查时不用靠猜。 */
@@ -134,9 +152,8 @@ const buildCacheKey = (request: Request, range: ByteRange | null, sha256: string
   return new Request(clean.toString(), { method: 'GET' });
 };
 
-const buildMirrorCacheKey = (request: Request, sha256: string): Request => {
-  const incoming = new URL(request.url);
-  const clean = new URL(incoming.pathname, incoming.origin);
+const buildMirrorCacheKey = (origin: string, assetKey: string, sha256: string): Request => {
+  const clean = new URL(`/cdn/${assetKey}`, origin);
   clean.searchParams.set('sha', sha256.slice(0, 12));
   clean.searchParams.set('mirror', 'cn-hop2');
   return new Request(clean.toString(), { method: 'GET' });
@@ -145,7 +162,7 @@ const buildMirrorCacheKey = (request: Request, sha256: string): Request => {
 const ignore = () => undefined;
 
 const jsonMirrorResponse = (
-  payload: { url: string | null; reason?: string },
+  payload: Record<string, unknown>,
   cacheStatus: 'HIT' | 'MISS' | 'BYPASS',
 ): Response =>
   new Response(JSON.stringify(payload), {
@@ -159,37 +176,24 @@ const jsonMirrorResponse = (
     }),
   });
 
-/**
- * 仅对中国大陆（`request.cf.country === 'CN'`）解析魔搭二跳阿里云 CDN 直链：
- * 浏览器拿到二跳直链后直接发无 Range 的简单 CORS GET（绕开一跳无 CORS 与二跳 OPTIONS 403）。
- * 非大陆地区直接返回 `{ url: null, reason: 'non-cn' }`，零上游请求。
- */
-const handleCnMirrorResolve = async (
-  request: CfRequest,
+const resolveSingleAssetMirror = async (
+  origin: string,
   asset: RuntimeAsset,
+  cache: Cache | null,
   waitUntil?: (promise: Promise<unknown>) => void,
-): Promise<Response> => {
-  const country = request.cf?.country?.toUpperCase();
-  if (country !== 'CN') {
-    return jsonMirrorResponse({ url: null, reason: 'non-cn' }, 'BYPASS');
-  }
-
-  const cache = getEdgeCache();
-  const cacheKey = cache ? buildMirrorCacheKey(request, asset.sha256) : null;
+): Promise<{ url: string | null; hit: boolean }> => {
+  const cacheKey = cache ? buildMirrorCacheKey(origin, asset.key, asset.sha256) : null;
   if (cache && cacheKey) {
     const cached = await cache.match(cacheKey);
     if (cached) {
-      const text = await cached.text();
-      return new Response(text, {
-        status: 200,
-        headers: withSecurityHeaders({
-          'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'private, no-store',
-          Vary: 'CF-IPCountry',
-          'Cross-Origin-Resource-Policy': 'same-origin',
-          [CACHE_STATUS_HEADER]: 'HIT',
-        }),
-      });
+      try {
+        const parsed = (await cached.json()) as { url?: unknown };
+        const url =
+          typeof parsed.url === 'string' && isAllowedCnMirrorUrl(parsed.url) ? parsed.url : null;
+        return { url, hit: true };
+      } catch {
+        // 缓存损坏时重新回源解析。
+      }
     }
   }
 
@@ -231,7 +235,65 @@ const handleCnMirrorResolve = async (
     else await pending;
   }
 
-  return jsonMirrorResponse(payload, 'MISS');
+  return { url: resolvedUrl, hit: false };
+};
+
+/**
+ * 仅对中国大陆（`request.cf.country === 'CN'`）解析魔搭二跳阿里云 CDN 直链：
+ * 浏览器拿到二跳直链后直接发无 Range 的简单 CORS GET（绕开一跳无 CORS 与二跳 OPTIONS 403）。
+ * 非大陆地区直接返回 `{ url: null, reason: 'non-cn' }`，零上游请求。
+ */
+const handleCnMirrorResolve = async (
+  request: CfRequest,
+  asset: RuntimeAsset,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<Response> => {
+  const country = request.cf?.country?.toUpperCase();
+  if (country !== 'CN') {
+    return jsonMirrorResponse({ url: null, reason: 'non-cn' }, 'BYPASS');
+  }
+
+  const origin = new URL(request.url).origin;
+  const { url, hit } = await resolveSingleAssetMirror(origin, asset, getEdgeCache(), waitUntil);
+  return jsonMirrorResponse(
+    url ? { url } : { url: null, reason: 'unavailable' },
+    hit ? 'HIT' : 'MISS',
+  );
+};
+
+/**
+ * 批量解析同一架构下的全部核心大文件二跳直链（`/cdn/_cn-mirror-batch?arch=wasm32|wasm64`），
+ * 让客户端用 1 次跨洋往返换取整套核心包的阿里云 CDN 直链。
+ */
+const handleCnMirrorBatch = async (
+  request: CfRequest,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<Response> => {
+  const country = request.cf?.country?.toUpperCase();
+  if (country !== 'CN') {
+    return jsonMirrorResponse({ urls: {}, reason: 'non-cn' }, 'BYPASS');
+  }
+
+  const incoming = new URL(request.url);
+  const arch = incoming.searchParams.get('arch') === 'wasm64' ? 'wasm64' : 'wasm32';
+  const targets = BATCH_CORE_ASSETS[arch];
+  const cache = getEdgeCache();
+
+  const results = await Promise.all(
+    targets.map(async (asset) => {
+      const resolved = await resolveSingleAssetMirror(incoming.origin, asset, cache, waitUntil);
+      return { key: asset.key, ...resolved };
+    }),
+  );
+
+  const urls: Record<string, string> = {};
+  let allHit = results.length > 0;
+  for (const entry of results) {
+    if (!entry.hit) allHit = false;
+    if (entry.url) urls[entry.key] = entry.url;
+  }
+
+  return jsonMirrorResponse({ urls }, allHit ? 'HIT' : 'MISS');
 };
 
 const toCacheableResponse = (response: Response, range: ByteRange | null): Response => {
@@ -268,7 +330,7 @@ const withCacheStatus = (response: Response, head: boolean, range: ByteRange | n
  * 同源 Lean 运行时网关：/cdn/<key> 直接从 R2 binding 读取。
  * 浏览器只请求站点自己的域名，因此不需要跨源 CORS / COEP 例外，
  * 也不依赖任何公网 R2 自定义域。Range 请求返回 206 供 Service Worker 分片；
- * 中国大陆请求带 `?mirror=1` 时额外提供魔搭二跳直链解析。
+ * 中国大陆请求带 `?mirror=1` 或 `/cdn/_cn-mirror-batch` 时额外提供魔搭二跳直链解析。
  */
 export const onRequest = async ({
   request,
@@ -286,6 +348,10 @@ export const onRequest = async ({
 
   const parts = params.path;
   const key = Array.isArray(parts) ? parts.join('/') : (parts ?? '');
+  if (!isHead && key === CN_MIRROR_BATCH_KEY) {
+    return handleCnMirrorBatch(request, waitUntil);
+  }
+
   const asset = assets.get(key);
   if (!asset) {
     return new Response('Unknown runtime asset', {

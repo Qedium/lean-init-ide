@@ -4,12 +4,14 @@
  * - 长度校验、SHA-256 校验、同源 SPA `text/html` 回退拦截与超时中止；
  * - 单源瞬时网络故障（如 `TypeError: Failed to fetch`、断流）及 408/429/5xx 有限次指数退避重试。
  */
+import { invalidateCnMirrorUrl, resolveCnMirrorUrl } from '../sw/cn-mirror';
 import { sha256Hex } from './asset-loader-core';
 
 export const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 250;
 const MAX_BACKOFF_MS = 5_000;
+const CN_MIRROR_MIN_BYTES = 1024 * 1024;
 
 export type VerifiableAsset = {
   readonly name: string;
@@ -79,15 +81,26 @@ export const fetchVerifiedAsset = async (
   const errors: string[] = [];
   const maxRetries = Math.max(0, retries);
 
+  const expandedEntries: Array<{ url: string; sourceCdnUrl?: string }> = [];
   for (const url of candidateUrls) {
+    if (url.startsWith('/cdn/') && asset.bytes >= CN_MIRROR_MIN_BYTES) {
+      const mirrorUrl = await resolveCnMirrorUrl(url, { fetchImpl });
+      if (mirrorUrl) expandedEntries.push({ url: mirrorUrl, sourceCdnUrl: url });
+    }
+    expandedEntries.push({ url });
+  }
+
+  for (const { url, sourceCdnUrl } of expandedEntries) {
     const sameOrigin = url.startsWith('/');
-    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const maxAttempts = sameOrigin ? maxRetries : Math.min(1, maxRetries);
+    for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
       let shouldRetry: boolean;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const response = await fetchImpl(url, {
           redirect: sameOrigin ? 'error' : 'follow',
+          ...(sameOrigin ? {} : { mode: 'cors' as const, credentials: 'omit' as const }),
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -140,6 +153,7 @@ export const fetchVerifiedAsset = async (
         await sleep(Math.min(MAX_BACKOFF_MS, baseDelayMs * 2 ** attempt));
       }
     }
+    if (sourceCdnUrl) invalidateCnMirrorUrl(sourceCdnUrl);
   }
 
   const prefix = label ? `${label} 资产 ` : '资产 ';

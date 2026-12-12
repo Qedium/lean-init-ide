@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCnMirrorResolveUrl,
+  invalidateCnMirrorUrl,
   isAllowedCnMirrorUrl,
   resetCnMirrorSessionState,
   resolveCnMirrorUrl,
@@ -92,5 +93,53 @@ describe('cn-mirror', () => {
     expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: fetchNonCn })).toBeNull();
     expect(await resolveCnMirrorUrl('/cdn/b.bin', { fetchImpl: fetchNonCn })).toBeNull();
     expect(fetchNonCn).toHaveBeenCalledTimes(1);
+  });
+
+  it('同架构并发解析合并为一次批量请求并缓存结果，失效后可重新解析', async () => {
+    const hop0 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/00/00/p0?auth_key=1';
+    const hop1 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/11/11/p1?auth_key=2';
+    const fetchBatch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/cdn/_cn-mirror-batch?arch=wasm32')) {
+        return new Response(
+          JSON.stringify({
+            urls: {
+              'wasm-lean4/4.36.0/lean-init-00.pack.gz.bin': hop0,
+              'wasm-lean4/4.36.0/lean-init-01.pack.gz.bin': hop1,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ url: hop0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    const [u0, u1] = await Promise.all([
+      resolveCnMirrorUrl('/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1', {
+        fetchImpl: fetchBatch,
+        arch: 'wasm32',
+      }),
+      resolveCnMirrorUrl('/cdn/wasm-lean4/4.36.0/lean-init-01.pack.gz.bin?r=z1', {
+        fetchImpl: fetchBatch,
+        arch: 'wasm32',
+      }),
+    ]);
+    expect(u0).toBe(hop0);
+    expect(u1).toBe(hop1);
+    expect(fetchBatch).toHaveBeenCalledTimes(1);
+
+    // 失效单个 key 后，再解析会重新请求
+    invalidateCnMirrorUrl('/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1');
+    const u0Again = await resolveCnMirrorUrl(
+      '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1',
+      {
+        fetchImpl: fetchBatch,
+      },
+    );
+    expect(u0Again).toBe(hop0);
+    expect(fetchBatch).toHaveBeenCalledTimes(2);
   });
 });

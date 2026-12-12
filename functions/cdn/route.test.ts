@@ -528,4 +528,94 @@ describe('边缘缓存', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('/cdn/_cn-mirror-batch 仅对中国大陆并发解析核心大文件二跳直链，海外零上游请求', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const usReq = new Request(
+        'https://example.test/cdn/_cn-mirror-batch?arch=wasm32',
+      ) as Request & { cf?: { country?: string } };
+      usReq.cf = { country: 'US' };
+      const usRes = await onRequest({
+        request: usReq,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(usRes.status).toBe(200);
+      expect(usRes.headers.get('X-Cdn-Cache')).toBe('BYPASS');
+      expect(await usRes.json()).toEqual({ urls: {}, reason: 'non-cn' });
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const hop2 =
+        'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/batch?auth_key=1797088861-a-0-b';
+      fetchSpy.mockResolvedValue(new Response(null, { status: 302, headers: { Location: hop2 } }));
+      const cnReq = new Request(
+        'https://example.test/cdn/_cn-mirror-batch?arch=wasm32',
+      ) as Request & { cf?: { country?: string } };
+      cnReq.cf = { country: 'CN' };
+      const cnRes = await onRequest({
+        request: cnReq,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(cnRes.status).toBe(200);
+      const data = (await cnRes.json()) as { urls: Record<string, string> };
+      const largeCoreCount = manifest.assets.filter((a) => a.bytes >= 1024 * 1024).length;
+      expect(Object.keys(data.urls)).toHaveLength(largeCoreCount);
+      expect(fetchSpy).toHaveBeenCalledTimes(largeCoreCount);
+
+      // 测试 arch=wasm64 + 边缘缓存命中 + 损坏缓存回退 + 网络异常兜底
+      const store = new Map<string, Response>();
+      const fakeCache = {
+        match: vi.fn(async (req: Request) => store.get(req.url)?.clone()),
+        put: vi.fn(async (req: Request, res: Response) => {
+          store.set(req.url, res.clone());
+        }),
+      };
+      vi.stubGlobal('caches', { default: fakeCache });
+      fetchSpy.mockClear();
+      fetchSpy.mockResolvedValue(new Response(null, { status: 302, headers: { Location: hop2 } }));
+      try {
+        const w64Req1 = new Request(
+          'https://example.test/cdn/_cn-mirror-batch?arch=wasm64',
+        ) as Request & { cf?: { country?: string } };
+        w64Req1.cf = { country: 'CN' };
+        const w64Res1 = await onRequest({
+          request: w64Req1,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(w64Res1.headers.get('X-Cdn-Cache')).toBe('MISS');
+        const firstCalls = fetchSpy.mock.calls.length;
+        expect(firstCalls).toBeGreaterThan(0);
+
+        const w64Req2 = new Request(
+          'https://example.test/cdn/_cn-mirror-batch?arch=wasm64',
+        ) as Request & { cf?: { country?: string } };
+        w64Req2.cf = { country: 'CN' };
+        const w64Res2 = await onRequest({
+          request: w64Req2,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(w64Res2.headers.get('X-Cdn-Cache')).toBe('HIT');
+        expect(fetchSpy).toHaveBeenCalledTimes(firstCalls);
+
+        // 损坏缓存条目 + 上游抛错时安全返回 unavailable
+        const firstKey = [...store.keys()][0]!;
+        store.set(firstKey, new Response('not-json', { status: 200 }));
+        fetchSpy.mockRejectedValueOnce(new Error('network down'));
+        const w64Res3 = await onRequest({
+          request: w64Req2,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(w64Res3.status).toBe(200);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

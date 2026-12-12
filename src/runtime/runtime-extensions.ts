@@ -10,7 +10,7 @@ import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool
 import type { AssetSourcePreference } from './asset-source';
 import { browserAssetSources, type RuntimeManifest } from './asset-sources.mjs';
 import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
-import { resolveCnMirrorUrl } from '../sw/cn-mirror';
+import { invalidateCnMirrorUrl, resolveCnMirrorUrl } from '../sw/cn-mirror';
 import { downloadRanges, downloadStream } from '../sw/sw-download';
 
 /**
@@ -238,8 +238,10 @@ const fetchAsset = async (
             if ((await sha256Hex(mirrorBytes as BufferSource)) === asset.sha256) {
               return mirrorBytes;
             }
+            invalidateCnMirrorUrl(source.url);
           } catch (mirrorError) {
             if (controller.signal.aborted) throw mirrorError;
+            invalidateCnMirrorUrl(source.url);
             // 魔搭二跳直连不可用或校验失败时静默回退到同源 /cdn/ 分片下载。
           }
         }
