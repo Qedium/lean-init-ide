@@ -1,17 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildCnMirrorBatchUrl,
   buildCnMirrorResolveUrl,
+  extractCdnAssetKey,
   invalidateCnMirrorUrl,
   isAllowedCnMirrorUrl,
   resetCnMirrorSessionState,
   resolveCnMirrorUrl,
 } from './cn-mirror';
 
-describe('cn-mirror', () => {
-  beforeEach(() => {
-    resetCnMirrorSessionState();
+const jsonResponse = (payload: unknown): Response =>
+  new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
   });
 
+beforeEach(() => {
+  resetCnMirrorSessionState();
+});
+
+describe('isAllowedCnMirrorUrl', () => {
   it('仅放行 https 的 cdn-lfs-*.modelscope.cn 二跳域名', () => {
     expect(
       isAllowedCnMirrorUrl(
@@ -25,7 +33,35 @@ describe('cn-mirror', () => {
     expect(isAllowedCnMirrorUrl('https://user:pass@cdn-lfs-cn-1.modelscope.cn/a')).toBe(false);
     expect(isAllowedCnMirrorUrl('not-a-url')).toBe(false);
   });
+});
 
+describe('extractCdnAssetKey', () => {
+  it('从同源 /cdn/ 路径中提取资产 key', () => {
+    expect(extractCdnAssetKey('/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1')).toBe(
+      'wasm-lean4/4.36.0/lean-init-00.pack.gz.bin',
+    );
+    expect(
+      extractCdnAssetKey(
+        'https://criticalthinking.de5.net/cdn/wasm-lean4/a.bin',
+        'https://criticalthinking.de5.net',
+      ),
+    ).toBe('wasm-lean4/a.bin');
+  });
+
+  it('拒绝跨源、非 /cdn/ 路径、空 key 与非法 URL', () => {
+    expect(
+      extractCdnAssetKey(
+        'https://evil.example/cdn/wasm-lean4/a.bin',
+        'https://criticalthinking.de5.net',
+      ),
+    ).toBeNull();
+    expect(extractCdnAssetKey('/wasm-lean4/a.bin')).toBeNull();
+    expect(extractCdnAssetKey('/cdn/')).toBeNull();
+    expect(extractCdnAssetKey('http://[')).toBeNull();
+  });
+});
+
+describe('buildCnMirrorResolveUrl', () => {
   it('为同源 /cdn/ URL 拼接 mirror=1，拒绝非 /cdn/ 或跨源路径', () => {
     expect(buildCnMirrorResolveUrl('/cdn/wasm-lean4/a.bin?r=abc')).toBe(
       '/cdn/wasm-lean4/a.bin?r=abc&mirror=1',
@@ -45,15 +81,41 @@ describe('cn-mirror', () => {
     expect(buildCnMirrorResolveUrl('/wasm-lean4/a.bin')).toBeNull();
   });
 
-  it('大陆解析成功返回合法二跳 URL，非法域名或错误静默返回 null', async () => {
+  it('非法 URL 解析失败时返回 null', () => {
+    expect(buildCnMirrorResolveUrl('http://[')).toBeNull();
+  });
+});
+
+describe('buildCnMirrorBatchUrl', () => {
+  it('按架构生成相对或绝对批量解析地址', () => {
+    expect(buildCnMirrorBatchUrl('wasm64')).toBe('/cdn/_cn-mirror-batch?arch=wasm64');
+    expect(buildCnMirrorBatchUrl('wasm32', 'https://criticalthinking.de5.net')).toBe(
+      'https://criticalthinking.de5.net/cdn/_cn-mirror-batch?arch=wasm32',
+    );
+  });
+});
+
+describe('invalidateCnMirrorUrl', () => {
+  it('失效后重新解析，非法 key 静默忽略', async () => {
+    const hop2 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/c?auth_key=1';
+    const fetchImpl = vi.fn(async () => jsonResponse({ url: hop2 })) as unknown as typeof fetch;
+
+    expect(await resolveCnMirrorUrl('/cdn/wasm-lean4/c.bin', { fetchImpl })).toBe(hop2);
+    expect(await resolveCnMirrorUrl('/cdn/wasm-lean4/c.bin', { fetchImpl })).toBe(hop2);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    invalidateCnMirrorUrl('/cdn/wasm-lean4/c.bin');
+    expect(await resolveCnMirrorUrl('/cdn/wasm-lean4/c.bin', { fetchImpl })).toBe(hop2);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    expect(() => invalidateCnMirrorUrl('/not-cdn/c.bin')).not.toThrow();
+  });
+});
+
+describe('resolveCnMirrorUrl', () => {
+  it('大陆解析成功返回合法二跳 URL，非法域名静默返回 null', async () => {
     const hop2 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/98/4d/test?auth_key=1';
-    const fetchOk = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ url: hop2 }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    ) as unknown as typeof fetch;
+    const fetchOk = vi.fn(async () => jsonResponse({ url: hop2 })) as unknown as typeof fetch;
 
     expect(
       await resolveCnMirrorUrl('/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1', {
@@ -62,32 +124,20 @@ describe('cn-mirror', () => {
     ).toBe(hop2);
     expect(fetchOk).toHaveBeenCalledTimes(1);
 
-    const fetchEvil = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ url: 'https://evil.example/a.bin' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+    const fetchEvil = vi.fn(async () =>
+      jsonResponse({ url: 'https://evil.example/a.bin' }),
     ) as unknown as typeof fetch;
     expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: fetchEvil })).toBeNull();
 
     const fetchBinary = vi.fn(
-      async () =>
-        new Response(new Uint8Array([1, 2, 3]), {
-          status: 200,
-          headers: { 'Content-Type': 'application/octet-stream' },
-        }),
+      async () => new Response(new Uint8Array([1, 2, 3])),
     ) as unknown as typeof fetch;
     expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: fetchBinary })).toBeNull();
   });
 
   it('海外用户收到 non-cn 后在当前会话内熔断，不再发后续解析请求', async () => {
-    const fetchNonCn = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ url: null, reason: 'non-cn' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+    const fetchNonCn = vi.fn(async () =>
+      jsonResponse({ url: null, reason: 'non-cn' }),
     ) as unknown as typeof fetch;
 
     expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: fetchNonCn })).toBeNull();
@@ -95,26 +145,84 @@ describe('cn-mirror', () => {
     expect(fetchNonCn).toHaveBeenCalledTimes(1);
   });
 
-  it('同架构并发解析合并为一次批量请求并缓存结果，失效后可重新解析', async () => {
+  it('已取消信号或非 /cdn/ 路径直接返回 null', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled'));
+    const aborted = vi.fn();
+    expect(
+      await resolveCnMirrorUrl('/cdn/a.bin', {
+        fetchImpl: aborted as unknown as typeof fetch,
+        signal: controller.signal,
+      }),
+    ).toBeNull();
+    expect(aborted).not.toHaveBeenCalled();
+
+    const notCdn = vi.fn();
+    expect(
+      await resolveCnMirrorUrl('/wasm-lean4/a.bin', {
+        fetchImpl: notCdn as unknown as typeof fetch,
+      }),
+    ).toBeNull();
+    expect(notCdn).not.toHaveBeenCalled();
+  });
+
+  it('非 2xx 响应、网络异常或非 JSON 都静默返回 null', async () => {
+    const notOk = vi.fn(
+      async () => new Response('nope', { status: 500 }),
+    ) as unknown as typeof fetch;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: notOk })).toBeNull();
+
+    const throwing = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: throwing })).toBeNull();
+  });
+
+  it('请求超时或调用方取消时中止解析并返回 null', async () => {
+    const hanging = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    ) as unknown as typeof fetch;
+
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: hanging, timeoutMs: 5 })).toBeNull();
+
+    const controller = new AbortController();
+    const pending = resolveCnMirrorUrl('/cdn/a.bin', {
+      fetchImpl: hanging,
+      signal: controller.signal,
+      timeoutMs: 5_000,
+    });
+    controller.abort(new Error('cancelled'));
+    await expect(pending).resolves.toBeNull();
+  });
+
+  it('缓存过期后重新解析二跳地址', async () => {
+    const hop2 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/d?auth_key=1';
+    const fetchImpl = vi.fn(async () => jsonResponse({ url: hop2 })) as unknown as typeof fetch;
+    let clock = 0;
+
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl, now: () => clock })).toBe(hop2);
+    clock += 10 * 60_000;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl, now: () => clock })).toBe(hop2);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('同架构并发解析合并为一次批量请求并缓存结果', async () => {
     const hop0 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/00/00/p0?auth_key=1';
     const hop1 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/11/11/p1?auth_key=2';
     const fetchBatch = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/cdn/_cn-mirror-batch?arch=wasm32')) {
-        return new Response(
-          JSON.stringify({
-            urls: {
-              'wasm-lean4/4.36.0/lean-init-00.pack.gz.bin': hop0,
-              'wasm-lean4/4.36.0/lean-init-01.pack.gz.bin': hop1,
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({
+          urls: {
+            'wasm-lean4/4.36.0/lean-init-00.pack.gz.bin': hop0,
+            'wasm-lean4/4.36.0/lean-init-01.pack.gz.bin': hop1,
+          },
+        });
       }
-      return new Response(JSON.stringify({ url: hop0 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return jsonResponse({ url: hop0 });
     }) as unknown as typeof fetch;
 
     const [u0, u1] = await Promise.all([
@@ -130,16 +238,50 @@ describe('cn-mirror', () => {
     expect(u0).toBe(hop0);
     expect(u1).toBe(hop1);
     expect(fetchBatch).toHaveBeenCalledTimes(1);
+  });
 
-    // 失效单个 key 后，再解析会重新请求
-    invalidateCnMirrorUrl('/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1');
-    const u0Again = await resolveCnMirrorUrl(
-      '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.gz.bin?r=z1',
-      {
-        fetchImpl: fetchBatch,
-      },
+  it('批量解析不可用时回退到单文件解析', async () => {
+    const hop = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/cc/dd/e?auth_key=1';
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('_cn-mirror-batch')) return new Response('missing', { status: 404 });
+      return jsonResponse({ url: hop });
+    }) as unknown as typeof fetch;
+
+    expect(await resolveCnMirrorUrl('/cdn/wasm-lean4/e.bin', { fetchImpl, arch: 'wasm64' })).toBe(
+      hop,
     );
-    expect(u0Again).toBe(hop0);
-    expect(fetchBatch).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('批量解析判定海外后整会话熔断，后续解析零请求', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ reason: 'non-cn' }),
+    ) as unknown as typeof fetch;
+
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/f.bin', { fetchImpl, arch: 'wasm32' }),
+    ).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    expect(await resolveCnMirrorUrl('/cdn/wasm-lean4/g.bin', { fetchImpl })).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('批量解析期间被取消时不再发起单文件解析', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return jsonResponse({ urls: {} });
+    }) as unknown as typeof fetch;
+
+    const pending = resolveCnMirrorUrl('/cdn/wasm-lean4/h.bin', {
+      fetchImpl,
+      arch: 'wasm32',
+      signal: controller.signal,
+    });
+    controller.abort(new Error('cancelled'));
+    await expect(pending).resolves.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

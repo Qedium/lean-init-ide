@@ -445,6 +445,181 @@ describe('downloadRanges', () => {
     expect(err).toBeInstanceOf(DownloadStallError);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('Content-Range 与请求区间不一致时取消响应体并抛错', async () => {
+    const body = bytes(4);
+    const cancel = vi.fn();
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const [start, end] = rangeOf(init);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(body.slice(start, end + 1));
+            controller.close();
+          },
+          cancel,
+        }),
+        { status: 206, headers: { 'Content-Range': 'bytes 0-3/999' } },
+      );
+    });
+
+    await expect(
+      downloadRanges(base({ fetchImpl, total: 4, chunkBytes: 4, retries: 0, maxSplitDepth: 0 })),
+    ).rejects.toThrow(/mismatched Content-Range/);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('强 ETag 中途变化时中止，弱 ETag 不参与固定', async () => {
+    const body = bytes(8);
+    const etags = ['"v1"', '"v2"'];
+    let call = 0;
+    const strongFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const [start, end] = rangeOf(init);
+      const etag = etags[call] ?? '"v2"';
+      call += 1;
+      return new Response(body.slice(start, end + 1), {
+        status: 206,
+        headers: { ETag: etag, 'Content-Range': `bytes ${start}-${end}/8` },
+      });
+    });
+
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl: strongFetch,
+          total: 8,
+          chunkBytes: 4,
+          parallel: 1,
+          retries: 0,
+          maxSplitDepth: 0,
+        }),
+      ),
+    ).rejects.toThrow(/ETag changed mid-download/);
+
+    const weakFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const [start, end] = rangeOf(init);
+      return new Response(body.slice(start, end + 1), {
+        status: 206,
+        headers: { ETag: 'W/"weak"', 'Content-Range': `bytes ${start}-${end}/8` },
+      });
+    });
+    const parts = await downloadRanges(
+      base({ fetchImpl: weakFetch, total: 8, chunkBytes: 4, parallel: 1, retries: 0 }),
+    );
+    expect(new Uint8Array(parts.flatMap((part) => [...new Uint8Array(part)]))).toEqual(body);
+  });
+
+  it('时间预算耗尽时不再发起请求，直接按失败上报', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
+
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl,
+          total: 4,
+          chunkBytes: 4,
+          retries: 0,
+          timeoutMs: 0,
+          minSplitBytes: 4,
+          maxSplitDepth: 0,
+        }),
+      ),
+    ).rejects.toThrow(/range 0-3 failed/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('退避等待超出剩余预算时立即失败，不把线程拖到超时', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
+    const sleep = vi.fn(async () => undefined);
+
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl,
+          total: 4,
+          chunkBytes: 4,
+          retries: 2,
+          timeoutMs: 100,
+          sleep,
+          maxSplitDepth: 0,
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 500 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('外部取消会终止在途请求并拒绝', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+
+    const pending = downloadRanges(
+      base({ fetchImpl, total: 8, chunkBytes: 8, retries: 2, signal: controller.signal }),
+    );
+    const assertion = expect(pending).rejects.toThrow('user cancelled');
+    setTimeout(() => controller.abort(new Error('user cancelled')), 10);
+    await assertion;
+  });
+
+  it('取消后剩余重试在下一轮循环顶部直接终止', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
+
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl,
+          total: 4,
+          chunkBytes: 4,
+          retries: 2,
+          timeoutMs: 10_000,
+          signal: controller.signal,
+          sleep: async () => {
+            controller.abort(new Error('user cancelled'));
+          },
+        }),
+      ),
+    ).rejects.toThrow('user cancelled');
+  });
+
+  it('同组兄弟分片被取消后，其余 worker 退出循环不再发起新请求', async () => {
+    const body = bytes(12);
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const [start, end] = rangeOf(init);
+      if (start === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return new Response(null, { status: 500 });
+      }
+      if (start === 4) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(body.slice(start, end + 1), { status: 206 });
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+    });
+
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl,
+          total: 12,
+          chunkBytes: 4,
+          parallel: 2,
+          retries: 0,
+          timeoutMs: 5_000,
+          maxSplitDepth: 0,
+        }),
+      ),
+    ).rejects.toThrow();
+    // 第三个分片从未发出，说明存活 worker 在组内取消后退出循环。
+    expect(fetchImpl.mock.calls.some(([, init]) => rangeOf(init)[0] === 8)).toBe(false);
+  });
 });
 
 describe('parseRetryAfter', () => {
@@ -454,6 +629,12 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('999999', 0)).toBe(60_000);
     expect(parseRetryAfter(null, 0)).toBeNull();
     expect(parseRetryAfter('', 0)).toBeNull();
+  });
+
+  it('空白、非法日期与过去时间按不可用或 0 处理', () => {
+    expect(parseRetryAfter('   ', 0)).toBeNull();
+    expect(parseRetryAfter('not-a-date', 0)).toBeNull();
+    expect(parseRetryAfter(new Date(0).toUTCString(), 10_000)).toBe(0);
   });
 });
 
@@ -723,6 +904,172 @@ describe('downloadStream', () => {
     });
     expect(new Uint8Array(parts[0]!)).toEqual(new Uint8Array([1, 2, 3]));
   });
+
+  it('整文件流式下载预算耗尽时不再发起请求', async () => {
+    const fetchImpl = vi.fn();
+    await expect(
+      downloadStream({
+        url: 'https://modelscope.cn/zero-budget',
+        total: 4,
+        timeoutMs: 0,
+        retries: 2,
+        signal: new AbortController().signal,
+        fetchImpl,
+      }),
+    ).rejects.toThrow(/stream .* failed/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('整文件退避等待超出预算时立即失败', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 502 }));
+    const sleep = vi.fn(async () => undefined);
+
+    await expect(
+      downloadStream({
+        url: 'https://modelscope.cn/slow-budget',
+        total: 4,
+        timeoutMs: 100,
+        retries: 2,
+        signal: new AbortController().signal,
+        fetchImpl,
+        sleep,
+      }),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('退避期间被取消时在下一轮循环顶部终止', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 502 }));
+
+    await expect(
+      downloadStream({
+        url: 'https://modelscope.cn/cancel-in-backoff',
+        total: 4,
+        timeoutMs: 10_000,
+        retries: 2,
+        signal: controller.signal,
+        fetchImpl,
+        sleep: async () => {
+          controller.abort(new Error('user cancelled'));
+        },
+      }),
+    ).rejects.toThrow('user cancelled');
+  });
+
+  it('请求在途被取消时透传取消原因', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => {
+      controller.abort(new Error('user cancelled'));
+      throw new DOMException('aborted', 'AbortError');
+    });
+
+    await expect(
+      downloadStream({
+        url: 'https://modelscope.cn/cancel-in-flight',
+        total: 4,
+        timeoutMs: 10_000,
+        retries: 2,
+        signal: controller.signal,
+        fetchImpl,
+      }),
+    ).rejects.toThrow(/aborted/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('高频读块在 120ms 内合并汇报，仅保留最终进度', async () => {
+    const body = bytes(3);
+    const progress: number[] = [];
+    const fetchImpl = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          body: {
+            getReader: () => {
+              let idx = 0;
+              return {
+                read: async () => {
+                  if (idx >= 3) return { done: true, value: undefined };
+                  const slice = body.slice(idx, idx + 1);
+                  idx += 1;
+                  return { done: false, value: slice };
+                },
+                cancel: vi.fn(async () => undefined),
+              };
+            },
+          },
+        }) as unknown as Response,
+    );
+
+    const parts = await downloadStream({
+      url: 'https://modelscope.cn/throttled',
+      total: 3,
+      timeoutMs: 5_000,
+      retries: 0,
+      signal: new AbortController().signal,
+      fetchImpl,
+      now: () => 0,
+      onProgress: ({ loaded }) => progress.push(loaded),
+    });
+
+    expect(new Uint8Array(parts[0]!)).toEqual(body);
+    expect(progress).toEqual([3]);
+  });
+});
+
+describe('createDownloadLimiter', () => {
+  it('拒绝非正整数上限', () => {
+    expect(() => createDownloadLimiter(0)).toThrow(/positive safe integer/);
+    expect(() => createDownloadLimiter(1.5)).toThrow(/positive safe integer/);
+    expect(() => createDownloadLimiter(Number.NaN)).toThrow(/positive safe integer/);
+  });
+
+  it('重复释放不会放大并发额度', async () => {
+    const limiter = createDownloadLimiter(1);
+    const release = await limiter.acquire(new AbortController().signal);
+    release();
+    release();
+    const again = await limiter.acquire(new AbortController().signal);
+    again();
+  });
+
+  it('已取消的信号立即拒绝，排队中的等待者被取消同样拒绝', async () => {
+    const limiter = createDownloadLimiter(1);
+    const aborted = new AbortController();
+    aborted.abort(new Error('already cancelled'));
+    await expect(limiter.acquire(aborted.signal)).rejects.toThrow('already cancelled');
+
+    const held = await limiter.acquire(new AbortController().signal);
+    const queued = new AbortController();
+    const waiting = limiter.acquire(queued.signal);
+    queued.abort(new Error('queued cancelled'));
+    await expect(waiting).rejects.toThrow('queued cancelled');
+    held();
+  });
+
+  it('释放时跳过队列中已取消但未收到 abort 事件的等待者', async () => {
+    const limiter = createDownloadLimiter(1);
+    const release = await limiter.acquire(new AbortController().signal);
+    const fake = {
+      aborted: false,
+      reason: undefined as unknown,
+      listeners: [] as Array<() => void>,
+      addEventListener(_type: string, listener: () => void) {
+        fake.listeners.push(listener);
+      },
+      removeEventListener() {},
+    };
+    const waiting = limiter.acquire(fake as unknown as AbortSignal);
+
+    // 模拟宿主丢弃 abort 事件：信号已取消，但监听器从未被调用。
+    fake.aborted = true;
+    fake.reason = new Error('lost abort');
+    release();
+
+    await expect(waiting).rejects.toThrow('lost abort');
+  });
 });
 
 describe('probeRangeSupport', () => {
@@ -765,6 +1112,48 @@ describe('probeRangeSupport', () => {
         fetchImpl: vi.fn(async () => {
           throw new TypeError('Failed to fetch');
         }) as unknown as typeof fetch,
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it('206 但缺少 Content-Range 视为不支持', async () => {
+    await expect(
+      probeRangeSupport('https://mirror.test/a.bin', {
+        fetchImpl: vi.fn(
+          async () => new Response(new Uint8Array([1]), { status: 206 }),
+        ) as unknown as typeof fetch,
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it('带调用方 signal 时合并超时信号，取消后静默返回 false', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+
+    const probe = probeRangeSupport('https://mirror.test/a.bin', {
+      signal: controller.signal,
+      timeoutMs: 5_000,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    controller.abort(new Error('cancelled'));
+    await expect(probe).resolves.toBe(false);
+  });
+
+  it('探测超时后按不支持处理', async () => {
+    await expect(
+      probeRangeSupport('https://mirror.test/a.bin', {
+        timeoutMs: 5,
+        fetchImpl: vi.fn(
+          async (_input: RequestInfo | URL, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+            }),
+        ) as unknown as typeof fetch,
       }),
     ).resolves.toBe(false);
   });

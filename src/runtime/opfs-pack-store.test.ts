@@ -14,6 +14,8 @@ import {
 
 type MemFile = { bytes: Uint8Array };
 
+const SHA = '0123456789abcdef'.repeat(4);
+
 const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } = {}) => {
   const dirs = new Map<string, Map<string, MemFile>>();
   const removedRoots: string[] = [];
@@ -107,13 +109,39 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
   return { storage, dirs, removedRoots, removedNamespaces };
 };
 
-describe('opfs-pack-store', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+/** 构造只关心命名空间目录行为的 OPFS 存储，其余层级固定为空实现。 */
+const packDirStorage = (dir: Partial<OpfsDirectoryHandle>): OpfsStorageLike => ({
+  getDirectory: async () => ({
+    getDirectoryHandle: async () => ({
+      getDirectoryHandle: async () => ({
+        getDirectoryHandle: async () => {
+          throw new Error('unused');
+        },
+        getFileHandle: async () => {
+          throw new Error('unused');
+        },
+        removeEntry: async () => {},
+        ...dir,
+      }),
+      getFileHandle: async () => {
+        throw new Error('unused');
+      },
+      removeEntry: async () => {},
+    }),
+    getFileHandle: async () => {
+      throw new Error('unused');
+    },
+    removeEntry: async () => {},
+  }),
+});
 
-  it('isOpfsPackRef 严格校验结构与字节数字段', () => {
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('isOpfsPackRef', () => {
+  it('严格校验结构与字节数字段', () => {
     expect(isOpfsPackRef({ __opfsPack: true, dir: 'wasm64', fileName: 'a.bin', bytes: 0 })).toBe(
       true,
     );
@@ -130,65 +158,83 @@ describe('opfs-pack-store', () => {
       false,
     );
   });
+});
 
-  it('opfsPackFileName 对逻辑名做安全转义并附带哈希前缀', () => {
+describe('opfsPackFileName', () => {
+  it('对逻辑名做安全转义并附带哈希前缀', () => {
     expect(opfsPackFileName('lean-init/00.pack', 'abcdef0123456789ffff')).toBe(
       'lean-init_00.pack.abcdef0123456789.bin',
     );
   });
+});
 
-  it('读写命中、长度不符驱逐、SAB 安全复制、过期清理与根目录清除', async () => {
-    const { storage, dirs, removedRoots } = createFakeOpfs();
+describe('openOpfsPackStore', () => {
+  it('写入后可命中原尺寸，SAB 视图被隔离拷贝，尺寸不符的损坏条目自动驱逐', async () => {
+    const { storage, dirs } = createFakeOpfs();
     const store = await openOpfsPackStore('wasm64-test', storage);
     expect(store).not.toBeNull();
+    expect(store!.dir).toBe('wasm64-test');
 
-    const sha = '0123456789abcdef'.repeat(4);
-    expect(await store!.has('lean-init-64-00.pack', sha, 4)).toBeNull();
+    expect(await store!.has('lean-init-64-00.pack', SHA, 4)).toBeNull();
 
-    const ref = await store!.write('lean-init-64-00.pack', sha, new Uint8Array([1, 2, 3, 4]));
+    const ref = await store!.write('lean-init-64-00.pack', SHA, new Uint8Array([1, 2, 3, 4]));
     expect(ref).toEqual({
       __opfsPack: true,
       dir: 'wasm64-test',
-      fileName: opfsPackFileName('lean-init-64-00.pack', sha),
+      fileName: opfsPackFileName('lean-init-64-00.pack', SHA),
       bytes: 4,
     });
-    expect(await store!.has('lean-init-64-00.pack', sha, 4)).toEqual(ref);
+    expect(await store!.has('lean-init-64-00.pack', SHA, 4)).toEqual(ref);
 
     // 尺寸不符的损坏条目会自动驱逐并返回 null。
-    expect(await store!.has('lean-init-64-00.pack', sha, 99)).toBeNull();
+    expect(await store!.has('lean-init-64-00.pack', SHA, 99)).toBeNull();
     expect(dirs.get('wasm64-test')?.has(ref.fileName)).toBe(false);
 
     // 支持写入 SharedArrayBuffer 视图，不因共享内存报错。
     const sabView = new Uint8Array(new SharedArrayBuffer(3));
     sabView.set([7, 8, 9]);
-    const ref2 = await store!.write('lean-std-64-00.pack', sha, sabView);
+    const ref2 = await store!.write('lean-std-64-00.pack', SHA, sabView);
     expect([...(dirs.get('wasm64-test')?.get(ref2.fileName)?.bytes ?? [])]).toEqual([7, 8, 9]);
+  });
 
-    // prune 保留指定集合，清理多余条目。
-    const ref3 = await store!.write('stale.pack', sha, new Uint8Array([5]));
-    expect(dirs.get('wasm64-test')?.has(ref3.fileName)).toBe(true);
-    await store!.prune(new Set([ref2.fileName]));
-    expect(dirs.get('wasm64-test')?.has(ref2.fileName)).toBe(true);
-    expect(dirs.get('wasm64-test')?.has(ref3.fileName)).toBe(false);
+  it('读取元数据或清理损坏条目失败时静默降级为未命中', async () => {
+    const removeEntry = vi.fn(async () => {
+      throw new Error('directory busy');
+    });
+    const store = await openOpfsPackStore(
+      'wasm64-corrupt',
+      packDirStorage({
+        getFileHandle: async () => ({ getFile: async () => ({ size: 1 }) }),
+        removeEntry,
+      }),
+    );
 
-    await clearOpfsPackRoot(storage);
-    expect(removedRoots).toEqual([OPFS_PACK_ROOT]);
-    expect(dirs.size).toBe(0);
+    expect(await store!.has('lean-init-00.pack', SHA, 4)).toBeNull();
+    expect(removeEntry).toHaveBeenCalledWith(opfsPackFileName('lean-init-00.pack', SHA));
+
+    const throwingStore = await openOpfsPackStore(
+      'wasm64-unreadable',
+      packDirStorage({
+        getFileHandle: async () => ({
+          getFile: async () => {
+            throw new DOMException('vanished', 'NotFoundError');
+          },
+        }),
+      }),
+    );
+    expect(await throwingStore!.has('lean-init-00.pack', SHA, 4)).toBeNull();
   });
 
   it('Safari 主线程无 createWritable/createSyncAccessHandle 时仍成功打开 OPFS 以便透传命名空间', async () => {
     const { storage, dirs } = createFakeOpfs({ noWritable: true });
-    const sha = '1234567890abcdef'.repeat(4);
-    const fileName = opfsPackFileName('lean-init-00.pack', sha);
+    const fileName = opfsPackFileName('lean-init-00.pack', SHA);
     dirs.set('wasm32-safari', new Map([[fileName, { bytes: new Uint8Array([1, 2, 3]) }]]));
 
     vi.stubGlobal('navigator', { storage });
-    vi.stubGlobal('FileSystemFileHandle', function FileSystemFileHandle() {});
 
     const store = await openOpfsPackStore('wasm32-safari');
     expect(store).not.toBeNull();
-    expect(store!.dir).toBe('wasm32-safari');
-    expect(await store!.has('lean-init-00.pack', sha, 3)).toEqual({
+    expect(await store!.has('lean-init-00.pack', SHA, 3)).toEqual({
       __opfsPack: true,
       dir: 'wasm32-safari',
       fileName,
@@ -196,33 +242,55 @@ describe('opfs-pack-store', () => {
     });
   });
 
-  it('pruneStaleWasm64Namespaces 只清理旧 wasm64 目录，保留当前与其它架构', async () => {
-    const { storage, dirs, removedNamespaces } = createFakeOpfs();
-    dirs.set('wasm64-old', new Map());
-    dirs.set('wasm64-current', new Map());
-    dirs.set('ext-wasm32', new Map());
+  it('OPFS 不可用或 getDirectory 抛错时安全降级返回 null', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await openOpfsPackStore('ns')).toBeNull();
 
-    await pruneStaleWasm64Namespaces('wasm64-current', storage);
+    const throwingStorage: OpfsStorageLike = {
+      getDirectory: async () => {
+        throw new Error('SecurityError');
+      },
+    };
+    expect(await openOpfsPackStore('ns', throwingStorage)).toBeNull();
+  });
 
-    expect([...dirs.keys()]).toEqual(['wasm64-current', 'ext-wasm32']);
-    expect(removedNamespaces).toEqual(['wasm64-old']);
-
-    // 存储不可用或抛错时静默返回，不影响启动。
-    await expect(pruneStaleWasm64Namespaces('wasm64-current')).resolves.toBeUndefined();
-    await expect(
-      pruneStaleWasm64Namespaces('wasm64-current', {
-        getDirectory: async () => {
-          throw new Error('SecurityError');
+  it('无 move() 时回退到直接写目标文件，临时文件清理失败不影响写入', async () => {
+    const files = new Map<string, Uint8Array>();
+    const removeEntry = vi.fn(async () => {
+      throw new Error('directory busy');
+    });
+    const store = await openOpfsPackStore(
+      'ns',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+            createWritable: async () => ({
+              write: async (data: BufferSource) => {
+                files.set(fileName, new Uint8Array(data as ArrayBuffer));
+              },
+              close: async () => undefined,
+            }),
+          };
         },
+        removeEntry,
       }),
-    ).resolves.toBeUndefined();
+    );
+
+    const ref = await store!.write('lean-init-00.pack', SHA, new Uint8Array([1, 2]));
+    expect(ref.bytes).toBe(2);
+    // 探测到 move 缺失后清理临时文件（即使删除失败也继续写目标文件）。
+    expect(removeEntry).toHaveBeenCalledWith(expect.stringContaining(`${ref.fileName}.tmp.`));
+    expect(files.has(ref.fileName)).toBe(true);
+    expect([...(files.get(ref.fileName) ?? [])]).toEqual([1, 2]);
   });
 
   it('write 失败会中止流并向上抛错，缺少 createWritable 时拒绝写入', async () => {
-    const failing = createFakeOpfs({ throwOnWrite: new Error('disk full') });
+    const failing = createFakeOpfs({ throwOnWrite: new Error('QuotaExceededError') });
     const storeFail = await openOpfsPackStore('ns', failing.storage);
     await expect(storeFail!.write('a.pack', 'a'.repeat(64), new Uint8Array([1]))).rejects.toThrow(
-      'disk full',
+      'QuotaExceededError',
     );
 
     const noWritable = createFakeOpfs({ noWritable: true });
@@ -232,18 +300,161 @@ describe('opfs-pack-store', () => {
     ).rejects.toThrow(/createWritable/);
   });
 
-  it('OPFS 不可用或抛错时安全降级返回 null，clearOpfsPackRoot 静默返回', async () => {
-    vi.stubGlobal('navigator', {});
-    expect(await openOpfsPackStore('ns')).toBeNull();
-    await expect(clearOpfsPackRoot()).resolves.toBeUndefined();
+  it('配额满时中止 writable 并清理临时文件后再抛出', async () => {
+    const files = new Map<string, Uint8Array>();
+    const removeEntry = vi.fn(async (name: string) => {
+      void name;
+      throw new Error('directory busy');
+    });
+    const abort = vi.fn(async () => {
+      throw new Error('abort failed');
+    });
+    const store = await openOpfsPackStore(
+      'ns',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+            move: async (newName: string) => {
+              const data = files.get(fileName);
+              if (data) files.set(newName, data);
+              files.delete(fileName);
+            },
+            createWritable: async () => ({
+              write: async () => {
+                throw new DOMException('quota', 'QuotaExceededError');
+              },
+              close: async () => undefined,
+              abort,
+            }),
+          };
+        },
+        removeEntry,
+      }),
+    );
 
-    const throwingStorage: OpfsStorageLike = {
-      getDirectory: async () => {
-        throw new Error('SecurityError');
-      },
-    };
-    expect(await openOpfsPackStore('ns', throwingStorage)).toBeNull();
-    await expect(clearOpfsPackRoot(throwingStorage)).resolves.toBeUndefined();
+    await expect(store!.write('big.pack', SHA, new Uint8Array([1]))).rejects.toThrow('quota');
+    expect(abort).toHaveBeenCalledTimes(1);
+    const target = opfsPackFileName('big.pack', SHA);
+    expect(removeEntry).toHaveBeenCalledWith(expect.stringContaining(`${target}.tmp.`));
+    // 清理失败时临时文件残留，但绝不让清理错误覆盖配额错误。
+    expect(files.size).toBe(1);
+  });
+
+  it('原子 move 失败时清理临时文件并透传错误', async () => {
+    const files = new Map<string, Uint8Array>();
+    const removeEntry = vi.fn(async (name: string) => {
+      void name;
+      throw new Error('directory busy');
+    });
+    const store = await openOpfsPackStore(
+      'ns',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+            move: async () => {
+              throw new DOMException('locked', 'NoModificationAllowedError');
+            },
+            createWritable: async () => ({
+              write: async (data: BufferSource) => {
+                files.set(fileName, new Uint8Array(data as ArrayBuffer));
+              },
+              close: async () => undefined,
+            }),
+          };
+        },
+        removeEntry,
+      }),
+    );
+
+    await expect(store!.write('a.pack', SHA, new Uint8Array([1]))).rejects.toThrow('locked');
+    expect(removeEntry).toHaveBeenCalledTimes(1);
+    expect([...files.keys()][0]).toContain('.tmp.');
+  });
+
+  it('move 可用但缺少 createWritable 时清理临时文件并拒绝写入', async () => {
+    const removeEntry = vi.fn(async () => {
+      throw new Error('directory busy');
+    });
+    const store = await openOpfsPackStore(
+      'ns',
+      packDirStorage({
+        getFileHandle: async () => ({
+          getFile: async () => ({ size: 0 }),
+          move: async () => undefined,
+        }),
+        removeEntry,
+      }),
+    );
+
+    await expect(store!.write('a.pack', SHA, new Uint8Array([1]))).rejects.toThrow(
+      /createWritable/,
+    );
+    expect(removeEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('SyncAccessHandle 缺少 write/truncate 时关闭句柄并回退 createWritable', async () => {
+    const files = new Map<string, Uint8Array>();
+    const close = vi.fn(() => {
+      throw new DOMException('already closed', 'InvalidStateError');
+    });
+    const store = await openOpfsPackStore(
+      'ns',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+            createSyncAccessHandle: async () => ({ read: () => 0, close }),
+            createWritable: async () => ({
+              write: async (data: BufferSource) => {
+                files.set(fileName, new Uint8Array(data as ArrayBuffer));
+              },
+              close: async () => undefined,
+            }),
+          };
+        },
+      }),
+    );
+
+    const ref = await store!.write('a.pack', SHA, new Uint8Array([4, 5]));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect([...(files.get(ref.fileName) ?? [])]).toEqual([4, 5]);
+  });
+
+  it('SyncAccessHandle 写 0 字节时中止并清理残片', async () => {
+    const removeEntry = vi.fn(async () => {
+      throw new Error('directory busy');
+    });
+    const store = await openOpfsPackStore(
+      'ns',
+      packDirStorage({
+        getFileHandle: async () => ({
+          getFile: async () => ({ size: 0 }),
+          createSyncAccessHandle: async () => ({
+            read: () => 0,
+            truncate: () => undefined,
+            write: () => 0,
+            close: () => undefined,
+          }),
+          createWritable: async () => ({
+            write: async () => undefined,
+            close: async () => undefined,
+          }),
+        }),
+        removeEntry,
+      }),
+    );
+
+    await expect(store!.write('a.pack', SHA, new Uint8Array([1]))).rejects.toThrow(
+      /returned 0 bytes/,
+    );
+    // 探测临时文件后清理一次，写失败后再清理残片一次。
+    expect(removeEntry).toHaveBeenCalledTimes(2);
+    expect(removeEntry).toHaveBeenCalledWith(opfsPackFileName('a.pack', SHA));
   });
 
   it('Dedicated Worker 存在 SyncAccessHandle + move() 时先写临时文件再原子重命名，失败时安全关闭并清理临时文件', async () => {
@@ -320,8 +531,7 @@ describe('opfs-pack-store', () => {
     });
 
     const store = await openOpfsPackStore('worker-sync', makeAtomicSyncStorage());
-    const sha = 'fedcba9876543210'.repeat(4);
-    const ref = await store!.write('lean-init-00.pack', sha, new Uint8Array([1, 2, 3, 4, 5]));
+    const ref = await store!.write('lean-init-00.pack', SHA, new Uint8Array([1, 2, 3, 4, 5]));
     expect([...(files.get(ref.fileName) ?? [])]).toEqual([1, 2, 3, 4, 5]);
     expect(files.size).toBe(1);
     expect(events).toEqual([
@@ -339,12 +549,149 @@ describe('opfs-pack-store', () => {
     failOnSecondChunk = true;
     throwOnClose = true;
     await expect(
-      store!.write('lean-init-01.pack', sha, new Uint8Array([9, 8, 7, 6])),
+      store!.write('lean-init-01.pack', SHA, new Uint8Array([9, 8, 7, 6])),
     ).rejects.toThrow('sync disk full');
-    const failedFileName = opfsPackFileName('lean-init-01.pack', sha);
+    const failedFileName = opfsPackFileName('lean-init-01.pack', SHA);
     expect(files.has(failedFileName)).toBe(false);
     expect([...files.keys()].some((k) => k.includes('.tmp.'))).toBe(false);
     expect(events).toContain('close');
     expect(events.some((e) => e.startsWith(`remove:${failedFileName}.tmp.`))).toBe(true);
+  });
+
+  it('prune 保留指定集合、清理多余条目，缺 keys 或遍历/删除抛错时静默返回', async () => {
+    const { storage, dirs } = createFakeOpfs();
+    const store = await openOpfsPackStore('wasm64-prune', storage);
+    const keep = await store!.write('keep.pack', SHA, new Uint8Array([1]));
+    const stale = await store!.write('stale.pack', SHA, new Uint8Array([2]));
+
+    await store!.prune(new Set([keep.fileName]));
+    expect(dirs.get('wasm64-prune')?.has(keep.fileName)).toBe(true);
+    expect(dirs.get('wasm64-prune')?.has(stale.fileName)).toBe(false);
+
+    const noKeys = await openOpfsPackStore('wasm64-nokeys', packDirStorage({}));
+    await expect(noKeys!.prune(new Set())).resolves.toBeUndefined();
+
+    const throwingKeys = await openOpfsPackStore(
+      'wasm64-throw',
+      packDirStorage({
+        keys: () => ({
+          [Symbol.asyncIterator]() {
+            throw new Error('directory vanished');
+          },
+        }),
+      }),
+    );
+    await expect(throwingKeys!.prune(new Set())).resolves.toBeUndefined();
+
+    const rejectingRemove = vi.fn(async () => {
+      throw new Error('busy');
+    });
+    const rejectingStore = await openOpfsPackStore(
+      'wasm64-busy',
+      packDirStorage({
+        keys: async function* () {
+          yield 'orphan.pack.bin';
+        },
+        removeEntry: rejectingRemove,
+      }),
+    );
+    await expect(rejectingStore!.prune(new Set())).resolves.toBeUndefined();
+    expect(rejectingRemove).toHaveBeenCalledWith('orphan.pack.bin');
+  });
+});
+
+describe('pruneStaleWasm64Namespaces', () => {
+  it('只清理旧 wasm64 目录，保留当前与其它架构', async () => {
+    const { storage, dirs, removedNamespaces } = createFakeOpfs();
+    dirs.set('wasm64-old', new Map());
+    dirs.set('wasm64-current', new Map());
+    dirs.set('ext-wasm32', new Map());
+
+    await pruneStaleWasm64Namespaces('wasm64-current', storage);
+
+    expect([...dirs.keys()]).toEqual(['wasm64-current', 'ext-wasm32']);
+    expect(removedNamespaces).toEqual(['wasm64-old']);
+  });
+
+  it('存储不可用、getDirectory 抛错或删除目录失败时静默返回', async () => {
+    vi.stubGlobal('navigator', {});
+    await expect(pruneStaleWasm64Namespaces('wasm64-current')).resolves.toBeUndefined();
+
+    await expect(
+      pruneStaleWasm64Namespaces('wasm64-current', {
+        getDirectory: async () => {
+          throw new Error('SecurityError');
+        },
+      }),
+    ).resolves.toBeUndefined();
+
+    const removeEntry = vi.fn(async () => {
+      throw new Error('busy');
+    });
+    const storage: OpfsStorageLike = {
+      getDirectory: async () => ({
+        getDirectoryHandle: async () => ({
+          getDirectoryHandle: async () => {
+            throw new Error('unused');
+          },
+          getFileHandle: async () => {
+            throw new Error('unused');
+          },
+          async *keys() {
+            yield 'wasm64-old';
+            yield 'wasm64-current';
+            yield 'ext-wasm32';
+          },
+          removeEntry,
+        }),
+        getFileHandle: async () => {
+          throw new Error('unused');
+        },
+        removeEntry: async () => {},
+      }),
+    };
+    await expect(pruneStaleWasm64Namespaces('wasm64-current', storage)).resolves.toBeUndefined();
+    expect(removeEntry).toHaveBeenCalledWith('wasm64-old', { recursive: true });
+
+    // 包根目录没有 keys() 时直接返回。
+    const noKeys: OpfsStorageLike = {
+      getDirectory: async () => ({
+        getDirectoryHandle: async () => ({
+          getDirectoryHandle: async () => {
+            throw new Error('unused');
+          },
+          getFileHandle: async () => {
+            throw new Error('unused');
+          },
+          removeEntry: async () => {},
+        }),
+        getFileHandle: async () => {
+          throw new Error('unused');
+        },
+        removeEntry: async () => {},
+      }),
+    };
+    await expect(pruneStaleWasm64Namespaces('wasm64-current', noKeys)).resolves.toBeUndefined();
+  });
+});
+
+describe('clearOpfsPackRoot', () => {
+  it('递归删除包根目录，OPFS 不可用或抛错时静默返回', async () => {
+    const { storage, dirs, removedRoots } = createFakeOpfs();
+    dirs.set('wasm64-test', new Map());
+
+    await clearOpfsPackRoot(storage);
+    expect(removedRoots).toEqual([OPFS_PACK_ROOT]);
+    expect(dirs.size).toBe(0);
+
+    vi.stubGlobal('navigator', {});
+    await expect(clearOpfsPackRoot()).resolves.toBeUndefined();
+
+    const throwingStorage: OpfsStorageLike = {
+      getDirectory: async () => {
+        throw new Error('SecurityError');
+      },
+    };
+    await expect(clearOpfsPackRoot(throwingStorage)).resolves.toBeUndefined();
   });
 });
