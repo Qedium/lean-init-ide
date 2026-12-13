@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applySourcePreference, setSourcePreference } from './asset-source';
+import { applySourcePreference, readSourcePreference, setSourcePreference } from './asset-source';
 
 const put = vi.fn<(key: string, response: Response) => Promise<void>>(() => Promise.resolve());
 const remove = vi.fn<(key: string) => Promise<void>>(() => Promise.resolve());
+const match = vi.fn<(key: string) => Promise<{ text: () => Promise<string> } | undefined>>(() =>
+  Promise.resolve(undefined),
+);
 const postMessage = vi.fn();
 
 const stubCaches = () => {
   vi.stubGlobal('caches', {
-    open: vi.fn(() => Promise.resolve({ put, delete: remove })),
+    open: vi.fn(() => Promise.resolve({ put, delete: remove, match })),
   });
 };
 
@@ -18,10 +21,17 @@ const stubController = () => {
   });
 };
 
+const stubCachedValue = (value: string) => {
+  match.mockImplementation(async () => ({ text: async () => value }));
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'serviceWorker');
   put.mockClear();
   remove.mockClear();
+  match.mockReset();
+  match.mockImplementation(async () => undefined);
   postMessage.mockClear();
 });
 
@@ -75,5 +85,43 @@ describe('setSourcePreference', () => {
 
     expect(remove).toHaveBeenCalledWith('/__lean/source-preference');
     expect(postMessage).toHaveBeenCalledWith({ type: 'lean-source-mode', mode: null });
+  });
+
+  it('SW 尚未接管页面时只落盘配置，不抛错', async () => {
+    stubCaches();
+    Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
+
+    await setSourcePreference('github');
+
+    expect(put).toHaveBeenCalledWith('/__lean/source-preference', expect.any(Response));
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('readSourcePreference', () => {
+  it('回显缓存中的合法来源并去掉首尾空白', async () => {
+    stubCaches();
+    stubCachedValue('  mirror \n');
+
+    await expect(readSourcePreference()).resolves.toBe('mirror');
+    expect(match).toHaveBeenCalledWith('/__lean/source-preference');
+  });
+
+  it('未设置、空值或非法值都回退为自动选择', async () => {
+    stubCaches();
+    await expect(readSourcePreference()).resolves.toBeNull();
+
+    stubCachedValue('');
+    await expect(readSourcePreference()).resolves.toBeNull();
+
+    stubCachedValue('github-release');
+    await expect(readSourcePreference()).resolves.toBeNull();
+  });
+
+  it('CacheStorage 不可用时返回 null', async () => {
+    vi.stubGlobal('caches', {
+      open: vi.fn(() => Promise.reject(new Error('SecurityError'))),
+    });
+    await expect(readSourcePreference()).resolves.toBeNull();
   });
 });

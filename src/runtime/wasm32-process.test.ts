@@ -3,6 +3,7 @@ import type { LoadedWasm32Runtime } from './lean-wasm32-runtime';
 import type { LspMessage } from './lean-wasm64-supervisor';
 import { encodeFrame } from './lean-wasm64-frames';
 import { WASM32_SERVER_MAX_MEMORY_BYTES } from './wasm32-memory';
+import type { Wasm32ProcessHooks } from './wasm32-process';
 
 const MINIMAL_UPSTREAM_GLUE = [
   'var pthreadPoolSize=4;',
@@ -97,6 +98,38 @@ describe('createWasm32ProcessFactory', () => {
     dispose: vi.fn(),
   });
 
+  const createHarness = (
+    options: { args?: string[]; hooks?: Partial<Wasm32ProcessHooks> } = {},
+  ) => {
+    const messages: LspMessage[] = [];
+    const exits: number[] = [];
+    const failures: string[] = [];
+    const memoryEvents: number[] = [];
+    const granted: number[] = [];
+    const factory = createWasm32ProcessFactory(makeRuntime(), {
+      startupTimeoutMs: 5000,
+      onMemoryBytes: (bytes) => memoryEvents.push(bytes),
+      onMaxMemoryBytes: (bytes) => granted.push(bytes),
+      ...options.hooks,
+    });
+    const proc = factory(options.args ?? ['--worker', 'file:///workspace/Main.lean'], {
+      onMessage: (message) => messages.push(message),
+      onExit: (code) => exits.push(code),
+      onFailure: (failure) => failures.push(failure),
+    });
+    // 失败路径会 reject ready；提前挂接避免测试进程收到 unhandledRejection。
+    void proc.ready.catch(() => undefined);
+    return {
+      proc,
+      messages,
+      exits,
+      failures,
+      memoryEvents,
+      granted,
+      host: FakeProcessWorker.instances.at(-1)!,
+    };
+  };
+
   it('代理 pthread 创建/消息/终止，支持零延迟内存采样、LSP 帧转发与完整 dispose', async () => {
     const memoryEvents: number[] = [];
     const factory = createWasm32ProcessFactory(makeRuntime(), {
@@ -168,6 +201,8 @@ describe('createWasm32ProcessFactory', () => {
     expect((serverHost.posted[0] as { maxMemoryBytes: number }).maxMemoryBytes).toBe(
       WASM32_SERVER_MAX_MEMORY_BYTES,
     );
+    expect(serverHost.posted[0]).toMatchObject({ library: {} });
+    expect('opfsPacks' in (serverHost.posted[0] as Record<string, unknown>)).toBe(false);
     serverHost.emit({ ready: true, maxMemoryBytes: WASM32_SERVER_MAX_MEMORY_BYTES });
     await serverProc.ready;
     expect(granted).toEqual([]);
@@ -184,5 +219,202 @@ describe('createWasm32ProcessFactory', () => {
     await workerProc.ready;
     expect(granted).toEqual([2048 * 1024 * 1024]);
     workerProc.dispose();
+  });
+
+  it('未提供可选内存钩子时 ready 仍解析，内存采样在 ready 前返回 null', async () => {
+    const factory = createWasm32ProcessFactory(makeRuntime(), { startupTimeoutMs: 1000 });
+    const proc = factory(['--worker'], {
+      onMessage: () => {},
+      onExit: () => {},
+      onFailure: () => {},
+    });
+    const host = FakeProcessWorker.instances.at(-1)!;
+    expect(await proc.sampleMemoryBytes?.()).toBeNull();
+    host.emit({ ready: true, maxMemoryBytes: 1024 });
+    await proc.ready;
+    expect(await proc.sampleMemoryBytes?.()).toBeNull();
+    proc.dispose();
+    proc.dispose();
+  });
+
+  it('dispose 立即拒绝未就绪的 ready，并清理宿主 Worker', async () => {
+    const { proc, host } = createHarness();
+    proc.dispose();
+    await expect(proc.ready).rejects.toThrow(/disposed/);
+    expect(host.terminated).toBe(true);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:wasm32-glue-test');
+  });
+
+  it('启动超时后拒绝 ready、上报失败并清理宿主 Worker', async () => {
+    const { proc, failures, host } = createHarness({ hooks: { startupTimeoutMs: 5 } });
+    await expect(proc.ready).rejects.toThrow(/startup timed out/);
+    expect(failures).toEqual(['Lean wasm32 process startup timed out.']);
+    expect(host.terminated).toBe(true);
+    // 超时清理后迟到的 ready 消息被忽略。
+    host.emit({ ready: true });
+    expect(await proc.sampleMemoryBytes?.()).toBeNull();
+  });
+
+  it('拒绝错误 URL、重复 id 与超出 pthread 池上限的分配请求', () => {
+    const wrongUrl = createHarness();
+    wrongUrl.host.emit({ thread: { type: 'create', id: 1, url: 'blob:other-glue' } });
+    expect(wrongUrl.failures).toEqual(['Unexpected Lean pthread allocation.']);
+
+    const duplicate = createHarness();
+    duplicate.host.emit({ thread: { type: 'create', id: 1, url: 'blob:wasm32-glue-test' } });
+    duplicate.host.emit({ thread: { type: 'create', id: 1, url: 'blob:wasm32-glue-test' } });
+    expect(duplicate.failures).toEqual(['Unexpected Lean pthread allocation.']);
+
+    const overflow = createHarness();
+    for (let id = 1; id <= 16; id += 1) {
+      overflow.host.emit({ thread: { type: 'create', id, url: 'blob:wasm32-glue-test' } });
+    }
+    expect(overflow.failures).toEqual([]);
+    overflow.host.emit({ thread: { type: 'create', id: 17, url: 'blob:wasm32-glue-test' } });
+    expect(overflow.failures).toEqual(['Unexpected Lean pthread allocation.']);
+    expect(FakePthreadWorker.instances.every((worker) => worker.terminated)).toBe(true);
+  });
+
+  it('代理 pthread 消息与终止，pthread 崩溃展开堆栈后清理，dispose 后不再转发', () => {
+    const first = createHarness();
+    first.host.emit({ thread: { type: 'create', id: 7, url: 'blob:wasm32-glue-test' } });
+    const pthread = FakePthreadWorker.instances[0]!;
+
+    first.host.emit({ thread: { type: 'post', id: 99, data: { cmd: 1 } } });
+    expect(pthread.posted).toEqual([]);
+    first.host.emit({ thread: { type: 'post', id: 7, data: { cmd: 2 } } });
+    expect(pthread.posted).toEqual([{ cmd: 2 }]);
+
+    pthread.onmessage?.({ data: { cmd: 3 } } as MessageEvent);
+    expect(first.host.posted.at(-1)).toEqual({ threadEvent: { id: 7, data: { cmd: 3 } } });
+
+    first.host.emit({ thread: { type: 'terminate', id: 8 } });
+    expect(pthread.terminated).toBe(false);
+    first.host.emit({ thread: { type: 'terminate', id: 7 } });
+    expect(pthread.terminated).toBe(true);
+
+    first.proc.dispose();
+    const postedBefore = first.host.posted.length;
+    pthread.onmessage?.({ data: { late: true } } as MessageEvent);
+    expect(first.host.posted).toHaveLength(postedBefore);
+
+    const second = createHarness();
+    second.host.emit({ thread: { type: 'create', id: 1, url: 'blob:wasm32-glue-test' } });
+    const crashing = FakePthreadWorker.instances.at(-1)!;
+    const preventDefault = vi.fn();
+    crashing.onerror?.({
+      error: new Error('pthread boom'),
+      message: '',
+      preventDefault,
+    } as unknown as ErrorEvent);
+    expect(preventDefault).toHaveBeenCalled();
+    expect(second.failures[0]).toMatch(/pthread boom/);
+    expect(second.host.terminated).toBe(true);
+  });
+
+  it('转发 stderr、分片 stdout、内存采样、退出码与 failure，空 stderr 不刷日志', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { proc, host, messages, exits, failures, memoryEvents } = createHarness();
+
+    host.emit({});
+    host.emit({ stderr: '' });
+    expect(warn).not.toHaveBeenCalled();
+    host.emit({ stderr: 'disk warning' });
+    expect(warn).toHaveBeenCalledWith('Lean 4:', 'disk warning');
+
+    const frame = encodeFrame({ jsonrpc: '2.0', id: 9, result: { ok: true } });
+    host.emit({ stdout: frame.subarray(0, 5) });
+    expect(messages).toEqual([]);
+    host.emit({ stdout: frame.subarray(5) });
+    expect(messages).toEqual([{ jsonrpc: '2.0', id: 9, result: { ok: true } }]);
+
+    host.emit({ memoryBytes: 2048 });
+    expect(memoryEvents).toEqual([2048]);
+    host.emit({ exit: 0 });
+    expect(exits).toEqual([0]);
+
+    const ready = proc.ready;
+    host.emit({ failure: 'boot failure' });
+    await expect(ready).rejects.toThrow('boot failure');
+    expect(failures).toEqual(['boot failure']);
+    expect(host.terminated).toBe(true);
+
+    warn.mockRestore();
+  });
+
+  it('send 覆盖 didChange 合并键分支，dispose 后静默，超大帧失败并清理', () => {
+    const first = createHarness();
+    first.proc.send({ jsonrpc: '2.0', method: 'textDocument/didOpen', params: {} });
+    first.proc.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: 'file:///A.lean' }, contentChanges: [{ text: 'x' }] },
+    });
+    first.proc.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: 'file:///A.lean' },
+        contentChanges: [{ text: 'y', range: { start: 1, end: 2 } as never }],
+      },
+    });
+    first.proc.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: {}, contentChanges: [{ text: 'z' }] },
+    });
+    first.proc.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: 'file:///A.lean' }, contentChanges: 'nope' as never },
+    });
+    first.proc.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: { textDocument: { uri: 'file:///A.lean' }, contentChanges: [] },
+    });
+    expect(first.failures).toEqual([]);
+
+    first.proc.dispose();
+    expect(() => first.proc.send({ jsonrpc: '2.0', method: 'after-dispose' })).not.toThrow();
+    expect(first.failures).toEqual([]);
+
+    const second = createHarness();
+    second.proc.send({
+      jsonrpc: '2.0',
+      method: 'textDocument/didChange',
+      params: {
+        textDocument: { uri: 'file:///B.lean' },
+        contentChanges: [{ text: 'a'.repeat(9 * 1024 * 1024) }],
+      },
+    });
+    expect(second.failures).toHaveLength(1);
+    expect(second.failures[0]).toMatch(/超过缓冲区/);
+    expect(second.host.terminated).toBe(true);
+  });
+
+  it('宿主 Worker onerror 展开错误并阻止默认处理，dispose 后不再上报', () => {
+    const first = createHarness();
+    const firstPrevent = vi.fn();
+    first.host.onerror?.({
+      error: undefined,
+      message: '',
+      preventDefault: firstPrevent,
+    } as unknown as ErrorEvent);
+    expect(firstPrevent).toHaveBeenCalled();
+    expect(first.failures).toEqual(['Lean wasm32 process worker failed.']);
+    expect(first.host.terminated).toBe(true);
+
+    const second = createHarness();
+    const crash = new RangeError('Maximum call stack size exceeded');
+    second.host.onerror?.({
+      error: crash,
+      message: '',
+      preventDefault: vi.fn(),
+    } as unknown as ErrorEvent);
+    expect(second.failures[0]).toMatch(/Maximum call stack size exceeded/);
+    const count = second.failures.length;
+    second.host.onerror?.({ error: crash, message: '', preventDefault: vi.fn() } as never);
+    expect(second.failures).toHaveLength(count);
   });
 });
