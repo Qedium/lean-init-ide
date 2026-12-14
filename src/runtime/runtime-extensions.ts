@@ -226,7 +226,7 @@ const fetchAsset = async (
             const mirrorParts = await downloadStream({
               url: mirrorUrl,
               total: asset.bytes,
-              timeoutMs: 45_000,
+              timeoutMs: 120_000,
               stallTimeoutMs: 25_000,
               retries: 1,
               anonymousCors: true,
