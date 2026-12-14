@@ -212,6 +212,7 @@ export const loadWasm32Runtime = async (
       skipCachePut,
       fetchImpl,
       timeoutMs: options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS,
+      arch: 'wasm32',
       label: 'wasm32',
     });
 

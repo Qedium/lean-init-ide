@@ -121,12 +121,12 @@ describe('loadRangedAsset', () => {
     expect(options.download).toHaveBeenCalledTimes(1);
   });
 
-  it('把进度按源粒度上报', async () => {
+  it('把进度按源粒度上报，并支持下载器覆盖实际来源标签', async () => {
     const onProgress = vi.fn();
     const options = createOptions({
       onProgress,
       download: vi.fn(async (_url, _total, _signal, progress) => {
-        progress(1, 3);
+        progress(1, 3, 'ModelScope');
         progress(3, 3);
         return [body(3)];
       }),
@@ -134,7 +134,7 @@ describe('loadRangedAsset', () => {
 
     await loadRangedAsset(options);
 
-    expect(onProgress).toHaveBeenNthCalledWith(1, 1, 3, { label: 'primary', url: '/cdn/asset' });
+    expect(onProgress).toHaveBeenNthCalledWith(1, 1, 3, { label: 'ModelScope', url: '/cdn/asset' });
     expect(onProgress).toHaveBeenNthCalledWith(2, 3, 3, { label: 'primary', url: '/cdn/asset' });
   });
 

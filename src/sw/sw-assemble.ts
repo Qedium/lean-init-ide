@@ -10,7 +10,7 @@ export type RangeDownloader = (
   url: string,
   total: number,
   signal: AbortSignal,
-  onProgress: (loaded: number, total: number) => void,
+  onProgress: (loaded: number, total: number, sourceLabel?: string) => void,
 ) => Promise<ArrayBuffer[]>;
 
 export type AssembleOptions = {
@@ -113,7 +113,12 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
         remoteUrl,
         options.bytes,
         options.request.signal,
-        (loaded, total) => options.onProgress?.(loaded, total, source),
+        (loaded, total, sourceLabel) =>
+          options.onProgress?.(
+            loaded,
+            total,
+            sourceLabel ? { ...source, label: sourceLabel } : source,
+          ),
       );
       const assembled = parts.reduce((sum, part) => sum + part.byteLength, 0);
       if (assembled !== options.bytes) {

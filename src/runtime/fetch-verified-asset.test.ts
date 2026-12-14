@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetCnMirrorSessionState } from '../sw/cn-mirror';
 import { fetchVerifiedAsset } from './fetch-verified-asset';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -31,6 +32,10 @@ const createFakeCache = () => {
     delete: ReturnType<typeof vi.fn>;
   };
 };
+
+beforeEach(() => {
+  resetCnMirrorSessionState();
+});
 
 describe('fetchVerifiedAsset', () => {
   it('网络瞬时 Failed to fetch 时按指数退避重试并在第 3 次成功', async () => {
@@ -142,6 +147,134 @@ describe('fetchVerifiedAsset', () => {
     expect((error as Error).message).toContain('SHA-256 mismatch');
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('读流中途无进展触发 stall 看门狗中止并重试，持续有分片到达时顺延完成', async () => {
+    const part1 = new TextEncoder().encode('hello-');
+    const part2 = new TextEncoder().encode('world');
+    const payload = new Uint8Array([...part1, ...part2]);
+    const asset = makeAsset(payload);
+    const delays: number[] = [];
+
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(part1);
+        // 后续永不关闭且不再推送数据，触发读流卡死看门狗。
+      },
+    });
+    const healthyStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(part1);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        controller.enqueue(part2);
+        controller.close();
+      },
+    });
+
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(stalledStream, { status: 200 }))
+      .mockResolvedValueOnce(new Response(healthyStream, { status: 200 }));
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/cdn/stalled.bin?r=v1'],
+      cacheUrl: '/cdn/stalled.bin?r=v1',
+      fetchImpl,
+      stallTimeoutMs: 30,
+      timeoutMs: 5_000,
+      retries: 2,
+      baseDelayMs: 50,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    });
+
+    expect(result).toEqual(payload);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(delays).toEqual([50]);
+  });
+
+  it('跨源 URL 最多重试 1 次且末次失败后不额外等待退避', async () => {
+    const payload = new TextEncoder().encode('cross-origin-asset');
+    const asset = makeAsset(payload);
+    const httpDelays: number[] = [];
+    const fetch503 = vi.fn<typeof fetch>(async () => new Response('busy', { status: 503 }));
+
+    await expect(
+      fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['https://cdn-lfs-cn-1.modelscope.cn/prod/a.bin'],
+        cacheUrl: '/cdn/a.bin',
+        fetchImpl: fetch503,
+        retries: 3,
+        baseDelayMs: 100,
+        sleep: async (ms) => {
+          httpDelays.push(ms);
+        },
+      }),
+    ).rejects.toThrow(/HTTP 503/);
+    expect(fetch503).toHaveBeenCalledTimes(2);
+    expect(httpDelays).toEqual([100]);
+
+    const netDelays: number[] = [];
+    const fetchErr = vi.fn<typeof fetch>(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(
+      fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['https://cdn-lfs-cn-1.modelscope.cn/prod/b.bin'],
+        cacheUrl: '/cdn/b.bin',
+        fetchImpl: fetchErr,
+        retries: 3,
+        baseDelayMs: 100,
+        sleep: async (ms) => {
+          netDelays.push(ms);
+        },
+      }),
+    ).rejects.toThrow(/Failed to fetch/);
+    expect(fetchErr).toHaveBeenCalledTimes(2);
+    expect(netDelays).toEqual([100]);
+  });
+
+  it('大文件下载透传 arch 到 /cdn/_cn-mirror-batch 批量解析并优先走返回的二跳地址', async () => {
+    const payload = new Uint8Array(1024 * 1024).fill(42);
+    const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
+    const mirrorUrl =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/lean-init-00?auth_key=1';
+    const seenUrls: string[] = [];
+
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      seenUrls.push(url);
+      if (url === '/cdn/_cn-mirror-batch?arch=wasm64') {
+        return new Response(
+          JSON.stringify({
+            urls: {
+              'wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin': mirrorUrl,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === mirrorUrl) {
+        return new Response(payload, { status: 200 });
+      }
+      return new Response('unexpected', { status: 500 });
+    });
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64'],
+      cacheUrl: '/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64',
+      arch: 'wasm64',
+      fetchImpl,
+      sleep: async () => {},
+    });
+
+    expect(result).toEqual(payload);
+    expect(seenUrls).toEqual(['/cdn/_cn-mirror-batch?arch=wasm64', mirrorUrl]);
   });
 
   it('CacheStorage 命中时直接返回，损坏缓存自动删除并重下写入', async () => {
