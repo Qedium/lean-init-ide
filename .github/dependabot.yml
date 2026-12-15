@@ -13,3 +13,9 @@ updates:
       interval: 'weekly'
       day: 'monday'
     open-pull-requests-limit: 5
+    groups:
+      # github/codeql-action 的 init / analyze / upload-sarif 必须同步升级，
+      # 否则单独合入其中任意一个 PR 都会导致 CodeQL 报版本不一致错误。
+      codeql-action:
+        patterns:
+          - 'github/codeql-action*'

@@ -43,6 +43,12 @@ const VIEW_RAW_MODULES = import.meta.glob('./views/*.ts', {
   eager: true,
 }) as Record<string, string>;
 
+const API_FUNCTION_MODULES = import.meta.glob('../functions/api/*.ts', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
 const SRC_RAW_MODULES = import.meta.glob('./**/*.{ts,mjs}', {
   query: '?raw',
   import: 'default',
@@ -238,5 +244,29 @@ describe('架构与 CI 防呆不变量', () => {
       const withoutComments = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
       expect(withoutComments, filePath).not.toContain('wasm-idle-assets-v1:');
     }
+  });
+
+  it('反向抽取 src/** 引用的每个 /api/<endpoint> 路由，核验 functions/api/ 中均存在对应 Pages Function', () => {
+    const exposedEndpoints = new Set(
+      Object.keys(API_FUNCTION_MODULES)
+        .filter((filePath) => !/\.test\.ts$/.test(filePath))
+        .map((filePath) => `/api/${filePath.split('/').pop()!.replace(/\.ts$/, '')}`),
+    );
+    expect(exposedEndpoints.size).toBeGreaterThan(0);
+
+    const sourceEntries = Object.entries(SRC_RAW_MODULES).filter(
+      ([filePath]) => !/\.test\.(?:ts|mjs)$/.test(filePath) && !/\.d\.m?ts$/.test(filePath),
+    );
+    const missing: string[] = [];
+    for (const [filePath, content] of sourceEntries) {
+      const withoutComments = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      for (const match of withoutComments.matchAll(/['"`](\/api\/[a-z0-9-]+)['"`]/gi)) {
+        const endpoint = match[1];
+        if (endpoint && !exposedEndpoints.has(endpoint)) {
+          missing.push(`${filePath} -> ${endpoint}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });
