@@ -5,8 +5,10 @@ import {
   extractCdnAssetKey,
   invalidateCnMirrorUrl,
   isAllowedCnMirrorUrl,
+  readSourceModePreference,
   resetCnMirrorSessionState,
   resolveCnMirrorUrl,
+  shouldSkipCnMirror,
 } from './cn-mirror';
 
 const jsonResponse = (payload: unknown): Response =>
@@ -109,6 +111,39 @@ describe('invalidateCnMirrorUrl', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
 
     expect(() => invalidateCnMirrorUrl('/not-cdn/c.bin')).not.toThrow();
+  });
+});
+
+describe('shouldSkipCnMirror', () => {
+  it('仅在 sourceMode 为 cdn 时跳过国内镜像解析', () => {
+    expect(shouldSkipCnMirror('cdn')).toBe(true);
+    expect(shouldSkipCnMirror('mirror')).toBe(false);
+    expect(shouldSkipCnMirror('github')).toBe(false);
+    expect(shouldSkipCnMirror(null)).toBe(false);
+    expect(shouldSkipCnMirror(undefined)).toBe(false);
+  });
+});
+
+describe('readSourceModePreference', () => {
+  it('从 CacheStorage 读取合法强制源模式，缺失或异常时返回 null', async () => {
+    const makeStorage = (value: string | null) => ({
+      open: vi.fn(async () => ({
+        match: vi.fn(async () => (value === null ? undefined : new Response(value))),
+      })),
+    });
+
+    await expect(readSourceModePreference(makeStorage(' cdn '))).resolves.toBe('cdn');
+    await expect(readSourceModePreference(makeStorage('mirror'))).resolves.toBe('mirror');
+    await expect(readSourceModePreference(makeStorage('invalid'))).resolves.toBeNull();
+    await expect(readSourceModePreference(makeStorage(null))).resolves.toBeNull();
+    await expect(readSourceModePreference(null)).resolves.toBeNull();
+    await expect(
+      readSourceModePreference({
+        open: vi.fn(async () => {
+          throw new Error('storage blocked');
+        }),
+      }),
+    ).resolves.toBeNull();
   });
 });
 
@@ -282,6 +317,28 @@ describe('resolveCnMirrorUrl', () => {
     });
     controller.abort(new Error('cancelled'));
     await expect(pending).resolves.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('sourceMode 为 cdn 时跳过国内镜像解析且不触发会话级熔断', async () => {
+    const hop = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ee/ff/k?auth_key=1';
+    const fetchImpl = vi.fn(async () => jsonResponse({ url: hop })) as unknown as typeof fetch;
+
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/k.bin', {
+        fetchImpl,
+        arch: 'wasm32',
+        sourceMode: 'cdn',
+      }),
+    ).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/k.bin', {
+        fetchImpl,
+        sourceMode: null,
+      }),
+    ).toBe(hop);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

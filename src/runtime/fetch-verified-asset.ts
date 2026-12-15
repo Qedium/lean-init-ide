@@ -1,13 +1,14 @@
 /**
  * 统一的浏览器主线程资产下载与校验模块（wasm32 / wasm64 共用）：
  * - CacheStorage 读写与损坏自动清理；
- * - 长度校验、SHA-256 校验、同源 SPA `text/html` 回退拦截与超时中止；
- * - 单源瞬时网络故障（如 `TypeError: Failed to fetch`、断流）及 408/429/5xx 有限次指数退避重试。
+ * - 长度校验、SHA-256 校验、同源 SPA `text/html` 回退拦截、读流卡死看门狗与超时中止；
+ * - 单源瞬时网络故障（如 `TypeError: Failed to fetch`、断流、读流卡死）及 408/429/5xx 有限次指数退避重试。
  */
-import { invalidateCnMirrorUrl, resolveCnMirrorUrl } from '../sw/cn-mirror';
+import { invalidateCnMirrorUrl, resolveCnMirrorUrl, type CnMirrorArch } from '../sw/cn-mirror';
 import { sha256Hex } from './asset-loader-core';
 
 export const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
+export const DEFAULT_STALL_TIMEOUT_MS = 25_000;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 250;
 const MAX_BACKOFF_MS = 5_000;
@@ -27,7 +28,11 @@ export type FetchVerifiedAssetOptions = {
   readonly skipCachePut?: boolean;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
-  /** 每个候选 URL 遇到瞬时网络故障或 408/429/5xx 时的最大重试次数（默认 2，即最多 3 次尝试）。 */
+  /** 响应头或读流阶段无新字节到达的卡死超时（毫秒，默认 25000；<=0 关闭看门狗）。 */
+  readonly stallTimeoutMs?: number;
+  /** 透传给国内镜像批量解析（`/cdn/_cn-mirror-batch?arch=...`）。 */
+  readonly arch?: CnMirrorArch;
+  /** 每个候选 URL 遇到瞬时网络故障、读流卡死或 408/429/5xx 时的最大重试次数（默认 2，即最多 3 次尝试）。 */
   readonly retries?: number;
   /** 指数退避基数（毫秒，默认 250）。 */
   readonly baseDelayMs?: number;
@@ -48,6 +53,64 @@ const isRetryableStatus = (status: number): boolean =>
 const verifyDelivered = async (asset: VerifiableAsset, bytes: Uint8Array): Promise<boolean> =>
   bytes.byteLength === asset.bytes && (await sha256Hex(bytes as BufferSource)) === asset.sha256;
 
+const readResponseWithWatchdog = async (
+  response: Response,
+  signal: AbortSignal,
+  touch: () => void,
+): Promise<Uint8Array> => {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buffer = await response.arrayBuffer();
+    touch();
+    return new Uint8Array(buffer);
+  }
+
+  let onAbort: (() => void) | undefined;
+  const abortPromise = new Promise<never>((_resolve, reject) => {
+    onAbort = () => {
+      void reader.cancel().catch(() => {});
+      reject(signal.reason ?? new Error('Download aborted'));
+    };
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  abortPromise.catch(() => {});
+
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), abortPromise]);
+      if (signal.aborted) {
+        throw signal.reason ?? new Error('Download aborted');
+      }
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        touch();
+        chunks.push(value);
+        received += value.byteLength;
+      }
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+
+  if (chunks.length === 1) return chunks[0]!;
+  const combined = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+};
+
 export const fetchVerifiedAsset = async (
   options: FetchVerifiedAssetOptions,
 ): Promise<Uint8Array> => {
@@ -59,6 +122,8 @@ export const fetchVerifiedAsset = async (
     skipCachePut = false,
     fetchImpl = fetch,
     timeoutMs = DEFAULT_ASSET_TIMEOUT_MS,
+    stallTimeoutMs = DEFAULT_STALL_TIMEOUT_MS,
+    arch,
     retries = DEFAULT_RETRIES,
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     sleep = defaultSleep,
@@ -84,7 +149,10 @@ export const fetchVerifiedAsset = async (
   const expandedEntries: Array<{ url: string; sourceCdnUrl?: string }> = [];
   for (const url of candidateUrls) {
     if (url.startsWith('/cdn/') && asset.bytes >= CN_MIRROR_MIN_BYTES) {
-      const mirrorUrl = await resolveCnMirrorUrl(url, { fetchImpl });
+      const mirrorUrl = await resolveCnMirrorUrl(url, {
+        fetchImpl,
+        ...(arch ? { arch } : {}),
+      });
       if (mirrorUrl) expandedEntries.push({ url: mirrorUrl, sourceCdnUrl: url });
     }
     expandedEntries.push({ url });
@@ -95,17 +163,29 @@ export const fetchVerifiedAsset = async (
     const maxAttempts = sameOrigin ? maxRetries : Math.min(1, maxRetries);
     for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
       let shouldRetry: boolean;
+      let stalled = false;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let stallTimer: ReturnType<typeof setTimeout> | undefined;
+      const armStall = () => {
+        if (stallTimer !== undefined) clearTimeout(stallTimer);
+        if (stallTimeoutMs <= 0 || controller.signal.aborted) return;
+        stallTimer = setTimeout(() => {
+          stalled = true;
+          controller.abort(new Error(`stalled for ${stallTimeoutMs}ms`));
+        }, stallTimeoutMs);
+      };
+      armStall();
       try {
         const response = await fetchImpl(url, {
           redirect: sameOrigin ? 'error' : 'follow',
           ...(sameOrigin ? {} : { mode: 'cors' as const, credentials: 'omit' as const }),
           signal: controller.signal,
         });
+        armStall();
         if (!response.ok) {
           errors.push(`${url}: HTTP ${response.status}`);
-          shouldRetry = isRetryableStatus(response.status) && attempt < maxRetries;
+          shouldRetry = isRetryableStatus(response.status) && attempt < maxAttempts;
           if (!shouldRetry) break;
         } else if (
           sameOrigin &&
@@ -114,7 +194,7 @@ export const fetchVerifiedAsset = async (
           errors.push(`${url}: SPA HTML fallback`);
           break;
         } else {
-          const delivered = new Uint8Array(await response.arrayBuffer());
+          const delivered = await readResponseWithWatchdog(response, controller.signal, armStall);
           if (delivered.byteLength !== asset.bytes) {
             errors.push(`${url}: length ${delivered.byteLength} != ${asset.bytes}`);
             break;
@@ -138,15 +218,21 @@ export const fetchVerifiedAsset = async (
           return delivered;
         }
       } catch (error) {
-        if (controller.signal.aborted) {
+        if (stalled) {
+          errors.push(`${url}: stalled for ${stallTimeoutMs}ms`);
+          shouldRetry = attempt < maxAttempts;
+          if (!shouldRetry) break;
+        } else if (controller.signal.aborted) {
           errors.push(`${url}: timeout after ${timeoutMs}ms`);
           break;
+        } else {
+          errors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
+          shouldRetry = attempt < maxAttempts;
+          if (!shouldRetry) break;
         }
-        errors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
-        shouldRetry = attempt < maxRetries;
-        if (!shouldRetry) break;
       } finally {
         clearTimeout(timer);
+        if (stallTimer !== undefined) clearTimeout(stallTimer);
       }
 
       if (shouldRetry) {

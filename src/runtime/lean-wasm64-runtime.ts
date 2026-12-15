@@ -325,6 +325,7 @@ export const loadWasm64Runtime = async (
       skipCachePut,
       fetchImpl,
       timeoutMs: options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS,
+      arch: 'wasm64',
       label: 'wasm64',
     });
 

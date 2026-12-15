@@ -9,6 +9,12 @@
  *    真正连不上二跳、返回非 2xx、读流彻底卡死或 SHA-256 不符时才回退同源 `/cdn/`。
  * 3. 海外用户首次收到 `{ reason: 'non-cn' }` 后在当前会话内熔断，后续零额外请求。
  */
+import {
+  isSourceMode,
+  SOURCE_PREFERENCE_CACHE,
+  SOURCE_PREFERENCE_KEY,
+  type SourceMode,
+} from '../runtime/asset-sources.mjs';
 
 export const CN_MIRROR_QUERY_PARAM = 'mirror';
 export const CN_MIRROR_QUERY_VALUE = '1';
@@ -27,6 +33,25 @@ export const resetCnMirrorSessionState = (): void => {
   cnMirrorDisabledForSession = false;
   resolvedUrlCache.clear();
   inflightBatch.clear();
+};
+
+/** 诊断开关 `?source=cdn` 强制走同源 `/cdn/` 时跳过国内镜像解析。 */
+export const shouldSkipCnMirror = (mode: SourceMode | string | null | undefined): boolean =>
+  mode === 'cdn';
+
+/** 从共享 CacheStorage 读取 `?source=` 诊断开关；未设置或存储不可用时返回 null。 */
+export const readSourceModePreference = async (
+  cacheStorage?: { open(cacheName: string): Promise<Pick<Cache, 'match'>> } | null,
+): Promise<SourceMode | null> => {
+  if (!cacheStorage) return null;
+  try {
+    const cache = await cacheStorage.open(SOURCE_PREFERENCE_CACHE);
+    const hit = await cache.match(SOURCE_PREFERENCE_KEY);
+    const value = hit ? (await hit.text()).trim() : '';
+    return isSourceMode(value) ? value : null;
+  } catch {
+    return null;
+  }
 };
 
 export const isAllowedCnMirrorUrl = (rawUrl: string): boolean => {
@@ -97,6 +122,8 @@ export type ResolveCnMirrorOptions = {
   readonly origin?: string;
   /** 传入运行时架构时，同架构并发请求自动合并为一次 `/cdn/_cn-mirror-batch` 批量解析。 */
   readonly arch?: CnMirrorArch;
+  /** 诊断强制源模式；`'cdn'` 时直接跳过国内镜像解析。 */
+  readonly sourceMode?: SourceMode | null;
   readonly now?: () => number;
 };
 
@@ -174,7 +201,7 @@ export const resolveCnMirrorUrl = async (
   cdnUrl: string,
   options: ResolveCnMirrorOptions = {},
 ): Promise<string | null> => {
-  if (cnMirrorDisabledForSession) return null;
+  if (cnMirrorDisabledForSession || shouldSkipCnMirror(options.sourceMode)) return null;
 
   const { fetchImpl = fetch, signal, timeoutMs, origin, arch, now = Date.now } = options;
   if (signal?.aborted) return null;
