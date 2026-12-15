@@ -14,11 +14,13 @@ import manifestJson from '../../config/lean4-runtime.json';
 import wasm64ManifestJson from '../../config/lean4-wasm64-runtime.json';
 import {
   browserAssetSources,
+  isSourceMode,
   rangedAssets,
   type AssetSource,
   type RuntimeManifest,
+  type SourceMode,
 } from '../runtime/asset-sources.mjs';
-import { invalidateCnMirrorUrl, resolveCnMirrorUrl } from './cn-mirror';
+import { invalidateCnMirrorUrl, readSourceModePreference, resolveCnMirrorUrl } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { pruneStaleRuntimeCaches } from './sw-cache-prune';
@@ -78,6 +80,15 @@ const MAX_SPLIT_DEPTH = 2;
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
+// 诊断强制源开关：首次请求时从 CacheStorage 懒加载，页面通过 `lean-source-mode` 消息实时刷新。
+let sourceMode: SourceMode | null | undefined;
+
+const getSourceMode = async (): Promise<SourceMode | null> => {
+  if (sourceMode !== undefined) return sourceMode;
+  sourceMode = await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
+  return sourceMode;
+};
+
 sw.addEventListener('install', (event) => {
   // 首次安装要立刻接管，否则首个页面的大文件下载不经过 SW。
   // 已有旧版本时等待所有受控页面关闭再激活：新清单的资产字节可能已变化，
@@ -97,7 +108,11 @@ sw.addEventListener('activate', (event) => {
 });
 
 sw.addEventListener('message', (event) => {
-  const data = event.data as { type?: string };
+  const data = event.data as { type?: string; mode?: string | null };
+  if (data?.type === 'lean-source-mode') {
+    sourceMode = isSourceMode(data.mode) ? data.mode : null;
+    return;
+  }
   if (data?.type !== 'lean-prune-caches') return;
   const port = event.ports?.[0];
   event.waitUntil(
@@ -123,6 +138,9 @@ sw.addEventListener('fetch', (event) => {
   const asset = rangeAssets.get(name);
   if (!asset) return;
 
+  const mirrorLabel =
+    (is64 ? wasm64Manifest.mirror?.label : manifest.mirror?.label) ?? 'ModelScope';
+
   event.respondWith(
     loadRangedAsset({
       request,
@@ -131,10 +149,12 @@ sw.addEventListener('fetch', (event) => {
       sources: asset.sources,
       origin: sw.location.origin,
       download: async (sourceUrl, total, signal, onProgress) => {
+        const mode = await getSourceMode();
         const mirrorUrl = await resolveCnMirrorUrl(sourceUrl, {
           signal,
           origin: sw.location.origin,
           arch: is64 ? 'wasm64' : 'wasm32',
+          sourceMode: mode,
         });
         if (mirrorUrl) {
           try {
@@ -146,7 +166,7 @@ sw.addEventListener('fetch', (event) => {
               retries: 1,
               anonymousCors: true,
               signal,
-              onProgress: ({ loaded }) => onProgress(loaded, total),
+              onProgress: ({ loaded }) => onProgress(loaded, total, mirrorLabel),
             });
           } catch (error) {
             if (signal.aborted) throw error;
