@@ -6,22 +6,21 @@
 
 # CI / CD 工作流地图
 
-Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B / PR 刷新、安全扫描、生产部署、线上巡检、PR 分支清理。
-名称统一用 `CI ·` / `Perf ·` / `Security ·` / `Deploy ·` / `Smoke ·` / `Cleanup ·` 前缀，运行记录用 `run-name` 标出分支或动作，避免同类运行混在一起。
+Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B / PR 刷新、安全扫描、生产部署、线上巡检。
+名称统一用 `CI ·` / `Perf ·` / `Security ·` / `Deploy ·` / `Smoke ·` 前缀，运行记录用 `run-name` 标出分支或动作，避免同类运行混在一起。
 
 | 工作流 | 触发 | 用途 | 产物 / 影响 |
 | --- | --- | --- | --- |
-| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR（`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`） | 零 `pnpm install` 秒级运行治理门禁：门禁新鲜度硬校验（`pr-refresh-policy.mjs --check-freshness`）、防篡改（`check:anti-tamper`）、双语与复选框防摆设（`check:pr-body`）、凭据防泄露与外部边界（`check:agent-guard`）、PR 范围与爆炸半径（`pnpm run check:pr-scope`） | PR 治理门禁结论（改正文或打标签无需重跑应用 CI） |
+| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR（`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`） | 零 `pnpm install` 秒级运行治理门禁：门禁新鲜度硬校验（`pr-refresh-policy.mjs --check-freshness`）、防篡改（`check:anti-tamper`）、双语与复选框防摆设（`check:pr-body`）、凭据防泄露与外部边界（`check:agent-guard`）、PR 范围与爆炸半径（`pnpm run check:pr-scope`）、Actions Node 24 与 SHA 锁定（`check-actions-runtime.mjs`） | PR 治理门禁结论（改正文或打标签无需重跑应用 CI） |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR（`opened`/`synchronize`/`reopened`）、手动、`Deploy` 复用 | 由 `changes` 分类：纯文档/工作流/依赖变动走 `static` 内快速条件 step（`verify:docs` / `actionlint` / `pnpm audit`，不装 `node_modules`）；代码改动走完整 `static`（含 `verify:docs` 与 i18n 不变量）/ `test` / `build` 并行；课程/视图走增量/金丝雀 `e2e`，UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显），运行时消费/网关改动走 `e2e-lessons-full` 分片并行 | PR 检查结果，不部署 |
 | [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（PR 门禁路径）、手动 | 基于 [pr-refresh-policy.mjs](../scripts/pr-refresh-policy.mjs) 对在途 PR 分类：仅当受影响类别（且无合并冲突、非 Draft）命中了升级后的 PR 门禁且配置 `CI_BOT_TOKEN` 时自动合并 `main` 触发重跑；无关 PR 与非 PR 工作流（`deploy`/`smoke`/`perf` 等）直接跳过 | 受影响的在途 PR 分支 |
 | [mathlib-memory-e2e.yml](../.github/workflows/mathlib-memory-e2e.yml) `CI · Mathlib 内存与编译验证` | PR（仅 Mathlib / wasm64 / 内存护栏路径）、手动 | 在真实 Chrome + OPFS 下验证默认 wasm32 零 Mathlib 预下载、全量伞形 `import Mathlib` 预算拦截、真实 Mathlib 代码编译通过，并采样输出 `wasmMemory` 与 JS 堆峰值至 Step Summary | PR Mathlib 内存与编译结论（零 OOM 回归门禁） |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR 打 `perf-ab` 标签、手动 | 同一工作流内分别构建 `main` 与当前分支，各采样 2 次；同时覆盖 wasm32 与 wasm64 的冷/热启动、首诊断耗时、主线程 JS 堆峰值、Wasm 线性内存、OPFS 命中与 CacheStorage 残留 | PR 性能结论；任一架构冷/热回退 >15% 或 OPFS / 双份占盘回归直接失败 |
 | [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | 手动（`workflow_dispatch`） | 在标准 `ubuntu-latest` + Chrome 下采样 `main` 的 wasm32 + wasm64 中位数，通过 `scripts/sync-perf-docs.mjs`（`--from-logs`）泵入 `config/perf-baseline.json` 并渲染双语托管文档 | 自动创建/更新基线同步 PR（仅采信 CI 实测） |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
-| [pr-cleanup.yml](../.github/workflows/pr-cleanup.yml) `Cleanup · 自动删除已合并 PR 分支` | `pull_request` (`closed`) | 同仓 PR 合并后自动兜底清理临时源分支（跳过 `main`、`release/*`、`spike/*`），与仓库 `delete_branch_on_merge` 双保险 | 仓库分支整洁 |
 | [sync-issue-checklist.yml](../.github/workflows/sync-issue-checklist.yml) `Sync Issue Checklist` | push（忽略 `gh-pages`） | 解析 commit message 中的 `Check: #<Issue号> <关键词>` / `Done:` 指令并自动勾选对应 Issue 的 `- [ ]` 复选框（附 commit 短 SHA），免除 Agent 对 `gh` CLI 的强制依赖 | 对应 GitHub Issue 进度看板 |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | 每天 01:00 UTC、手动 | 首页、COOP/COEP、`sw.js`、`/cdn/` Range、白名单 404 巡检 | 只读 |
-| [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
+| [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`（仅源码/脚本路径）、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | 分支保护变更、push `main`、每周一 04:23 UTC、手动 | OpenSSF 供应链安全评分、发布结果并上传 SARIF | OpenSSF Scorecard / SARIF |
 | [agent-mention-guard.yml](../.github/workflows/agent-mention-guard.yml) `Security · Agent 外部 @ 分诊` | `issue_comment` (`created`) | 监听 `@androidpoeple-agent-bot` 提及，基于服务端 `author_association` 划分 `external-request` / `maintainer-request` 并打标入队（不碰 Secrets、不检出外部 PR 代码）；配合 `CI · PR 治理门禁` 中的 [check-agent-guard.mjs](../scripts/check-agent-guard.mjs) 拦截凭据泄露与外部越权改门禁 | 信任分级标签与透明边界回复 |
 
@@ -30,7 +29,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 ## 命名与触发约定
 
 - 应用 CI 只叫 `CI · 应用`，PR 轻量治理只叫 `CI · PR 治理门禁`。Lean wasm32 与软 Fork wasm64（均基于 4.36.0）的编译器构建、堆栈改造、5 层一致性门禁及 R2 / 魔搭上传工作流已拆入 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
-- `delete_branch_on_merge` 与 `pr-cleanup.yml` 保障 PR 合并后自动清理临时分支；`main` 保护采用 `strict: false` + `ci-refresh-open-prs.yml` + `pr-governance.yml` 门禁新鲜度硬校验组合（见 [DECISIONS](DECISIONS.md#adr-04)），日常并行 PR 无需为了无关提交重跑，但一旦门禁升级全体在途 PR 必须重过新版 CI。
+- 仓库原生的 `delete_branch_on_merge` 保障 PR 合并后自动清理临时分支；`main` 保护采用 `strict: false` + `ci-refresh-open-prs.yml` + `pr-governance.yml` 门禁新鲜度硬校验组合（见 [DECISIONS](DECISIONS.md#adr-04)），日常并行 PR 无需为了无关提交重跑，但一旦门禁升级全体在途 PR 必须重过新版 CI。
 
 > 合并前必须让 PR 的 `CI · PR 治理门禁` 与 `CI · 应用` 全绿。**日常改动无需在本地硬跑重型 E2E**——推送分支提 PR 即由 GitHub Actions 自动验证。direct push `main` 会先复用 `CI · 应用` 再部署。
 

@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:web": "pnpm run build:sw && vite",
     "predev": "node scripts/fetch-assets.mjs && pnpm run build:sw",
     "build": "vite build && node scripts/generate-seo.mjs && node scripts/prerender.mjs",
     "prebuild": "node scripts/fetch-assets.mjs && pnpm run build:sw",
@@ -25,6 +26,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check:fast": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run verify:docs",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "fetch:assets": "node scripts/fetch-assets.mjs",
