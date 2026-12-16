@@ -46,7 +46,7 @@ const markChallengeOnboarded = (): void => {
   }
 };
 
-/** 浏览器挂载列表页：先激活 6 层爬塔天梯，再读取经典挑战战绩与备份绑定。 */
+/** 浏览器挂载列表页：先激活 12 层爬塔天梯，再读取经典挑战战绩与备份绑定。 */
 export const mountChallenges = (root: HTMLElement, locale: Locale): void => {
   mountProofTower(root, locale);
 
@@ -56,7 +56,7 @@ export const mountChallenges = (root: HTMLElement, locale: Locale): void => {
 
   const refreshProgress = () => {
     const summary = store.summary(slugs);
-    const pct = slugs.length > 0 ? Math.round((summary.solved / slugs.length) * 100) : 0;
+    const pct = Math.round((summary.solved / Math.max(1, slugs.length)) * 100);
     const solvedEl = root.querySelector<HTMLElement>('[data-role="summary-solved"]');
     if (solvedEl) solvedEl.textContent = t.summary.solved(summary.solved, CHALLENGES.length);
     const badgesEl = root.querySelector<HTMLElement>('[data-role="summary-badges"]');

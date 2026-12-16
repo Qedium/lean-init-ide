@@ -43,6 +43,12 @@ const MONSTER_COLOR: Record<TowerMonsterId, string> = {
   sentinel: 'text-accent',
   hydra: 'text-err',
   king: 'text-warn',
+  wraith: 'text-accent',
+  treant: 'text-ok',
+  serpent: 'text-warn',
+  oracle: 'text-accent',
+  archmage: 'text-err',
+  titan: 'text-warn',
 };
 
 const renderMonsterSvg = (
@@ -52,7 +58,7 @@ const renderMonsterSvg = (
 ): string => {
   const color = cleared ? 'text-ok opacity-40' : MONSTER_COLOR[monster];
   const crown =
-    monster === 'king'
+    monster === 'king' || monster === 'titan'
       ? '<path d="M18 18 L24 10 L32 16 L40 10 L46 18 Z" fill="currentColor" opacity="0.9"/>'
       : '';
   const body =
@@ -122,6 +128,19 @@ const renderDeckButtons = (floor: TowerFloor, locale: Locale, disabled: boolean)
     )
     .join('');
 
+const renderTowerHints = (floor: TowerFloor, locale: Locale): string => {
+  const tw = challengesMessagesFor(locale).tower;
+  return floor.hints
+    .map(
+      (hint, idx) => `
+      <details class="rounded-lg border border-line bg-panel px-3 py-2">
+        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(tw.hintStepLabel(idx + 1, floor.hints.length))}</summary>
+        <p class="m-0 mt-1.5 text-xs leading-relaxed text-muted">${escapeHtml(hint[locale])}</p>
+      </details>`,
+    )
+    .join('');
+};
+
 /** SSG 安全：只依赖静态数据与双语字典，不读取浏览器环境。 */
 export const renderProofTower = (locale: Locale): string => {
   const tw = challengesMessagesFor(locale).tower;
@@ -179,6 +198,11 @@ export const renderProofTower = (locale: Locale): string => {
         </div>
 
         <p data-role="tower-log" aria-live="polite" class="m-0 mt-2.5 text-xs font-[650] text-muted">${escapeHtml(tw.idleLog)}</p>
+
+        <div class="mt-3">
+          <p class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(tw.hintsTitle)}</p>
+          <div data-role="tower-hints" class="mt-1.5 flex flex-col gap-1.5">${renderTowerHints(firstFloor, locale)}</div>
+        </div>
 
         <div data-role="tower-victory" class="mt-3 rounded-xl border border-ok/45 bg-ok/10 p-3.5 text-ok" hidden>
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -268,6 +292,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const goalEl = host.querySelector<HTMLElement>('[data-role="tower-goal"]');
   const queuedEl = host.querySelector<HTMLElement>('[data-role="tower-queued-goals"]');
   const logEl = host.querySelector<HTMLElement>('[data-role="tower-log"]');
+  const hintsEl = host.querySelector<HTMLElement>('[data-role="tower-hints"]');
   const victoryEl = host.querySelector<HTMLElement>('[data-role="tower-victory"]');
   const victoryTitleEl = host.querySelector<HTMLElement>('[data-role="tower-victory-title"]');
   const victoryDropEl = host.querySelector<HTMLElement>('[data-role="tower-victory-drop"]');
@@ -403,6 +428,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         ? `m-0 mt-2.5 text-xs font-[650] ${state.lastEvent.ok ? 'text-ok' : 'text-err'}`
         : 'm-0 mt-2.5 text-xs font-[650] text-muted';
     }
+    if (hintsEl) hintsEl.innerHTML = renderTowerHints(floor, locale);
 
     if (playedEl) {
       const cardMap = new Map(floor.deck.map((c) => [c.id, c.code]));

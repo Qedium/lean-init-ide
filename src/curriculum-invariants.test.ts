@@ -1,5 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { isExerciseStarter } from './lean/exercise';
+import { CHALLENGES } from './challenges/challenges';
+import {
+  applyTowerCard,
+  buildTowerLeanCode,
+  createInitialTowerState,
+  TOWER_FLOORS,
+  type TowerFloorId,
+  type TowerTacticId,
+} from './challenges/proof-tower';
+import { isExerciseSolved, isExerciseStarter } from './lean/exercise';
 import { loadLessons, loadLocale, LOCALES } from './i18n';
 import { pageDescription, pageTitle } from './site/page-meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, resolveRoute } from './site/router';
@@ -143,6 +152,149 @@ describe('curriculum & route invariants', () => {
         expect(pageTitle(resolved.route).length).toBeGreaterThan(0);
         expect(pageDescription(resolved.route)).toContain(lesson.lead);
       }
+    }
+  });
+});
+
+const CJK_RE = /[\u4e00-\u9fff]/;
+const NON_INIT_RE = /\b(?:Mathlib|Lake|Std|Batteries)\b/;
+
+describe('proof tower 12-floor curriculum invariants', () => {
+  it('12 层关卡 id、等级、双语词条与三层渐进提示完整对齐', () => {
+    expect(TOWER_FLOORS).toHaveLength(12);
+    expect(TOWER_FLOORS.map((floor) => floor.id)).toEqual([
+      'f1',
+      'f2',
+      'f3',
+      'f4',
+      'f5',
+      'f6',
+      'f7',
+      'f8',
+      'f9',
+      'f10',
+      'f11',
+      'f12',
+    ]);
+    expect(TOWER_FLOORS.map((floor) => floor.level)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+    ]);
+    expect(new Set(TOWER_FLOORS.map((floor) => floor.monsterId)).size).toBe(12);
+
+    for (const floor of TOWER_FLOORS) {
+      expect(floor.hints, floor.id).toHaveLength(3);
+      expect(floor.initialGoals.length, floor.id).toBeGreaterThan(0);
+      expect(isExerciseStarter(floor.starterCode), floor.id).toBe(true);
+      expect(floor.starterCode, floor.id).toMatch(/\bsorry\b/);
+      expect(floor.parSteps, floor.id).toBeGreaterThanOrEqual(1);
+      expect(new Set(floor.deck.map((card) => card.id)).size, floor.id).toBe(floor.deck.length);
+
+      const localized = [
+        floor.monsterName,
+        floor.title,
+        floor.premise,
+        floor.unlocks,
+        ...floor.hints,
+        ...floor.deck.flatMap((card) => [card.label, card.hint]),
+      ];
+      for (const text of localized) {
+        expect(text.zh.trim().length, floor.id).toBeGreaterThan(0);
+        expect(text.en.trim().length, floor.id).toBeGreaterThan(0);
+        expect(text.en, floor.id).not.toMatch(CJK_RE);
+      }
+
+      for (const grain of [floor.headerCode, floor.starterCode, floor.preambleCode ?? '']) {
+        expect(grain, floor.id).not.toMatch(NON_INIT_RE);
+        expect(grain, floor.id).not.toMatch(/\baxiom\b/);
+      }
+      for (const card of floor.deck) {
+        expect(card.code.trim().length, `${floor.id}:${card.id}`).toBeGreaterThan(0);
+        expect(card.code, `${floor.id}:${card.id}`).not.toMatch(NON_INIT_RE);
+        expect(card.code, `${floor.id}:${card.id}`).not.toMatch(/\bsorry\b|\baxiom\b/);
+      }
+    }
+  });
+
+  it('每层都有零失误通关路径，生成的 Lean 4 Init 代码零 sorry 并通过判题合约', () => {
+    const winningRuns: Record<TowerFloorId, TowerTacticId[]> = {
+      f1: ['rfl'],
+      f2: ['rw_hx', 'rw_hy'],
+      f3: ['rw_rev_h1', 'rw_h2'],
+      f4: ['intro_hp', 'apply_hqr', 'apply_hpq', 'exact_hp'],
+      f5: ['constructor', 'exact_hq', 'exact_hp'],
+      f6: ['unfold_withdraw', 'omega'],
+      f7: ['use_witness', 'constructor', 'rfl', 'decide'],
+      f8: ['induction_nat', 'nat_zero', 'nat_succ'],
+      f9: ['induction_list', 'list_nil', 'list_cons'],
+      f10: ['by_cases_prop', 'or_left', 'or_right'],
+      f11: ['rw_add_mul', 'rw_mul_add', 'grind'],
+      f12: ['use_boss_witness', 'constructor', 'rfl', 'omega'],
+    };
+
+    for (const floor of TOWER_FLOORS) {
+      const run = winningRuns[floor.id];
+      expect(run, floor.id).toHaveLength(floor.parSteps);
+      const deckIds = new Set(floor.deck.map((card) => card.id));
+      for (const cardId of run) expect(deckIds.has(cardId), `${floor.id}:${cardId}`).toBe(true);
+
+      let state = createInitialTowerState(floor.id);
+      for (const cardId of run) state = applyTowerCard(state, cardId);
+      expect(state.cleared, floor.id).toBe(true);
+      expect(state.goals, floor.id).toHaveLength(0);
+      expect(state.mistakes, floor.id).toBe(0);
+
+      for (const locale of LOCALES) {
+        const code = buildTowerLeanCode(floor, state.played, locale, true);
+        expect(code, `${floor.id}:${locale}`).not.toMatch(/\bsorry\b|\baxiom\b/);
+        expect(code, `${floor.id}:${locale}`).not.toMatch(NON_INIT_RE);
+        expect(isExerciseSolved(floor.starterCode, code, []), `${floor.id}:${locale}`).toBe(true);
+      }
+      expect(buildTowerLeanCode(floor, state.played, 'en', true), floor.id).not.toMatch(CJK_RE);
+    }
+  });
+
+  it('部分通关代码保持合法占位，不会丢失分支结构', () => {
+    const induction = buildTowerLeanCode(
+      TOWER_FLOORS.find((floor) => floor.id === 'f8')!,
+      ['induction_nat'],
+      'zh',
+      false,
+    );
+    expect(induction).toContain('induction n with');
+    expect(induction).toContain('| zero => sorry');
+    expect(induction).toContain('| succ n ih => sorry');
+
+    const list = buildTowerLeanCode(
+      TOWER_FLOORS.find((floor) => floor.id === 'f9')!,
+      ['induction_list', 'list_nil'],
+      'en',
+      false,
+    );
+    expect(list).toContain('| nil => simp [towerMerge]');
+    expect(list).toContain('| cons x xs ih => sorry');
+  });
+});
+
+describe('challenge curriculum invariants', () => {
+  it('11 道经典挑战的双语题面、骨架与 Init 解法完整且无作弊占位', () => {
+    expect(CHALLENGES).toHaveLength(11);
+    expect(new Set(CHALLENGES.map((item) => item.slug)).size).toBe(CHALLENGES.length);
+
+    for (const challenge of CHALLENGES) {
+      for (const locale of LOCALES) {
+        expect(challenge.title[locale].trim().length, `${challenge.slug}.title`).toBeGreaterThan(0);
+        expect(challenge.body[locale].trim().length, `${challenge.slug}.body`).toBeGreaterThan(0);
+        expect(challenge.hint[locale].trim().length, `${challenge.slug}.hint`).toBeGreaterThan(0);
+        expect(challenge.solution[locale], `${challenge.slug}.solution`).not.toMatch(
+          /\bsorry\b|\baxiom\b/,
+        );
+        expect(challenge.solution[locale], `${challenge.slug}.solution`).not.toMatch(NON_INIT_RE);
+        expect(challenge.starter[locale], `${challenge.slug}.starter`).not.toMatch(NON_INIT_RE);
+      }
+      expect(challenge.solution.en, `${challenge.slug}.solution.en`).not.toMatch(CJK_RE);
+      expect(challenge.title.en, `${challenge.slug}.title.en`).not.toMatch(CJK_RE);
+      expect(challenge.body.en, `${challenge.slug}.body.en`).not.toMatch(CJK_RE);
+      expect(challenge.hint.en, `${challenge.slug}.hint.en`).not.toMatch(CJK_RE);
     }
   });
 });
