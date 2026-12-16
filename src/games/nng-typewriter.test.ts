@@ -9,6 +9,7 @@ import {
   explainNngStepError,
   extractTheoremHeader,
   extractUnsolvedGoal,
+  isUnsolvedGoalsDiagnostic,
   parseGoalCard,
   parseGoalCards,
   resolveTacticInventoryAction,
@@ -252,5 +253,209 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
       (t) => `locked:${t}`,
     );
     expect(rejectedMixed.kind).toBe('rejected');
+  });
+
+  it('解析空输入、缺失 := by 定理头、无 ⊢ 上下文行与多行目标', () => {
+    expect(extractTheoremHeader('  example : True  ')).toBe('example : True');
+
+    const header = 'theorem t : True := by';
+    expect(assembleProofFromSteps(header, ['have h :\n  True := trivial'])).toBe(
+      `${header}\n  have h :\n    True := trivial\n`,
+    );
+    expect(applyCandidateStep(header, [], '   ')).toEqual({
+      nextSteps: [],
+      code: `${header}\n  sorry\n`,
+      duplicate: true,
+    });
+    expect(applyCandidateStep(header, ['rfl'], '\trfl ').duplicate).toBe(true);
+
+    expect(parseGoalCard('   \n ')).toEqual({ objects: [], assumptions: [], target: '' });
+    expect(parseGoalCard('x : MySet α\n\n⊢ x = x')).toEqual({
+      objects: ['x : MySet α'],
+      assumptions: [],
+      target: 'x = x',
+    });
+    expect(parseGoalCard('plainLine\n⊢ plainLine')).toEqual({
+      objects: [],
+      assumptions: ['plainLine'],
+      target: 'plainLine',
+    });
+    expect(parseGoalCard('|- x = x')).toEqual({ objects: [], assumptions: [], target: 'x = x' });
+    expect(parseGoalCard('y : ℕ\n⊢\n  y = y')).toEqual({
+      objects: ['y : ℕ'],
+      assumptions: [],
+      target: 'y = y',
+    });
+
+    expect(parseGoalCards('   ')).toEqual([]);
+    expect(parseGoalCards('⊢ a = b\n\n⊢ c = d')).toEqual([
+      { objects: [], assumptions: [], target: 'a = b' },
+      { objects: [], assumptions: [], target: 'c = d' },
+    ]);
+    expect(parseGoalCards('case zero\ncase succ\n⊢ P')).toEqual([
+      { caseName: 'case zero', objects: [], assumptions: ['case succ'], target: 'P' },
+    ]);
+    expect(parseGoalCards('case zero\n⊢ 0 = 0\ncase succ\n⊢ 1 = 1')).toEqual([
+      { caseName: 'case zero', objects: [], assumptions: [], target: '0 = 0' },
+      { caseName: 'case succ', objects: [], assumptions: [], target: '1 = 1' },
+    ]);
+    expect(parseGoalCards('⊢ P\n  ∧ Q')).toEqual([
+      { objects: [], assumptions: [], target: 'P\n  ∧ Q' },
+    ]);
+  });
+
+  it('识别纯 unsolved goals 诊断并跳过非错误级别、空正文与空目标', () => {
+    expect(isUnsolvedGoalsDiagnostic(undefined)).toBe(false);
+    expect(isUnsolvedGoalsDiagnostic('')).toBe(false);
+    expect(isUnsolvedGoalsDiagnostic('unsolved goals\n⊢ True')).toBe(true);
+    expect(isUnsolvedGoalsDiagnostic('unsolved goals\nTactic `rewrite` failed: Did not find')).toBe(
+      false,
+    );
+
+    expect(
+      extractUnsolvedGoal([
+        { severity: 2, message: 'unsolved goals\nx : ℕ\n⊢ x = x' },
+        { severity: 1, message: 'unknown identifier foo' },
+        { severity: 1, message: 'unsolved goals\n   ' },
+        { severity: 1, message: 'unsolved goals\nx : ℕ\n⊢\n' },
+        { severity: 1, message: 'unsolved goals\nx : ℕ\n⊢ x = x' },
+      ]),
+    ).toBe('x : ℕ\n⊢ x = x');
+    expect(extractUnsolvedGoal([])).toBeNull();
+  });
+
+  it('错误翻译覆盖 rewrite/rfl/无目标/未知标识符/语法错误与空诊断的中英分支', () => {
+    expect(explainNngStepError([], 'rfl', 'zh')).toContain('这一步未能成立');
+    expect(explainNngStepError([], 'rfl', 'en')).toBe('Step did not apply (safely rolled back).');
+    expect(
+      explainNngStepError(
+        [
+          { severity: 1, message: 'unsolved goals\n⊢ True' },
+          { severity: 1, message: 'unknown identifier foo' },
+        ],
+        'rw [foo]',
+        'zh',
+      ),
+    ).toContain('找不到标识符');
+    expect(
+      explainNngStepError(
+        [{ severity: 1, message: 'Tactic `rewrite` failed: Did not find an occurrence' }],
+        'rw [h]',
+        'en',
+      ),
+    ).toContain('did not match any term');
+    expect(
+      explainNngStepError([{ severity: 1, message: "tactic 'rfl' failed" }], 'rfl', 'en', ['rfl']),
+    ).toContain('not definitionally equal yet');
+    expect(
+      explainNngStepError([{ severity: 1, message: 'no goals to be solved' }], 'rfl', 'zh'),
+    ).toContain('已经被前面几步证完了');
+    expect(
+      explainNngStepError([{ severity: 1, message: 'no goals to be solved' }], 'rfl', 'en'),
+    ).toContain('No remaining goals');
+    expect(
+      explainNngStepError(
+        [{ severity: 1, message: 'unknown constant Foo.bar' }],
+        'rw [Foo.bar]',
+        'en',
+      ),
+    ).toContain('Unknown identifier');
+    expect(
+      explainNngStepError([{ severity: 1, message: 'expected token ";"' }], 'rw [h]', 'zh'),
+    ).toContain('语法不完整');
+    expect(
+      explainNngStepError([{ severity: 1, message: 'unexpected end of input' }], 'rw [h', 'en'),
+    ).toContain('Incomplete tactic syntax');
+    expect(
+      explainNngStepError(
+        [{ severity: 1, message: 'type mismatch\nsecond line' }],
+        'exact h',
+        'zh',
+      ),
+    ).toContain('type mismatch');
+    expect(
+      explainNngStepError(
+        [{ severity: 1, message: 'type mismatch\nsecond line' }],
+        'exact h',
+        'en',
+      ),
+    ).toBe('Step did not apply: type mismatch (safely rolled back).');
+  });
+
+  it('单步评估覆盖禁用/锁定战术、带 sorry 骨架、混合诊断与自由编辑空片段', () => {
+    const header = extractTheoremHeader(lvl1.starter.zh);
+    const forbidden = evaluateTypewriterStep(
+      lvl1,
+      'omega',
+      `${header}\n  omega\n`,
+      [],
+      'en',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(forbidden).toEqual({
+      kind: 'rejected',
+      reason: 'forbidden-tactic',
+      message: 'forbidden:omega',
+    });
+
+    const sorrySkeleton = evaluateTypewriterStep(
+      add1,
+      'induction n with\n| zero => sorry\n| succ d hd => sorry',
+      `${extractTheoremHeader(add1.starter.zh)}\n  induction n with\n  | zero => sorry\n  | succ d hd => sorry\n`,
+      [],
+      'zh',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(sorrySkeleton).toEqual({ kind: 'progressed', goalText: null });
+
+    const sorryWithError = evaluateTypewriterStep(
+      add1,
+      'induction n with\n| zero => sorry',
+      `${extractTheoremHeader(add1.starter.zh)}\n  induction n with\n  | zero => sorry\n`,
+      [{ severity: 1, message: 'unknown identifier foo' }],
+      'en',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(sorryWithError.kind).toBe('rejected');
+
+    const mixedUnsolved = evaluateTypewriterStep(
+      pow9,
+      'rw [pow_two]',
+      `${extractTheoremHeader(pow9.starter.zh)}\n  rw [pow_two]\n`,
+      [
+        { severity: 2, message: 'warning ignored' },
+        { severity: 1, message: 'unsolved goals\na : ℕ\n⊢ a = a' },
+      ],
+      'zh',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(mixedUnsolved).toEqual({ kind: 'progressed', goalText: 'a : ℕ\n⊢ a = a' });
+
+    const notSolved = evaluateTypewriterStep(
+      lvl1,
+      'exact 1',
+      `${header}\n  exact 1\n`,
+      [],
+      'en',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(notSolved.kind).toBe('rejected');
+
+    expect(safeApplyEditorSnippet('theorem t : True := by\n  trivial', '   ')).toEqual({
+      code: 'theorem t : True := by\n  trivial',
+      changed: false,
+    });
+    expect(safeApplyEditorSnippet('theorem t : True := by\n  trivial\n', 'trivial').changed).toBe(
+      false,
+    );
+    expect(
+      safeApplyEditorSnippet('theorem t : True := by\n  trivial', 'have : True\n  exact trivial')
+        .code,
+    ).toBe('theorem t : True := by\n  trivial\n  have : True\n    exact trivial\n');
   });
 });

@@ -165,4 +165,154 @@ describe('证明爬塔天梯核心逻辑', () => {
     store.markVerified('f1');
     expect(localStorage.getItem(TOWER_PROGRESS_KEY)).toBe(futureTower);
   });
+
+  it('各层错误出牌都被格挡、空撤销回到初始态，且守卫失败分支可覆盖', () => {
+    const failCases: Array<[TowerFloorId, TowerTacticId]> = [
+      ['f1', 'intro_hp'],
+      ['f2', 'rfl'],
+      ['f3', 'rw_h1'],
+      ['f4', 'apply_hqr'],
+      ['f5', 'exact_hp'],
+      ['f6', 'rfl'],
+    ];
+    for (const [floorId, card] of failCases) {
+      const next = applyTowerCard(createInitialTowerState(floorId), card);
+      expect(next.mistakes, `${floorId}:${card}`).toBe(1);
+      expect(next.cleared, `${floorId}:${card}`).toBe(false);
+      expect(next.lastEvent?.ok).toBe(false);
+    }
+
+    // f2: 重复替换已不存在的变量与合法中间推进
+    let f2 = applyTowerCard(createInitialTowerState('f2'), 'rw_hx');
+    expect(f2.goals[0]!.target).toBe('3 + y = 5');
+    f2 = applyTowerCard(f2, 'rw_hx');
+    expect(f2.mistakes).toBe(1);
+    f2 = applyTowerCard(f2, 'rw_hy');
+    expect(f2.cleared).toBe(true);
+
+    // f2: 另一顺序的先推进分支
+    let f2y = applyTowerCard(createInitialTowerState('f2'), 'rw_hy');
+    expect(f2y.goals[0]!.target).toBe('x + 2 = 5');
+    f2y = applyTowerCard(f2y, 'rw_hy');
+    expect(f2y.mistakes).toBe(1);
+
+    // f3: 各类打空与推进分支
+    let f3 = applyTowerCard(createInitialTowerState('f3'), 'rw_rev_h2');
+    expect(f3.goals[0]!.target).toBe('a = b');
+    f3 = applyTowerCard(f3, 'rw_rev_h2');
+    expect(f3.mistakes).toBe(1);
+    let f3c = applyTowerCard(createInitialTowerState('f3'), 'rw_h2');
+    expect(f3c.mistakes).toBe(1);
+    f3c = applyTowerCard(createInitialTowerState('f3'), 'rw_rev_h1');
+    expect(f3c.goals[0]!.target).toBe('b = c');
+    f3c = applyTowerCard(f3c, 'rw_rev_h1');
+    expect(f3c.mistakes).toBe(1);
+    let f3b = applyTowerCard(createInitialTowerState('f3'), 'rw_rev_h2');
+    expect(f3b.goals[0]!.target).toBe('a = b');
+    f3b = applyTowerCard(f3b, 'rw_rev_h2');
+    expect(f3b.mistakes).toBe(1);
+    f3b = applyTowerCard(f3b, 'rw_rev_h1');
+    expect(f3b.cleared).toBe(true);
+
+    // f3: 正向 h2 中间推进 -> h1 未命中 -> h1 通关分支
+    let f3h2 = applyTowerCard(createInitialTowerState('f3'), 'rw_rev_h1');
+    f3h2 = applyTowerCard(f3h2, 'rw_h2');
+    expect(f3h2.cleared).toBe(true);
+    let f3forward = createInitialTowerState('f3');
+    f3forward = { ...f3forward, goals: [{ ...f3forward.goals[0]!, target: 'b = c' }] };
+    expect(applyTowerCard(f3forward, 'rw_h2').cleared).toBe(true);
+    const f3bOnly = {
+      ...createInitialTowerState('f3'),
+      goals: [{ ...f3forward.goals[0]!, target: 'b = d' }],
+    };
+    expect(applyTowerCard(f3bOnly, 'rw_h2').goals[0]!.target).toBe('c = d');
+    expect(applyTowerCard(f3bOnly, 'rw_h1').goals[0]!.target).toBe('a = d');
+
+    // f4: intro 重复、apply 顺序错位、exact 未满足上下文
+    let f4 = applyTowerCard(createInitialTowerState('f4'), 'intro_hp');
+    expect(f4.goals[0]!.target).toBe('R');
+    f4 = applyTowerCard(f4, 'intro_hp');
+    expect(f4.mistakes).toBe(1);
+    f4 = applyTowerCard(f4, 'apply_hpq');
+    expect(f4.mistakes).toBe(2);
+    f4 = applyTowerCard(f4, 'apply_hqr');
+    f4 = applyTowerCard(f4, 'apply_hqr');
+    expect(f4.mistakes).toBe(3);
+    f4 = applyTowerCard(f4, 'apply_hpq');
+    const noHp = { ...f4, hypotheses: [], mistakes: 0 };
+    expect(applyTowerCard(noHp, 'exact_hp').mistakes).toBe(1);
+
+    // f5: 重复 constructor、子盾失败与顺序错误
+    const f5 = playSequence('f5', ['constructor', 'exact_hq']);
+    expect(f5.goals.map((g) => g.target)).toEqual(['P']);
+    expect(applyTowerCard(f5, 'constructor').mistakes).toBe(1);
+    expect(applyTowerCard(f5, 'exact_hq').mistakes).toBe(1);
+
+    // f6: 重复 unfold、无展开的 exact_sub_add_cancel、展开后其他牌兜底
+    let f6 = applyTowerCard(createInitialTowerState('f6'), 'unfold_withdraw');
+    f6 = applyTowerCard(f6, 'unfold_withdraw');
+    expect(f6.mistakes).toBe(1);
+    expect(applyTowerCard(createInitialTowerState('f6'), 'exact_sub_add_cancel').mistakes).toBe(1);
+    expect(applyTowerCard(createInitialTowerState('f6'), 'rw_hx').mistakes).toBe(1);
+    expect(applyTowerCard(createInitialTowerState('f6'), 'rfl').mistakes).toBe(1);
+
+    // 已通关状态再次出牌直接返回自身
+    const cleared = playSequence('f1', ['rfl']);
+    expect(applyTowerCard(cleared, 'rfl')).toBe(cleared);
+
+    expect(undoTowerStep(createInitialTowerState('f1')).cleared).toBe(false);
+    expect(undoTowerStep(cleared).goals[0]!.target).toBe('2 + 2 = 4');
+  });
+
+  it('天梯段位覆盖中英文全部档位、Lean 代码拼接所有分支与存储清洗边界', () => {
+    for (const [count, zhTier, enTier] of [
+      [0, '见习学徒', 'Apprentice'],
+      [1, '青铜术士', 'Bronze Tactician'],
+      [3, '白银骑士', 'Silver Knight'],
+      [5, '黄金领主', 'Gold Lord'],
+      [6, '形式化大师', 'Formal Master'],
+    ] as const) {
+      expect(towerLadderRank(count, 'zh').tier).toContain(zhTier);
+      expect(towerLadderRank(count, 'en').tier).toContain(enTier);
+    }
+    expect(towerLadderRank(2, 'zh').nextAt).toBe(3);
+    expect(towerLadderRank(2, 'en').nextAt).toBe(3);
+    expect(towerLadderRank(4, 'zh').nextAt).toBe(5);
+    expect(towerLadderRank(4, 'en').nextAt).toBe(5);
+
+    const f5 = towerFloorById('f5');
+    expect(buildTowerLeanCode(f5, ['intro_hp'], 'zh', false)).toContain('sorry');
+    expect(buildTowerLeanCode(f5, ['constructor'], 'en', false)).toContain('  · sorry');
+    expect(buildTowerLeanCode(f5, ['constructor', 'exact_hq'], 'en', false)).toContain('  · sorry');
+    expect(
+      buildTowerLeanCode(f5, ['constructor', 'exact_hq', 'exact_hp'], 'en', true),
+    ).not.toContain('sorry');
+
+    localStorage.setItem(TOWER_PROGRESS_KEY, '[]');
+    const store = new TowerProgressStore();
+    expect(store.snapshot().cleared).toEqual([]);
+    localStorage.setItem(
+      TOWER_PROGRESS_KEY,
+      JSON.stringify({
+        version: 1,
+        cleared: ['f1', 'bad-id', 'f1'],
+        verified: ['bad-id'],
+        bestSteps: { f1: 2.9, f2: 0, bad: 3, f3: 'x' },
+      }),
+    );
+    const snapshot = store.snapshot();
+    expect(snapshot.cleared).toEqual(['f1']);
+    expect(snapshot.verified).toEqual([]);
+    expect(snapshot.bestSteps).toEqual({ f1: 2 });
+    localStorage.setItem(
+      TOWER_PROGRESS_KEY,
+      JSON.stringify({ version: 1, cleared: [], verified: [], bestSteps: [] }),
+    );
+    expect(store.snapshot().bestSteps).toEqual({});
+    expect(store.markCleared('f1', Number.NaN).bestSteps).toEqual({});
+    expect(store.markCleared('f1', 3.7).bestSteps).toEqual({ f1: 3 });
+    expect(store.markCleared('f1', 1.2).bestSteps).toEqual({ f1: 1 });
+    expect(store.markVerified('f1').verified).toEqual(['f1']);
+    expect(store.firstPendingFloor()).toBe('f2');
+  });
 });

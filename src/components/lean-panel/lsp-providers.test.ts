@@ -260,4 +260,277 @@ describe('createLspProvidersController', () => {
 
     controller.dispose();
   });
+
+  it('会话未就绪时短路，LSP 请求异常、空结果与各种返回结构均安全降级', async () => {
+    const statementEl = document.createElement('div');
+    const logs: string[] = [];
+    const env = setup(['theorem demo : True := by', '  sorry']);
+    let ready = false;
+    const flushChange = vi.fn();
+    const sessionRequest = vi.fn();
+    const controller = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: env.monacoApi,
+      model: env.model,
+      editor: env.editor,
+      statementEl,
+      setGoalText: () => {},
+      isSessionReady: () => ready,
+      whenSessionReady: async () => ready,
+      flushChange,
+      sessionRequest: sessionRequest as never,
+      log: (m) => logs.push(m),
+    });
+
+    expect(
+      await env.registered.hover!.provideHover(
+        env.model,
+        { lineNumber: 1, column: 1 } as monaco.Position,
+        {} as never,
+      ),
+    ).toBeNull();
+    expect(
+      await env.registered.completion!.provideCompletionItems(
+        env.model,
+        { lineNumber: 1, column: 3 } as monaco.Position,
+        {} as never,
+        {} as never,
+      ),
+    ).toEqual({ suggestions: [], incomplete: false });
+    expect(
+      await env.registered.definition!.provideDefinition(
+        env.model,
+        { lineNumber: 1, column: 3 } as monaco.Position,
+        {} as never,
+      ),
+    ).toBeNull();
+    expect(flushChange).not.toHaveBeenCalled();
+
+    ready = true;
+    sessionRequest
+      .mockRejectedValueOnce(new Error('hover failed'))
+      .mockRejectedValueOnce('completion failed')
+      .mockResolvedValueOnce({ contents: ['plain', { value: 'typed' }] })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        uri: URI.toUpperCase(),
+        range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+      });
+
+    expect(
+      await env.registered.hover!.provideHover(
+        env.model,
+        { lineNumber: 1, column: 1 } as monaco.Position,
+        {} as never,
+      ),
+    ).toBeNull();
+    expect(logs.some((m) => m.includes('hover failed'))).toBe(true);
+
+    await env.registered.completion!.provideCompletionItems(
+      env.model,
+      { lineNumber: 1, column: 3 } as monaco.Position,
+      {} as never,
+      {} as never,
+    );
+    expect(logs.some((m) => m.includes('completion failed'))).toBe(true);
+
+    const hover = await env.registered.hover!.provideHover(
+      env.model,
+      { lineNumber: 1, column: 1 } as monaco.Position,
+      {} as never,
+    );
+    expect(hover?.contents).toEqual([{ value: 'plain' }, { value: 'typed' }]);
+    expect(
+      await env.registered.hover!.provideHover(
+        env.model,
+        { lineNumber: 1, column: 1 } as monaco.Position,
+        {} as never,
+      ),
+    ).toBeNull();
+
+    await env.registered.completion!.provideCompletionItems(
+      env.model,
+      { lineNumber: 1, column: 3 } as monaco.Position,
+      {} as never,
+      {} as never,
+    );
+    const defs = await env.registered.definition!.provideDefinition(
+      env.model,
+      { lineNumber: 1, column: 3 } as monaco.Position,
+      {} as never,
+    );
+    expect(defs).toHaveLength(1);
+
+    // definition 结果 URI 不匹配 / 偏移过滤为空时返回空数组
+    sessionRequest.mockResolvedValueOnce([
+      {
+        uri: 'file:///other.lean',
+        range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+      },
+    ]);
+    expect(
+      await env.registered.definition!.provideDefinition(
+        env.model,
+        { lineNumber: 1, column: 3 } as monaco.Position,
+        {} as never,
+      ),
+    ).toEqual([]);
+
+    // updateStatement：无光标、版本/行号未变、声明为空
+    const getPositionSpy = vi.spyOn(env.editor, 'getPosition');
+    getPositionSpy.mockReturnValueOnce(null);
+    controller.updateStatement();
+    vi.spyOn(env.model, 'getVersionId').mockReturnValue(2);
+    controller.updateStatement();
+    expect(statementEl.textContent).toContain('theorem demo');
+    getPositionSpy.mockRestore();
+
+    const emptyStatement = document.createElement('div');
+    const commentEnv = setup(['-- comment only']);
+    const commentController = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: commentEnv.monacoApi,
+      model: commentEnv.model,
+      editor: commentEnv.editor,
+      statementEl: emptyStatement,
+      setGoalText: () => {},
+      isSessionReady: () => true,
+      whenSessionReady: async () => true,
+      flushChange: () => {},
+      sessionRequest: (async () => null) as never,
+      log: () => {},
+    });
+    expect(emptyStatement.hidden).toBe(true);
+    commentController.dispose();
+
+    controller.dispose();
+  });
+
+  it('plainGoal 空结果区分为 goalHint / goalEmpty，覆盖序列失效、非瞬态错误与定时器取消', async () => {
+    vi.useFakeTimers();
+    const statementEl = document.createElement('div');
+    const goalTexts: string[] = [];
+    const logs: string[] = [];
+    const env = setup(['theorem demo : True := by', '  sorry']);
+    let ready = true;
+    let requestImpl: () => Promise<unknown> = async () => ({ rendered: '', goals: [] });
+    const sessionRequest = vi.fn(() => requestImpl());
+    const controller = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: env.monacoApi,
+      model: env.model,
+      editor: env.editor,
+      statementEl,
+      setGoalText: (text) => goalTexts.push(text),
+      isSessionReady: () => ready,
+      whenSessionReady: async () => ready,
+      flushChange: () => {},
+      sessionRequest: sessionRequest as never,
+      log: (m) => logs.push(m),
+    });
+
+    ready = false;
+    await controller.requestGoal();
+    expect(sessionRequest).not.toHaveBeenCalled();
+    ready = true;
+
+    const getPositionSpy = vi.spyOn(env.editor, 'getPosition');
+    getPositionSpy.mockReturnValueOnce(null);
+    await controller.requestGoal();
+    expect(sessionRequest).not.toHaveBeenCalled();
+    getPositionSpy.mockRestore();
+
+    // goals 数组兜底拼接
+    requestImpl = async () => ({ goals: ['g1', 'g2'] });
+    await controller.requestGoal();
+    expect(goalTexts.at(-1)).toBe('g1\n\ng2');
+
+    // 声明头行且全文含 sorry -> goalHint
+    env.setLine(1);
+    requestImpl = async () => ({ rendered: '', goals: [] });
+    await controller.requestGoal();
+    expect(goalTexts.at(-1)).toBe(t.goalHint);
+
+    // 非 sorry 声明头 -> goalEmpty
+    const cleanEnv = setup(['theorem demo : True := by', '  trivial']);
+    const cleanGoalTexts: string[] = [];
+    const cleanController = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: cleanEnv.monacoApi,
+      model: cleanEnv.model,
+      editor: cleanEnv.editor,
+      statementEl: document.createElement('div'),
+      setGoalText: (text) => cleanGoalTexts.push(text),
+      isSessionReady: () => true,
+      whenSessionReady: async () => true,
+      flushChange: () => {},
+      sessionRequest: (async () => ({ rendered: '', goals: [] })) as never,
+      log: () => {},
+    });
+    cleanEnv.setLine(1);
+    await cleanController.requestGoal();
+    expect(cleanGoalTexts.at(-1)).toBe(t.goalEmpty);
+    cleanController.dispose();
+
+    // 请求在途期间 bumpGoalSeq 使结果失效
+    let resolvePending!: (value: unknown) => void;
+    requestImpl = () =>
+      new Promise((resolve) => {
+        resolvePending = resolve;
+      });
+    const pending = controller.requestGoal();
+    controller.bumpGoalSeq();
+    resolvePending({ rendered: '```lean\n⊢ X\n```' });
+    await pending;
+    expect(goalTexts.at(-1)).not.toBe('⊢ X');
+
+    // 非瞬态 Error / string 均只记录日志
+    requestImpl = async () => {
+      throw new Error('fatal');
+    };
+    await controller.requestGoal();
+    requestImpl = async () => {
+      throw 'plain failure';
+    };
+    await controller.requestGoal();
+    expect(logs.some((m) => m.includes('fatal'))).toBe(true);
+    expect(logs.some((m) => m.includes('plain failure'))).toBe(true);
+
+    // 瞬态错误已到重试上限不再排定时器
+    controller.resetGoalSupport();
+    requestImpl = async () => {
+      throw new Error('Request cancelled');
+    };
+    const beforeCalls = sessionRequest.mock.calls.length;
+    await controller.requestGoal(2);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sessionRequest.mock.calls.length).toBe(beforeCalls + 1);
+
+    // 瞬态重试回调时会话未就绪 / 序列失效则停止
+    await controller.requestGoal();
+    ready = false;
+    await vi.advanceTimersByTimeAsync(150);
+    ready = true;
+    await controller.requestGoal();
+    controller.bumpGoalSeq();
+    await vi.advanceTimersByTimeAsync(150);
+
+    // 调度器与 resetGoalSupport
+    requestImpl = async () => ({ rendered: '```lean\n⊢ Y\n```' });
+    const callsBeforeSchedule = sessionRequest.mock.calls.length;
+    controller.scheduleGoal(10);
+    await vi.advanceTimersByTimeAsync(10);
+    await Promise.resolve();
+    expect(sessionRequest.mock.calls.length).toBeGreaterThanOrEqual(callsBeforeSchedule + 1);
+    controller.resetGoalSupport();
+    env.setLine(2);
+    await vi.advanceTimersByTimeAsync(250);
+    controller.dispose();
+    vi.useRealTimers();
+  });
 });

@@ -4,7 +4,9 @@ import {
   NNG_PROGRESS_KEY,
   NNG_RUNTIME_ACK_KEY,
   NngProgressStore,
+  parseNngProgressJson,
   readNngRuntimeAck,
+  sanitizeProgressData,
   setNngRuntimeAck,
 } from './nng-progress';
 
@@ -128,5 +130,105 @@ describe('NNG 进度与首次运行时确认存储', () => {
     store.recordClear('tutorial-1', { codeChars: 7 });
     expect(getSpy).toHaveBeenCalledTimes(1);
     getSpy.mockRestore();
+  });
+
+  it('清洗非法顶层结构、危险键与可选数值字段，并在存储受限时静默降级', () => {
+    expect(sanitizeProgressData(null)).toBeNull();
+    expect(sanitizeProgressData([])).toBeNull();
+    expect(sanitizeProgressData({ version: 2, levels: {} })).toBeNull();
+    expect(sanitizeProgressData({ version: 1, levels: [] })).toBeNull();
+    expect(sanitizeProgressData({ version: 1, levels: { __proto__: {} } })).toEqual({
+      version: 1,
+      levels: {},
+    });
+    expect(
+      sanitizeProgressData({ version: 1, levels: { '  ': { cleared: true } } }, { strict: true }),
+    ).toBeNull();
+    expect(
+      sanitizeProgressData(
+        {
+          version: 1,
+          levels: {
+            'tutorial-1': { cleared: true, bestChars: 2.6, bestMs: null, clearedAt: null },
+          },
+        },
+        { strict: true },
+      ),
+    ).toEqual({
+      version: 1,
+      levels: { 'tutorial-1': { cleared: true, bestChars: 3, bestMs: null, clearedAt: null } },
+    });
+    expect(
+      sanitizeProgressData({
+        version: 1,
+        levels: { 'tutorial-1': { cleared: true, bestChars: -1, bestMs: 1, clearedAt: 2 } },
+      }),
+    ).toEqual({ version: 1, levels: {} });
+    expect(parseNngProgressJson('null')).toEqual({ ok: false, reason: 'invalid-shape' });
+
+    const store = new NngProgressStore();
+    expect(store.get('__proto__')).toEqual({
+      cleared: false,
+      bestChars: null,
+      bestMs: null,
+      clearedAt: null,
+    });
+    expect(store.recordClear('   ', { codeChars: 4 }).levels).toEqual({});
+    expect(store.recordClear('tutorial-1', { codeChars: 5, elapsedMs: 100 }).levels).toBeDefined();
+    expect(
+      store.recordClear('tutorial-1', { codeChars: 2.4, elapsedMs: 80.6 }).levels,
+    ).toBeDefined();
+    expect(store.recordClear('tutorial-2', { codeChars: Number.NaN }).levels['tutorial-2']).toEqual(
+      {
+        cleared: true,
+        bestChars: null,
+        bestMs: null,
+        clearedAt: expect.any(Number),
+      },
+    );
+    expect(
+      store.recordClear('tutorial-3', { codeChars: 1, elapsedMs: -1 }).levels['tutorial-3'],
+    ).toEqual({ cleared: true, bestChars: 1, bestMs: null, clearedAt: expect.any(Number) });
+    expect(store.nextRecommendedSlug([])).toBe('tutorial-1');
+    expect(store.worldStats(NNG_LEVELS, 'missing-world')).toEqual({ cleared: 0, total: 0 });
+
+    localStorage.setItem(NNG_PROGRESS_KEY, 'null');
+    store.recordClear('tutorial-4', { codeChars: 3 });
+    expect(localStorage.getItem(NNG_PROGRESS_KEY)).toBe('null');
+
+    const throwingStorage = {
+      getItem: vi.fn(() => {
+        throw new Error('blocked');
+      }),
+      setItem: vi.fn(() => {
+        throw new Error('blocked');
+      }),
+    };
+    const restricted = new NngProgressStore(throwingStorage);
+    expect(readNngRuntimeAck(throwingStorage)).toBeNull();
+    expect(() => setNngRuntimeAck('accepted', throwingStorage)).not.toThrow();
+    expect(restricted.read()).toEqual({ version: 1, levels: {} });
+    expect(() => restricted.recordClear('tutorial-1', { codeChars: 1 })).not.toThrow();
+    expect(() => restricted.reset()).not.toThrow();
+
+    localStorage.setItem(NNG_RUNTIME_ACK_KEY, 'unknown');
+    expect(readNngRuntimeAck()).toBeNull();
+  });
+
+  it('宿主无 localStorage 时读写与存储类安全降级为空操作', () => {
+    vi.stubGlobal('localStorage', undefined);
+    try {
+      expect(readNngRuntimeAck()).toBeNull();
+      expect(() => setNngRuntimeAck('accepted')).not.toThrow();
+      const store = new NngProgressStore();
+      expect(store.read()).toEqual({ version: 1, levels: {} });
+      expect(store.get('tutorial-1').cleared).toBe(false);
+      expect(() => store.reset()).not.toThrow();
+      expect(store.recordClear('tutorial-1', { codeChars: 1 }).levels['tutorial-1']?.cleared).toBe(
+        true,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

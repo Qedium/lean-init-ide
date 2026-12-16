@@ -127,4 +127,94 @@ describe('createSwBridge', () => {
     );
     bridge.dispose();
   });
+
+  it('缺少 serviceWorker 时跳过注册，忽略非法/跨架构/零总量消息并覆盖小文件与字符串错误分支', async () => {
+    const logs: string[] = [];
+    const statuses: string[] = [];
+    const progresses: Array<number | null> = [];
+    const trackEvent = vi.fn();
+    const onProgressReset = vi.fn();
+    const nullSwBridge = createSwBridge({
+      t,
+      getSelectedArch: () => 'wasm32',
+      log: (m) => logs.push(m),
+      setStatus: (text) => statuses.push(text),
+      setProgress: (ratio) => progresses.push(ratio),
+      onProgressReset,
+      trackEvent,
+      serviceWorker: null,
+    });
+    expect(logs).toEqual([]);
+    expect(() => nullSwBridge.dispose()).not.toThrow();
+
+    const sw = createFakeSw();
+    const failingStringSw = createFakeSw();
+    failingStringSw.register = vi.fn().mockRejectedValue('offline string');
+    const bridge = createSwBridge({
+      t,
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: (text) => statuses.push(text),
+      setProgress: (ratio) => progresses.push(ratio),
+      onProgressReset,
+      trackEvent,
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    // 非法消息与跨架构/缺失字段消息全部忽略
+    sw.emit(undefined);
+    sw.emit({ type: 'other' });
+    sw.emit({ type: 'lean-asset-fallback' });
+    sw.emit({ type: 'lean-asset-fallback', name: 'x.pack' });
+    expect(bridge.getLastAssetFallback()).toEqual({ name: 'x.pack', message: 'unknown error' });
+    sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 0, total: 100 });
+    sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 10, total: 0 });
+    sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 10, total: 100, overallTotal: 0 });
+    sw.emit({ type: 'lean-asset-progress', arch: 'wasm64', name: 'a', loaded: 10, total: 100 });
+    expect(bridge.hasAssetProgress()).toBe(false);
+
+    // 极小文件走 statusLoading；overall* 字段覆盖优先；默认 unknown source
+    sw.emit({
+      type: 'lean-asset-progress',
+      name: 'a',
+      loaded: 10,
+      total: 1024,
+      overallLoaded: 512,
+      overallTotal: 2048,
+    });
+    expect(statuses.at(-1)).toBe(t.statusLoading);
+    expect(progresses.at(-1)).toBeCloseTo(0.25);
+    expect(trackEvent).toHaveBeenCalledWith(
+      'assets',
+      expect.objectContaining({ phase: 'first_bytes', source: 'unknown', arch: 'wasm32' }),
+    );
+
+    // 完成后重置状态，再次进入 first_bytes 重新计时
+    sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 10, total: 10 });
+    expect(statuses.at(-1)).toBe(t.statusStarting);
+    bridge.resetProgressState();
+    sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 5, total: 10 });
+    expect(progresses.at(-1)).toBeCloseTo(0.5);
+    bridge.dispose();
+
+    const stringFail = createSwBridge({
+      t,
+      getSelectedArch: () => 'wasm32',
+      log: (m) => {
+        if (m.includes('offline string')) logs.push(m);
+      },
+      setStatus: () => {},
+      setProgress: () => {},
+      trackEvent,
+      serviceWorker: failingStringSw as never,
+    });
+    await flush();
+    expect(logs.some((line) => line.includes('offline string'))).toBe(true);
+    expect(trackEvent).toHaveBeenCalledWith(
+      'sw',
+      expect.objectContaining({ ok: false, message: 'offline string' }),
+    );
+    stringFail.dispose();
+  });
 });

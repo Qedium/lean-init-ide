@@ -78,6 +78,17 @@ describe('isExerciseSolved', () => {
     expect(isExerciseSolved('example : True := rfl', 'example : True := rfl', [])).toBe(false);
   });
 
+  it('缺失 :=、跨声明头与 guillemet 标识符按契约处理', () => {
+    expect(theoremHeaders('theorem no_assign : True')).toEqual([]);
+    expect(theoremHeaders('theorem first : True\ntheorem second : True := trivial')).toEqual([
+      'theorem second : True :=',
+    ]);
+    const starter = 'theorem «my thm» : True := by\n  sorry\n';
+    expect(declarationNames(starter)).toEqual(['«my thm»']);
+    expect(isExerciseSolved(starter, 'theorem «my thm» : True := by\n  trivial\n', [])).toBe(true);
+    expect(isExerciseSolved(starter, 'theorem my_thm : True := by\n  trivial\n', [])).toBe(false);
+  });
+
   it('拦截 admit / axiom / opaque / unsafe / sorry 警告诊断，以及篡改定理签名的作弊写法', () => {
     expect(isExerciseSolved(STARTER, SOLVED.replace('induction a with', 'admit'), [])).toBe(false);
     expect(isExerciseSolved(STARTER, SOLVED.replace('induction a with', 'opaque'), [])).toBe(false);

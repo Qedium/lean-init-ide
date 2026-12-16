@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lessonsFor, messagesFor } from '../i18n';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
-import { resolvePageMeta } from './page-meta-core';
+import { BRAND, fitPageDescription, fitPageTitle, resolvePageMeta } from './page-meta-core';
 import type { Route } from './router';
 
 describe('page-meta', () => {
@@ -80,5 +80,61 @@ describe('page-meta', () => {
     expect(zhHtml).toContain(messagesFor('zh').notFound.title);
     expect(enHtml).toContain('href="/"');
     expect(enHtml).toContain(messagesFor('en').notFound.title);
+  });
+
+  it('fitPageTitle / fitPageDescription 覆盖补齐、截断悬挂停用词与句末截断', () => {
+    const zhShort = fitPageTitle('zh', '短标题');
+    expect(zhShort).toContain(BRAND);
+    expect(zhShort.length).toBeGreaterThan(15);
+    expect(fitPageTitle('zh', `已经是 ${BRAND} 的完整标题文字内容`)).toContain(BRAND);
+    expect(
+      fitPageTitle('zh', '这是一个非常非常非常非常非常非常非常非常长到需要截断的中文标题内容'),
+    ).not.toContain('截断的中文标题内容');
+
+    const enShort = fitPageTitle('en', 'Lean 4');
+    expect(enShort.length).toBeGreaterThanOrEqual(30);
+    expect(enShort).toContain(BRAND);
+    const enShortBrand = fitPageTitle('en', BRAND);
+    expect(enShortBrand).toContain('Lean 4');
+    const enLong = fitPageTitle(
+      'en',
+      'A very long Lean theorem proving title that should be truncated cleanly and not end with the or in or of',
+    );
+    expect(enLong.length).toBeLessThanOrEqual(60);
+    expect(enLong).not.toMatch(/\b(?:the|and|or|of|in)$/i);
+    expect(
+      fitPageTitle('en', 'Supercalifragilisticexpialidociousxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+        .length,
+    ).toBeLessThanOrEqual(60);
+
+    // 中文描述补齐与截断
+    expect(fitPageDescription('zh', '短')).toContain('Lean 4.36.0');
+    expect(fitPageDescription('zh', '很长的中文描述'.repeat(20)).length).toBeLessThanOrEqual(85);
+    expect(fitPageDescription('zh', '完整描述。')).toContain('完整描述。');
+
+    // 英文描述：句末截断、按词截断与长短补齐分支
+    const sentence = fitPageDescription('en', `${'a'.repeat(115)}. ${'b'.repeat(60)}`);
+    expect(sentence.endsWith('.')).toBe(true);
+    const noSentence = fitPageDescription('en', 'word '.repeat(40));
+    expect(noSentence.length).toBeLessThanOrEqual(155);
+    for (const len of [5, 40, 80, 100, 105, 120, 150, 200]) {
+      const desc = fitPageDescription('en', 'x'.repeat(len));
+      expect(desc.length).toBeGreaterThanOrEqual(110);
+      expect(desc.length).toBeLessThanOrEqual(155);
+    }
+    expect(fitPageDescription('zh', '短')).toContain('Lean 4.36.0');
+  });
+
+  it('resolvePageMeta 对未知 challenge/gameLevel slug 回退首项并覆盖中英分支', async () => {
+    for (const locale of ['zh', 'en'] as const) {
+      for (const route of [
+        { page: 'challenge', locale, slug: 'missing' },
+        { page: 'gameLevel', locale, slug: 'missing' },
+      ] as Route[]) {
+        const meta = await resolvePageMeta(route);
+        expect(meta.title.length).toBeGreaterThan(0);
+        expect(meta.description.length).toBeGreaterThan(0);
+      }
+    }
   });
 });

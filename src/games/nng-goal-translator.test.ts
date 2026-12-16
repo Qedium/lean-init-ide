@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   readGoalDisplayMode,
   translateGoalCardToPlain,
@@ -164,5 +164,221 @@ describe('NNG Goal 小白直觉模式翻译器（nng-goal-translator）', () => 
     expect(explain('P "x ∈ A"')).toBe('Prove: P "x ∈ A"');
     expect(explain('P «x ∈ A»')).toBe('Prove: P «x ∈ A»');
     expect(explain('CustomPred (x ∈ A)')).toBe('Prove: CustomPred (x ∈ A)');
+  });
+
+  it('覆盖空目标、False/True 以外未翻译条件、畸形符号与受限存储降级', () => {
+    expect(
+      translateGoalCardToPlain(
+        { objects: ['bad :', ': ℕ', 'x : Prop', 'y : Type'], assumptions: [], target: '' },
+        'zh',
+      ),
+    ).toEqual({
+      objects: [
+        { plain: 'bad :', raw: 'bad :' },
+        { plain: ': ℕ', raw: ': ℕ' },
+        { plain: '已知命题 x', raw: 'x : Prop' },
+        { plain: '已知类型 y', raw: 'y : Type' },
+      ],
+      assumptions: [],
+      target: { plain: '', raw: '' },
+    });
+
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: 'True' }, 'en').target.plain,
+    ).toContain('try trivial');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: '∀ x, x = x' }, 'zh').target
+        .plain,
+    ).toContain('对所有取值都成立');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: '∃ x, x = 0' }, 'en').target
+        .plain,
+    ).toContain('try use');
+
+    // 不成对括号/引号返回原文，不抛错；引号内转义与 «» 引用也可正常处理。
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: '(a = b' }, 'en').target
+        .plain,
+    ).toBe('Prove: (a = b');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: 'P "a \\"b" = Q' }, 'en')
+        .target.plain,
+    ).toContain('P "a \\"b" equals Q');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: 'P «x = y» = Q' }, 'en')
+        .target.plain,
+    ).toContain('«x = y»');
+
+    // 畸形 / 空侧运算式不误判为可翻译关系。
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: '= b' }, 'en').target.plain,
+    ).toBe('Prove: = b');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: '(a, b)' }, 'en').target
+        .plain,
+    ).toBe('Prove: a, b');
+    expect(
+      translateGoalCardToPlain(
+        { objects: ['A : Set α'], assumptions: ['bad :'], target: 'A x' },
+        'en',
+      ).target.plain,
+    ).toContain('x is an element of A');
+
+    // Set 描述的否定、补集、并交、空集与无法识别应用的分支。
+    expect(
+      translateGoalCardToPlain(
+        { objects: ['A B : MySet α', 'Z : ℕ'], assumptions: [], target: '¬(A ∪ B)' },
+        'en',
+      ).target.plain,
+    ).toContain('(A ∪ B) does not hold');
+    expect(
+      translateGoalCardToPlain(
+        {
+          objects: ['A B : MySet α'],
+          assumptions: [],
+          target: 'MySet.subset (MySet.compl A) (MySet.inter A B)',
+        },
+        'en',
+      ).target.plain,
+    ).toContain('the complement of A');
+    expect(
+      translateGoalCardToPlain(
+        { objects: ['A : MySet α'], assumptions: [], target: 'Unknown.head A B' },
+        'en',
+      ).target.plain,
+    ).toBe('Prove: Unknown.head A B');
+    expect(
+      translateGoalCardToPlain(
+        { objects: ['A B : Set α'], assumptions: ['h : MySet.compl A x', 'h2 : A x'], target: 'P' },
+        'en',
+      ).assumptions.map((item) => item.plain),
+    ).toEqual([
+      'Known set relation h: x is an element of the complement of A',
+      'Known set relation h2: x is an element of A',
+    ]);
+
+    // 未知条件、全称/存在/等价/析取/合取/不等/小于等于/否定假设行。
+    const assumptions = [
+      'u : ∀ x, P x',
+      'e : ∃ x, P x',
+      'i : P ↔ Q',
+      'o : P ∨ Q',
+      'a : P ∧ Q',
+      'n : P ≠ Q',
+      'l : P ≤ Q',
+      'g : ¬ P',
+      'plain condition',
+      'unknown : CustomPred x',
+    ];
+    const enAssumptions = translateGoalCardToPlain(
+      { objects: [], assumptions, target: 'P' },
+      'en',
+    ).assumptions.map((item) => item.plain);
+    expect(enAssumptions[0]).toContain('Known universal fact');
+    expect(enAssumptions[1]).toContain('Known existential fact');
+    expect(enAssumptions[2]).toContain('Known equivalence');
+    expect(enAssumptions[3]).toContain('Known disjunction');
+    expect(enAssumptions[4]).toContain('Known conjunction');
+    expect(enAssumptions[5]).toContain('Known inequality');
+    expect(enAssumptions[6]).toContain('Known order relation');
+    expect(enAssumptions[7]).toContain('Known negation');
+    expect(enAssumptions[8]).toBe('plain condition');
+    expect(enAssumptions[9]).toBe('Known assumption unknown: CustomPred x');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions, target: 'P' }, 'zh')
+        .assumptions.slice(0, 2)
+        .map((item) => item.plain),
+    ).toEqual([expect.stringContaining('已知全称事实'), expect.stringContaining('已知存在事实')]);
+
+    // 非集合目标行包含所有连接词与兜底分支。
+    const targets: Array<[string, string, string]> = [
+      ['P ∨ Q', '至少一个成立', 'at least one'],
+      ['P ∧ Q', '同时成立', 'both sides'],
+      ['P ≠ Q', '不等于', 'not equal to'],
+      ['P ≤ Q', '小于等于', 'less than or equal to'],
+      ['¬ P', '不成立', 'does not hold'],
+      ['a = b', '等于右边', 'equals'],
+      ['PlainGoal', '当前需要证明', 'Prove:'],
+    ];
+    for (const [target, zhText, enText] of targets) {
+      expect(
+        translateGoalCardToPlain({ objects: [], assumptions: [], target }, 'zh').target.plain,
+      ).toContain(zhText);
+      expect(
+        translateGoalCardToPlain({ objects: [], assumptions: [], target }, 'en').target.plain,
+      ).toContain(enText);
+    }
+
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      expect(readGoalDisplayMode()).toBe('plain');
+      expect(() => writeGoalDisplayMode('lean')).not.toThrow();
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    }
+  });
+
+  it('覆盖剩余分支标题/对象/补集空基与双空格应用等边界', () => {
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: 'P' }, 'en').target.plain,
+    ).toContain('Prove');
+    expect(
+      translateGoalCardToPlain(
+        { caseName: 'case succ', objects: [], assumptions: [], target: 'P' },
+        'en',
+      ).caseBanner?.plain,
+    ).toContain('Inductive step');
+    expect(
+      translateGoalCardToPlain(
+        { caseName: 'case inl', objects: [], assumptions: [], target: 'P' },
+        'en',
+      ).caseBanner?.plain,
+    ).toBe('Left branch case');
+    expect(
+      translateGoalCardToPlain(
+        { caseName: 'case inr', objects: [], assumptions: [], target: 'P' },
+        'zh',
+      ).caseBanner?.plain,
+    ).toContain('右分支');
+    expect(
+      translateGoalCardToPlain(
+        { caseName: 'case custom', objects: [], assumptions: [], target: 'P' },
+        'en',
+      ).caseBanner?.plain,
+    ).toBe('Current branch: custom');
+    expect(
+      translateGoalCardToPlain(
+        { caseName: 'case other', objects: [], assumptions: [], target: 'P' },
+        'zh',
+      ).caseBanner?.plain,
+    ).toContain('当前分支');
+    expect(
+      translateGoalCardToPlain({ objects: ['P : Prop'], assumptions: [], target: 'P' }, 'en')
+        .objects[0]?.plain,
+    ).toBe('Given proposition(s) P');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: 'Aᶜ = B' }, 'en').target
+        .plain,
+    ).toContain('complement');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: [], target: 'ᶜ = B' }, 'en').target
+        .plain,
+    ).toContain('equals B');
+    expect(
+      translateGoalCardToPlain(
+        { objects: ['A : MySet α'], assumptions: [], target: 'MySet.subset  A  (MySet.empty)' },
+        'en',
+      ).target.plain,
+    ).toContain('the empty set');
+    expect(
+      translateGoalCardToPlain({ objects: [], assumptions: ['h : a = b'], target: 'a = b' }, 'en')
+        .target.plain,
+    ).toContain('Prove that a equals b');
   });
 });

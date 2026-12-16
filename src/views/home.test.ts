@@ -193,4 +193,21 @@ describe('首页渲染', () => {
     const empty = document.createElement('div');
     expect(() => hydrateHome(empty, 'en')).not.toThrow();
   });
+
+  it('hydrateHome 缺少主 CTA 标签与演示子节点时安全降级并夹紧步骤索引', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <a data-home-cta="primary" href="/zh/learn/old"></a>
+      <div data-role="home-demo" data-demo-step="999"></div>
+    `;
+    const demo = root.querySelector<HTMLElement>('[data-role="home-demo"]')!;
+    expect(() =>
+      hydrateHome(root, 'zh', new Set(['what-is-lean']), new Set(['what-is-lean'])),
+    ).not.toThrow();
+    const primary = root.querySelector<HTMLAnchorElement>('[data-home-cta="primary"]')!;
+    expect(primary.getAttribute('href')).toBe('/zh/learn/first-proof');
+    expect(primary.textContent).toBe(messagesFor('zh').home.continueCta(2));
+    expect(Number(demo.dataset.demoStep)).toBeGreaterThanOrEqual(0);
+    expect(demo.dataset.bound).toBe('true');
+  });
 });

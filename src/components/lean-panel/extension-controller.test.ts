@@ -587,4 +587,442 @@ describe('createExtensionController', () => {
     expect(statuses).toEqual([]);
     controller.dispose();
   });
+
+  it('缺少所有可选节点、非法默认扩展偏好与复选框取消依赖时安全处理', async () => {
+    const empty = createExtensionController({
+      host: document.createElement('div'),
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => false,
+      isWasm64Published: () => false,
+    });
+    await empty.restoreSavedExtensions();
+    await empty.releaseAllExtensions();
+    expect(empty.getActiveExtensions()).toEqual([]);
+    empty.clearPackCache();
+    empty.dispose();
+
+    localStorage.setItem(
+      'lean:default-extensions',
+      JSON.stringify([
+        'wasm32:std',
+        'wasm64:std',
+        'wasm64:mathlib-full',
+        'wasm32:not-a-real-ext',
+        'std',
+      ]),
+    );
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <span data-role="runtime-arch-label"></span>
+      <span data-role="runtime-arch-note"></span>
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <input type="checkbox" data-library-default="std" data-extension-arch="wasm32" />
+      <input type="checkbox" data-library-default="std" data-extension-arch="wasm64" />
+      <input type="checkbox" data-library-default="mathlib-full" data-extension-arch="wasm64" />
+      <button data-library="std" data-extension-arch="wasm32"></button>
+      <button data-library="std" data-extension-arch="wasm64"></button>
+    `;
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: (arch, id) =>
+        id === 'std' ? arch === 'wasm32' : id === 'mathlib-full' ? arch === 'wasm64' : false,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    const std32 = host.querySelector<HTMLInputElement>(
+      '[data-library-default="std"][data-extension-arch="wasm32"]',
+    )!;
+    const std64 = host.querySelector<HTMLInputElement>(
+      '[data-library-default="std"][data-extension-arch="wasm64"]',
+    )!;
+    const math64 = host.querySelector<HTMLInputElement>(
+      '[data-library-default="mathlib-full"][data-extension-arch="wasm64"]',
+    )!;
+    expect(std32.checked).toBe(true);
+    expect(std64.checked).toBe(false);
+    expect(math64.checked).toBe(false);
+    expect(std64.hidden).toBe(true);
+
+    // 隐藏/非当前架构复选框的 change 直接忽略
+    std64.checked = true;
+    std64.dispatchEvent(new Event('change'));
+    expect(JSON.parse(localStorage.getItem('lean:default-extensions') ?? '[]')).toContain(
+      'wasm32:std',
+    );
+
+    // 切到 wasm64 后仅 wasm64 可用默认偏好被勾选
+    host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!.click();
+    expect(math64.checked).toBe(true);
+    host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!.click();
+
+    // 跨架构库按钮点击被忽略
+    const std64Btn = host.querySelector<HTMLButtonElement>(
+      '[data-library="std"][data-extension-arch="wasm64"]',
+    )!;
+    expect(() => std64Btn.click()).not.toThrow();
+
+    // 取消 std 默认勾选会联动取消依赖它的 batteries
+    localStorage.setItem(
+      'lean:default-extensions',
+      JSON.stringify(['wasm32:std', 'wasm32:batteries']),
+    );
+    const depHost = buildHost();
+    const dep = createExtensionController({
+      host: depHost,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      probeMemory64: () => false,
+      isWasm64Published: () => false,
+    });
+    const stdChk = depHost.querySelector<HTMLInputElement>('[data-library-default="std"]')!;
+    const batChk = depHost.querySelector<HTMLInputElement>('[data-library-default="batteries"]')!;
+    expect(batChk.checked).toBe(true);
+    stdChk.checked = false;
+    stdChk.dispatchEvent(new Event('change'));
+    expect(batChk.checked).toBe(false);
+    expect(JSON.parse(localStorage.getItem('lean:default-extensions') ?? '[]')).not.toContain(
+      'wasm32:batteries',
+    );
+    controller.dispose();
+    dep.dispose();
+  });
+
+  it('wasm64 不可用原因分档阻断切换，同架构忽略，空/非空保留扩展分别走重启或排队', async () => {
+    const makeArchHost = () => {
+      const host = document.createElement('div');
+      host.innerHTML = `
+        <span data-role="runtime-arch-label"></span>
+        <span data-role="runtime-arch-note"></span>
+        <button data-runtime-arch="wasm32"></button>
+        <button data-runtime-arch="wasm64"></button>
+        <button data-library="std" data-extension-arch="wasm32"></button>
+      `;
+      return host;
+    };
+
+    const unsupportedHost = makeArchHost();
+    const logs: string[] = [];
+    const closeMenus = vi.fn();
+    const unsupported = createExtensionController({
+      host: unsupportedHost,
+      t,
+      requiredExtensions: [],
+      log: (m) => logs.push(m),
+      setStatus: () => {},
+      closeMenus,
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => false,
+      isWasm64Published: () => false,
+    });
+    const wasm64Btn = unsupportedHost.querySelector<HTMLButtonElement>(
+      '[data-runtime-arch="wasm64"]',
+    )!;
+    expect(wasm64Btn.disabled).toBe(true);
+    expect(unsupportedHost.querySelector('[data-role="runtime-arch-note"]')!.textContent).toBe(
+      t.runtimeWasm64Unsupported,
+    );
+    wasm64Btn.disabled = false;
+    wasm64Btn.click();
+    expect(logs.at(-1)).toBe(t.runtimeWasm64Unsupported);
+    // 同架构点击直接返回
+    const logsBefore = logs.length;
+    unsupportedHost.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!.click();
+    expect(logs.length).toBe(logsBefore);
+    unsupported.dispose();
+
+    const notPublishedHost = makeArchHost();
+    const notPublished = createExtensionController({
+      host: notPublishedHost,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => true,
+      isWasm64Published: () => false,
+    });
+    expect(notPublishedHost.querySelector('[data-role="runtime-arch-note"]')!.textContent).toBe(
+      t.runtimeWasm64NotPublished,
+    );
+    notPublished.dispose();
+
+    const noLibsHost = makeArchHost();
+    const noLibsLogs: string[] = [];
+    const noLibs = createExtensionController({
+      host: noLibsHost,
+      t,
+      requiredExtensions: ['std'],
+      log: (m) => noLibsLogs.push(m),
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: (arch) => arch === 'wasm32',
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+    expect(noLibsHost.querySelector('[data-role="runtime-arch-note"]')!.textContent).toBe(
+      t.runtimeWasm64NoLibraries,
+    );
+    const noLibsBtn = noLibsHost.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!;
+    noLibsBtn.disabled = false;
+    noLibsBtn.click();
+    expect(noLibsLogs.at(-1)).toBe(t.runtimeWasm64NoLibraries);
+    noLibs.dispose();
+
+    // 无保留扩展且会话活跃 -> 切换直接重启；会话不活跃 -> 不重启
+    for (const active of [true, false]) {
+      localStorage.setItem('lean:runtime-arch', 'wasm32');
+      const host = makeArchHost();
+      const restartSession = vi.fn(async () => {});
+      const menu = vi.fn();
+      const onArch = vi.fn();
+      const controller = createExtensionController({
+        host,
+        t,
+        requiredExtensions: [],
+        log: () => {},
+        setStatus: () => {},
+        closeMenus: menu,
+        isSessionActive: () => active,
+        restartSession,
+        onArchChanged: onArch,
+        hasExtensionOnArch: () => true,
+        probeMemory64: () => true,
+        isWasm64Published: () => true,
+      });
+      host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!.click();
+      expect(controller.getSelectedArch()).toBe('wasm64');
+      expect(menu).toHaveBeenCalled();
+      expect(onArch).toHaveBeenCalledWith('wasm64');
+      expect(restartSession).toHaveBeenCalledTimes(active ? 1 : 0);
+      controller.dispose();
+    }
+
+    // 有保留扩展时切换后自动重下新架构包
+    localStorage.setItem('lean:runtime-arch', 'wasm32');
+    const retainedHost = makeArchHost();
+    const loadPacks = vi.fn(async () => ({ 'std.pack': new ArrayBuffer(4) }));
+    const retained = createExtensionController({
+      host: retainedHost,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+    retainedHost.querySelector<HTMLButtonElement>('[data-library="std"]')!.click();
+    await retained.drainExtensionSelections();
+    expect(retained.getActiveExtensions()).toEqual(['std']);
+    retainedHost.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!.click();
+    await retained.drainExtensionSelections();
+    expect(retained.getSelectedArch()).toBe('wasm64');
+    expect(loadPacks).toHaveBeenLastCalledWith(['std'], expect.any(Function), 'wasm64', {
+      retainInMemory: false,
+    });
+    retained.dispose();
+  });
+
+  it('恢复扩展去重/空列表/失败回滚、零缺失缓存、非法进度与 Mathlib 阻断分支', async () => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <span data-role="runtime-arch-label"></span>
+      <span data-role="runtime-arch-note"></span>
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <button data-library="std" data-extension-arch="wasm32"></button>
+      <button data-library="std" data-extension-arch="wasm64"></button>
+      <div data-role="mathlib-ondemand-row" hidden>
+        <button data-role="mathlib-ondemand-enable"></button>
+      </div>
+    `;
+    const logs: string[] = [];
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const extProgress: Array<string | null> = [];
+    const loadPacks = vi.fn(
+      async (_ids: Iterable<string>, onProgress?: (ratio: number, label: string) => void) => {
+        onProgress?.(Number.NaN, '');
+        onProgress?.(2, 'Std');
+        return { 'std.pack': new ArrayBuffer(4) };
+      },
+    );
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: ['std'],
+      log: (m) => logs.push(m),
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      setExtensionProgress: (text) => extProgress.push(text),
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    const first = controller.restoreSavedExtensions();
+    const second = controller.restoreSavedExtensions();
+    expect(second).toBe(first);
+    await first;
+    expect(controller.getActiveExtensions()).toEqual(['std']);
+    expect(extProgress).toContain(t.statusLibraryProgress('Std', '0%', 1, 1));
+    expect(extProgress.at(-1)).toBeNull();
+    expect(statuses.some((s) => s.kind === 'ready')).toBe(false);
+
+    // 缓存已命中：释放式点击解析为空列表时 loadMissingPacks 返回 false
+    host
+      .querySelector<HTMLButtonElement>('[data-library="std"][data-extension-arch="wasm32"]')!
+      .click();
+    await controller.drainExtensionSelections();
+    expect(controller.getActiveExtensions()).toEqual([]);
+
+    // 失败回滚：Error 与字符串消息分别记录
+    loadPacks.mockRejectedValueOnce(new Error('pack exploded'));
+    host
+      .querySelector<HTMLButtonElement>('[data-library="std"][data-extension-arch="wasm32"]')!
+      .click();
+    await controller.drainExtensionSelections();
+    expect(logs.some((m) => m.includes('pack exploded'))).toBe(true);
+    expect(controller.getActiveExtensions()).toEqual([]);
+
+    const stringFailHost = document.createElement('div');
+    const stringLogs: string[] = [];
+    const stringFail = createExtensionController({
+      host: stringFailHost,
+      t,
+      requiredExtensions: ['std'],
+      log: (m) => stringLogs.push(m),
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      resolveIds: (ids) => [...ids],
+      loadPacks: vi.fn(async () => {
+        throw 'plain reject';
+      }),
+    });
+    await stringFail.restoreSavedExtensions();
+    expect(stringLogs.some((m) => m.includes('plain reject'))).toBe(true);
+    expect(stringFail.getActiveExtensions()).toEqual([]);
+    stringFail.dispose();
+
+    // Mathlib 按钮在内存不支持 / 无可用目标时记录并中止
+    const blockedHost = document.createElement('div');
+    blockedHost.innerHTML = `
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <div data-role="mathlib-ondemand-row"><button data-role="mathlib-ondemand-enable"></button></div>
+    `;
+    const blockedLogs: string[] = [];
+    const blocked = createExtensionController({
+      host: blockedHost,
+      t,
+      requiredExtensions: [],
+      log: (m) => blockedLogs.push(m),
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => false,
+      isWasm64Published: () => false,
+    });
+    const blockedMathBtn = blockedHost.querySelector<HTMLButtonElement>(
+      '[data-role="mathlib-ondemand-enable"]',
+    )!;
+    blockedMathBtn.disabled = false;
+    blockedMathBtn.click();
+    expect(blockedLogs.at(-1)).toBe(t.runtimeWasm64Unsupported);
+
+    const noTargetHost = document.createElement('div');
+    noTargetHost.innerHTML = `
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <div data-role="mathlib-ondemand-row"><button data-role="mathlib-ondemand-enable"></button></div>
+    `;
+    const noTargetLogs: string[] = [];
+    const noTarget = createExtensionController({
+      host: noTargetHost,
+      t,
+      requiredExtensions: [],
+      log: (m) => noTargetLogs.push(m),
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => false,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+    const noTargetBtn = noTargetHost.querySelector<HTMLButtonElement>(
+      '[data-role="mathlib-ondemand-enable"]',
+    )!;
+    noTargetBtn.disabled = false;
+    noTargetBtn.click();
+    expect(noTargetLogs.at(-1)).toBe(t.mathlibQuickFixUnsupported);
+    noTarget.enableFromQuickFix('mathlib');
+    expect(noTargetLogs.at(-1)).toBe(t.mathlibQuickFixUnsupported);
+
+    // 已在 wasm64 下启用 Mathlib 不需要再切架构，并支持显式 requestedId
+    localStorage.setItem('lean:runtime-arch', 'wasm64');
+    const mathHost = document.createElement('div');
+    const mathPacks = vi.fn(async () => ({}));
+    const math = createExtensionController({
+      host: mathHost,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      loadPacks: mathPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+    expect(math.getSelectedArch()).toBe('wasm64');
+    math.enableFromQuickFix('mathlib-full');
+    await math.drainExtensionSelections();
+    expect(math.getActiveExtensions()).toContain('mathlib-full');
+    expect(mathPacks).toHaveBeenCalledWith(['mathlib-full'], expect.any(Function), 'wasm64', {
+      retainInMemory: false,
+    });
+    blocked.dispose();
+    math.dispose();
+    controller.dispose();
+  });
 });
