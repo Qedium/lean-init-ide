@@ -129,7 +129,7 @@ describe('assetSources', () => {
       ]);
     });
 
-    it('配置 prefix 时镜像目录固定，不再拼 cacheKey', () => {
+    it('配置 prefix 时镜像目录保持固定，不追加 cacheKey', () => {
       const prefixed = {
         ...manifest,
         mirror: {
@@ -204,7 +204,7 @@ describe('assetSources', () => {
       expect(isSourceMode('MIRROR')).toBe(false);
     });
 
-    it('resolveSourceGroup 在强制源与时区间正确路由，语言不再参与', () => {
+    it('resolveSourceGroup 仅按强制源与时区路由，忽略界面语言', () => {
       expect(resolveSourceGroup('mirror', 'en-US', 'UTC')).toBe('domestic');
       expect(resolveSourceGroup('cdn', 'zh-CN', 'Asia/Shanghai')).toBe('overseas');
       expect(resolveSourceGroup('github', 'zh-CN', 'Asia/Shanghai')).toBe('github');

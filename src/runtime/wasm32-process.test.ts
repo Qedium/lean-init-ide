@@ -275,7 +275,7 @@ describe('createWasm32ProcessFactory', () => {
     expect(FakePthreadWorker.instances.every((worker) => worker.terminated)).toBe(true);
   });
 
-  it('代理 pthread 消息与终止，pthread 崩溃展开堆栈后清理，dispose 后不再转发', () => {
+  it('代理 pthread 消息与终止，崩溃时展开堆栈并清理，dispose 后停止转发', () => {
     const first = createHarness();
     first.host.emit({ thread: { type: 'create', id: 7, url: 'blob:wasm32-glue-test' } });
     const pthread = FakePthreadWorker.instances[0]!;
@@ -393,7 +393,7 @@ describe('createWasm32ProcessFactory', () => {
     expect(second.host.terminated).toBe(true);
   });
 
-  it('宿主 Worker onerror 展开错误并阻止默认处理，dispose 后不再上报', () => {
+  it('宿主 Worker onerror 展开错误并阻止默认处理，dispose 后静默忽略', () => {
     const first = createHarness();
     const firstPrevent = vi.fn();
     first.host.onerror?.({

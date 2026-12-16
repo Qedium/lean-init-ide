@@ -250,7 +250,7 @@ describe('createExtensionController', () => {
     expect(controller.getExtensionPacks()).toEqual({});
   });
 
-  it('修复跨架构默认勾选串台、按钮进度隔离、切换重载与 clearPackCache 释放', async () => {
+  it('隔离跨架构默认勾选与按钮进度，并支持切换重载与 clearPackCache 释放', async () => {
     const host = document.createElement('div');
     host.innerHTML = `
       <span data-role="runtime-arch-label"></span>

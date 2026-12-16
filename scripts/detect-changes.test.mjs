@@ -232,7 +232,7 @@ describe('CI 变更分类', () => {
     expect(flags(['src/i18n/lesson-catalog.ts']).fullLessons).toBe(true);
   });
 
-  it('文档混入代码时不再算纯文档', () => {
+  it('文档混入代码变更时不归类为纯文档', () => {
     expect(flags(['docs/CI.md', 'src/sw/sw.ts']).docsOnly).toBe(false);
   });
 

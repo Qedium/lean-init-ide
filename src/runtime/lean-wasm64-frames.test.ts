@@ -179,7 +179,7 @@ describe('RingWriter', () => {
     expect([...new Uint8Array(buffer, 16)]).toEqual([9, 10, 3, 4, 5, 6, 7, 8]);
   });
 
-  it('waitForReadAsync 在关闭后立即返回，不再等待 Worker', async () => {
+  it('waitForReadAsync 在通道关闭后立即返回而不阻塞等待 Worker', async () => {
     const writer = new RingWriter(new SharedArrayBuffer(16 + 8), 8);
     writer.close();
     await expect(writer.waitForReadAsync(5)).resolves.toBeUndefined();
