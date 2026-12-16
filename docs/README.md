@@ -24,6 +24,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 - 项目介绍与 **27** 节双语课程：[English README](../README.md) / [简体中文 README](../README.zh-CN.md)
 - 参与流程（本地开发、门禁档位、分支与提交规范）：[CONTRIBUTING](../CONTRIBUTING.md)（[English](../CONTRIBUTING.en.md)）
 - AI 协作总地图与技术约束：[AGENTS](../AGENTS.md)
+- 文档酒馆对抗审查套件（7 角色卡、8 楼锁帖 SOP 与 5 维放行评分卡）：[Doc Tavern 治理套件](governance/doc-tavern/README.md)（公开只读留痕见 [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆)）
 - 运行时工具链仓库（wasm32 / wasm64 编译与资产发布）：[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 
 ## 当前运行时
