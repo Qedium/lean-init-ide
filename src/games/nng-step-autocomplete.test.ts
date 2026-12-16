@@ -46,7 +46,7 @@ describe('NNG 与扩展游戏单步输入框自动补全（nng-step-autocomplete
     expect(indMatches[0]?.nextValue).toMatch(/^induction\b/);
   });
 
-  it('集合论游戏：补全纯 Init 实际存在的 funext/propext 与 MySet.* 引理，不再推荐不存在的 ext 或 Mathlib 引理', () => {
+  it('集合论游戏：仅补全纯 Init 存在的 funext/propext 与 MySet.* 引理，排除 ext 与 Mathlib 引理', () => {
     // 行首 `ex`：只推荐实际存在的 exact / funext / propext，不推荐不存在的 ext
     const exMatches = suggestStepCompletions('ex', 2, stgUnion, 'zh');
     expect(exMatches.map((item) => item.label)).toEqual(['exact', 'funext', 'propext']);

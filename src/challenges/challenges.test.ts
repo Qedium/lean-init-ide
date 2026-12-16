@@ -117,7 +117,7 @@ describe('挑战数据源', () => {
     }
   });
 
-  it('出招卡是完整 Lean 文件，不再出现半截语法，且英文文案不泄漏中文', () => {
+  it('出招卡为完整合法 Lean 文件，且英文文案不含中文字符', () => {
     const halfSyntax =
       /^(?:rcases|exact|refine|unfold|by_cases|rw\s*\[|intro|induction|simp|omega|decide)\s*$/;
     const cjk = /[\u4e00-\u9fff]/;

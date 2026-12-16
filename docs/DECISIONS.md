@@ -47,3 +47,9 @@
 - **决定**：`wasm32` Mathlib 扩展目前未发布；若在 `lean4-wasm` 用 `mathlib-slice.ts` 实测 `Mathlib.Tactic.Ring` / `Tauto` 等最小闭包的模块数与解压体积，仅当在 1 GiB 线性内存安全预算内（解压后 `<= 150–200 MB`）才编译 32 位 `.olean` 可选扩展包，并在前端启用更严格的 `MemoryGuard`（低内存/移动端禁用、75% 空闲软回收）。当前实验性 wasm64 已提供全量 Mathlib 4（`mathlib-full`，10,035 模块，按 `import` 闭包分片按需加载并配多层内存护栏），`wasm32` 仍保持零 Mathlib 默认基线。
 - **原因**：`wasm32` 受限于浏览器单页 1–2 GiB 线性内存上限，若不加裁切与硬性内存守卫直接挂载大包会触发 OOM 标签页崩溃。
 - **禁止回退的方案**：禁止未测算闭合体积就在 `wasm32` 打包全量 Mathlib，或绕过 `MemoryGuard` 在低内存设备开放大扩展包。
+
+## ADR-08：双语文档命名主从约定与跨仓版本同步契约 {#adr-08}
+
+- **决定**：仓库根目录 `README.md`（英文主本）与 `README.zh-CN.md`（中文译本）遵循 GitHub 国际默认门面惯例；`docs/` 与 `CONTRIBUTING` 统一采用「无后缀为中文主本、`.en.md` 为英文译本」并由 `pnpm run verify:docs` 强制 1:1 配对；跨仓运行时升级统一以 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) 发版为源头，同步更新本仓 `config/lean4-*.json` 清单并核验 `Qedium/.github` 组织主页版本号。
+- **原因**：根目录英文默认兼顾国际开源社区首屏体验，`docs/` 中文无后缀降低高频维护摩擦；明确写入 ADR 后避免后续贡献者或 AI 擅自重命名破坏外链，同时切断多仓手工版本数字漂移。
+- **禁止回退的方案**：禁止单边重命名 `docs/*.md` 或 `README.zh-CN.md` 导致历史锚点与 `verify:docs` 断裂，也禁止未更新 `config/lean4-*.json` 即手工改写文档中的 Lean 版本号或体积数据。
