@@ -33,6 +33,10 @@ const DANGEROUS_SHELL_RULES = [
     pattern: /\bgit\s+reset\s+--hard\b/i,
     reason: '禁止执行 git reset --hard，避免在无人值守任务中意外清空未提交进度。',
   },
+  {
+    pattern: /\bgh\s+pr\s+merge\b/i,
+    reason: '禁止在无人值守任务中执行 gh pr merge 自合 PR；请推送分支后交由维护者审阅合并。',
+  },
 ];
 
 const extractTargetPaths = (toolInput) => {
