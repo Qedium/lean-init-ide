@@ -123,7 +123,6 @@ describe('架构与 CI 防呆不变量', () => {
       'ci-refresh-open-prs.yml',
       'deploy.yml',
       'smoke.yml',
-      'pr-cleanup.yml',
       'codeql.yml',
       'scorecard.yml',
     ]);

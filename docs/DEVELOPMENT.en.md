@@ -15,6 +15,7 @@ for the CI workflow map see [CI](CI.en.md).
 ```bash
 pnpm install         # install dependencies
 pnpm run dev         # dev server (downloads and verifies the runtime on first run)
+pnpm run dev:web     # front-end dev server only, skipping the 102 MiB runtime download (instant UI/copy edits)
 pnpm run build       # production build (includes asset download)
 pnpm run build:web   # front-end build only, skipping runtime assets (used by CI)
 pnpm run preview     # preview the build output
@@ -67,6 +68,7 @@ CI runs the following commands; any failure blocks the merge (local runs are onl
 
 | Command | What it checks |
 | --- | --- |
+| `pnpm run check:fast` | One-command local fast gate (`format:check`, `lint`, `typecheck`, `verify:docs`) |
 | `pnpm run format:check` | Prettier formatting consistency |
 | `pnpm run lint` | ESLint (app, scripts, config) |
 | `pnpm run typecheck` | Three tsconfigs: app, Service Worker, Pages Functions |
