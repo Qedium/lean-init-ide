@@ -20,7 +20,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
 | [sync-issue-checklist.yml](../.github/workflows/sync-issue-checklist.yml) `Sync Issue Checklist` | push（忽略 `gh-pages`） | 解析 commit message 中的 `Check: #<Issue号> <关键词>` / `Done:` 指令并自动勾选对应 Issue 的 `- [ ]` 复选框（附 commit 短 SHA），免除 Agent 对 `gh` CLI 的强制依赖 | 对应 GitHub Issue 进度看板 |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | 每天 01:00 UTC、手动 | 首页、COOP/COEP、`sw.js`、`/cdn/` Range、白名单 404 巡检 | 只读 |
-| [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR / push `main`（仅源码/脚本路径）、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
+| [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR `main`、push `main`（仅源码/脚本路径）、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | 分支保护变更、push `main`、每周一 04:23 UTC、手动 | OpenSSF 供应链安全评分、发布结果并上传 SARIF | OpenSSF Scorecard / SARIF |
 | [agent-mention-guard.yml](../.github/workflows/agent-mention-guard.yml) `Security · Agent 外部 @ 分诊` | `issue_comment` (`created`) | 监听 `@androidpoeple-agent-bot` 提及，基于服务端 `author_association` 划分 `external-request` / `maintainer-request` 并打标入队（不碰 Secrets、不检出外部 PR 代码）；配合 `CI · PR 治理门禁` 中的 [check-agent-guard.mjs](../scripts/check-agent-guard.mjs) 拦截凭据泄露与外部越权改门禁 | 信任分级标签与透明边界回复 |
 
