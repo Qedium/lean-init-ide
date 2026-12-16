@@ -12,9 +12,11 @@ export const challengesEn: ChallengesMessages = {
   },
   cardCta: 'Start challenge',
   tower: {
-    eyebrow: 'PROOF TOWER · 6-FLOOR CORE LADDER',
+    eyebrow: 'PROOF TOWER · 12-FLOOR CORE LADDER',
     title: 'Play real Lean 4 tactic cards to shatter each Boss shield',
     subtitle: 'No boilerplate, no forms—watch the active ⊢ goal shrink on every move.',
+    hintsTitle: 'Three-step progressive hints',
+    hintStepLabel: (current, total) => `Hint ${current} / ${total}`,
     floorBadge: (level) => `${level}F`,
     rankPrefix: 'Ladder Rank',
     comboLabel: (combo) => `Combo ×${combo}`,
@@ -35,9 +37,9 @@ export const challengesEn: ChallengesMessages = {
     clearedTitle: (monster) => `⚔️ Defeated ${monster}!`,
     unlockedDrop: (skill) => `✨ Unlocked skill: ${skill}`,
     nextFloorCta: (level, monster) => `Climb to ${level}F · ${monster} →`,
-    allClearedTitle: '🏆 All 6 Proof Tower floors cleared!',
+    allClearedTitle: '🏆 All 12 Proof Tower floors cleared!',
     allClearedBody:
-      'You have mastered rfl, rw, reverse ←, intro, apply, constructor, unfold and omega in real Lean 4!',
+      'From rfl, rw and intro to refine, induction, List.length, by_cases and distributivity, you played the full Lean 4 Init toolkit!',
     allClearedBanner: (cleared, total) =>
       `🏆 All ${cleared}/${total} floors cleared · click any floor above to review or share your card`,
     posterButton: '🖼️ Generate Tower Poster',

@@ -2,8 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOWER_FLOORS, TowerProgressStore } from '../challenges/proof-tower';
 import { messagesFor } from '../i18n';
 
-const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
+const { createLeanPanel, renderVictoryPosterDataUrl } = vi.hoisted(() => ({
+  createLeanPanel: vi.fn(),
+  renderVictoryPosterDataUrl: vi.fn<() => string | null>(() => null),
+}));
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
+vi.mock('../challenges/challenge-poster', () => ({ renderVictoryPosterDataUrl }));
 
 const { mountProofTower, renderProofTower } = await import('./proof-tower-ui');
 
@@ -19,17 +23,22 @@ describe('证明爬塔天梯视图', () => {
     localStorage.clear();
     createLeanPanel.mockReset();
     createLeanPanel.mockReturnValue(makePanel());
+    renderVictoryPosterDataUrl.mockReset();
+    renderVictoryPosterDataUrl.mockReturnValue(null);
   });
 
-  it('SSG 静态渲染包含 6 层楼按钮与极简战场，英文版不含任何中文字符', () => {
+  it('SSG 静态渲染包含 12 层楼按钮、三层渐进提示与极简战场，英文版不含任何中文字符', () => {
     for (const locale of ['zh', 'en'] as const) {
       const html = renderProofTower(locale);
       expect(html).toContain('data-role="proof-tower"');
       for (const floor of TOWER_FLOORS) {
         expect(html).toContain(`data-tower-floor="${floor.id}"`);
       }
+      expect(html).toContain('data-role="tower-hints"');
       expect(html).toContain('data-role="tower-goal"');
       expect(html).toContain('data-role="tower-verify-btn"');
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      expect(doc.querySelectorAll('[data-role="tower-hints"] details')).toHaveLength(3);
     }
 
     const enHtml = renderProofTower('en');
@@ -186,7 +195,281 @@ describe('证明爬塔天梯视图', () => {
       document.body.querySelector<HTMLElement>('[data-role="tower-all-cleared-banner"]')?.hidden,
     ).toBe(false);
     expect(
-      document.body.querySelector('[data-tower-floor="f6"]')?.getAttribute('aria-pressed'),
+      document.body.querySelector('[data-tower-floor="f12"]')?.getAttribute('aria-pressed'),
     ).toBe('true');
+  });
+
+  it('12 层关卡均可在浏览器内零下载出牌通关，显示三层提示并在塔顶展示全通横幅', () => {
+    const runs: Record<string, string[]> = {
+      f1: ['rfl'],
+      f2: ['rw_hx', 'rw_hy'],
+      f3: ['rw_rev_h1', 'rw_h2'],
+      f4: ['intro_hp', 'apply_hqr', 'apply_hpq', 'exact_hp'],
+      f5: ['constructor', 'exact_hq', 'exact_hp'],
+      f6: ['unfold_withdraw', 'omega'],
+      f7: ['use_witness', 'constructor', 'rfl', 'decide'],
+      f8: ['induction_nat', 'nat_zero', 'nat_succ'],
+      f9: ['induction_list', 'list_nil', 'list_cons'],
+      f10: ['by_cases_prop', 'or_left', 'or_right'],
+      f11: ['rw_add_mul', 'rw_mul_add', 'grind'],
+      f12: ['use_boss_witness', 'constructor', 'rfl', 'omega'],
+    };
+
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+
+    for (const floor of TOWER_FLOORS) {
+      document.body.querySelector<HTMLButtonElement>(`[data-tower-floor="${floor.id}"]`)!.click();
+      const hints = document.body.querySelector('[data-role="tower-hints"]');
+      expect(hints?.querySelectorAll('details'), floor.id).toHaveLength(3);
+      for (const cardId of runs[floor.id]!) {
+        document.body.querySelector<HTMLButtonElement>(`[data-tower-card="${cardId}"]`)!.click();
+      }
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="tower-victory"]')?.hidden,
+        floor.id,
+      ).toBe(false);
+      expect(
+        document.body.querySelector('[data-role="tower-code"] code')?.textContent,
+      ).not.toContain('sorry');
+    }
+
+    expect(
+      document.body.querySelector<HTMLElement>('[data-role="tower-all-cleared-banner"]')?.hidden,
+    ).toBe(false);
+    expect(document.body.querySelector('[data-role="tower-victory-title"]')?.textContent).toBe(
+      messagesFor('zh').challenges.tower.allClearedTitle,
+    );
+    expect(document.body.querySelector<HTMLElement>('[data-role="tower-next"]')?.hidden).toBe(true);
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-next"]')!.click();
+    expect(document.body.querySelector('[data-role="tower-rank"]')?.textContent).toContain(
+      '形式化大师',
+    );
+  });
+
+  it('根节点缺少 proof-tower 容器时挂载安全退出', () => {
+    document.body.innerHTML = '<div></div>';
+    mountProofTower(document.body, 'en');
+    expect(document.body.innerHTML).toBe('<div></div>');
+  });
+
+  it('缺失可选战场节点与楼层标记时安全降级，仍能通关并忽略失效控件', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    const host = document.body.querySelector<HTMLElement>('[data-role="proof-tower"]')!;
+    for (const role of [
+      'tower-rank',
+      'tower-combo',
+      'tower-arena',
+      'tower-sfx',
+      'tower-undo',
+      'tower-spellbook',
+      'tower-code',
+      'tower-verify-status',
+      'tower-lean-host',
+    ]) {
+      host.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+    for (const mark of host.querySelectorAll('[data-role="floor-mark"]')) mark.remove();
+    host
+      .querySelector('[data-role="tower-floors"]')!
+      .insertAdjacentHTML('beforeend', '<button data-tower-floor=""></button>');
+
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    expect(new TowerProgressStore().snapshot().cleared).toContain('f1');
+
+    const toggleCode = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-toggle-code"]',
+    )!;
+    toggleCode.click();
+    expect(toggleCode.getAttribute('aria-expanded')).toBe('false');
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-reset"]')!.click();
+    expect(
+      document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]'),
+    ).not.toBeNull();
+  });
+
+  it('代码区缺少 code 子节点以及通关后缺少战绩子节点时跳过对应写入', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    document.body.querySelector('[data-role="tower-code"] code')?.remove();
+    for (const role of ['tower-victory-title', 'tower-victory-drop', 'tower-next']) {
+      document.body.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+    mountProofTower(document.body, 'zh');
+    expect(document.body.querySelector('[data-role="tower-code"]')?.textContent).toBe('');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    expect(document.body.querySelector<HTMLElement>('[data-role="tower-victory"]')?.hidden).toBe(
+      false,
+    );
+  });
+
+  it('音效按钮切换持久化并同步文案与 aria-pressed', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    const sfxBtn = document.body.querySelector<HTMLButtonElement>('[data-role="tower-sfx"]')!;
+    const detail = messagesFor('zh').challenges.detail;
+    expect(sfxBtn.textContent).toBe(detail.sfxOn);
+    sfxBtn.click();
+    expect(sfxBtn.textContent).toBe(detail.sfxOff);
+    expect(sfxBtn.getAttribute('aria-pressed')).toBe('false');
+    sfxBtn.click();
+    expect(sfxBtn.textContent).toBe(detail.sfxOn);
+    expect(sfxBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('并发点击认证复用同一加载 Promise，诊断错误时不写入 verified', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    const verifyBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-verify-btn"]',
+    )!;
+    verifyBtn.click();
+    verifyBtn.disabled = false;
+    verifyBtn.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(verifyBtn.disabled).toBe(false));
+
+    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
+    expect(panel.setCode).toHaveBeenCalledWith(expect.stringContaining('theorem tower_f1'), {
+      focus: false,
+    });
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+    ];
+    options.onDiagnostics([{ severity: 1 }]);
+    expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
+    options.onDiagnostics([]);
+    expect(new TowerProgressStore().snapshot().verified).toContain('f1');
+  });
+
+  it('认证加载失败时显示重试入口，重试后重新唤醒面板', async () => {
+    createLeanPanel.mockImplementationOnce(() => {
+      throw new Error('chunk failed');
+    });
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    const verifyBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-verify-btn"]',
+    )!;
+    verifyBtn.click();
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('[data-role="retry-editor"]')).not.toBeNull(),
+    );
+    await vi.waitFor(() => expect(verifyBtn.disabled).toBe(false));
+    document.body.querySelector<HTMLButtonElement>('[data-role="retry-editor"]')!.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(2));
+  });
+
+  it('认证按钮在缺失验证状态与宿主节点时安全返回，不触发面板创建', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    for (const role of ['tower-verify-status', 'tower-lean-host']) {
+      document.body.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+    mountProofTower(document.body, 'zh');
+    const verifyBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-verify-btn"]',
+    )!;
+    verifyBtn.click();
+    expect(createLeanPanel).not.toHaveBeenCalled();
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    verifyBtn.click();
+    await vi.waitFor(() => expect(verifyBtn.disabled).toBe(false));
+    expect(createLeanPanel).not.toHaveBeenCalled();
+  });
+
+  it('认证回调在缺失验证状态节点时仍写入 verified', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    document.body.querySelector('[data-role="tower-verify-status"]')?.remove();
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    const verifyBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-verify-btn"]',
+    )!;
+    verifyBtn.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(1));
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+    ];
+    options.onDiagnostics([{ severity: 1 }]);
+    expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
+    options.onDiagnostics([]);
+    expect(new TowerProgressStore().snapshot().verified).toContain('f1');
+  });
+
+  it('战报海报生成失败/成功与剪贴板缺失降级都有可见反馈与下载链接', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    const posterBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-poster-btn"]',
+    )!;
+
+    posterBtn.click();
+    expect(
+      document.body.querySelector<HTMLElement>('[data-role="tower-poster-wrap"]')?.hidden,
+    ).toBe(true);
+
+    // 已认证层的海报会带上认证印章文案（覆盖 ternaries 真分支）
+    new TowerProgressStore().markVerified('f1');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f1"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    renderVictoryPosterDataUrl.mockReturnValue('data:image/png;base64,AAA');
+    posterBtn.click();
+    expect(
+      document.body.querySelector<HTMLImageElement>('[data-role="tower-poster-img"]')?.src,
+    ).toContain('data:image/png');
+    expect(
+      document.body.querySelector<HTMLElement>('[data-role="tower-poster-wrap"]')?.hidden,
+    ).toBe(false);
+    const dl = document.body.querySelector<HTMLAnchorElement>('[data-role="tower-poster-dl"]')!;
+    expect(dl.hidden).toBe(false);
+    expect(dl.download).toBe('lean-tower-f1.png');
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('[data-role="tower-copy-status"]')?.textContent).toBe(
+        messagesFor('zh').challenges.tower.copyTextFailed,
+      ),
+    );
+  });
+
+  it('缺失海报与复制状态节点时跳过对应 DOM 更新', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    for (const role of [
+      'tower-poster-wrap',
+      'tower-poster-img',
+      'tower-poster-dl',
+      'tower-copy-status',
+    ]) {
+      document.body.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    renderVictoryPosterDataUrl.mockReturnValue('data:image/png;base64,AAA');
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-poster-btn"]')!.click();
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 });

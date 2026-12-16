@@ -6,6 +6,7 @@
  * - 0 MB 离线交互推进，同时支持用户显式触发真实 Lean 4.36 内核零错误验证。
  */
 import type { LocalizedText } from './challenges';
+import { towerStepRule } from './proof-tower-floors-extra';
 import type { Locale } from '../i18n/core';
 import {
   TOWER_FLOORS,
@@ -519,6 +520,30 @@ export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerS
     }
   }
 
+  const rule = towerStepRule(state.floorId, cardId);
+  if (rule) {
+    if (target !== rule.target) {
+      return failStep(
+        state,
+        t(
+          '🛡️ 这张牌还接不上当前目标，按提示顺序再试！',
+          '🛡️ This card does not fit the active goal yet—check the hint order!',
+        ),
+      );
+    }
+    if (rule.win) return winStep(state, cardId, rule.message);
+    if (rule.close) {
+      const rest = state.goals.slice(1);
+      return rest.length === 0
+        ? winStep(state, cardId, rule.message)
+        : advanceStep(state, cardId, rest, rule.message);
+    }
+    if (rule.goals) return advanceStep(state, cardId, [...rule.goals], rule.message);
+    if (rule.nextTarget !== undefined) {
+      return advanceStep(state, cardId, [{ ...active, target: rule.nextTarget }], rule.message);
+    }
+  }
+
   return failStep(state, t('🛡️ 这张牌当前不适用。', '🛡️ This tactic does not apply right now.'));
 };
 
@@ -561,6 +586,28 @@ export const buildTowerLeanCode = (
       lines.push('  · sorry');
       if (subMoves.length === 0) lines.push('  · sorry');
     }
+  } else if (floor.id === 'f8' && played.includes('induction_nat')) {
+    lines.push('  induction n with');
+    const zeroCode = cardById.get('nat_zero');
+    const succCode = cardById.get('nat_succ');
+    lines.push(played.includes('nat_zero') && zeroCode ? `  ${zeroCode}` : '  | zero => sorry');
+    lines.push(
+      played.includes('nat_succ') && succCode ? `  ${succCode}` : '  | succ n ih => sorry',
+    );
+  } else if (floor.id === 'f9' && played.includes('induction_list')) {
+    lines.push('  induction xs with');
+    const nilCode = cardById.get('list_nil');
+    const consCode = cardById.get('list_cons');
+    lines.push(played.includes('list_nil') && nilCode ? `  ${nilCode}` : '  | nil => sorry');
+    lines.push(
+      played.includes('list_cons') && consCode ? `  ${consCode}` : '  | cons x xs ih => sorry',
+    );
+  } else if (floor.id === 'f10' && played.includes('by_cases_prop')) {
+    lines.push('  by_cases h : P');
+    const leftCode = cardById.get('or_left');
+    const rightCode = cardById.get('or_right');
+    lines.push(played.includes('or_left') && leftCode ? `  ${leftCode}` : '  · sorry');
+    lines.push(played.includes('or_right') && rightCode ? `  ${rightCode}` : '  · sorry');
   } else {
     for (const id of played) {
       const code = cardById.get(id);
@@ -577,16 +624,16 @@ export const towerLadderRank = (
   locale: Locale,
 ): { tier: string; nextAt: number | null } => {
   if (locale === 'zh') {
-    if (clearedCount >= 6) return { tier: '👑 形式化大师', nextAt: null };
-    if (clearedCount >= 5) return { tier: '🥇 黄金领主', nextAt: 6 };
-    if (clearedCount >= 3) return { tier: '🥈 白银骑士', nextAt: 5 };
-    if (clearedCount >= 1) return { tier: '🥉 青铜术士', nextAt: 3 };
+    if (clearedCount >= 12) return { tier: '👑 形式化大师', nextAt: null };
+    if (clearedCount >= 8) return { tier: '🥇 黄金领主', nextAt: 12 };
+    if (clearedCount >= 4) return { tier: '🥈 白银骑士', nextAt: 8 };
+    if (clearedCount >= 1) return { tier: '🥉 青铜术士', nextAt: 4 };
     return { tier: '🌱 见习学徒', nextAt: 1 };
   }
-  if (clearedCount >= 6) return { tier: '👑 Formal Master', nextAt: null };
-  if (clearedCount >= 5) return { tier: '🥇 Gold Lord', nextAt: 6 };
-  if (clearedCount >= 3) return { tier: '🥈 Silver Knight', nextAt: 5 };
-  if (clearedCount >= 1) return { tier: '🥉 Bronze Tactician', nextAt: 3 };
+  if (clearedCount >= 12) return { tier: '👑 Formal Master', nextAt: null };
+  if (clearedCount >= 8) return { tier: '🥇 Gold Lord', nextAt: 12 };
+  if (clearedCount >= 4) return { tier: '🥈 Silver Knight', nextAt: 8 };
+  if (clearedCount >= 1) return { tier: '🥉 Bronze Tactician', nextAt: 4 };
   return { tier: '🌱 Apprentice', nextAt: 1 };
 };
 

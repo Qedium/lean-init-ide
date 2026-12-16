@@ -474,7 +474,7 @@ describe('挑战页挂载', () => {
     );
   });
 
-  it('全站挑战页与列表页英文渲染不含任何中文字符，且列表页挂载 6 层爬塔天梯', () => {
+  it('全站挑战页与列表页英文渲染不含任何中文字符，且列表页挂载 12 层爬塔天梯', () => {
     expect(renderChallenges('zh')).toContain('data-role="proof-tower"');
     const enListDoc = new DOMParser().parseFromString(renderChallenges('en'), 'text/html');
     expect(enListDoc.body.innerHTML).not.toMatch(/[\u4e00-\u9fff]/);
@@ -513,6 +513,124 @@ describe('挑战页挂载', () => {
     expect(document.body.querySelector<HTMLElement>('[data-role="poster-status"]')?.hidden).toBe(
       false,
     );
+  });
+
+  it('列表页缺失统计节点、卡片缺少槽位或记录为空时安全降级，并响应可见性刷新', () => {
+    localStorage.setItem(
+      'lean-init-ide:challenge-progress:v1',
+      JSON.stringify({
+        version: 1,
+        challenges: {
+          'add-comm': { solved: true, badges: [], tiers: [], bestChars: null },
+        },
+      }),
+    );
+    document.body.innerHTML = renderChallenges('zh');
+    for (const role of [
+      'summary-solved',
+      'summary-badges',
+      'summary-pct',
+      'summary-progress-bar',
+    ]) {
+      document.body.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+    const addComm = document.body.querySelector<HTMLElement>('[data-challenge-slug="add-comm"]')!;
+    const bestEl = addComm.querySelector<HTMLElement>('[data-role="card-best"]')!;
+    const firstCard = document.body.querySelector<HTMLElement>('[data-challenge-slug]')!;
+    firstCard.querySelector('[data-role="card-best"]')?.remove();
+    document
+      .querySelector('[data-role="challenge-list"]')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<article data-challenge-slug=""><div data-role="card-badges"></div></article><article data-challenge-slug="add-comm"><div></div></article>',
+      );
+
+    mountChallenges(document.body, 'zh');
+    expect(bestEl.hidden).toBe(true);
+    expect(bestEl.textContent).toBe('');
+
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete (document as unknown as { visibilityState?: string }).visibilityState;
+  });
+
+  it('导览横幅在已看过时直接隐藏；未看过时点击关闭并容错存储异常', async () => {
+    localStorage.setItem('lean:challenge-onboarded', '1');
+    document.body.innerHTML = renderChallenge('zh', challenge.slug);
+    await mountChallenge(document.body, 'zh', challenge.slug);
+    expect(
+      document.body.querySelector<HTMLElement>('[data-role="challenge-onboarding"]')?.hidden,
+    ).toBe(true);
+
+    localStorage.removeItem('lean:challenge-onboarded');
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    document.body.innerHTML = renderChallenge('zh', challenge.slug);
+    await mountChallenge(document.body, 'zh', challenge.slug);
+    const banner = document.body.querySelector<HTMLElement>('[data-role="challenge-onboarding"]')!;
+    expect(banner.hidden).toBe(false);
+    banner.querySelector<HTMLButtonElement>('[data-role="dismiss-onboarding"]')!.click();
+    expect(banner.hidden).toBe(true);
+    setSpy.mockRestore();
+
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    document.body.innerHTML = renderChallenge('zh', challenge.slug);
+    await mountChallenge(document.body, 'zh', challenge.slug);
+    expect(
+      document.body.querySelector<HTMLElement>('[data-role="challenge-onboarding"]')?.hidden,
+    ).toBe(false);
+    getSpy.mockRestore();
+  });
+
+  it('详情页缺失计时/进度节点、非法出招索引与缺失立场分支时安全降级', async () => {
+    document.body.innerHTML = renderChallenge('zh', challenge.slug);
+    for (const role of ['challenge-timer', 'goal-progress']) {
+      document.body.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+    const panelHost = document.body.querySelector<HTMLElement>('[data-role="challenge-panel"]')!;
+    panelHost.insertAdjacentHTML(
+      'afterend',
+      '<button type="button" data-tactic-index="99"></button><button type="button" data-role="verdict-branch" data-branch="true"></button><button type="button" data-role="verdict-branch" data-branch="false"></button>',
+    );
+    await mountChallenge(document.body, 'zh', challenge.slug);
+    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
+
+    document.body.querySelector<HTMLButtonElement>('[data-tactic-index="99"]')!.click();
+    expect(panel.setCode).not.toHaveBeenCalled();
+
+    const branches = document.body.querySelectorAll<HTMLButtonElement>(
+      '[data-role="verdict-branch"]',
+    );
+    branches[0]!.click();
+    branches[1]!.click();
+    expect(panel.setCode).not.toHaveBeenCalled();
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="load-solution"]')!.click();
+    expect(panelHost.dataset.mode).toBe('solution');
+    document.body.querySelector<HTMLButtonElement>('[data-tactic-index="0"]')!.click();
+    expect(panelHost.dataset.mode).toBeUndefined();
+    expect(panel.setCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('真假审判庭草稿恢复为判真模板时自动同步判真按钮', async () => {
+    const verdict = CHALLENGES.find((item) => item.slug === 'nat-sub-trap')!;
+    const panel = makePanel();
+    panel.getCode.mockReturnValue(verdict.verdictBranches!.trueStarter.zh);
+    createLeanPanel.mockReturnValueOnce(panel);
+    document.body.innerHTML = renderChallenge('zh', verdict.slug);
+    await mountChallenge(document.body, 'zh', verdict.slug);
+
+    const buttons = document.body.querySelectorAll<HTMLButtonElement>(
+      '[data-role="verdict-branch"]',
+    );
+    expect(buttons[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[1]!.getAttribute('aria-pressed')).toBe('false');
+    expect(buttons[0]!.className).toContain('border-warn');
   });
 
   it('主包加载前点击启动 Lean 会传递 startImmediately，并在加载失败时支持重试', async () => {

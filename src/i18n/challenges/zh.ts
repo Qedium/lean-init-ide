@@ -12,9 +12,11 @@ export const challengesZh: ChallengesMessages = {
   },
   cardCta: '开始挑战',
   tower: {
-    eyebrow: 'PROOF TOWER · 6 层核心天梯',
+    eyebrow: 'PROOF TOWER · 12 层核心天梯',
     title: '出牌破盾，一招对应一行真 Lean 4 证明',
     subtitle: '不背语法、不填表单——盯住当前目标公式 ⊢，选择正确的战术牌打出连击。',
+    hintsTitle: '三层渐进提示',
+    hintStepLabel: (current, total) => `提示 ${current} / ${total}`,
     floorBadge: (level) => `${level}F`,
     rankPrefix: '天梯段位',
     comboLabel: (combo) => `连击 ×${combo}`,
@@ -33,9 +35,9 @@ export const challengesZh: ChallengesMessages = {
     clearedTitle: (monster) => `⚔️ 击破「${monster}」！`,
     unlockedDrop: (skill) => `✨ 技能掉落：${skill}`,
     nextFloorCta: (level, monster) => `继续爬塔 · ${level}F ${monster} →`,
-    allClearedTitle: '🏆 恭喜通关 6 层证明天梯！',
+    allClearedTitle: '🏆 恭喜通关 12 层证明天梯！',
     allClearedBody:
-      '你已经亲手掌握 rfl / rw / ← / intro / apply / constructor / unfold / omega 全套 Lean 4 实战连招！',
+      '从 rfl、rw、intro 到 refine、induction、List.length、by_cases 与分配律，你已经亲手打出整套 Lean 4 Init 实战连招！',
     allClearedBanner: (cleared, total) =>
       `🏆 已全通 ${cleared} / ${total} 层 · 点击上方任意楼层复盘或生成分享战报`,
     posterButton: '🖼️ 生成爬塔战报海报',
