@@ -94,6 +94,9 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     expect(
       evaluatePreToolUse({ tool_input: { command: 'git reset --hard HEAD~1' } }).decision,
     ).toBe('block');
+    expect(
+      evaluatePreToolUse({ tool_input: { command: 'gh pr merge 255 --squash' } }).decision,
+    ).toBe('block');
     expect(evaluatePreToolUse({ tool_input: { file_path: '.trae/hooks.json' } }).decision).toBe(
       'block',
     );
@@ -108,6 +111,9 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
         tool_input: { command: 'pnpm test', file_path: 'src/games/games-logic.ts' },
       }).decision,
     ).toBe('allow');
+    expect(evaluatePreToolUse({ tool_input: { command: 'gh pr view 255' } }).decision).toBe(
+      'allow',
+    );
   });
 
   it('解析 GitHub remote URL 并在无 gh 登录态时通过 REST API 兜底查询 PR / Issue', async () => {
