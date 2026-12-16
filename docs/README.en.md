@@ -24,7 +24,7 @@ Other entry points:
 - Project introduction and **27** bilingual lessons: [English README](../README.md) / [简体中文 README](../README.zh-CN.md)
 - Contribution workflow (local setup, gate tiers, branch and commit conventions): [CONTRIBUTING](../CONTRIBUTING.en.md)
 - AI collaboration map and technical constraints: [AGENTS](../AGENTS.md) (Chinese)
-- Doc Tavern adversarial documentation governance suite (7 persona cards, 8-floor locked-thread SOP, 5-dimension rubric): [Doc Tavern Governance Suite](governance/doc-tavern/README.md) (public read-only archives in [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆))
+- Doc Tavern v2 adversarial governance suite (Dynamic Routing & owner-triggered Full-House modes, 9 roles including Dispatch Router & CI/CD Lean/Test Entropy Critic, locked-thread SOP, 5+1 rubric): [Doc Tavern Governance Suite](governance/doc-tavern/README.md) (public read-only archives in [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆))
 - Runtime toolchain repository (wasm32 / wasm64 builds and asset publishing): [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 
 ## Current runtime
