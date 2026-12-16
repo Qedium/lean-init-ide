@@ -7,11 +7,13 @@ on:
     paths:
       - '.github/workflows/ci.yml'
       - '.github/workflows/codeql.yml'
+      - '.github/workflows/pr-governance.yml'
       - '.github/actions/**'
       - 'scripts/detect-changes.mjs'
       - 'scripts/pr-refresh-policy.mjs'
       - 'scripts/e2e-*.mjs'
       - 'scripts/verify-*.mjs'
+      - 'scripts/check-*.mjs'
       - 'eslint.config.js'
       - 'vitest.config.ts'
       - 'src/curriculum-invariants.test.ts'
@@ -114,21 +116,13 @@ jobs:
                 continue
               fi
               echo "::warning::PR #$pr_num 自动合入 main 失败：$out"
-              gh workflow run ci.yml \
-                --repo "$REPO" \
-                --ref "$head_ref" \
-                -f base=origin/main || true
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \
                   --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（\`${pr_category}\`）的 CI/CD 门禁（\`${matched_scopes:-all}\`）已升级（\`${TARGET_SHA:0:7}\`），自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
               fi
             else
-              echo "PR #$pr_num ($head_ref) [分类=$pr_category, 命中=${matched_scopes:-all}]：未配置 CI_BOT_TOKEN，改为失效原 PR 检查并评论提醒..."
-              gh workflow run ci.yml \
-                --repo "$REPO" \
-                --ref "$head_ref" \
-                -f base=origin/main
+              echo "PR #$pr_num ($head_ref) [分类=$pr_category, 命中=${matched_scopes:-all}]：未配置 CI_BOT_TOKEN，发送去重评论提醒..."
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \

@@ -29,14 +29,14 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.ref }}
           path: head
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
       - name: 检出 main 基线
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
           path: base
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
       - name: 安装 Node 与 pnpm
         uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197
@@ -59,12 +59,24 @@ jobs:
         env:
           LEAN_FETCH_WASM64: '1'
         run: pnpm run fetch:assets
-      - name: 缓存 Lean 资产（main 基线）
+      - name: 对比 head 与 base 资产清单哈希
+        id: manifest-diff
+        run: |
+          if cmp -s head/config/lean4-runtime.json base/config/lean4-runtime.json && cmp -s head/config/lean4-wasm64-runtime.json base/config/lean4-wasm64-runtime.json; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+            mkdir -p base/public/wasm-lean4
+            cp -a head/public/wasm-lean4/. base/public/wasm-lean4/
+          else
+            echo "same=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 缓存 Lean 资产（main 基线，仅清单变更时）
+        if: steps.manifest-diff.outputs.same != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: base/public/wasm-lean4
           key: lean-assets-${{ hashFiles('base/config/lean4-runtime.json', 'base/config/lean4-wasm64-runtime.json') }}-wasm64
-      - name: 下载 wasm64 资产（main 基线）
+      - name: 下载 wasm64 资产（main 基线，仅清单变更时）
+        if: steps.manifest-diff.outputs.same != 'true'
         working-directory: base
         env:
           LEAN_FETCH_WASM64: '1'
