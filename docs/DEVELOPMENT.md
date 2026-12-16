@@ -14,6 +14,7 @@
 ```bash
 pnpm install         # 安装依赖
 pnpm run dev         # 开发服务器（首次会下载并校验运行时资产）
+pnpm run dev:web     # 仅启前端开发服务器，跳过 102 MiB 运行时资产下载（改 UI/文案秒起）
 pnpm run build       # 生产构建（含资产下载）
 pnpm run build:web   # 只构建前端，跳过运行时资产下载（CI 使用）
 pnpm run preview     # 预览构建产物
@@ -49,6 +50,7 @@ CI 跑下列命令，任一失败即阻断合并（本地仅作按需参考）�
 
 | 命令 | 检查内容 |
 | --- | --- |
+| `pnpm run check:fast` | 本地一键快速门禁（聚合 `format:check`、`lint`、`typecheck`、`verify:docs`） |
 | `pnpm run format:check` | Prettier 格式一致性 |
 | `pnpm run lint` | ESLint（应用、脚本、配置文件） |
 | `pnpm run typecheck` | 三份 tsconfig：应用、Service Worker、Pages Functions |
