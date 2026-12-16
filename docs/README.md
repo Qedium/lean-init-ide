@@ -24,7 +24,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 - 项目介绍与 **27** 节双语课程：[English README](../README.md) / [简体中文 README](../README.zh-CN.md)
 - 参与流程（本地开发、门禁档位、分支与提交规范）：[CONTRIBUTING](../CONTRIBUTING.md)（[English](../CONTRIBUTING.en.md)）
 - AI 协作总地图与技术约束：[AGENTS](../AGENTS.md)
-- 文档酒馆 v3 对抗审查与实证套件（动态路由/全量双模式、12 角色含前置路由、工程熵减、浏览器体验韧性、零成本性能实证与安全供应链审计、锁帖 SOP 与 5+4 维放行评分卡）：[Doc Tavern 治理套件](governance/doc-tavern/README.md)（公开只读留痕见 [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆)）
+- 文档酒馆 v3 组织级治理控制面与本仓迷你圆桌插件（主套件维护在 [Qedium/.github/governance/doc-tavern](https://github.com/Qedium/.github/tree/main/governance/doc-tavern)，含四仓插件表 [DOMAIN_PLUGINS.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md)）：[本仓薄指针与教学/NNG4 插件摘要](governance/doc-tavern/README.md)（公开只读留痕见 [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆)）
 - 运行时工具链仓库（wasm32 / wasm64 编译与资产发布）：[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 
 ## 当前运行时
