@@ -257,7 +257,7 @@ describe('createLazyStreamOps', () => {
     expect(() => lazyOpsTemp.mmap?.({ node }, 4096, 0, 1, 1)).toThrow(/OPFS short read/);
   });
 
-  it('提供 heapView 时 mmap 直接把 OPFS 分片读进 Wasm 堆，不再分配整文件临时数组', () => {
+  it('提供 heapView 时 mmap 直接将 OPFS 分片写入 Wasm 堆，避免整文件临时数组分配', () => {
     const heap = new Uint8Array(4096);
     const captured: { contents: Uint8Array | null } = { contents: null };
     const baseMmap = vi.fn((stream: { node: LazyMemfsNode }, _length: number, position: number) => {

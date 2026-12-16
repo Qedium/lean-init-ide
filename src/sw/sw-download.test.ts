@@ -509,7 +509,7 @@ describe('downloadRanges', () => {
     expect(new Uint8Array(parts.flatMap((part) => [...new Uint8Array(part)]))).toEqual(body);
   });
 
-  it('时间预算耗尽时不再发起请求，直接按失败上报', async () => {
+  it('时间预算耗尽时终止请求并直接上报失败', async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
 
     await expect(
@@ -587,7 +587,7 @@ describe('downloadRanges', () => {
     ).rejects.toThrow('user cancelled');
   });
 
-  it('同组兄弟分片被取消后，其余 worker 退出循环不再发起新请求', async () => {
+  it('同组兄弟分片取消后其余 worker 立即退出循环并停止新请求', async () => {
     const body = bytes(12);
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const [start, end] = rangeOf(init);
@@ -905,7 +905,7 @@ describe('downloadStream', () => {
     expect(new Uint8Array(parts[0]!)).toEqual(new Uint8Array([1, 2, 3]));
   });
 
-  it('整文件流式下载预算耗尽时不再发起请求', async () => {
+  it('整文件流式下载预算耗尽时立即终止请求', async () => {
     const fetchImpl = vi.fn();
     await expect(
       downloadStream({

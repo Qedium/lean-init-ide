@@ -106,7 +106,7 @@ describe('loadRangedAsset', () => {
     );
   });
 
-  it('请求被取消时直接抛出，不再尝试其他源', async () => {
+  it('请求被取消时立即抛出异常而不回退其他源', async () => {
     const controller = new AbortController();
     controller.abort();
     const options = createOptions({
