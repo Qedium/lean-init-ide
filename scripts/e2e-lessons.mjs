@@ -10,8 +10,8 @@
  * 挑战题不只看骨架能否编译：脚本会展开「参考解法」并载入编辑器，
  * 只有 Lean 对参考解法给出零 error 级诊断、run-ok 重新出现才算通过。
  *
- * 默认开两个页面并行跑不同的课，缩短浏览器 E2E 的墙钟时间。工程课会加载
- * Std / Batteries 扩展包，CI 用 LEAN_E2E_WORKERS=1 避免 runner 内存不足。
+ * 默认单 worker（LEAN_E2E_WORKERS=1）避免低内存机器加载 Std / Batteries 扩展包时 OOM；
+ * 内存充裕时可通过 LEAN_E2E_WORKERS=2 并行提速。
  * 需要进一步提速时用 LEAN_E2E_SHARDS / LEAN_E2E_SHARD 把课程拆到多个 CI runner；
  * LEAN_E2E_LESSONS / LEAN_E2E_CHALLENGES 可只跑改动到的条目（CI 增量门禁用）。
  * 同一 context 共享 Service Worker 与运行时缓存。
@@ -26,7 +26,7 @@ const origin = `http://127.0.0.1:${port}`;
 const channel =
   process.env.LEAN_E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
 const executablePath = process.env.LEAN_E2E_EXECUTABLE || undefined;
-const workers = Math.max(1, Math.min(4, Number(process.env.LEAN_E2E_WORKERS ?? 2) || 2));
+const workers = Math.max(1, Math.min(4, Number(process.env.LEAN_E2E_WORKERS ?? 1) || 1));
 // 分片用于把整批课程拆到多个 CI runner 上并行；本地默认不分片。
 const shards = Math.max(1, Math.min(8, Number(process.env.LEAN_E2E_SHARDS ?? 1) || 1));
 const shard = Math.min(shards, Math.max(1, Number(process.env.LEAN_E2E_SHARD ?? 1) || 1));
