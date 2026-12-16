@@ -170,7 +170,7 @@ describe('resolveCnMirrorUrl', () => {
     expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: fetchBinary })).toBeNull();
   });
 
-  it('海外用户收到 non-cn 后在当前会话内熔断，不再发后续解析请求', async () => {
+  it('海外用户收到 non-cn 后在当前会话内熔断并停止后续解析请求', async () => {
     const fetchNonCn = vi.fn(async () =>
       jsonResponse({ url: null, reason: 'non-cn' }),
     ) as unknown as typeof fetch;
@@ -303,7 +303,7 @@ describe('resolveCnMirrorUrl', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('批量解析期间被取消时不再发起单文件解析', async () => {
+  it('批量解析被取消时跳过后续单文件解析', async () => {
     const controller = new AbortController();
     const fetchImpl = vi.fn(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));

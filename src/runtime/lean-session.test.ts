@@ -140,7 +140,7 @@ describe('LeanSession', () => {
     expect(h.states.at(-1)).toBe('idle');
   });
 
-  it('启动途中停止会释放晚到的 Worker，不再继续握手', async () => {
+  it('启动途中停止会立即释放晚到的 Worker 并终止握手', async () => {
     const h = makeHarness();
     let finishServer!: () => void;
     h.createServer.mockImplementationOnce(
@@ -339,7 +339,7 @@ describe('LeanSession', () => {
     await expect(second).resolves.toEqual([diagnostic('second result')]);
   });
 
-  it('同一份代码再次 run 直接复用上次诊断，不再请求 Lean', async () => {
+  it('同一份代码重复 run 时复用上次诊断缓存，跳过 Lean 请求', async () => {
     const h = makeHarness();
     await h.session.start('initial');
     const first = h.session.run('def answer := 42', vi.fn());

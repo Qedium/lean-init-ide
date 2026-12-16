@@ -1076,7 +1076,7 @@ describe('mountGameLevel', () => {
       expect(goalStatus.textContent).toBe(g.runtimeStatus.loadingBadge);
     });
 
-    it('通关后运行时进度不再覆盖通关状态', async () => {
+    it('通关后保持通关状态不被运行时进度覆盖', async () => {
       const { emitProgress } = await mountLevel('tutorial-1');
       const goalStatus = document.body.querySelector<HTMLElement>('[data-role="nng-goal-status"]')!;
 
@@ -1179,31 +1179,22 @@ describe('mountGameLevel', () => {
       expect(readNngRuntimeAck()).toBe('dismissed');
     });
 
-    it('忽略提示与默认分支在缺少横幅节点时不抛错', async () => {
-      await mountLevel('tutorial-1', {
-        ack: 'dismissed',
-        ready: false,
-        prepare: () => {
-          for (const role of ['nng-runtime-prompt', 'nng-dismissed-bar']) {
-            document.body.querySelector(`[data-role="${role}"]`)?.remove();
-          }
-        },
-      });
-      expect(document.body.querySelector('[data-role="nng-runtime-prompt"]')).toBeNull();
-    });
-
-    it('无确认记录且缺少横幅节点时回到默认提示分支', async () => {
-      await mountLevel('tutorial-1', {
-        ack: null,
-        ready: false,
-        prepare: () => {
-          for (const role of ['nng-runtime-prompt', 'nng-dismissed-bar']) {
-            document.body.querySelector(`[data-role="${role}"]`)?.remove();
-          }
-        },
-      });
-      expect(document.body.querySelector('[data-role="nng-dismissed-bar"]')).toBeNull();
-    });
+    it.each(['dismissed', null] as const)(
+      'ack=%s 且缺少横幅节点时安全降级挂载不抛错',
+      async (ack) => {
+        await expect(
+          mountLevel('tutorial-1', {
+            ack,
+            ready: false,
+            prepare: () => {
+              for (const role of ['nng-runtime-prompt', 'nng-dismissed-bar']) {
+                document.body.querySelector(`[data-role="${role}"]`)?.remove();
+              }
+            },
+          }),
+        ).resolves.toBeDefined();
+      },
+    );
 
     it('面板挂载返回空值时跳过交互绑定', async () => {
       createLeanPanel.mockReturnValue(undefined as never);

@@ -367,7 +367,7 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
 
-    it('stop 发生在 restore 期间时作废本轮启动且不再拉起运行时', async () => {
+    it('stop 发生在 restore 期间时作废本轮启动并取消运行时拉起', async () => {
       const h = makeHarness(true, { deferRestore: true });
       const startPromise = h.controller.start();
       h.controller.stop();
@@ -448,7 +448,7 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
 
-    it('restore 抛错且期间已 stop 时不再落失败态', async () => {
+    it('restore 抛错且期间已 stop 时忽略失败态写入', async () => {
       const h = makeHarness(true, { restoreError: new Error('opfs unavailable') });
       const startPromise = h.controller.start();
       h.controller.stop();
@@ -539,7 +539,7 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
 
-    it('wasm64 档位下 1928MB 不再触发预警，超过 80% 才进入 warning', async () => {
+    it('wasm64 档位下 1928MB 保持正常，超过 80% 阈值进入 warning', async () => {
       const h = makeHarness(true);
       expect(await h.controller.start()).toBe(true);
       h.controller.setArchCeiling('wasm64');

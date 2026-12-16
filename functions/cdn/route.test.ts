@@ -205,7 +205,7 @@ describe('边缘缓存', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it('命中时直接返回，不再触碰 R2', async () => {
+  it('缓存命中时直接返回且跳过 R2 读取', async () => {
     const cached = new Response(null, { status: 206 });
     const cache = { match: vi.fn(async () => cached), put: vi.fn(async () => undefined) };
     vi.stubGlobal('caches', { default: cache });

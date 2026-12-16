@@ -139,7 +139,7 @@ describe('decideCrashRecovery', () => {
     ).toBe('manual');
   });
 
-  it('2 秒内已完成一次自动重启恢复时，新会话再崩溃不再被 2 秒去重误吞', () => {
+  it('2 秒内已完成一次自动重启恢复后，新会话崩溃独立触发恢复而不被去重拦截', () => {
     const first = 10_000;
     expect(
       decideCrashRecovery({

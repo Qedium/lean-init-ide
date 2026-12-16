@@ -227,7 +227,7 @@ describe('createWasm64ProcessFactory', () => {
     expect(worker.terminated).toBe(true);
   });
 
-  it('dispose 终止 Worker，之后的 stdout/exit 不再回调', async () => {
+  it('dispose 终止 Worker 并阻断后续 stdout/exit 回调', async () => {
     const { process, messages, exits, worker } = setup();
     const rejection = process.ready.catch((error: Error) => error);
 
@@ -385,7 +385,7 @@ describe('createWasm64ProcessFactory', () => {
     expect(worker.terminated).toBe(true);
   });
 
-  it('dispose 之后到达的 worker 错误被忽略，不再上报失败', () => {
+  it('dispose 后到达的 worker 错误静默忽略且不上报失败', () => {
     const { process, failures, worker } = setup();
     void process.ready.catch(() => undefined);
 
