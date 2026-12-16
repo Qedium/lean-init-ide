@@ -122,8 +122,8 @@ jobs:
       - name: 文档不变量校验
         if: needs.changes.outputs.static == 'true'
         run: pnpm run verify:docs
-      - name: i18n 不变量（键对齐 / 链接 / 代码块）
-        if: needs.changes.outputs.static == 'true'
+      - name: i18n 不变量（键对齐 / 链接 / 代码块，仅跳过单测时兜底）
+        if: needs.changes.outputs.static == 'true' && needs.changes.outputs.test != 'true'
         run: pnpm exec vitest run src/i18n/i18n-invariants.test.ts
 
   test:
