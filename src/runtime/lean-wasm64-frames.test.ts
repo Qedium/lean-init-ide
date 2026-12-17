@@ -248,6 +248,35 @@ describe('RingFrameQueue', () => {
     queue.dispose();
   });
 
+  it('仅合并队尾紧邻同 key 帧，跨请求/增量/didClose 边界保持独立', () => {
+    const buffer = new SharedArrayBuffer(16 + 8);
+    const writer = new RingWriter(buffer, 8);
+    const queue = new RingFrameQueue(writer, {
+      maxFrames: 8,
+      maxBytes: 32,
+      pollMs: 5,
+      onError: () => {},
+    });
+
+    // 占满环形缓冲，后续帧只能排队。
+    queue.enqueue(new Uint8Array(8));
+    const key = 'didChange:file:///main.lean';
+
+    queue.enqueue(Uint8Array.from([1]), undefined);
+    queue.enqueue(Uint8Array.from([2, 3]), key);
+    queue.enqueue(Uint8Array.from([4, 5, 6]), key);
+    expect(queue.queuedFrames).toBe(2);
+    expect(queue.queuedBytes).toBe(4);
+
+    queue.enqueue(Uint8Array.from([7]), undefined);
+    queue.enqueue(Uint8Array.from([8, 9]), key);
+    queue.enqueue(Uint8Array.from([10]), key);
+    expect(queue.queuedFrames).toBe(4);
+    expect(queue.queuedBytes).toBe(6);
+
+    queue.dispose();
+  });
+
   it('排队超限时立即抛 RingError', () => {
     const buffer = new SharedArrayBuffer(16 + 8);
     const writer = new RingWriter(buffer, 8);

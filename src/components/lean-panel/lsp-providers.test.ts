@@ -533,4 +533,140 @@ describe('createLspProvidersController', () => {
     controller.dispose();
     vi.useRealTimers();
   });
+
+  it('取消令牌在请求前后短路并透传给 sessionRequest', async () => {
+    const statementEl = document.createElement('div');
+    const env = setup(['theorem demo : True := by', '  sorry']);
+    let cancelled = false;
+    const listeners: Array<() => void> = [];
+    const token = {
+      get isCancellationRequested() {
+        return cancelled;
+      },
+      onCancellationRequested: (listener: () => void) => {
+        listeners.push(listener);
+        return { dispose: vi.fn() };
+      },
+    };
+    const flushChange = vi.fn();
+    let resolveRequest: (value: unknown) => void = () => {};
+    const sessionRequest = vi.fn((method: string) => {
+      if (method === 'textDocument/hover') {
+        return new Promise((resolve) => {
+          resolveRequest = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    });
+    const controller = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: env.monacoApi,
+      model: env.model,
+      editor: env.editor,
+      statementEl,
+      setGoalText: () => {},
+      isSessionReady: () => true,
+      whenSessionReady: async () => true,
+      flushChange,
+      sessionRequest: sessionRequest as never,
+      log: () => {},
+    });
+    const flush = async () => {
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    };
+
+    const pending = env.registered.hover!.provideHover(
+      env.model,
+      { lineNumber: 1, column: 1 } as monaco.Position,
+      token as never,
+    );
+    await flush();
+    expect(sessionRequest).toHaveBeenCalledWith('textDocument/hover', expect.anything(), token);
+    expect(flushChange).toHaveBeenCalledTimes(1);
+
+    cancelled = true;
+    for (const listener of listeners) listener();
+    resolveRequest({ contents: { value: 'late' } });
+    await expect(pending).resolves.toBeNull();
+
+    flushChange.mockClear();
+    const before = sessionRequest.mock.calls.length;
+    await expect(
+      env.registered.hover!.provideHover(
+        env.model,
+        { lineNumber: 1, column: 1 } as monaco.Position,
+        token as never,
+      ),
+    ).resolves.toBeNull();
+    expect(sessionRequest.mock.calls.length).toBe(before);
+    expect(flushChange).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('模型版本在请求期间变化时丢弃过期 Hover/Completion/Definition 结果', async () => {
+    const statementEl = document.createElement('div');
+    const env = setup(['theorem demo : True := by', '  sorry']);
+    let version = 1;
+    vi.spyOn(env.model, 'getVersionId').mockImplementation(() => version);
+    const resolvers: Record<string, (value: unknown) => void> = {};
+    const sessionRequest = vi.fn(
+      (method: string) =>
+        new Promise((resolve) => {
+          resolvers[method] = resolve;
+        }),
+    );
+    const controller = createLspProvidersController({
+      uri: URI,
+      t,
+      monacoApi: env.monacoApi,
+      model: env.model,
+      editor: env.editor,
+      statementEl,
+      setGoalText: () => {},
+      isSessionReady: () => true,
+      whenSessionReady: async () => true,
+      flushChange: () => {},
+      sessionRequest: sessionRequest as never,
+      log: () => {},
+    });
+    const flush = async () => {
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    };
+
+    const hover = env.registered.hover!.provideHover(
+      env.model,
+      { lineNumber: 1, column: 1 } as monaco.Position,
+      {} as never,
+    );
+    await flush();
+    version = 2;
+    resolvers['textDocument/hover']?.({ contents: { value: 'stale' } });
+    await expect(hover).resolves.toBeNull();
+
+    const completion = env.registered.completion!.provideCompletionItems(
+      env.model,
+      { lineNumber: 1, column: 3 } as monaco.Position,
+      {} as never,
+      {} as never,
+    );
+    await flush();
+    version = 3;
+    resolvers['textDocument/completion']?.({ items: [{ label: 'Nat.add_comm', kind: 3 }] });
+    await expect(completion).resolves.toEqual({ suggestions: [], incomplete: false });
+
+    const definition = env.registered.definition!.provideDefinition(
+      env.model,
+      { lineNumber: 1, column: 3 } as monaco.Position,
+      {} as never,
+    );
+    await flush();
+    version = 4;
+    resolvers['textDocument/definition']?.({
+      uri: URI,
+      range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+    });
+    await expect(definition).resolves.toBeNull();
+    controller.dispose();
+  });
 });

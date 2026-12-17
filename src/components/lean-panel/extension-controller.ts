@@ -126,13 +126,16 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     PerformanceNavigationTiming | undefined;
   const resumeRuntime = savedSession?.active === true && navEntry?.type !== 'reload';
 
-  const extensionPackCache = new Map<RuntimeExtensionId, ExtensionPacks>();
+  const extensionPackCache = new Map<string, ExtensionPacks>();
+  const packCacheKey = (arch: RuntimeArch, id: RuntimeExtensionId): string => `${arch}:${id}`;
   const activeExtensions = new Set<RuntimeExtensionId>();
   let extensionPacks: ExtensionPacks = {};
   let desiredExtensions = new Set<RuntimeExtensionId>();
   let pendingSelection: Set<RuntimeExtensionId> | null = null;
   let restorePromise: Promise<void> | null = null;
   let activeDrainPromise: Promise<void> | null = null;
+  /** 架构切换代际：在途扩展加载若发现代际变化必须放弃写入缓存与提交选择。 */
+  let archEpoch = 0;
 
   const libraryButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-library]')];
   const defaultCheckboxes = [...host.querySelectorAll<HTMLInputElement>('[data-library-default]')];
@@ -265,10 +268,17 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     syncLibraryButtons();
   };
 
-  const commitExtensionSet = (ids: Iterable<RuntimeExtensionId>, buildPacks = true) => {
+  const commitExtensionSet = (
+    ids: Iterable<RuntimeExtensionId>,
+    arch: RuntimeArch,
+    buildPacks = true,
+  ) => {
     const list = [...ids];
     extensionPacks = buildPacks
-      ? Object.assign({}, ...(list.length ? list.map((id) => extensionPackCache.get(id)) : []))
+      ? Object.assign(
+          {},
+          ...(list.length ? list.map((id) => extensionPackCache.get(packCacheKey(arch, id))) : []),
+        )
       : {};
     activeExtensions.clear();
     for (const id of list) activeExtensions.add(id);
@@ -276,14 +286,18 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     options.onExtensionsChanged?.(list);
   };
 
-  const prunePackCache = (keep: ReadonlySet<RuntimeExtensionId>) => {
-    for (const id of [...extensionPackCache.keys()]) {
-      if (!keep.has(id)) extensionPackCache.delete(id);
+  const prunePackCache = (keep: ReadonlySet<RuntimeExtensionId>, arch: RuntimeArch) => {
+    const prefix = `${arch}:`;
+    for (const key of [...extensionPackCache.keys()]) {
+      if (!key.startsWith(prefix)) continue;
+      const id = key.slice(prefix.length) as RuntimeExtensionId;
+      if (!keep.has(id)) extensionPackCache.delete(key);
     }
   };
 
   /** 清空主线程持有的扩展包缓存并重置加载标志，供退出/退后台/硬限时立即释放内存。 */
   const clearPackCache = () => {
+    archEpoch += 1;
     extensionPackCache.clear();
     extensionPacks = {};
     restorePromise = null;
@@ -293,7 +307,8 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     ids: readonly RuntimeExtensionId[],
     arch: RuntimeArch = selectedArch,
   ): Promise<boolean> => {
-    const missing = ids.filter((id) => !extensionPackCache.has(id));
+    const epoch = archEpoch;
+    const missing = ids.filter((id) => !extensionPackCache.has(packCacheKey(arch, id)));
     if (missing.length === 0) return false;
     const total = missing.length;
     try {
@@ -302,6 +317,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         const step = index + 1;
         const fallbackLabel = extensionById(id, arch)?.label ?? id;
         const updateProgress = (ratio: number, progressLabel?: string) => {
+          if (epoch !== archEpoch) return;
           const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
           const percent = `${Math.round(clamped * 100)}%`;
           const label = progressLabel || fallbackLabel;
@@ -320,23 +336,27 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
           arch,
           arch === 'wasm64' ? { retainInMemory: false } : undefined,
         );
+        if (epoch !== archEpoch) return false;
         // wasm64 扩展包已由 OPFS 持久化，由 loadWasm64Runtime 按 id 挂载，无需在主线程保留 packs。
-        extensionPackCache.set(id, arch === 'wasm64' ? {} : packs);
+        extensionPackCache.set(packCacheKey(arch, id), arch === 'wasm64' ? {} : packs);
       }
       return true;
     } finally {
-      setExtensionProgress?.(null);
+      if (epoch === archEpoch) setExtensionProgress?.(null);
     }
   };
 
   const applyExtensionSelection = async (next: Set<RuntimeExtensionId>) => {
+    const epoch = archEpoch;
+    const arch = selectedArch;
     const previous = new Set(activeExtensions);
-    const resolved = resolveForArch(next, selectedArch);
+    const resolved = resolveForArch(next, arch);
     const wasActive = isSessionActive();
     try {
-      const downloaded = await loadMissingPacks(resolved, selectedArch);
-      prunePackCache(new Set(resolved));
-      commitExtensionSet(resolved, selectedArch !== 'wasm64');
+      const downloaded = await loadMissingPacks(resolved, arch);
+      if (epoch !== archEpoch) return;
+      prunePackCache(new Set(resolved), arch);
+      commitExtensionSet(resolved, arch, arch !== 'wasm64');
       syncLibraryButtons();
       if (wasActive) {
         setStatus(t.libraryRestarting, 'loading');
@@ -345,14 +365,15 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         setStatus(t.statusIdle, 'idle');
       }
     } catch (error) {
+      if (epoch !== archEpoch) return;
       const message = error instanceof Error ? error.message : String(error);
       log(t.libraryError(message));
       setStatus(t.libraryError(message), 'error');
-      prunePackCache(previous);
-      commitExtensionSet(previous, selectedArch !== 'wasm64');
+      prunePackCache(previous, arch);
+      commitExtensionSet(previous, arch, arch !== 'wasm64');
       syncLibraryButtons();
     }
-    persistSession(isSessionActive());
+    if (epoch === archEpoch) persistSession(isSessionActive());
   };
 
   const drainExtensionSelections = (): Promise<void> => {
@@ -396,6 +417,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       // 切换架构后必须先清空旧架构的 pack 与「已加载」UI 假状态；
       // 对新架构依然支持的保留扩展（如 wasm64 <-> wasm32 的 std），重新下载/OPFS 恢复并重启会话。
       const retained = resolveForArch(activeExtensions, nextArch);
+      archEpoch += 1;
       selectedArch = nextArch;
       setRuntimeArch(nextArch);
       clearPackCache();
@@ -419,6 +441,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   const restoreSavedExtensions = (): Promise<void> => {
     if (restorePromise) return restorePromise;
     const arch = selectedArch;
+    const epoch = archEpoch;
     const ids = resolveForArch(
       [...sessionExtensionIds, ...defaultExtensionsByArch[arch], ...requiredExtensions],
       arch,
@@ -437,12 +460,14 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       );
       try {
         await loadMissingPacks(ids, arch);
-        commitExtensionSet(ids, arch !== 'wasm64');
+        if (epoch !== archEpoch) return;
+        commitExtensionSet(ids, arch, arch !== 'wasm64');
       } catch (error) {
+        if (epoch !== archEpoch) return;
         log(t.libraryError(error instanceof Error ? error.message : String(error)));
         writeRuntimeSession({ active: false, extensions: [] });
       } finally {
-        syncLibraryButtons();
+        if (epoch === archEpoch) syncLibraryButtons();
       }
     })();
     return restorePromise;
@@ -480,6 +505,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       return;
     }
     if (selectedArch !== 'wasm64') {
+      archEpoch += 1;
       selectedArch = 'wasm64';
       setRuntimeArch('wasm64');
       clearPackCache();
@@ -531,6 +557,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         return;
       }
       if (selectedArch === 'wasm64' && !extensionAvailableOn('wasm64', id)) {
+        archEpoch += 1;
         selectedArch = DEFAULT_RUNTIME_ARCH;
         setRuntimeArch(selectedArch);
         clearPackCache();

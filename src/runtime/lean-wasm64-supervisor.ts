@@ -613,16 +613,65 @@ export const createWasm64Supervisor = async (
     }
   };
 
-  // 保持消息顺序：文档进程准备或重启期间，后续消息排队；被覆盖的全量 didChange 直接合并。
+  // 保持消息顺序：文档进程准备或重启期间，后续消息排队；仅队尾紧邻的同 URI 全量 didChange 原地合并。
   const inboundQueue: LspMessage[] = [];
   let pumping = false;
+  let restartWaitInterrupt: (() => void) | undefined;
+
+  const isRestartInterruptingMessage = (message: LspMessage): boolean =>
+    message.method === 'textDocument/didClose' ||
+    message.method === 'textDocument/didOpen' ||
+    message.method === 'shutdown';
+
+  const interruptRestartWait = (): void => {
+    restarting = undefined;
+    const interrupt = restartWaitInterrupt;
+    restartWaitInterrupt = undefined;
+    interrupt?.();
+  };
+
+  const waitForRestart = (message: LspMessage, onInterrupt: () => void): Promise<void> => {
+    if (!restarting || isRestartInterruptingMessage(message)) return Promise.resolve();
+    const current = restarting;
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      let interrupt: () => void = () => undefined;
+      const finish = (interrupted: boolean): void => {
+        if (settled) return;
+        settled = true;
+        if (restartWaitInterrupt === interrupt) restartWaitInterrupt = undefined;
+        if (interrupted) onInterrupt();
+        resolve();
+      };
+      interrupt = () => finish(true);
+      restartWaitInterrupt = interrupt;
+      void current.then(
+        () => finish(false),
+        () => finish(false),
+      );
+    });
+  };
 
   const pump = async (): Promise<void> => {
     while (!disposed && inboundQueue.length > 0) {
+      const next = inboundQueue[0]!;
+      let interrupted = false;
+      await waitForRestart(next, () => {
+        interrupted = true;
+      });
+      if (disposed) return;
+      if (interrupted) {
+        // 后到的 didClose/新 didOpen 立即作废过期重启等待：优先处理控制消息。
+        const controlIndex = inboundQueue.findIndex(isRestartInterruptingMessage);
+        if (controlIndex > 0) {
+          const control = inboundQueue.splice(controlIndex, 1)[0];
+          if (control) inboundQueue.unshift(control);
+        }
+        continue;
+      }
       const message = inboundQueue.shift()!;
+      if (isRestartInterruptingMessage(message)) interruptRestartWait();
       try {
-        await restarting;
-        if (disposed) return;
         if (terminalError !== undefined) {
           if (message.id !== undefined && message.method)
             emitError(message.id, -32603, terminalError);
@@ -643,26 +692,14 @@ export const createWasm64Supervisor = async (
     if (message.method && message.id !== undefined) inflight.add(message.id);
 
     const fullChangeUri = isFullTextDidChange(message);
-    if (fullChangeUri !== undefined) {
-      for (let i = inboundQueue.length - 1; i >= 0; i -= 1) {
-        const queuedMsg = inboundQueue[i]!;
-        if (
-          queuedMsg.method === 'textDocument/didOpen' ||
-          queuedMsg.method === 'textDocument/didClose' ||
-          queuedMsg.method === 'shutdown'
-        ) {
-          break;
-        }
-        if (
-          queuedMsg.method === 'textDocument/didChange' &&
-          queuedMsg.params?.textDocument?.uri?.toLowerCase() === fullChangeUri
-        ) {
-          inboundQueue.splice(i, 1);
-        }
-      }
+    const tail = inboundQueue[inboundQueue.length - 1];
+    if (fullChangeUri !== undefined && tail && isFullTextDidChange(tail) === fullChangeUri) {
+      // 仅在队尾与紧邻的同 URI 全量 didChange 原地合并；请求/增量/didOpen/didClose 均会阻断合并。
+      inboundQueue[inboundQueue.length - 1] = message;
+    } else {
+      inboundQueue.push(message);
     }
-
-    inboundQueue.push(message);
+    if (isRestartInterruptingMessage(message)) interruptRestartWait();
     if (!pumping) {
       pumping = true;
       void pump().finally(() => {

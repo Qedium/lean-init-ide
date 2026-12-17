@@ -9,6 +9,12 @@ export type LeanSessionServer = {
 };
 export type LeanSessionState = 'idle' | 'starting' | 'ready' | 'error';
 
+/** 与 Monaco / vscode-jsonrpc 兼容的最小取消令牌形状。 */
+export type LspCancellationToken = {
+  readonly isCancellationRequested: boolean;
+  readonly onCancellationRequested: (listener: () => void) => { dispose(): void };
+};
+
 export type LspDiagnostic = {
   range: {
     start: { line: number; character: number };
@@ -137,6 +143,10 @@ export class LeanSession {
   private activeRun: ActiveRun | null = null;
   private fileProcessingCount = 0;
   private runTail: Promise<void> = Promise.resolve();
+  /** 正在等待 didClose -> didOpen 重开窗口；期间编辑先缓存，待 didOpen 一并写入。 */
+  private reopening = false;
+  private reopeningRun: ActiveRun | null = null;
+  private pendingReopenCode: string | null = null;
   /** 上一次成功 run 的代码、import 集合与诊断，用于同文复用。 */
   private lastRunCode: string | null = null;
   private lastRunDiagnostics: LspDiagnostic[] | null = null;
@@ -192,9 +202,15 @@ export class LeanSession {
     this.setState('idle');
   }
 
-  async request<T>(method: string, params: unknown): Promise<T | null> {
+  async request<T>(
+    method: string,
+    params: unknown,
+    token?: LspCancellationToken,
+  ): Promise<T | null> {
     if (!this.isReady || !this.connection) return null;
-    return this.connection.sendRequest<T>(method, params);
+    if (token?.isCancellationRequested) return null;
+    if (!token) return this.connection.sendRequest<T>(method, params);
+    return this.connection.sendRequest<T>(method, params, token as never);
   }
 
   /**
@@ -210,6 +226,16 @@ export class LeanSession {
   change(code: string): void {
     if (!this.isReady || !this.connection) return;
     this.version += 1;
+    if (this.reopening) {
+      // 重开窗口内文档已 didClose，didChange 会被 Lean 丢弃；缓存最新文本，等 didOpen 一并发送。
+      this.pendingReopenCode = code;
+      const active = this.reopeningRun;
+      if (active) {
+        active.code = code;
+        active.imports = importLines(code);
+      }
+      return;
+    }
     const connection = this.connection;
     const generation = this.generation;
     const sendResult = connection.sendNotification('textDocument/didChange', {
@@ -442,16 +468,27 @@ export class LeanSession {
         return;
       }
 
+      this.reopening = true;
+      this.reopeningRun = active;
+      this.pendingReopenCode = null;
       connection.sendNotification('textDocument/didClose', { textDocument: { uri: this.uri } });
       window.setTimeout(() => {
+        if (this.reopeningRun !== active) return;
         if (
           this.activeRun !== active ||
           generation !== this.generation ||
           !this.isReady ||
           !this.connection
         ) {
+          this.reopening = false;
+          this.reopeningRun = null;
+          this.pendingReopenCode = null;
           return;
         }
+        const reopenCode = this.pendingReopenCode ?? code;
+        this.reopening = false;
+        this.reopeningRun = null;
+        this.pendingReopenCode = null;
         this.version += 1;
         active.version = this.version;
         active.opened = true;
@@ -460,7 +497,7 @@ export class LeanSession {
             uri: this.uri,
             languageId: this.languageId,
             version: this.version,
-            text: code,
+            text: reopenCode,
           },
         });
         syncEditor();
@@ -525,6 +562,11 @@ export class LeanSession {
     const active = this.activeRun;
     if (!active || (expected && active !== expected)) return;
     this.activeRun = null;
+    if (this.reopeningRun === active) {
+      this.reopening = false;
+      this.reopeningRun = null;
+      this.pendingReopenCode = null;
+    }
     if (active.timer !== undefined) window.clearTimeout(active.timer);
     if (active.quietTimer !== undefined) window.clearTimeout(active.quietTimer);
     if (cache && this.stateValue === 'ready') {
@@ -548,6 +590,9 @@ export class LeanSession {
   }
 
   private releaseResources(): void {
+    this.reopening = false;
+    this.reopeningRun = null;
+    this.pendingReopenCode = null;
     const connection = this.connection;
     const server = this.server;
     this.connection = null;

@@ -22,6 +22,7 @@ import {
   extractImportLines,
   LeanSession,
   type LeanSessionServer,
+  type LspCancellationToken,
   type LspDiagnostic,
 } from '../../runtime/lean-session';
 import {
@@ -253,6 +254,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
 
   const session: LeanSession = new LeanSession({
     createServer: async () => {
+      const token = startToken;
+      const isCurrentStart = () => token === startToken;
       const arch = options.getSelectedArch();
       const activeExtensions = options.getActiveExtensions();
       refreshMemoryProfile(arch, activeExtensions);
@@ -279,9 +282,14 @@ export const createSessionController = (options: SessionControllerOptions) => {
         extensionPacks: options.getExtensionPacks(),
         activeExtensions,
         ...(startImports.length > 0 ? { onDemandImports: startImports } : {}),
-        onStatus: handleEngineStatus,
-        onMemoryBytes: (bytes) => memoryGuard.reportBytes(bytes, 'event'),
+        onStatus: (status) => {
+          if (isCurrentStart()) handleEngineStatus(status);
+        },
+        onMemoryBytes: (bytes) => {
+          if (isCurrentStart()) memoryGuard.reportBytes(bytes, 'event');
+        },
         onMaxMemoryBytes: (grantedMaxBytes) => {
+          if (!isCurrentStart()) return;
           const profile = resolveRuntimeMemoryProfile(arch, memoryTier, {
             mathlibActive: hasMathlibActive(activeExtensions),
           });
@@ -289,14 +297,25 @@ export const createSessionController = (options: SessionControllerOptions) => {
             memoryGuard.setMemoryProfile({ ...profile, maxBytes: grantedMaxBytes });
           }
         },
-        onWasm64FallbackLog: () => options.log(t.runtimeWasm64NotPublished),
-        onWasm64LoadingLog: () => options.log(t.logWasm64Loading),
-        onWasm64Stage: (stage) => options.log(t.logWasm64Stage(stage)),
+        onWasm64FallbackLog: () => {
+          if (isCurrentStart()) options.log(t.runtimeWasm64NotPublished);
+        },
+        onWasm64LoadingLog: () => {
+          if (isCurrentStart()) options.log(t.logWasm64Loading);
+        },
+        onWasm64Stage: (stage) => {
+          if (isCurrentStart()) options.log(t.logWasm64Stage(stage));
+        },
         onMathlibPlan: ({ modules, chunks, heaviestImport }) => {
+          if (!isCurrentStart()) return;
           lastHeaviestMathlibImport = heaviestImport ?? null;
           options.log(t.logMathlibOnDemandResolve(modules, chunks));
         },
       });
+      if (!isCurrentStart()) {
+        handle.server.dispose();
+        throw new Error('Lean runtime start was superseded.');
+      }
       activeRuntime = handle;
       return handle.server;
     },
@@ -563,7 +582,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
     isReadyOrStarting: () => session.isReady || session.state === 'starting',
     whenReady: () => session.whenReady(),
     getMemorySnapshot: () => memoryGuard.getSnapshot(),
-    request: <T>(method: string, params: unknown) => session.request<T>(method, params),
+    request: <T>(method: string, params: unknown, token?: LspCancellationToken) =>
+      session.request<T>(method, params, token),
     setProcessing: (active: boolean) => memoryGuard.setProcessing(active),
     setArchCeiling: (arch: LeanRuntimeArch) => refreshMemoryProfile(arch),
     scheduleAutoStart: () => {

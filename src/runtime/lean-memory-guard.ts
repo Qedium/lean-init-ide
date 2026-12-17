@@ -159,7 +159,12 @@ export const createWorkerMemorySampler = (
       return new Promise<number | null>((resolve) => {
         const timer = setTimeout(() => settle(id, null), timeoutMs);
         pending.set(id, { resolve, timer });
-        postPoll({ type: 'pollMemory', id });
+        try {
+          postPoll({ type: 'pollMemory', id });
+        } catch {
+          // 发送失败时立即清理定时器与在途表项，避免泄漏。
+          settle(id, null);
+        }
       });
     },
     handleMessage: (data) => {
@@ -259,7 +264,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
   let disposed = false;
   let pollTimer: ReturnType<typeof globalThis.setInterval> | null = null;
   let idleTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
-  let pollInflight = false;
+  let pollInflightEpoch: number | null = null;
   let pendingEditCount = 0;
   let lastSampleAt: number | null = null;
   let epoch = 0;
@@ -362,9 +367,9 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
   };
 
   const pollOnce = async (): Promise<void> => {
-    if (disposed || hardTriggered || !sampleMemoryBytes || pollInflight) return;
+    if (disposed || hardTriggered || !sampleMemoryBytes || pollInflightEpoch === epoch) return;
     const currentEpoch = epoch;
-    pollInflight = true;
+    pollInflightEpoch = currentEpoch;
     lastSampleAt = now();
     pendingEditCount = 0;
     try {
@@ -374,7 +379,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     } catch (error: unknown) {
       onPollError?.(error);
     } finally {
-      pollInflight = false;
+      if (pollInflightEpoch === currentEpoch) pollInflightEpoch = null;
     }
   };
 
@@ -436,6 +441,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
 
   const reset = (): void => {
     epoch += 1;
+    pollInflightEpoch = null;
     lastBytes = 0;
     peakBytes = 0;
     level = 'normal';

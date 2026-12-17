@@ -737,6 +737,56 @@ describe('LeanSession', () => {
     expect(h.session.isReady).toBe(false);
     expect(h.session.state).toBe('error');
   });
+
+  it('重开文档窗口期间的 change 缓存到 didOpen 一并发送', async () => {
+    const h = makeHarness();
+    const sync = vi.fn();
+    await h.session.start('initial');
+
+    const running = h.session.run('import Init.Data.List\n#check List', sync);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sent('textDocument/didClose')).toHaveLength(1);
+
+    h.session.change('import Init.Data.List\n#eval 42');
+    expect(h.sent('textDocument/didChange')).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.sent('textDocument/didOpen').at(-1)?.[1]).toMatchObject({
+      textDocument: { version: 3, text: 'import Init.Data.List\n#eval 42' },
+    });
+    expect(sync).toHaveBeenCalledOnce();
+
+    h.publish({
+      uri: 'file:///workspace/Main.lean',
+      version: 3,
+      diagnostics: [diagnostic('ok')],
+    });
+    h.completeRun();
+    await expect(running).resolves.toEqual([diagnostic('ok')]);
+  });
+
+  it('request 透传取消令牌并在已取消时短路', async () => {
+    const h = makeHarness();
+    await h.session.start('initial');
+    const token = {
+      isCancellationRequested: false,
+      onCancellationRequested: () => ({ dispose: () => undefined }),
+    };
+    h.connection.sendRequest.mockResolvedValueOnce({ contents: 'Nat' });
+
+    await expect(h.session.request('textDocument/hover', {}, token)).resolves.toEqual({
+      contents: 'Nat',
+    });
+    expect(h.connection.sendRequest).toHaveBeenLastCalledWith('textDocument/hover', {}, token);
+
+    const cancelled = {
+      isCancellationRequested: true,
+      onCancellationRequested: () => ({ dispose: () => undefined }),
+    };
+    const before = h.connection.sendRequest.mock.calls.length;
+    await expect(h.session.request('textDocument/hover', {}, cancelled)).resolves.toBeNull();
+    expect(h.connection.sendRequest).toHaveBeenCalledTimes(before);
+  });
 });
 
 describe('anchorImportDiagnostic', () => {
