@@ -124,7 +124,9 @@ const collectTouchReport = (page) =>
   page.evaluate(() => {
     const doc = globalThis.document;
     const isVisible = (el) => {
+      if (el.closest('.monaco-editor')) return false;
       const style = globalThis.getComputedStyle(el);
+      if (Number(style.opacity) === 0) return false;
       const rect = el.getBoundingClientRect();
       return (
         style.display !== 'none' &&

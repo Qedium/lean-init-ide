@@ -340,7 +340,7 @@ export const renderLeanMarkup = (
           class="${toolbarButtonClass} mt-1 w-full"
         >${t.libraryReleaseAll}</button>
         <p class="m-0 mt-1 px-1.5 text-xs leading-normal text-muted">${t.librariesHint}</p>
-        <a class="mt-1 inline-flex min-h-7 items-center px-1.5 text-xs leading-normal text-accent no-underline hover:underline" href="${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${locale === 'en' ? '.en' : ''}.md" target="_blank" rel="noreferrer">${t.librariesScope}</a>
+        <a class="mt-1 inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center px-1.5 text-xs leading-normal text-accent no-underline hover:underline" href="${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${locale === 'en' ? '.en' : ''}.md" target="_blank" rel="noreferrer">${t.librariesScope}</a>
       </div>
     </details>`;
 
