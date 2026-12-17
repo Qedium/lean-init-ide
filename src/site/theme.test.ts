@@ -50,6 +50,21 @@ describe('theme', () => {
     expect(theme.cycleThemePreference()).toBe('light');
   });
 
+  it('resetThemeForTests 清空订阅者并按存储重新解析偏好', async () => {
+    window.matchMedia = mediaQuery(false);
+    const theme = await import('./theme');
+    const listener = vi.fn();
+    theme.onResolvedThemeChange(listener);
+    theme.setThemePreference('light');
+    expect(listener).toHaveBeenCalledWith('light');
+    localStorage.setItem('lean:theme', 'dark');
+    theme.resetThemeForTests();
+    expect(theme.getThemePreference()).toBe('dark');
+    expect(theme.getResolvedTheme()).toBe('dark');
+    theme.setThemePreference('light');
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('notifies subscribers on change, supports unsubscribe, and tracks OS theme in system mode', async () => {
     let matches = false;
     let changeHandler: (() => void) | undefined;

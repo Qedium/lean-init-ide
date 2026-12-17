@@ -8,7 +8,7 @@ import { invalidateCnMirrorUrl, resolveCnMirrorUrl, type CnMirrorArch } from '..
 import { sha256Hex } from './asset-loader-core';
 
 export const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
-export const DEFAULT_STALL_TIMEOUT_MS = 25_000;
+const DEFAULT_STALL_TIMEOUT_MS = 25_000;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 250;
 const MAX_BACKOFF_MS = 5_000;

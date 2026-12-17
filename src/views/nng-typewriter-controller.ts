@@ -1,7 +1,7 @@
 /**
- * NNG / 多游戏单关单步护航与右侧图鉴控制器：
- * - 在 3.5MB Monaco 异步加载前即绑定提示抽屉、定理搜索、药丸说明书、步骤标签与表单提交排队；
- * - 点击战术/定理药丸优先展开极简用法说明书（不直接盲目执行），支持「填入输入框」「点示例填入」「立即执行」；
+ * NNG / 多游戏单关单步护航控制器：
+ * - 在 3.5MB Monaco 异步加载前即绑定提示抽屉、步骤标签与表单提交排队；
+ * - 组合右侧图鉴控制器（药丸说明书/定理检索）与自动补全控制器；
  * - 顶部步骤标签页 + 屏幕中心唯一焦点目标卡片，并兜底修正晚到 Lean 诊断，杜绝失败步误标绿勾与光秃秃 `⊢`。
  */
 import { playArcadeSound } from '../challenges/challenge-fx';
@@ -16,16 +16,8 @@ import {
   writeGoalDisplayMode,
   type GoalDisplayMode,
 } from '../games/nng-goal-translator';
-import type { NngTacticId } from '../games/nng-level-types';
 import { gameLevelPath, gamePath } from '../games/nng-levels';
 import { readNngRuntimeAck } from '../games/nng-progress';
-import { matchAbbreviation } from '../lean/lean-abbreviations';
-import { suggestStepCompletions, type StepCompletionItem } from '../games/nng-step-autocomplete';
-import {
-  getLemmaInspectorDoc,
-  getTacticInspectorDoc,
-  type InventoryInspectorDoc,
-} from '../games/nng-tactic-docs';
 import {
   applyCandidateStep,
   assembleProofFromSteps,
@@ -37,27 +29,10 @@ import {
   safeApplyEditorSnippet,
   type TimelineEntry,
 } from '../games/nng-typewriter';
-import {
-  LEMMA_PILL_ACTIVE_CLASS,
-  LEMMA_PILL_INACTIVE_CLASS,
-  renderAutocompleteList,
-  renderInlineCode,
-  renderInventoryDocPanel,
-  renderProofTimeline,
-  TACTIC_PILL_ACTIVE_CLASS,
-  TACTIC_PILL_INACTIVE_CLASS,
-  type TimelineVictoryCta,
-} from './nng-level-markup';
+import { renderInlineCode, renderProofTimeline, type TimelineVictoryCta } from './nng-level-markup';
 import { IDLE_STATUS_CLASS } from './nng-level-template';
-
-const TAG_INACTIVE_CLASS =
-  'min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg max-[1024px]:min-h-10 touch:min-h-10';
-const TAG_ACTIVE_CLASS =
-  'min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition max-[1024px]:min-h-10 touch:min-h-10';
-
-type SelectedInventoryItem =
-  | { readonly kind: 'tactic'; readonly id: NngTacticId }
-  | { readonly kind: 'lemma'; readonly id: string };
+import { createNngAutocompleteController } from './nng-autocomplete-controller';
+import { createNngInventoryController } from './nng-inventory-controller';
 
 export type NngTypewriterControllerOptions = {
   root: HTMLElement;
@@ -73,7 +48,6 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   const { root, locale, level, getShell, onCleared, onResetState, isSolved } = options;
   const g = nngMessagesFor(locale);
   const header = extractTheoremHeader(level.starter[locale]);
-  const supportsReverse = level.allowedTactics.includes('rw_rev');
   const next = nextGameLevel(level.slug);
   const victoryCta: TimelineVictoryCta = next
     ? { href: gameLevelPath(locale, next.slug), label: g.victory.nextButton, isFinal: false }
@@ -101,19 +75,12 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   const stepInputEl = byRole<HTMLInputElement>('nng-step-input');
   const stepSubmitBtn = byRole<HTMLButtonElement>('nng-step-submit');
   const stepFeedbackEl = byRole('nng-step-feedback');
-  const rwDirBtn = byRole<HTMLButtonElement>('nng-rw-dir');
-  const inventoryDocEl = byRole('nng-inventory-doc');
   const goalModeBtn = byRole<HTMLButtonElement>('nng-goal-mode');
-  const autocompleteEl = byRole<HTMLUListElement>('nng-step-autocomplete');
 
   let activeMode: 'typewriter' | 'editor' = 'typewriter';
   let goalMode: GoalDisplayMode = readGoalDisplayMode();
-  let reverseRewrite = false;
   let timelineEntries: TimelineEntry[] = [];
   let viewedStepIndex = 0;
-  let selectedInventory: SelectedInventoryItem | null = null;
-  let acItems: StepCompletionItem[] = [];
-  let acIndex = 0;
   let isBusy = false;
   let shellAttached = false;
   let queuedStep: string | null = null;
@@ -161,91 +128,26 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     stepFeedbackEl.textContent = '';
   };
 
-  const resolveSelectedDoc = (): InventoryInspectorDoc | null => {
-    if (!selectedInventory) return null;
-    if (selectedInventory.kind === 'tactic') {
-      return getTacticInspectorDoc(selectedInventory.id, level);
-    }
-    return getLemmaInspectorDoc(selectedInventory.id, reverseRewrite, supportsReverse);
-  };
+  const autocomplete = createNngAutocompleteController({
+    root,
+    locale,
+    level,
+    g,
+    getActiveMode: () => activeMode,
+    isBusy: () => isBusy,
+    isSolved,
+  });
 
-  const syncInventorySelectionUi = () => {
-    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-nng-tactic]')) {
-      const active =
-        selectedInventory?.kind === 'tactic' && btn.dataset.nngTactic === selectedInventory.id;
-      btn.setAttribute('aria-pressed', String(active));
-      btn.className = active ? TACTIC_PILL_ACTIVE_CLASS : TACTIC_PILL_INACTIVE_CLASS;
-    }
-    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-nng-lemma]')) {
-      const active =
-        selectedInventory?.kind === 'lemma' && btn.dataset.nngLemma === selectedInventory.id;
-      btn.setAttribute('aria-pressed', String(active));
-      btn.className = active ? LEMMA_PILL_ACTIVE_CLASS : LEMMA_PILL_INACTIVE_CLASS;
-    }
-    if (!inventoryDocEl) return;
-    const doc = resolveSelectedDoc();
-    if (!doc) {
-      inventoryDocEl.hidden = true;
-      inventoryDocEl.innerHTML = '';
-      return;
-    }
-    inventoryDocEl.innerHTML = renderInventoryDocPanel(doc, locale, g, {
-      actionsDisabled: isBusy || isSolved(),
-    });
-    inventoryDocEl.hidden = false;
-  };
-
-  const hideAutocomplete = () => {
-    acItems = [];
-    acIndex = 0;
-    stepInputEl?.setAttribute('aria-expanded', 'false');
-    stepInputEl?.removeAttribute('aria-activedescendant');
-    if (!autocompleteEl) return;
-    autocompleteEl.hidden = true;
-    autocompleteEl.innerHTML = '';
-  };
-
-  const renderAutocomplete = () => {
-    if (!autocompleteEl) return;
-    if (acItems.length === 0 || isBusy || isSolved() || activeMode !== 'typewriter') {
-      autocompleteEl.hidden = true;
-      autocompleteEl.innerHTML = '';
-      stepInputEl?.setAttribute('aria-expanded', 'false');
-      stepInputEl?.removeAttribute('aria-activedescendant');
-      return;
-    }
-    autocompleteEl.innerHTML = renderAutocompleteList(acItems, acIndex, g);
-    autocompleteEl.hidden = false;
-    stepInputEl?.setAttribute('aria-expanded', 'true');
-    const activeOption = autocompleteEl.querySelector<HTMLElement>(
-      '[role="option"][aria-selected="true"]',
-    );
-    if (activeOption?.id) {
-      stepInputEl?.setAttribute('aria-activedescendant', activeOption.id);
-    } else {
-      stepInputEl?.removeAttribute('aria-activedescendant');
-    }
-  };
-
-  const refreshAutocomplete = () => {
-    if (!stepInputEl || isBusy || isSolved() || activeMode !== 'typewriter') {
-      hideAutocomplete();
-      return;
-    }
-    const caret = stepInputEl.selectionStart ?? stepInputEl.value.length;
-    acItems = suggestStepCompletions(stepInputEl.value, caret, level, locale);
-    acIndex = 0;
-    renderAutocomplete();
-  };
-
-  const applyAutocomplete = (index: number) => {
-    const item = acItems[index];
-    if (!item || !stepInputEl) return;
-    stepInputEl.value = item.nextValue;
-    stepInputEl.focus();
-    stepInputEl.setSelectionRange(item.nextCaret, item.nextCaret);
-    refreshAutocomplete();
-  };
+  const inventory = createNngInventoryController({
+    root,
+    locale,
+    level,
+    g,
+    isBusy: () => isBusy,
+    isSolved,
+    insertSnippetToTarget: (snippet, cursorOffset) => insertSnippetToTarget(snippet, cursorOffset),
+    runSnippetOrQueue: (snippet) => runSnippetOrQueue(snippet),
+  });
 
   const syncGoalModeButton = () => {
     if (!goalModeBtn) return;
@@ -273,9 +175,9 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     }
     if (stepInputEl) stepInputEl.disabled = isBusy || solved;
     if (stepFormEl) stepFormEl.hidden = solved;
-    if (solved || isBusy) hideAutocomplete();
+    if (solved || isBusy) autocomplete.hideAutocomplete();
     syncGoalModeButton();
-    syncInventorySelectionUi();
+    inventory.syncInventorySelectionUi();
   };
   syncControls();
 
@@ -283,80 +185,6 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     goalMode = goalMode === 'plain' ? 'lean' : 'plain';
     writeGoalDisplayMode(goalMode);
     syncControls();
-  });
-
-  const expandAbbreviation = (endIndex: number): boolean => {
-    if (!stepInputEl) return false;
-    const value = stepInputEl.value;
-    const match = matchAbbreviation(value, endIndex + 1);
-    if (!match) return false;
-    const start = match.startColumn - 1;
-    const tail = value.slice(endIndex);
-    stepInputEl.value = `${value.slice(0, start)}${match.symbol}${tail}`;
-    const caret = start + match.symbol.length + tail.length;
-    stepInputEl.setSelectionRange(caret, caret);
-    return true;
-  };
-
-  stepInputEl?.addEventListener('input', (event) => {
-    if ((event as InputEvent).isComposing) return;
-    if (stepInputEl) {
-      const caret = stepInputEl.selectionStart ?? stepInputEl.value.length;
-      if (caret > 0 && stepInputEl.value[caret - 1] === ' ') {
-        expandAbbreviation(caret - 1);
-      }
-    }
-    refreshAutocomplete();
-  });
-  stepInputEl?.addEventListener('focus', refreshAutocomplete);
-  stepInputEl?.addEventListener('blur', () => {
-    hideAutocomplete();
-  });
-  stepInputEl?.addEventListener('keydown', (event) => {
-    if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
-    if (acItems.length === 0 || autocompleteEl?.hidden) {
-      if (event.key === 'Tab' && !event.shiftKey && stepInputEl) {
-        const caret = stepInputEl.selectionStart ?? stepInputEl.value.length;
-        if (expandAbbreviation(caret)) {
-          event.preventDefault();
-          refreshAutocomplete();
-        }
-      }
-      return;
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      acIndex = (acIndex + 1) % acItems.length;
-      renderAutocomplete();
-      return;
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      acIndex = (acIndex - 1 + acItems.length) % acItems.length;
-      renderAutocomplete();
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      hideAutocomplete();
-      return;
-    }
-    if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey)) {
-      event.preventDefault();
-      applyAutocomplete(acIndex);
-    }
-  });
-
-  autocompleteEl?.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-  });
-  autocompleteEl?.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
-      '[data-nng-ac-index]',
-    );
-    if (!btn) return;
-    const idx = Number(btn.dataset.nngAcIndex);
-    if (Number.isFinite(idx)) applyAutocomplete(idx);
   });
 
   const syncModeUi = (mode: 'typewriter' | 'editor') => {
@@ -375,54 +203,6 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   };
   modeTypewriterBtn?.addEventListener('click', () => syncModeUi('typewriter'));
   modeEditorBtn?.addEventListener('click', () => syncModeUi('editor'));
-
-  rwDirBtn?.addEventListener('click', () => {
-    reverseRewrite = !reverseRewrite;
-    rwDirBtn.setAttribute('aria-pressed', String(reverseRewrite));
-    rwDirBtn.textContent = reverseRewrite ? g.rwDirReverse : g.rwDirForward;
-    rwDirBtn.className = `${reverseRewrite ? buttonClass : ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold`;
-    if (selectedInventory?.kind === 'lemma') syncInventorySelectionUi();
-  });
-
-  // 定理库搜索与标签筛选（含分组自动折叠）
-  const lemmaCards = Array.from(root.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'));
-  const lemmaGroups = Array.from(root.querySelectorAll<HTMLElement>('[data-nng-lemma-group]'));
-  const lemmaSearchEl = byRole<HTMLInputElement>('nng-lemma-search');
-  const lemmaEmptyEl = byRole('nng-lemma-empty');
-  const lemmaTagBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-nng-lemma-tag]'));
-  let activeLemmaTag = 'all';
-  const applyLemmaFilter = () => {
-    const query = lemmaSearchEl?.value.trim().toLowerCase() ?? '';
-    let visible = 0;
-    for (const card of lemmaCards) {
-      const tags = (card.dataset.nngLemmaTags ?? '').split(' ').filter(Boolean);
-      const haystack = card.dataset.nngLemmaSearch ?? '';
-      const show =
-        (activeLemmaTag === 'all' || tags.includes(activeLemmaTag)) &&
-        (query === '' || haystack.includes(query));
-      card.hidden = !show;
-      if (show) visible += 1;
-    }
-    for (const group of lemmaGroups) {
-      const hasVisible = Array.from(
-        group.querySelectorAll<HTMLElement>('[data-nng-lemma-card]'),
-      ).some((card) => !card.hidden);
-      group.hidden = !hasVisible;
-    }
-    if (lemmaEmptyEl) lemmaEmptyEl.hidden = visible > 0 || lemmaCards.length === 0;
-  };
-  lemmaSearchEl?.addEventListener('input', applyLemmaFilter);
-  for (const tagBtn of lemmaTagBtns) {
-    tagBtn.addEventListener('click', () => {
-      activeLemmaTag = tagBtn.dataset.nngLemmaTag ?? 'all';
-      for (const btn of lemmaTagBtns) {
-        const active = btn === tagBtn;
-        btn.setAttribute('aria-pressed', String(active));
-        btn.className = active ? TAG_ACTIVE_CLASS : TAG_INACTIVE_CLASS;
-      }
-      applyLemmaFilter();
-    });
-  }
 
   // Lean 符号辅助条
   const insertLeanSymbol = (symbol: string) => {
@@ -462,31 +242,6 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     shell.setCode(nextCode.code, { focus: true });
     playArcadeSound('click');
   };
-
-  // 右侧战术与定理药丸：点击先展开/切换「极简用法说明书」，不盲目直接执行
-  for (const tacBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-tactic]')) {
-    tacBtn.addEventListener('click', () => {
-      const tac = tacBtn.dataset.nngTactic as NngTacticId | undefined;
-      if (!tac) return;
-      selectedInventory =
-        selectedInventory?.kind === 'tactic' && selectedInventory.id === tac
-          ? null
-          : { kind: 'tactic', id: tac };
-      syncInventorySelectionUi();
-    });
-  }
-
-  for (const lemmaBtn of root.querySelectorAll<HTMLButtonElement>('[data-nng-lemma]')) {
-    lemmaBtn.addEventListener('click', () => {
-      const name = lemmaBtn.dataset.nngLemma;
-      if (!name) return;
-      selectedInventory =
-        selectedInventory?.kind === 'lemma' && selectedInventory.id === name
-          ? null
-          : { kind: 'lemma', id: name };
-      syncInventorySelectionUi();
-    });
-  }
 
   const submitStep = async (rawCandidate: string) => {
     const shell = getShell();
@@ -590,33 +345,9 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     queuedStep = snippet;
   };
 
-  inventoryDocEl?.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement | null;
-    if (!target) return;
-    if (target.closest('[data-role="nng-doc-close"]')) {
-      selectedInventory = null;
-      syncInventorySelectionUi();
-      return;
-    }
-    const exampleBtn = target.closest<HTMLButtonElement>('[data-nng-doc-example]');
-    if (exampleBtn?.dataset.nngDocExample) {
-      insertSnippetToTarget(exampleBtn.dataset.nngDocExample);
-      return;
-    }
-    if (target.closest('[data-role="nng-doc-insert"]')) {
-      const doc = resolveSelectedDoc();
-      if (doc) insertSnippetToTarget(doc.insertSnippet, doc.cursorOffset);
-      return;
-    }
-    if (target.closest('[data-role="nng-doc-run"]')) {
-      const doc = resolveSelectedDoc();
-      if (doc?.runSnippet) runSnippetOrQueue(doc.runSnippet);
-    }
-  });
-
   stepFormEl?.addEventListener('submit', (event) => {
     event.preventDefault();
-    hideAutocomplete();
+    autocomplete.hideAutocomplete();
     if (!stepInputEl) return;
     if (shellAttached) {
       void submitStep(stepInputEl.value);

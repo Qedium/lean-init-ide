@@ -11,6 +11,13 @@
  */
 import manifestJson from '../../config/lean4-wasm64-runtime.json';
 import { sha256Hex } from './asset-loader-core';
+import {
+  parsePackIndexJson,
+  parseWasm64Manifest,
+  type Wasm64Asset,
+  type Wasm64Extension,
+  type Wasm64Manifest,
+} from './manifest-schema';
 import { browserAssetSources, type RuntimeAsset, type RuntimeManifest } from './asset-sources.mjs';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import {
@@ -38,61 +45,25 @@ import {
   type OpfsStorageLike,
 } from './opfs-pack-store';
 
-export type Wasm64Asset = {
-  readonly name: string;
-  readonly key: string;
-  readonly source?: string;
-  readonly bytes: number;
-  readonly sha256: string;
-  readonly contentType?: string;
-  readonly ranged?: boolean;
-  readonly encoding?: 'zstd';
-  readonly uncompressedBytes?: number;
-  readonly uncompressedSha256?: string;
-};
+export type { Wasm64Asset, Wasm64Extension, Wasm64Manifest };
 
-/**
- * 可选库（Std/Lean 核心、Mathlib 教学子集或全量按需 Mathlib）。assets 与基础资产同格式：
- * `<prefix>.index.json` + 若干 `<prefix>-XX.pack.zst.bin`，挂载逻辑由 worker 统一处理。
- * 当 `mode === 'on-demand'` 时，仅先下载索引与 `depIndexAsset`，按用户 `import` 闭包拉取所需分片。
- */
-export type Wasm64Extension = {
-  readonly id: string;
-  readonly label: string;
-  readonly mode?: 'eager' | 'on-demand';
-  readonly requires?: readonly string[];
-  readonly depIndexAsset?: Wasm64Asset;
-  readonly assets: readonly Wasm64Asset[];
-};
-
-export type Wasm64Manifest = {
-  readonly cacheKey: string;
-  readonly leanVersion: string;
-  readonly runtime: string;
-  readonly primary?: { readonly label: string; readonly baseUrl: string };
-  readonly fallback?: { readonly label: string; readonly baseUrl: string };
-  readonly mirror?: { readonly label: string; readonly baseUrl: string; readonly prefix?: string };
-  readonly assets: readonly Wasm64Asset[];
-  readonly extensions?: readonly Wasm64Extension[];
-};
-
-export const wasm64Manifest = manifestJson as unknown as Wasm64Manifest;
+export const wasm64Manifest = parseWasm64Manifest(manifestJson, 'wasm64 清单');
 
 /** 清单里没有资产 = 还没发布；此时切到 wasm64 只会回退 wasm32，绝不伪造数据。 */
 export const isWasm64Published = (manifest: Wasm64Manifest = wasm64Manifest): boolean =>
   manifest.assets.length > 0;
 
-export const wasm64ExtensionList = (
+const wasm64ExtensionList = (
   manifest: Wasm64Manifest = wasm64Manifest,
 ): readonly Wasm64Extension[] => manifest.extensions ?? [];
 
-export const wasm64ExtensionById = (
+const wasm64ExtensionById = (
   id: string,
   manifest: Wasm64Manifest = wasm64Manifest,
 ): Wasm64Extension | undefined => wasm64ExtensionList(manifest).find((item) => item.id === id);
 
 /** 展开依赖闭包，例如 Mathlib 需要先挂 Std/Lean 核心；未知 id 直接忽略。 */
-export const resolveWasm64ExtensionIds = (
+const resolveWasm64ExtensionIds = (
   ids: Iterable<string>,
   manifest: Wasm64Manifest = wasm64Manifest,
 ): string[] => {
@@ -515,7 +486,10 @@ export const loadWasm64Runtime = async (
 
     const requestedImports = (options.onDemandImports ?? []).filter(isMathlibImport);
     const indexRaw = await download(indexAsset, false);
-    const packIndex = JSON.parse(new TextDecoder().decode(indexRaw)) as PackIndexLike;
+    const packIndex: PackIndexLike = parsePackIndexJson(
+      new TextDecoder().decode(indexRaw),
+      `wasm64 扩展 ${extension.id} 索引`,
+    );
 
     let depIndex: MathlibDepIndex | null = null;
     if (extension.depIndexAsset) {

@@ -258,7 +258,7 @@ ${bountySpec.solution.zh}`;
   });
 });
 
-describe('防作弊绕过与高级词法边界（Issue #195）', () => {
+describe('防作弊绕过与高级词法边界', () => {
   it('拦截 `-- /- ... -- -/` 注释混淆绕过、`sorryAx` 与 `xyzzyAxiom`', () => {
     const commentBypass = `-- /-
 axiom cheat : False

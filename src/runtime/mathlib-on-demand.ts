@@ -122,7 +122,7 @@ const ARTIFACT_SUFFIXES = [
   '.ir.sig',
 ] as const;
 
-export const MATHLIB_EXTENSION_IDS = new Set(['mathlib', 'mathlib-core-tactics', 'mathlib-full']);
+const MATHLIB_EXTENSION_IDS = new Set(['mathlib', 'mathlib-core-tactics', 'mathlib-full']);
 
 export const isMathlibExtensionId = (id: string): boolean => MATHLIB_EXTENSION_IDS.has(id);
 

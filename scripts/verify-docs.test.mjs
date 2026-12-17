@@ -445,7 +445,7 @@ describe('checkBilingualReadmeParity / checkDocsBilingualParityAndIndex / checkB
   });
 });
 
-describe('checkStaleArchitecturePhrases: 核心文档过时架构表述防回归', () => {
+describe('checkStaleArchitecturePhrases: 识别核心文档里的过时架构表述', () => {
   it('拦截核心文档中浏览器直连或回退魔搭镜像的表述，且不误伤 Node 构建说明与历史 ADR', () => {
     expect(
       checkStaleArchitecturePhrases(

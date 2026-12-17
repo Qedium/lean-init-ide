@@ -4,17 +4,17 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export const HEADER_END = encoder.encode('\r\n\r\n');
+const HEADER_END = encoder.encode('\r\n\r\n');
 export const RING_CONTROL_BYTES = 16;
 /** 单帧最大字节上限（32 MiB），防止异常 Content-Length 或无限垃圾头耗尽内存。 */
-export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
+const MAX_FRAME_BYTES = 32 * 1024 * 1024;
 /** 残余尾片小于该阈值且底层 ArrayBuffer 远大于尾片时拷贝脱离，避免长久钉住大块缓冲。 */
 const COMPACT_TAIL_MAX_BYTES = 4096;
 /** 宿主侧出站背压队列默认上限。 */
-export const DEFAULT_MAX_OUTBOUND_FRAMES = 64;
-export const DEFAULT_MAX_OUTBOUND_BYTES = 16 * 1024 * 1024;
+const DEFAULT_MAX_OUTBOUND_FRAMES = 64;
+const DEFAULT_MAX_OUTBOUND_BYTES = 16 * 1024 * 1024;
 /** 环形缓冲满载且 Worker 未推进读指针时的最大等待时长（毫秒）。 */
-export const DEFAULT_OUTBOUND_DRAIN_TIMEOUT_MS = 15_000;
+const DEFAULT_OUTBOUND_DRAIN_TIMEOUT_MS = 15_000;
 
 const concatBytes = (left: Uint8Array, right: Uint8Array): Uint8Array => {
   const out = new Uint8Array(left.length + right.length);

@@ -14,7 +14,7 @@ export type ZstdDecoder = {
   decode: (data: Uint8Array, size: number) => Uint8Array;
 };
 
-export type DecodeAssetInput = {
+type DecodeAssetInput = {
   readonly compressed: Uint8Array;
   readonly expectedBytes: number;
   readonly expectedSha256: string;
@@ -22,7 +22,7 @@ export type DecodeAssetInput = {
   readonly store?: OpfsPackStore | null;
 };
 
-export type DecodeAssetResult = {
+type DecodeAssetResult = {
   /** OPFS 落盘成功时返回轻量引用，调用方不再保留解压后的数百 MB 缓冲。 */
   readonly pack?: OpfsPackRef;
   /** 未落盘或落盘失败时返回解压视图；由调用方决定转 SAB 还是直接挂载。 */
