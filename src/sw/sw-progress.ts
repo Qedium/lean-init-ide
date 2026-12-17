@@ -11,13 +11,29 @@ export type OverallProgress = {
 
 export const createProgressTracker = (totalBytes: number) => {
   const loadedByName = new Map<string, number>();
+  const snapshot = (): OverallProgress => {
+    let sum = 0;
+    for (const bytes of loadedByName.values()) sum += bytes;
+    return { loaded: sum, total: totalBytes };
+  };
 
   return {
     record(name: string, loaded: number): OverallProgress {
       loadedByName.set(name, Math.max(0, loaded));
-      let sum = 0;
-      for (const bytes of loadedByName.values()) sum += bytes;
-      return { loaded: sum, total: totalBytes };
+      return snapshot();
+    },
+    clear(name?: string): OverallProgress {
+      if (name === undefined) loadedByName.clear();
+      else loadedByName.delete(name);
+      return snapshot();
+    },
+    fail(name: string): OverallProgress {
+      loadedByName.delete(name);
+      return snapshot();
+    },
+    abort(name: string): OverallProgress {
+      loadedByName.delete(name);
+      return snapshot();
     },
   };
 };

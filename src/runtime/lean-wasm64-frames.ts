@@ -354,11 +354,23 @@ export class RingFrameQueue {
     }
 
     if (coalesceKey) {
-      for (let i = this.#queue.length - 1; i >= 0; i -= 1) {
-        if (this.#queue[i]!.coalesceKey === coalesceKey) {
-          this.#queuedBytes -= this.#queue[i]!.frame.length;
-          this.#queue.splice(i, 1);
+      const tailIndex = this.#queue.length - 1;
+      const tail = this.#queue[tailIndex];
+      if (tail && tail.coalesceKey === coalesceKey) {
+        // 仅在队尾与紧邻的同 key 全量 didChange 原地合并，避免跨过请求/增量/didOpen/didClose。
+        const nextBytes = this.#queuedBytes - tail.frame.length + frame.length;
+        if (nextBytes > this.#maxBytes) {
+          throw new RingError(
+            `stdin 发送队列已满：排队 ${this.#queue.length} 帧 / ${nextBytes} 字节`,
+          );
         }
+        this.#queue[tailIndex] = { frame, coalesceKey };
+        this.#queuedBytes = nextBytes;
+        if (!this.#draining) {
+          this.#draining = true;
+          void this.#drain();
+        }
+        return;
       }
     }
 

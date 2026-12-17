@@ -1025,4 +1025,153 @@ describe('createExtensionController', () => {
     math.dispose();
     controller.dispose();
   });
+
+  it('切换架构后旧架构在途加载被代际作废，新架构缓存与选择独立提交', async () => {
+    localStorage.setItem('lean:runtime-arch', 'wasm64');
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <span data-role="runtime-arch-label"></span>
+      <span data-role="runtime-arch-note"></span>
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <div data-extension-row>
+        <button data-library="std" data-extension-arch="wasm32"></button>
+      </div>
+      <div data-extension-row>
+        <button data-library="std" data-extension-arch="wasm64"></button>
+      </div>
+      <button data-role="release-all-libraries"></button>
+    `;
+    const deferred: Array<{
+      arch: string;
+      done: boolean;
+      resolve: (packs: Record<string, ArrayBuffer>) => void;
+    }> = [];
+    const loadPacks = vi.fn(
+      (_ids: Iterable<string>, _onProgress: unknown, arch = 'wasm32') =>
+        new Promise<Record<string, ArrayBuffer>>((resolve) => {
+          const entry = {
+            arch,
+            done: false,
+            resolve: (packs: Record<string, ArrayBuffer>) => {
+              entry.done = true;
+              resolve(packs);
+            },
+          };
+          deferred.push(entry);
+        }),
+    );
+    const restartSession = vi.fn(async () => {});
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession,
+      hasExtensionOnArch: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+    const waitForPending = async (arch: string) => {
+      for (let i = 0; i < 20; i += 1) {
+        const pending = deferred.find((entry) => entry.arch === arch && !entry.done);
+        if (pending) return pending;
+        await Promise.resolve();
+      }
+      throw new Error(`no pending load for ${arch}`);
+    };
+
+    const btn32 = host.querySelector<HTMLButtonElement>(
+      '[data-library="std"][data-extension-arch="wasm32"]',
+    )!;
+    const btn64 = host.querySelector<HTMLButtonElement>(
+      '[data-library="std"][data-extension-arch="wasm64"]',
+    )!;
+    expect(controller.getSelectedArch()).toBe('wasm64');
+    btn64.click();
+    const pending64 = await waitForPending('wasm64');
+    host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!.click();
+    expect(controller.getSelectedArch()).toBe('wasm32');
+    btn32.click();
+
+    pending64.resolve({});
+    const pending32 = await waitForPending('wasm32');
+    expect(controller.getActiveExtensions()).toEqual([]);
+    expect(controller.getExtensionPacks()).toEqual({});
+
+    pending32.resolve({ 'std-32.pack': new ArrayBuffer(4) });
+    await controller.drainExtensionSelections();
+    expect(controller.getActiveExtensions()).toEqual(['std']);
+    expect(Object.keys(controller.getExtensionPacks())).toEqual(['std-32.pack']);
+    expect(restartSession).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('restoreSavedExtensions 在架构切换后丢弃旧架构加载结果', async () => {
+    localStorage.setItem('lean:default-extensions', JSON.stringify(['std']));
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <span data-role="runtime-arch-label"></span>
+      <span data-role="runtime-arch-note"></span>
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <div data-extension-row>
+        <button data-library="std" data-extension-arch="wasm32"></button>
+      </div>
+    `;
+    const deferred: Array<{
+      arch: string;
+      done: boolean;
+      resolve: (packs: Record<string, ArrayBuffer>) => void;
+    }> = [];
+    const loadPacks = vi.fn(
+      (_ids: Iterable<string>, _onProgress: unknown, arch = 'wasm32') =>
+        new Promise<Record<string, ArrayBuffer>>((resolve) => {
+          const entry = {
+            arch,
+            done: false,
+            resolve: (packs: Record<string, ArrayBuffer>) => {
+              entry.done = true;
+              resolve(packs);
+            },
+          };
+          deferred.push(entry);
+        }),
+    );
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    const restoring = controller.restoreSavedExtensions();
+    let pending32: (typeof deferred)[number] | undefined;
+    for (let i = 0; i < 20 && !pending32; i += 1) {
+      pending32 = deferred.find((entry) => entry.arch === 'wasm32' && !entry.done);
+      if (!pending32) await Promise.resolve();
+    }
+    expect(pending32).toBeDefined();
+    host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!.click();
+    pending32!.resolve({ 'std-32.pack': new ArrayBuffer(4) });
+    await restoring;
+
+    expect(controller.getActiveExtensions()).toEqual([]);
+    expect(controller.getExtensionPacks()).toEqual({});
+    controller.dispose();
+  });
 });

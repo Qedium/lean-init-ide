@@ -803,4 +803,151 @@ describe('createWasm64Supervisor', () => {
       }
     });
   });
+
+  describe('队列因果顺序与重启中断', () => {
+    it('队尾同 URI 全量 didChange 原地合并，遇到请求立即停止合并', async () => {
+      let releaseReady: () => void = () => {};
+      const h = harness((args) =>
+        args.includes('--worker')
+          ? new Promise<void>((resolve) => {
+              releaseReady = resolve;
+            })
+          : Promise.resolve(),
+      );
+      const server = await createWasm64Supervisor(h.factory, {
+        cachedInitializeResult: { capabilities: {} },
+      });
+      const write = (message: LspMessage) => server.transport.writer.write(message as never);
+      await write({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await flush();
+
+      const openDone = write(openMessage('v1'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: { textDocument: { uri: URI, version: 2 }, contentChanges: [{ text: 'v2' }] },
+      });
+      await write({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'textDocument/hover',
+        params: { textDocument: { uri: URI }, position: { line: 0, character: 0 } },
+      });
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: { textDocument: { uri: URI, version: 3 }, contentChanges: [{ text: 'v3' }] },
+      });
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: { textDocument: { uri: URI, version: 4 }, contentChanges: [{ text: 'v4' }] },
+      });
+
+      releaseReady();
+      await openDone;
+      await flush();
+
+      const file = h.processes[0]!;
+      expect(file.sent.map((message) => message.method)).toEqual([
+        'initialize',
+        'textDocument/didOpen',
+        'textDocument/didChange',
+        'textDocument/hover',
+        'textDocument/didChange',
+      ]);
+      expect(
+        file.sent
+          .filter((message) => message.method === 'textDocument/didChange')
+          .map((message) => message.params?.contentChanges),
+      ).toEqual([[{ text: 'v2' }], [{ text: 'v4' }]]);
+      server.dispose();
+    });
+
+    it('didClose 到达时立即中断等待中的过期重启', async () => {
+      const releases: Array<() => void> = [];
+      const h = harness((args) =>
+        args.includes('--worker')
+          ? new Promise<void>((resolve) => {
+              releases.push(resolve);
+            })
+          : Promise.resolve(),
+      );
+      const server = await createWasm64Supervisor(h.factory, {
+        cachedInitializeResult: { capabilities: {} },
+      });
+      const write = (message: LspMessage) => server.transport.writer.write(message as never);
+      await write({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await flush();
+      await write(openMessage('v1'));
+      await flush();
+      releases[0]!();
+      await flush();
+
+      h.processes[0]!.callbacks.onExit(2);
+      await flush();
+      expect(h.processes).toHaveLength(2);
+
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didClose',
+        params: { textDocument: { uri: URI } },
+      });
+      await flush();
+      expect(h.processes[1]!.disposed).toBe(true);
+
+      releases[1]!();
+      await flush();
+      server.dispose();
+    });
+
+    it('新 didOpen 到达时立即中断过期重启并拉起新进程', async () => {
+      const releases: Array<() => void> = [];
+      const h = harness((args) =>
+        args.includes('--worker')
+          ? new Promise<void>((resolve) => {
+              releases.push(resolve);
+            })
+          : Promise.resolve(),
+      );
+      const server = await createWasm64Supervisor(h.factory, {
+        cachedInitializeResult: { capabilities: {} },
+      });
+      const write = (message: LspMessage) => server.transport.writer.write(message as never);
+      await write({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await flush();
+      await write(openMessage('v1'));
+      await flush();
+      releases[0]!();
+      await flush();
+
+      h.processes[0]!.callbacks.onExit(2);
+      await flush();
+      expect(h.processes).toHaveLength(2);
+
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: {
+          textDocument: { uri: URI, languageId: 'lean4', version: 5, text: 'fresh' },
+        },
+      });
+      await flush();
+      expect(h.processes).toHaveLength(3);
+      expect(h.processes[1]!.disposed).toBe(true);
+
+      releases[2]!();
+      await flush();
+      const didOpen = h.processes[2]!.sent.find(
+        (message) => message.method === 'textDocument/didOpen',
+      );
+      expect(didOpen?.params?.textDocument).toMatchObject({ text: 'fresh', version: 5 });
+
+      releases[1]!();
+      await flush();
+      server.dispose();
+    });
+  });
 });

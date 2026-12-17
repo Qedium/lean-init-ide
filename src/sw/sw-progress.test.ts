@@ -24,6 +24,18 @@ describe('跨资产下载进度', () => {
 
     expect(tracker.record('a', -10)).toEqual({ loaded: 0, total: 500 });
   });
+
+  it('下载失败或中止时清理对应资产的已计字节', () => {
+    const tracker = createProgressTracker(1000);
+
+    tracker.record('a', 300);
+    tracker.record('b', 250);
+    expect(tracker.fail('a')).toEqual({ loaded: 250, total: 1000 });
+    expect(tracker.record('b', 100)).toEqual({ loaded: 100, total: 1000 });
+    expect(tracker.abort('b')).toEqual({ loaded: 0, total: 1000 });
+    expect(tracker.record('c', 50)).toEqual({ loaded: 50, total: 1000 });
+    expect(tracker.clear()).toEqual({ loaded: 0, total: 1000 });
+  });
 });
 
 describe('createAssetNotifyGate', () => {

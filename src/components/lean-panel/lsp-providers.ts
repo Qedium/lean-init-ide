@@ -9,6 +9,7 @@ import { isGoalMethodNotFound, isTransientGoalError, stripGoalFence } from '../.
 import { LEAN_LANGUAGE_ID } from '../../lean/lean-language';
 import { shiftLocationFromPrefix } from '../../lean/lean-prefix';
 import { toMonacoCompletions, type LspCompletionResult } from '../../lean/lsp-completion';
+import type { LspCancellationToken } from '../../runtime/lean-session';
 
 type HoverResult = {
   contents:
@@ -34,7 +35,11 @@ export type LspProvidersOptions = {
   readonly isSessionReady: () => boolean;
   readonly whenSessionReady: () => Promise<boolean>;
   readonly flushChange: () => void;
-  readonly sessionRequest: <T>(method: string, params: unknown) => Promise<T | null>;
+  readonly sessionRequest: <T>(
+    method: string,
+    params: unknown,
+    token?: LspCancellationToken,
+  ) => Promise<T | null>;
   readonly log: (message: string) => void;
   /** 隐藏前导代码占用的行数；LSP 请求会自动加偏移，跳转响应会扣回偏移。 */
   readonly lineOffset?: number;
@@ -73,10 +78,31 @@ export const createLspProvidersController = (
 
   const disposables: monaco.IDisposable[] = [];
 
-  const lspRequest = async <T>(method: string, params: unknown): Promise<T | null> => {
+  const isCancelled = (token?: monaco.CancellationToken | null): boolean =>
+    token?.isCancellationRequested === true;
+
+  const toRequestToken = (
+    token?: monaco.CancellationToken | null,
+  ): LspCancellationToken | undefined =>
+    token &&
+    typeof token.isCancellationRequested === 'boolean' &&
+    typeof token.onCancellationRequested === 'function'
+      ? token
+      : undefined;
+
+  const lspRequest = async <T>(
+    method: string,
+    params: unknown,
+    token?: monaco.CancellationToken,
+  ): Promise<T | null> => {
+    if (isCancelled(token)) return null;
+    const requestToken = toRequestToken(token);
     try {
-      return await sessionRequest<T>(method, params);
+      return requestToken
+        ? await sessionRequest<T>(method, params, requestToken)
+        : await sessionRequest<T>(method, params);
     } catch (error) {
+      if (isCancelled(token)) return null;
       log(t.logRequestFailed(method, error instanceof Error ? error.message : String(error)));
       return null;
     }
@@ -89,10 +115,18 @@ export const createLspProvidersController = (
 
   disposables.push(
     monacoApi.languages.registerHoverProvider(LEAN_LANGUAGE_ID, {
-      provideHover: async (_model, position) => {
+      provideHover: async (hoverModel, position, token) => {
+        const version = hoverModel.getVersionId();
+        if (isCancelled(token)) return null;
         if (!(await whenSessionReady())) return null;
+        if (isCancelled(token) || hoverModel.getVersionId() !== version) return null;
         flushChange();
-        const hover = await lspRequest<HoverResult>('textDocument/hover', positionParams(position));
+        const hover = await lspRequest<HoverResult>(
+          'textDocument/hover',
+          positionParams(position),
+          token,
+        );
+        if (isCancelled(token) || hoverModel.getVersionId() !== version) return null;
         log(t.logHover(position.lineNumber, position.column, Boolean(hover)));
         if (!hover?.contents) return null;
         const contents = (Array.isArray(hover.contents) ? hover.contents : [hover.contents]).map(
@@ -106,13 +140,22 @@ export const createLspProvidersController = (
   disposables.push(
     monacoApi.languages.registerCompletionItemProvider(LEAN_LANGUAGE_ID, {
       triggerCharacters: ['.'],
-      provideCompletionItems: async (completionModel, position) => {
+      provideCompletionItems: async (completionModel, position, _context, token) => {
+        const version = completionModel.getVersionId();
+        if (isCancelled(token)) return { suggestions: [], incomplete: false };
         if (!(await whenSessionReady())) return { suggestions: [], incomplete: false };
+        if (isCancelled(token) || completionModel.getVersionId() !== version) {
+          return { suggestions: [], incomplete: false };
+        }
         flushChange();
         const result = await lspRequest<LspCompletionResult>(
           'textDocument/completion',
           positionParams(position),
+          token,
         );
+        if (isCancelled(token) || completionModel.getVersionId() !== version) {
+          return { suggestions: [], incomplete: false };
+        }
         const word = completionModel.getWordUntilPosition(position);
         const fallback = new monacoApi.Range(
           position.lineNumber,
@@ -132,13 +175,18 @@ export const createLspProvidersController = (
 
   disposables.push(
     monacoApi.languages.registerDefinitionProvider(LEAN_LANGUAGE_ID, {
-      provideDefinition: async (_model, position) => {
+      provideDefinition: async (definitionModel, position, token) => {
+        const version = definitionModel.getVersionId();
+        if (isCancelled(token)) return null;
         if (!(await whenSessionReady())) return null;
+        if (isCancelled(token) || definitionModel.getVersionId() !== version) return null;
         flushChange();
         const result = await lspRequest<LocationResult | LocationResult[]>(
           'textDocument/definition',
           positionParams(position),
+          token,
         );
+        if (isCancelled(token) || definitionModel.getVersionId() !== version) return null;
         if (!result) return null;
         const locations = Array.isArray(result) ? result : [result];
         return locations

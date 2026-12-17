@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createLeanMemoryGuard,
+  createWorkerMemorySampler,
   sampleBrowserMemoryBytes,
   type MemoryRecycleEvent,
   type MemoryThresholdEvent,
@@ -210,6 +211,37 @@ describe('createLeanMemoryGuard', () => {
     guard.setVisible(false);
     expect(recycles).toHaveLength(2);
     expect(recycles[1]?.reason).toBe('background-hidden');
+  });
+
+  it('reset 后旧在途采样不阻塞新周期采样，过期结果被丢弃', async () => {
+    const resolvers: Array<(value: number | null) => void> = [];
+    const sampleMemoryBytes = vi.fn(
+      () =>
+        new Promise<number | null>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const guard = createLeanMemoryGuard({
+      maxBytes: 1000 * MIB,
+      sampleMemoryBytes,
+      onHardLimit: () => {},
+    });
+
+    const stale = guard.pollOnce();
+    expect(sampleMemoryBytes).toHaveBeenCalledTimes(1);
+
+    guard.reset();
+    const fresh = guard.pollOnce();
+    expect(sampleMemoryBytes).toHaveBeenCalledTimes(2);
+
+    resolvers[1]!(400 * MIB);
+    await fresh;
+    expect(guard.getSnapshot().lastBytes).toBe(400 * MIB);
+
+    resolvers[0]!(950 * MIB);
+    await stale;
+    expect(guard.getSnapshot().lastBytes).toBe(400 * MIB);
+    expect(guard.getSnapshot().hardTriggered).toBe(false);
   });
 
   it('采样抛错通过 onPollError 上报而不吞异常，reset 后丢弃过期在途采样', async () => {
@@ -451,6 +483,22 @@ describe('createLeanMemoryGuard', () => {
     expect(guard.getSnapshot().level).toBe('hard');
     expect(guard.getSnapshot().hardTriggered).toBe(true);
     expect(hards).toHaveLength(1);
+  });
+});
+
+describe('createWorkerMemorySampler', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('postPoll 抛错时清理计时器并以 null 结算', async () => {
+    vi.useFakeTimers();
+    const sampler = createWorkerMemorySampler(() => {
+      throw new Error('post failed');
+    });
+
+    await expect(sampler.sample()).resolves.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

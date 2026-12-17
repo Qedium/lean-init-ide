@@ -367,6 +367,32 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
 
+    it('stop 后晚到的 runtime 句柄立即释放且异步回调不再写入状态与内存', async () => {
+      const h = makeHarness(true, { deferRuntime: true });
+      const startPromise = h.controller.start();
+      await flush();
+
+      h.controller.stop();
+      const statusesAfterStop = [...h.statuses];
+      const logsAfterStop = [...h.logs];
+
+      h.resolveRuntime();
+      expect(await startPromise).toBe(false);
+      expect(h.transport.server.dispose).toHaveBeenCalledTimes(1);
+
+      h.emitMemory(3900 * MIB);
+      h.emitErrorStatus('late error');
+      h.emitWasm64Stage('late-stage');
+      h.emitMathlibPlan({ modules: 1, chunks: 1, heaviestImport: 'Mathlib' });
+
+      expect(h.controller.getMemorySnapshot().peakBytes).toBe(0);
+      expect(h.crashRecovery.handleCrash).not.toHaveBeenCalled();
+      expect(h.onReleaseMemory).not.toHaveBeenCalled();
+      expect(h.statuses).toEqual(statusesAfterStop);
+      expect(h.logs).toEqual(logsAfterStop);
+      h.controller.dispose();
+    });
+
     it('stop 发生在 restore 期间时作废本轮启动并取消运行时拉起', async () => {
       const h = makeHarness(true, { deferRestore: true });
       const startPromise = h.controller.start();
