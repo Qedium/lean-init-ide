@@ -52,7 +52,7 @@ try {
   await build({
     stdin: {
       contents: `
-        export { loadLessons, loadLocale } from './src/i18n/index.ts';
+        export { loadLessons, loadLocale, LOCALES } from './src/i18n/index.ts';
         export { allStaticRoutes, injectPrerenderedHtml, inlineStylesheet, outputRelPath } from './src/site/prerender.ts';
       `,
       resolveDir: root,
@@ -81,11 +81,10 @@ try {
   });
 
   const ssr = await import(pathToFileURL(ssrBundle).href);
+  const locales = [...ssr.LOCALES];
   await Promise.all([
-    ssr.loadLocale('zh'),
-    ssr.loadLocale('en'),
-    ssr.loadLessons('zh'),
-    ssr.loadLessons('en'),
+    ...locales.map((locale) => ssr.loadLocale(locale)),
+    ...locales.map((locale) => ssr.loadLessons(locale)),
   ]);
 
   let templateHtml = await readFile(templatePath, 'utf8');
@@ -107,7 +106,7 @@ try {
     manifest = null;
   }
 
-  const routes = ssr.allStaticRoutes(['zh', 'en']);
+  const routes = ssr.allStaticRoutes(locales);
   for (const route of routes) {
     const rel = ssr.outputRelPath(route);
     const outPath = resolve(dist, rel);

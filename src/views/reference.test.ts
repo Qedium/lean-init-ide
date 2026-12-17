@@ -85,6 +85,26 @@ describe('速查表页面', () => {
     expect(empty.hidden).toBe(true);
   });
 
+  it('IME 组合输入期间 Escape 不清空搜索框，input 事件不提前筛选', () => {
+    document.body.innerHTML = renderReference('zh');
+    mountReference(document.body, 'zh');
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="reference-filter"]')!;
+    const empty = document.body.querySelector<HTMLElement>('[data-role="reference-empty"]')!;
+
+    input.value = 'induction';
+    input.dispatchEvent(new Event('input'));
+    const composingKey = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(composingKey, 'keyCode', { value: 229 });
+    input.dispatchEvent(composingKey);
+    expect(input.value).toBe('induction');
+
+    const composingInput = new Event('input', { bubbles: true }) as InputEvent;
+    Object.defineProperty(composingInput, 'isComposing', { value: true });
+    input.value = 'zzz-no-such-tactic';
+    input.dispatchEvent(composingInput);
+    expect(empty.hidden).toBe(true);
+  });
+
   it('点击符号或策略复制按钮后写入剪贴板并给出已复制反馈', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

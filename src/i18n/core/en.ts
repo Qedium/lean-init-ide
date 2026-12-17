@@ -117,6 +117,7 @@ export const coreEn: CoreMessages = {
     editorLoading: 'Loading editor…',
     editorLoadingHint: 'Preparing syntax highlighting and editor UI',
     editorLoadFailed: 'Failed to load the editor bundle. Check your network and retry.',
+    editorAriaLabel: 'Lean 4 code editor. Press Ctrl+M to toggle Tab key focus navigation.',
     seoDescription:
       'Open the Lean 4 Playground: a browser-based editor and language server run as WebAssembly in a Web Worker, with Init built in, Std / Batteries and experimental wasm64 full Mathlib 4 (10,035 modules) on demand, and no backend.',
     facts: (lessonCount) =>

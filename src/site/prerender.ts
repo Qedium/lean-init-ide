@@ -1,8 +1,8 @@
 import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
-import { LESSON_CATALOG, type Locale } from '../i18n';
-import { SITE_ORIGIN, swapLocalePath } from './meta';
+import { LESSON_CATALOG, LOCALES, type Locale } from '../i18n';
+import { OG_IMAGE_ALT, SITE_ORIGIN, swapLocalePath, TWITTER_IMAGE_ALT } from './meta';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 import { renderChallenge, renderChallenges } from '../views/challenge';
@@ -18,6 +18,21 @@ import { renderReference } from '../views/reference';
 export { pageDescription, pageTitle, renderNotFound };
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const JSON_LD_FEATURES: Record<Locale, readonly string[]> = {
+  en: [
+    'Browser-native Lean 4.36.0 IDE',
+    'Real Lean language server in a Web Worker',
+    'Pure WebAssembly, zero backend',
+    'Zero install, code never leaves the browser',
+  ],
+  zh: [
+    '浏览器原生 Lean 4.36.0 IDE',
+    'Web Worker 中的真实 Lean 语言服务器',
+    '纯 WebAssembly、零后端',
+    '零安装，代码不离开浏览器',
+  ],
+};
 
 /** 首页与 Playground 的 SoftwareApplication 结构化数据；内联到预渲染 HTML，爬虫无需执行 JS。 */
 const webApplicationJsonLd = (
@@ -44,12 +59,7 @@ const webApplicationJsonLd = (
     author: { '@type': 'Organization', name: 'Qedium', url: 'https://github.com/Qedium' },
     publisher: { '@type': 'Organization', name: 'Qedium', url: 'https://github.com/Qedium' },
     sameAs: ['https://github.com/Qedium', REPO_URL],
-    featureList: [
-      'Browser-native Lean 4.36.0 IDE',
-      'Real Lean language server in a Web Worker',
-      'Pure WebAssembly, zero backend',
-      'Zero install, code never leaves the browser',
-    ],
+    featureList: JSON_LD_FEATURES[route.locale],
   }).replaceAll('<', '\\u003c');
 
 /** 将主样式表内联为 <style>，消除首屏渲染阻塞请求。 */
@@ -104,7 +114,7 @@ export const renderStaticApp = (route: Route): string => {
 };
 
 /** 列出需要构建期预渲染的公开路由；按语言 × 页面展平，与站点地图对齐。 */
-export const allStaticRoutes = (locales: readonly Locale[] = ['zh', 'en']): Route[] => {
+export const allStaticRoutes = (locales: readonly Locale[] = LOCALES): Route[] => {
   const routes: Route[] = [];
   for (const locale of locales) {
     routes.push({ page: 'home', locale });
@@ -165,13 +175,33 @@ export const injectPrerenderedHtml = (
   const altZh = `${SITE_ORIGIN}${route.locale === 'zh' ? ssgPath : swapLocalePath(ssgPath, route.locale)}`;
   const altEn = `${SITE_ORIGIN}${route.locale === 'en' ? ssgPath : swapLocalePath(ssgPath, route.locale)}`;
   const ogLocale = route.locale === 'zh' ? 'zh_CN' : 'en_US';
+  const ogLocaleAlt = route.locale === 'zh' ? 'en_US' : 'zh_CN';
+  const ogImageAlt = OG_IMAGE_ALT[route.locale];
+  const twitterImageAlt = TWITTER_IMAGE_ALT[route.locale];
   const htmlLang = route.locale === 'zh' ? 'zh-CN' : 'en';
   const bodyPage = route.page === 'playground' ? 'playground' : 'content';
   const isAppPage = route.page === 'home' || route.page === 'playground';
-  // index.html 自带站点级 SoftwareApplication JSON-LD；模板已有结构化数据时不再重复注入。
-  const hasSiteJsonLd = templateHtml.includes('application/ld+json');
-  // 模板已带 og:url 时走下面的替换；缺失时兜底注入，兼容精简模板。
+  // 模板已带 og:url / 分享图 alt 时走下面的替换；缺失时兜底注入，兼容精简模板。
   const hasOgUrl = /<meta\s+property="og:url"/.test(templateHtml);
+  const hasOgImageAlt = /<meta\s+property="og:image:alt"/.test(templateHtml);
+  const hasTwitterImageAlt = /<meta\s+name="twitter:image:alt"/.test(templateHtml);
+  const siteJsonLd = isAppPage ? webApplicationJsonLd(route, canonical, title, description) : null;
+  const jsonLdOpenTag = '<script type="application/ld+json">';
+  const jsonLdCloseTag = '</script>';
+  let templateForRoute = templateHtml;
+  let injectJsonLd = false;
+  if (siteJsonLd) {
+    const openIndex = templateForRoute.indexOf(jsonLdOpenTag);
+    const closeIndex =
+      openIndex >= 0
+        ? templateForRoute.indexOf(jsonLdCloseTag, openIndex + jsonLdOpenTag.length)
+        : -1;
+    if (openIndex >= 0 && closeIndex >= 0) {
+      templateForRoute = `${templateForRoute.slice(0, openIndex + jsonLdOpenTag.length)}${siteJsonLd}${templateForRoute.slice(closeIndex)}`;
+    } else {
+      injectJsonLd = true;
+    }
+  }
 
   const headExtra = [
     ...preloads.map(
@@ -184,22 +214,22 @@ export const injectPrerenderedHtml = (
     // x-default 指向英文版本：英文首页就是根路径 `/`。
     `<link rel="alternate" hreflang="x-default" href="${escapeHtml(altEn)}" />`,
     `<meta property="og:locale" content="${ogLocale}" />`,
+    `<meta property="og:locale:alternate" content="${ogLocaleAlt}" />`,
     ...(hasOgUrl ? [] : [`<meta property="og:url" content="${escapeHtml(canonical)}" />`]),
-    ...(isAppPage && !hasSiteJsonLd
-      ? [
-          `<script type="application/ld+json">${webApplicationJsonLd(
-            route,
-            canonical,
-            title,
-            description,
-          )}</script>`,
-        ]
+    ...(hasOgImageAlt
+      ? []
+      : [`<meta property="og:image:alt" content="${escapeHtml(ogImageAlt)}" />`]),
+    ...(hasTwitterImageAlt
+      ? []
+      : [`<meta name="twitter:image:alt" content="${escapeHtml(twitterImageAlt)}" />`]),
+    ...(siteJsonLd && injectJsonLd
+      ? [`<script type="application/ld+json">${siteJsonLd}</script>`]
       : []),
   ].join('\n    ');
 
   const appHtml = renderStaticApp(route);
 
-  return templateHtml
+  return templateForRoute
     .replace(/<html\s+lang="[^"]*"/, () => `<html lang="${htmlLang}"`)
     .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(title)}</title>`)
     .replace(
@@ -219,12 +249,20 @@ export const injectPrerenderedHtml = (
       () => `<meta property="og:description" content="${escapeHtml(description)}" />`,
     )
     .replace(
+      /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/>/,
+      () => `<meta property="og:image:alt" content="${escapeHtml(ogImageAlt)}" />`,
+    )
+    .replace(
       /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/,
       () => `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     )
     .replace(
       /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/>/,
       () => `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/>/,
+      () => `<meta name="twitter:image:alt" content="${escapeHtml(twitterImageAlt)}" />`,
     )
     .replace('</head>', () => `    ${headExtra}\n  </head>`)
     .replace(/<body\s+data-page="[^"]*">/, () => `<body data-page="${bodyPage}">`)

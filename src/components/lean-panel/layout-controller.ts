@@ -82,6 +82,7 @@ export const createLayoutController = (
   const resizeHandle = host.querySelector<HTMLElement>('[data-role="resize"]');
   const applyEditorRatio = (ratio: number) => {
     if (editorWrap) editorWrap.style.flex = `0 0 ${(ratio * 100).toFixed(2)}%`;
+    resizeHandle?.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
   };
 
   let activeDragCleanup: (() => void) | null = null;
@@ -144,6 +145,24 @@ export const createLayoutController = (
     };
     resizeHandle.addEventListener('pointerdown', onResizeDown);
     cleanups.push(() => resizeHandle.removeEventListener('pointerdown', onResizeDown));
+    const onResizeKeyDown = (event: KeyboardEvent) => {
+      const step = event.shiftKey ? 0.1 : 0.05;
+      let next = layout.editorRatio;
+      if (event.key === 'ArrowUp') next -= step;
+      else if (event.key === 'ArrowDown') next += step;
+      else if (event.key === 'Home') next = 0.2;
+      else if (event.key === 'End') next = 0.7;
+      else return;
+      event.preventDefault();
+      layout.editorRatio = Math.min(0.7, Math.max(0.2, next));
+      applyEditorRatio(layout.editorRatio);
+      persistJson(LAYOUT_KEY, {
+        editorRatio: layout.editorRatio,
+        panelWidth: layout.panelWidth,
+      });
+    };
+    resizeHandle.addEventListener('keydown', onResizeKeyDown);
+    cleanups.push(() => resizeHandle.removeEventListener('keydown', onResizeKeyDown));
   }
 
   // 完整编辑器允许拖动左右分栏；平板与窄屏（<=1024px）恢复单列，避免内联样式压过响应式布局。
@@ -153,12 +172,20 @@ export const createLayoutController = (
   const splitColumns = (width: number) => `minmax(0, 1fr) 6px ${width}px`;
 
   const applySplit = () => {
-    if (!workspaceEl || !splitHandle || layout.panelWidth === null) return;
+    if (!workspaceEl || !splitHandle) return;
+    const maxWidth = computeMaxPanelWidth(workspaceEl);
+    splitHandle.setAttribute('aria-valuemin', '300');
+    splitHandle.setAttribute('aria-valuemax', String(maxWidth));
+    splitHandle.setAttribute(
+      'aria-valuenow',
+      String(layout.panelWidth === null ? Math.min(380, maxWidth) : layout.panelWidth),
+    );
+    if (layout.panelWidth === null) return;
     if (!wideQuery?.matches) {
       workspaceEl.style.gridTemplateColumns = '';
       return;
     }
-    const width = Math.min(layout.panelWidth, computeMaxPanelWidth(workspaceEl));
+    const width = Math.min(layout.panelWidth, maxWidth);
     workspaceEl.style.gridTemplateColumns = splitColumns(width);
   };
   applySplit();
@@ -207,6 +234,29 @@ export const createLayoutController = (
     };
     splitHandle.addEventListener('pointerdown', onSplitDown);
     cleanups.push(() => splitHandle.removeEventListener('pointerdown', onSplitDown));
+    const onSplitKeyDown = (event: KeyboardEvent) => {
+      const maxWidth = computeMaxPanelWidth(workspaceEl);
+      const step = event.shiftKey ? 32 : 16;
+      let next = layout.panelWidth ?? Math.min(380, maxWidth);
+      if (event.key === 'ArrowLeft') next += step;
+      else if (event.key === 'ArrowRight') next -= step;
+      else if (event.key === 'Home') next = 300;
+      else if (event.key === 'End') next = maxWidth;
+      else return;
+      event.preventDefault();
+      const nextWidth = Math.min(maxWidth, Math.max(300, next));
+      layout.panelWidth = nextWidth;
+      if (wideQuery?.matches) {
+        workspaceEl.style.gridTemplateColumns = splitColumns(nextWidth);
+      }
+      splitHandle.setAttribute('aria-valuenow', String(Math.round(nextWidth)));
+      persistJson(LAYOUT_KEY, {
+        editorRatio: layout.editorRatio,
+        panelWidth: layout.panelWidth,
+      });
+    };
+    splitHandle.addEventListener('keydown', onSplitKeyDown);
+    cleanups.push(() => splitHandle.removeEventListener('keydown', onSplitKeyDown));
   }
 
   for (const toggle of host.querySelectorAll<HTMLInputElement>('[data-panel-toggle]')) {
@@ -292,6 +342,33 @@ export const createLayoutController = (
     document.removeEventListener('pointerdown', onDocumentPointerDown, true);
     document.removeEventListener('keydown', onDocumentKeyDown);
   });
+
+  const announcerEl = host.querySelector<HTMLElement>('[data-role="live-announcer"]');
+  const diagnosticsEl = host.querySelector<HTMLElement>('[data-role="diagnostics"]');
+  const goalEl = host.querySelector<HTMLElement>('[data-role="goal"]');
+  if (announcerEl && typeof MutationObserver === 'function' && (diagnosticsEl || goalEl)) {
+    let announceTimer: number | undefined;
+    const announce = () => {
+      const diagnosticsText = diagnosticsEl?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      const goalText = goalEl?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      const nextText = diagnosticsText || goalText;
+      if (!nextText || nextText === announcerEl.textContent) return;
+      announcerEl.textContent = nextText;
+    };
+    const observer = new MutationObserver(() => {
+      window.clearTimeout(announceTimer);
+      announceTimer = window.setTimeout(announce, 300);
+    });
+    for (const el of [diagnosticsEl, goalEl]) {
+      if (el) {
+        observer.observe(el, { childList: true, subtree: true, characterData: true });
+      }
+    }
+    cleanups.push(() => {
+      observer.disconnect();
+      window.clearTimeout(announceTimer);
+    });
+  }
 
   return {
     closeMenus,

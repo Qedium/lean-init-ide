@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CHALLENGES } from '../challenges/challenges';
 import { lessonsFor } from '../i18n';
@@ -12,6 +14,7 @@ import {
   escapeXml,
   NOT_INDEXED_PATHS,
   routeSourceFiles,
+  sitemapAlternates,
   type SitemapEntry,
 } from './seo';
 
@@ -28,6 +31,7 @@ describe('SEO 产物生成', () => {
 
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
     expect(xml.endsWith('</urlset>\n')).toBe(true);
 
     const locs = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), (match) => match[1]!);
@@ -55,6 +59,29 @@ describe('SEO 产物生成', () => {
     // 每条路由都有唯一的 lastmod，且不是用构建时间批量刷新出来的时间戳。
     expect(xml.match(/<lastmod>2025-01-02<\/lastmod>/g)).toHaveLength(routes.length);
     expect(locs.filter((loc) => loc.includes('/learn/'))).toHaveLength(lessonCount);
+
+    // 每条 URL 都带 zh / en / x-default 的 xhtml:link alternate。
+    expect(xml.match(/<xhtml:link[^>]*rel="alternate" hreflang="zh"/g)).toHaveLength(routes.length);
+    expect(xml.match(/<xhtml:link[^>]*rel="alternate" hreflang="en"/g)).toHaveLength(routes.length);
+    expect(xml.match(/<xhtml:link[^>]*rel="alternate" hreflang="x-default"/g)).toHaveLength(
+      routes.length,
+    );
+    expect(xml).toContain(
+      `<xhtml:link xmlns:xhtml="http://www.w3.org/1999/xhtml" rel="alternate" hreflang="en" href="${SITE_ORIGIN}/en/learn/what-is-lean" />`,
+    );
+  });
+
+  it('sitemapAlternates 为首页与双语路由生成一致的 zh/en/x-default 链接', () => {
+    expect(sitemapAlternates({ page: 'home', locale: 'en' })).toEqual([
+      { hreflang: 'zh', href: `${SITE_ORIGIN}/zh/` },
+      { hreflang: 'en', href: `${SITE_ORIGIN}/` },
+      { hreflang: 'x-default', href: `${SITE_ORIGIN}/` },
+    ]);
+    expect(sitemapAlternates({ page: 'lesson', locale: 'zh', slug: 'what-is-lean' })).toEqual([
+      { hreflang: 'zh', href: `${SITE_ORIGIN}/zh/learn/what-is-lean` },
+      { hreflang: 'en', href: `${SITE_ORIGIN}/en/learn/what-is-lean` },
+      { hreflang: 'x-default', href: `${SITE_ORIGIN}/en/learn/what-is-lean` },
+    ]);
   });
 
   it('缺少或非法 lastmod 时不写该标签，并转义特殊字符', () => {
@@ -78,20 +105,32 @@ describe('SEO 产物生成', () => {
 
   it('lastmod 来源指向对应语言与页面源文件', () => {
     expect(routeSourceFiles({ page: 'lesson', locale: 'zh', slug: 'first-proof' })).toEqual([
-      'src/i18n/zh.ts',
+      'src/i18n/core/zh.ts',
       'src/views/lesson.ts',
+      'src/i18n/lessons/zh.ts',
       'src/i18n/lessons-zh.ts',
     ]);
     expect(routeSourceFiles({ page: 'playground', locale: 'en' })).toEqual([
-      'src/i18n/en.ts',
+      'src/i18n/core/en.ts',
       'src/views/playground.ts',
     ]);
     expect(routeSourceFiles({ page: 'challenge', locale: 'zh', slug: 'add-comm' })).toEqual([
-      'src/i18n/zh.ts',
+      'src/i18n/core/zh.ts',
       'src/views/challenge.ts',
-      'src/challenges.ts',
+      'src/i18n/challenges/zh.ts',
+      'src/challenges/challenges.ts',
     ]);
-    expect(routeSourceFiles({ page: 'notFound', locale: 'zh' })).toEqual(['src/i18n/zh.ts']);
+    expect(routeSourceFiles({ page: 'notFound', locale: 'zh' })).toEqual(['src/i18n/core/zh.ts']);
+  });
+
+  it('所有路由返回的源文件路径都真实存在', () => {
+    for (const route of allStaticRoutes(['zh', 'en'])) {
+      const files = routeSourceFiles(route);
+      expect(files.length, `${route.locale}:${route.page}`).toBeGreaterThan(0);
+      for (const file of files) {
+        expect(existsSync(resolve(process.cwd(), file)), `${route.page}: ${file}`).toBe(true);
+      }
+    }
   });
 
   it('llms.txt 包含必需的 H1 标题、摘要与中英文页面/课程/挑战链接', () => {

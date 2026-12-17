@@ -21,8 +21,10 @@ const BASE_TEMPLATE = `<!doctype html>
     <meta name="description" content="placeholder" />
     <meta property="og:title" content="placeholder" />
     <meta property="og:description" content="placeholder" />
+    <meta property="og:image:alt" content="placeholder" />
     <meta name="twitter:title" content="placeholder" />
     <meta name="twitter:description" content="placeholder" />
+    <meta name="twitter:image:alt" content="placeholder" />
   </head>
   <body data-page="content">
     <div id="app"></div>
@@ -101,19 +103,61 @@ describe('SSG 预渲染', () => {
     );
     expect(enHtml).toContain('<script type="application/ld+json">');
     expect(enHtml).toContain('"@type":"SoftwareApplication"');
+    expect(enHtml).toContain('"inLanguage":"en"');
+    expect(enHtml).toContain('"featureList":["Browser-native Lean 4.36.0 IDE"');
+
+    const zhScript = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(zhHtml)?.[1];
+    const zhJson = JSON.parse(zhScript!) as {
+      inLanguage: string;
+      description: string;
+      featureList: string[];
+    };
+    expect(zhJson.inLanguage).toBe('zh-CN');
+    expect(zhJson.description).toBe(pageDescription({ page: 'home', locale: 'zh' }));
+    expect(zhJson.featureList[0]).toContain('浏览器原生');
   });
 
-  it('模板自带站点级 JSON-LD 与 og:url 时不重复注入，只做页面级替换', () => {
+  it('按语种本地化分享图 alt、og:locale:alternate，并替换模板残留的站点级 JSON-LD', () => {
     const template = BASE_TEMPLATE.replace(
       '</head>',
       '    <meta property="og:url" content="https://criticalthinking.de5.net/" />\n' +
         '    <script type="application/ld+json">{"@type":"SoftwareApplication"}</script>\n  </head>',
     );
-    const html = injectPrerenderedHtml(template, { page: 'home', locale: 'zh' });
-    expect((html.match(/application\/ld\+json/g) ?? []).length).toBe(1);
-    expect((html.match(/property="og:url"/g) ?? []).length).toBe(1);
-    expect(html).toContain(
+    const zhHtml = injectPrerenderedHtml(template, { page: 'home', locale: 'zh' });
+    expect((zhHtml.match(/application\/ld\+json/g) ?? []).length).toBe(1);
+    expect((zhHtml.match(/property="og:url"/g) ?? []).length).toBe(1);
+    expect(zhHtml).toContain(
       '<meta property="og:url" content="https://criticalthinking.de5.net/zh/" />',
+    );
+    expect(zhHtml).toContain('<meta property="og:locale" content="zh_CN" />');
+    expect(zhHtml).toContain('<meta property="og:locale:alternate" content="en_US" />');
+    expect(zhHtml).toContain(
+      '<meta property="og:image:alt" content="Lean Init IDE by Qedium — 浏览器里的 Lean 4.36.0 定理证明器" />',
+    );
+    expect(zhHtml).toContain(
+      '<meta name="twitter:image:alt" content="Lean Init IDE by Qedium — 浏览器里的 Lean 4.36.0 定理证明器" />',
+    );
+    expect(zhHtml).toContain('"inLanguage":"zh-CN"');
+
+    const enHtml = injectPrerenderedHtml(template, { page: 'playground', locale: 'en' });
+    expect(enHtml).toContain('<meta property="og:locale" content="en_US" />');
+    expect(enHtml).toContain('<meta property="og:locale:alternate" content="zh_CN" />');
+    expect(enHtml).toContain(
+      '<meta property="og:image:alt" content="Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE" />',
+    );
+    expect(enHtml).toContain(
+      '<meta name="twitter:image:alt" content="Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE" />',
+    );
+  });
+
+  it('精简模板缺少分享图 alt 时兜底注入本地化标签', () => {
+    const minimal = `<!doctype html><html lang="zh-CN"><head><title>t</title></head><body><div id="app"></div></body></html>`;
+    const html = injectPrerenderedHtml(minimal, { page: 'home', locale: 'en' });
+    expect(html).toContain(
+      '<meta property="og:image:alt" content="Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE" />',
+    );
+    expect(html).toContain(
+      '<meta name="twitter:image:alt" content="Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE" />',
     );
   });
 

@@ -350,6 +350,7 @@ export type ProofShortcutHandlers = {
 /** 绑定证明视图通用快捷键，避免各玩法重复写 keydown 分发。 */
 export const bindProofShortcuts = (root: HTMLElement, handlers: ProofShortcutHandlers): void => {
   root.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
     if (event.altKey && event.key === 'ArrowLeft' && handlers.onBack) {
       event.preventDefault();
       handlers.onBack();

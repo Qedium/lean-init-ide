@@ -19,6 +19,7 @@ import {
 import type { NngTacticId } from '../games/nng-level-types';
 import { gameLevelPath, gamePath } from '../games/nng-levels';
 import { readNngRuntimeAck } from '../games/nng-progress';
+import { matchAbbreviation } from '../lean/lean-abbreviations';
 import { suggestStepCompletions, type StepCompletionItem } from '../games/nng-step-autocomplete';
 import {
   getLemmaInspectorDoc,
@@ -148,6 +149,8 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
           ? 'border-warn/50 bg-warn/10 text-fg'
           : 'border-accent/45 bg-accent-soft text-fg';
     stepFeedbackEl.className = `rounded-xl border px-3 py-2 text-xs leading-relaxed ${toneClass}`;
+    stepFeedbackEl.setAttribute('role', tone === 'warn' ? 'alert' : 'status');
+    stepFeedbackEl.setAttribute('aria-live', tone === 'warn' ? 'assertive' : 'polite');
     stepFeedbackEl.innerHTML = renderInlineCode(message);
     stepFeedbackEl.hidden = false;
   };
@@ -196,6 +199,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     acItems = [];
     acIndex = 0;
     stepInputEl?.setAttribute('aria-expanded', 'false');
+    stepInputEl?.removeAttribute('aria-activedescendant');
     if (!autocompleteEl) return;
     autocompleteEl.hidden = true;
     autocompleteEl.innerHTML = '';
@@ -207,11 +211,20 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       autocompleteEl.hidden = true;
       autocompleteEl.innerHTML = '';
       stepInputEl?.setAttribute('aria-expanded', 'false');
+      stepInputEl?.removeAttribute('aria-activedescendant');
       return;
     }
     autocompleteEl.innerHTML = renderAutocompleteList(acItems, acIndex, g);
     autocompleteEl.hidden = false;
     stepInputEl?.setAttribute('aria-expanded', 'true');
+    const activeOption = autocompleteEl.querySelector<HTMLElement>(
+      '[role="option"][aria-selected="true"]',
+    );
+    if (activeOption?.id) {
+      stepInputEl?.setAttribute('aria-activedescendant', activeOption.id);
+    } else {
+      stepInputEl?.removeAttribute('aria-activedescendant');
+    }
   };
 
   const refreshAutocomplete = () => {
@@ -272,13 +285,45 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     syncControls();
   });
 
-  stepInputEl?.addEventListener('input', refreshAutocomplete);
+  const expandAbbreviation = (endIndex: number): boolean => {
+    if (!stepInputEl) return false;
+    const value = stepInputEl.value;
+    const match = matchAbbreviation(value, endIndex + 1);
+    if (!match) return false;
+    const start = match.startColumn - 1;
+    const tail = value.slice(endIndex);
+    stepInputEl.value = `${value.slice(0, start)}${match.symbol}${tail}`;
+    const caret = start + match.symbol.length + tail.length;
+    stepInputEl.setSelectionRange(caret, caret);
+    return true;
+  };
+
+  stepInputEl?.addEventListener('input', (event) => {
+    if ((event as InputEvent).isComposing) return;
+    if (stepInputEl) {
+      const caret = stepInputEl.selectionStart ?? stepInputEl.value.length;
+      if (caret > 0 && stepInputEl.value[caret - 1] === ' ') {
+        expandAbbreviation(caret - 1);
+      }
+    }
+    refreshAutocomplete();
+  });
   stepInputEl?.addEventListener('focus', refreshAutocomplete);
   stepInputEl?.addEventListener('blur', () => {
     hideAutocomplete();
   });
   stepInputEl?.addEventListener('keydown', (event) => {
-    if (acItems.length === 0 || autocompleteEl?.hidden) return;
+    if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
+    if (acItems.length === 0 || autocompleteEl?.hidden) {
+      if (event.key === 'Tab' && !event.shiftKey && stepInputEl) {
+        const caret = stepInputEl.selectionStart ?? stepInputEl.value.length;
+        if (expandAbbreviation(caret)) {
+          event.preventDefault();
+          refreshAutocomplete();
+        }
+      }
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       acIndex = (acIndex + 1) % acItems.length;
@@ -703,6 +748,39 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   };
 
   // 顶部步骤标签页与时间线内操作（回看历史、跳回最新、一键回退、重玩）
+  timelineEl?.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
+    const currentTab = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+      '[data-nng-step-tab]',
+    );
+    if (!currentTab) return;
+    const tabs = Array.from(timelineEl.querySelectorAll<HTMLElement>('[data-nng-step-tab]'));
+    const currentIndex = tabs.indexOf(currentTab);
+    if (currentIndex < 0) return;
+    let nextIndex: number;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (currentIndex + 1) % tabs.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = tabs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = tabs[nextIndex]!;
+    const nextValue = nextTab.dataset.nngStepTab;
+    const idx = Number(nextValue);
+    if (Number.isFinite(idx)) {
+      viewedStepIndex = Math.max(0, Math.min(idx, timelineEntries.length));
+    }
+    syncControls();
+    if (nextValue !== undefined) {
+      timelineEl.querySelector<HTMLElement>(`[data-nng-step-tab="${nextValue}"]`)?.focus();
+    }
+  });
   timelineEl?.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;

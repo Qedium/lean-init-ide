@@ -370,6 +370,8 @@ export type Messages = {
     editorLoading: string;
     editorLoadingHint: string;
     editorLoadFailed: string;
+    /** 编辑器无障碍名称与 Ctrl+M Tab 逃逸提示。 */
+    editorAriaLabel: string;
     /** Playground 的 meta description：独立控制检索长度与关键词。 */
     seoDescription: string;
     /** 未启动 Lean 前就能被爬虫读到的 GEO 事实清单。 */

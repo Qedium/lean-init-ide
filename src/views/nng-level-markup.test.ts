@@ -221,6 +221,12 @@ describe('renderGoalCard / renderProofTimeline / renderAutocompleteList', () => 
     expect(live).toContain('data-nng-step-tab="1"');
     expect(live).toContain('data-role="nng-history-banner"');
     expect(live).toContain('data-nng-rewind="1"');
+    expect(live).toContain(`aria-label="${g.stepsTitle}"`);
+    expect(live).toContain('id="nng-step-tab-0"');
+    expect(live).toContain('aria-controls="nng-step-panel"');
+    expect(live).toMatch(/id="nng-step-tab-0"[^>]*tabindex="-1"/);
+    expect(live).toMatch(/id="nng-step-tab-1"[^>]*tabindex="0"/);
+    expect(live).toContain('id="nng-step-panel" role="tabpanel"');
 
     const latest = renderProofTimeline('⊢ True', entries, false, g, { victoryCta: cta });
     expect(latest).toContain('data-nng-rewind="1"');
@@ -270,10 +276,16 @@ describe('renderGoalCard / renderProofTimeline / renderAutocompleteList', () => 
     const html = renderAutocompleteList(items, 1, g);
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('aria-selected="false"');
+    expect(html).toContain('id="nng-step-autocomplete-option-1"');
+    expect(html).toContain('data-nng-ac-index="1"');
+    expect(html).toContain('role="option"');
+    expect(html).toContain('role="presentation"');
+    expect(html).not.toContain('<button');
     expect(html).toContain('rw [h]');
     expect(html).not.toContain('`');
     const activeFirst = renderAutocompleteList(items, 0, g);
     expect(activeFirst).toContain('策略用法');
     expect(activeFirst).toContain('rw');
+    expect(activeFirst).toMatch(/id="nng-step-autocomplete-option-0"[\s\S]*?aria-selected="true"/);
   });
 });
