@@ -54,45 +54,42 @@ describe('PR 范围与爆炸半径硬门禁（check-pr-scope）', () => {
     expect(allowedSubdoc.ok).toBe(true);
   });
 
-  it('高危域与 UI/课程域混改默认拦截，allow-cross-domain 标签豁免', () => {
+  it('高危域与 UI/课程域混改默认拦截，human:fast-track 标签豁免', () => {
     const mixed = evaluatePrScope({
       changedPaths: ['src/sw/sw.ts', 'src/views/playground.ts'],
       numstat: { 'src/sw/sw.ts': 30, 'src/views/playground.ts': 40 },
       title: 'fix(sw): tweak cache and view',
     });
     expect(mixed.ok).toBe(false);
-    expect(mixed.errors.some((e) => e.includes('allow-cross-domain'))).toBe(true);
+    expect(mixed.errors.some((e) => e.includes('human:fast-track'))).toBe(true);
 
     const exempted = evaluatePrScope({
       changedPaths: ['src/sw/sw.ts', 'src/views/playground.ts'],
       numstat: { 'src/sw/sw.ts': 30, 'src/views/playground.ts': 40 },
-      labels: ['allow-cross-domain'],
+      labels: ['human:fast-track'],
       title: 'fix(sw): tweak cache and view',
     });
     expect(exempted.ok).toBe(true);
   });
 
-  it('爆炸半径上限按高危域与普通域分级拦截，排除测试/文档/锁文件，allow-large-pr 豁免', () => {
-    // 高危域：11 个核心文件超限（>10）
+  it('爆炸半径超限输出非阻塞 warning，排除测试/文档/锁文件（不硬拦截长周期 PR）', () => {
     const highRiskFiles = Array.from({ length: 11 }, (_, i) => `src/runtime/mod-${i}.ts`);
-    const highRiskBlocked = evaluatePrScope({
+    const highRiskWarn = evaluatePrScope({
       changedPaths: highRiskFiles,
       numstat: Object.fromEntries(highRiskFiles.map((f) => [f, 10])),
       title: 'refactor(runtime): split modules',
     });
-    expect(highRiskBlocked.ok).toBe(false);
-    expect(highRiskBlocked.errors.some((e) => e.includes('高危域'))).toBe(true);
+    expect(highRiskWarn.ok).toBe(true);
+    expect(highRiskWarn.warnings.some((w) => w.includes('高危域'))).toBe(true);
 
-    // 高危域：行数 > 500 超限
-    const highRiskLinesBlocked = evaluatePrScope({
+    const highRiskLinesWarn = evaluatePrScope({
       changedPaths: ['src/sw/sw.ts'],
       numstat: { 'src/sw/sw.ts': 501 },
       title: 'refactor(sw): rewrite range cache',
     });
-    expect(highRiskLinesBlocked.ok).toBe(false);
-    expect(highRiskLinesBlocked.errors.some((e) => e.includes('501 行'))).toBe(true);
+    expect(highRiskLinesWarn.ok).toBe(true);
+    expect(highRiskLinesWarn.warnings.some((w) => w.includes('501 行'))).toBe(true);
 
-    // 普通域：18 个文件、800 行边界内放行，附带大量测试/文档/锁文件不计入
     const normalBoundary = Array.from({ length: 18 }, (_, i) => `src/views/view-${i}.ts`);
     const normalOk = evaluatePrScope({
       changedPaths: [...normalBoundary, 'src/views/view-0.test.ts', 'docs/CI.md', 'pnpm-lock.yaml'],
@@ -105,25 +102,17 @@ describe('PR 范围与爆炸半径硬门禁（check-pr-scope）', () => {
       title: 'refactor(ui): tidy views',
     });
     expect(normalOk.ok).toBe(true);
+    expect(normalOk.warnings).toEqual([]);
     expect(normalOk.stats.countedFiles).toBe(18);
     expect(normalOk.stats.countedLines).toBe(800);
 
-    // 普通域：19 文件或 > 800 行超限，allow-large-pr 标签放行
-    const normalTooLarge = evaluatePrScope({
+    const normalLarge = evaluatePrScope({
       changedPaths: [...normalBoundary, 'src/views/view-18.ts'],
       numstat: { 'src/views/view-0.ts': 850 },
       title: 'refactor(ui): large cleanup',
     });
-    expect(normalTooLarge.ok).toBe(false);
-    expect(normalTooLarge.errors.some((e) => e.includes('allow-large-pr'))).toBe(true);
-
-    const normalExempted = evaluatePrScope({
-      changedPaths: [...normalBoundary, 'src/views/view-18.ts'],
-      numstat: { 'src/views/view-0.ts': 850 },
-      labels: ['allow-large-pr'],
-      title: 'refactor(ui): large cleanup',
-    });
-    expect(normalExempted.ok).toBe(true);
+    expect(normalLarge.ok).toBe(true);
+    expect(normalLarge.warnings.some((w) => w.includes('普通域'))).toBe(true);
   });
 
   it('性能声明 PR 标题强制要求 perf-ab 标签', () => {

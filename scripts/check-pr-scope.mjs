@@ -2,15 +2,14 @@
 /**
  * PR 范围与爆炸半径硬门禁（PR Scope Gate）：
  * 1. 禁止在仓库根目录提交 `TODO.md`；
- * 2. 高危域互斥：`edge-sw-runtime` 与 `ui-curriculum` 禁止同 PR 混改（`allow-cross-domain` 标签豁免）；
- * 3. 爆炸半径上限：统计非测试、非文档、非锁文件改动，高危域 > 10 文件或 > 500 行（普通域 > 18 文件或 > 800 行）拦截（`allow-large-pr` 标签豁免）；
+ * 2. 高危域互斥：`edge-sw-runtime` 与 `ui-curriculum` 禁止同 PR 混改（`human:fast-track` 标签豁免）；
+ * 3. 爆炸半径提示：统计非测试、非文档、非锁文件改动，高危域 > 10 文件或 > 500 行（普通域 > 18 文件或 > 800 行）输出非阻塞提示（已废除 `allow-large-pr` 硬拦截）；
  * 4. 性能声明强制 `perf-ab`：若 PR 标题以 `perf(` / `perf:` 开头或含 `,perf)` 声明性能改动但无 `perf-ab` 标签，则拦截。
  */
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-export const ALLOW_CROSS_DOMAIN_LABEL = 'allow-cross-domain';
-export const ALLOW_LARGE_PR_LABEL = 'allow-large-pr';
+export const FAST_TRACK_LABEL = 'human:fast-track';
 export const PERF_AB_LABEL = 'perf-ab';
 
 export const HIGH_RISK_MAX_FILES = 10;
@@ -149,6 +148,7 @@ export const evaluatePrScope = ({
   const normalizedPaths = [...new Set(changedPaths.map(normalizeRepoPath).filter(Boolean))].sort();
   const labelSet = new Set(labels.map((item) => String(item).trim().toLowerCase()));
   const errors = [];
+  const warnings = [];
 
   // 1. 禁止根目录提交 TODO.md
   if (normalizedPaths.some((p) => p.toLowerCase() === 'todo.md')) {
@@ -160,13 +160,9 @@ export const evaluatePrScope = ({
   // 2. 高危域互斥：edge-sw-runtime vs ui-curriculum
   const edgeSwHits = normalizedPaths.filter(isEdgeSwRuntimePath);
   const uiCurriculumHits = normalizedPaths.filter(isUiCurriculumPath);
-  if (
-    edgeSwHits.length > 0 &&
-    uiCurriculumHits.length > 0 &&
-    !labelSet.has(ALLOW_CROSS_DOMAIN_LABEL)
-  ) {
+  if (edgeSwHits.length > 0 && uiCurriculumHits.length > 0 && !labelSet.has(FAST_TRACK_LABEL)) {
     errors.push(
-      `高危域互斥拦截：同一 PR 混改了 \`edge-sw-runtime\`（${edgeSwHits.slice(0, 3).join(', ')} 等 ${edgeSwHits.length} 项）与 \`ui-curriculum\`（${uiCurriculumHits.slice(0, 3).join(', ')} 等 ${uiCurriculumHits.length} 项）。请拆分为独立 PR，或由维护者添加 \`${ALLOW_CROSS_DOMAIN_LABEL}\` 标签豁免。`,
+      `高危域互斥拦截：同一 PR 混改了 \`edge-sw-runtime\`（${edgeSwHits.slice(0, 3).join(', ')} 等 ${edgeSwHits.length} 项）与 \`ui-curriculum\`（${uiCurriculumHits.slice(0, 3).join(', ')} 等 ${uiCurriculumHits.length} 项）。请拆分为独立 PR，或由维护者添加 \`${FAST_TRACK_LABEL}\` 标签豁免。`,
     );
   }
 
@@ -180,10 +176,10 @@ export const evaluatePrScope = ({
   const maxFiles = isHighRisk ? HIGH_RISK_MAX_FILES : NORMAL_MAX_FILES;
   const maxLines = isHighRisk ? HIGH_RISK_MAX_LINES : NORMAL_MAX_LINES;
 
-  if ((countedFiles > maxFiles || countedLines > maxLines) && !labelSet.has(ALLOW_LARGE_PR_LABEL)) {
+  if (countedFiles > maxFiles || countedLines > maxLines) {
     const tier = isHighRisk ? '高危域（edge-sw-runtime）' : '普通域';
-    errors.push(
-      `爆炸半径超限（${tier}）：非测试/非文档/非锁文件改动共 ${countedFiles} 个文件（上限 ${maxFiles}）、${countedLines} 行（上限 ${maxLines}）。请拆分 PR，或由维护者添加 \`${ALLOW_LARGE_PR_LABEL}\` 标签豁免。`,
+    warnings.push(
+      `爆炸半径提示（${tier}）：非测试/非文档/非锁文件改动共 ${countedFiles} 个文件（建议 ≤ ${maxFiles}）、${countedLines} 行（建议 ≤ ${maxLines}），请结合 PR Diff 摘要重点审查。`,
     );
   }
 
@@ -198,6 +194,7 @@ export const evaluatePrScope = ({
     ok: errors.length === 0,
     skipped: false,
     errors,
+    warnings,
     stats: {
       isHighRisk,
       countedFiles,
