@@ -44,6 +44,7 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
         run: node scripts/check-pr-body.mjs
       - name: Agent 凭据防泄露与外部边界门禁（Agent Guard）
         env:
