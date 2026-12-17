@@ -3,17 +3,17 @@
  * 管理 60s 单次自动重启阈值、崩溃提示横幅，以及发版旧分片失效检测与重试/刷新逻辑。
  */
 import type { CoreMessages } from '../../i18n/core';
-import { decideCrashRecovery, nextAutoRestartDelayMs } from '../../runtime/lean-recovery';
+import {
+  decideCrashRecovery,
+  isStaleChunkError,
+  nextAutoRestartDelayMs,
+} from '../../runtime/lean-recovery';
 import { reportError } from '../../site/telemetry';
 import type { LeanPanelVariant } from '../lean-markup';
 
+export { isStaleChunkError } from '../../runtime/lean-recovery';
+
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
-
-const STALE_CHUNK_ERROR_RE =
-  /failed to fetch dynamically imported module|importing a module script failed|loading (?:css )?chunk\b/i;
-
-/** 判断错误是否由站点刚发版导致旧 JS/CSS 分片失效引起。 */
-export const isStaleChunkError = (message: string): boolean => STALE_CHUNK_ERROR_RE.test(message);
 
 export type CrashRecoveryOptions = {
   readonly host: HTMLElement;

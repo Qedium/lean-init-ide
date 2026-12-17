@@ -6,6 +6,7 @@ import {
   findA11yIssues,
   findLayoutIssues,
   findPopoverIssue,
+  findTouchIssues,
 } from './e2e-nng.mjs';
 
 describe('e2e-nng 契约辅助函数', () => {
@@ -89,6 +90,28 @@ describe('e2e-nng 契约辅助函数', () => {
       'mobile',
     );
     expect(issues.length).toBeGreaterThanOrEqual(9);
+  });
+
+  it('触控目标高度与输入框字号检查拦截 390×844 移动端回归', () => {
+    const clean = {
+      targets: [
+        { target: 'button[data-role="nng-step-submit"]', tag: 'button', height: 44, fontSize: 13 },
+        { target: 'input[data-role="nng-step-input"]', tag: 'input', height: 44, fontSize: 16 },
+      ],
+    };
+    expect(findTouchIssues(clean, 'mobile')).toEqual([]);
+    const issues = findTouchIssues(
+      {
+        targets: [
+          { target: 'button "下一步"', tag: 'button', height: 28, fontSize: 13 },
+          { target: 'input[data-role="nng-lemma-search"]', tag: 'input', height: 44, fontSize: 12 },
+        ],
+      },
+      'mobile',
+    );
+    expect(issues.length).toBe(2);
+    expect(issues[0]).toContain('高度不足 44px');
+    expect(issues[1]).toContain('字号小于 16px');
   });
 
   it('浮层边界检查拦截缺失、尺寸异常与水平越界', () => {

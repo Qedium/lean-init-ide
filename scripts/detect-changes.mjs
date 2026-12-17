@@ -86,6 +86,7 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/e2e-ui.mjs',
   'scripts/e2e-lean.mjs',
   'scripts/e2e-lessons.mjs',
+  'scripts/e2e-resilience.mjs',
   'scripts/local-gateway.mjs',
 ]);
 
@@ -142,7 +143,7 @@ const SHIPPED_EXACT = new Set([
   'scripts/verify-build.mjs',
 ]);
 
-const UI_ONLY_SCRIPTS = new Set(['scripts/e2e-ui.mjs']);
+const UI_ONLY_SCRIPTS = new Set(['scripts/e2e-ui.mjs', 'scripts/e2e-resilience.mjs']);
 
 const isShippedFile = (file) =>
   file.startsWith('src/') || SHIPPED_EXACT.has(file) || UI_ONLY_SCRIPTS.has(file);

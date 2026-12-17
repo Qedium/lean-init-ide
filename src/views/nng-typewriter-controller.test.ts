@@ -50,11 +50,15 @@ const mountController = (
     shell?: ShellMock;
     shellFactory?: () => InteractiveProofShell | null;
     beforeCreate?: () => void;
+    preserveTimeline?: boolean;
   } = {},
 ) => {
   document.body.innerHTML = renderGameLevel(locale, slug);
   const ack = options.ack === undefined ? 'accepted' : options.ack;
   if (ack !== null) setNngRuntimeAck(ack);
+  if (!options.preserveTimeline) {
+    localStorage.removeItem(`lean-init-ide:nng-timeline:v1:${slug}`);
+  }
   options.beforeCreate?.();
   const shell = options.shell ?? makeShell();
   const onCleared = vi.fn();
@@ -856,6 +860,37 @@ describe('时间线回退、重置、晚到诊断 reconcile 与快捷键', () =>
     expect(() => controller.undoShortcutAction()).not.toThrow();
     expect(() => controller.reconcileLateDiagnostics([])).not.toThrow();
     expect(shell.setCode).not.toHaveBeenCalledWith('');
+  });
+
+  it('提交步骤后持久化 timelineEntries，重载恢复并在 resetLevel 时清理', async () => {
+    const first = mountController('addition-2');
+    first.controller.attachPanelInteractions();
+    first.shell.run.mockResolvedValue(goalDiag);
+    await submitForm('induction b with d hd');
+    const key = 'lean-init-ide:nng-timeline:v1:addition-2';
+    const stored = JSON.parse(localStorage.getItem(key) ?? 'null') as {
+      starterHash?: string;
+      entries?: unknown[];
+    };
+    expect(stored.starterHash).toBeTypeOf('string');
+    expect(stored.entries).toEqual([
+      {
+        tactic: 'induction b with d hd',
+        goalAfter: 'a b : ℕ\n⊢ succ a + b = succ (a + b)',
+      },
+    ]);
+
+    const restored = mountController('addition-2', 'zh', { preserveTimeline: true });
+    expect(document.body.querySelectorAll('[data-nng-step-tab]')).toHaveLength(2);
+    restored.controller.attachPanelInteractions();
+    expect(restored.shell.setCode).toHaveBeenCalledWith(
+      assembleProofFromSteps(extractTheoremHeader(gameLevelBySlug('addition-2')!.starter.zh), [
+        'induction b with d hd',
+      ]),
+    );
+    q<HTMLButtonElement>('[data-role="nng-reset"]').click();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(document.body.querySelectorAll('[data-nng-step-tab]')).toHaveLength(1);
   });
 
   it('空根节点下所有公开方法安全返回默认值', () => {

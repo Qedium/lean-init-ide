@@ -11,13 +11,19 @@
  */
 import manifestJson from '../../config/lean4-wasm64-runtime.json';
 import { sha256Hex } from './asset-loader-core';
-import { browserAssetSources, type RuntimeAsset, type RuntimeManifest } from './asset-sources.mjs';
+import {
+  browserAssetSources,
+  type RuntimeAsset,
+  type RuntimeManifest,
+  type SourceMode,
+} from './asset-sources.mjs';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import {
   DEFAULT_ASSET_TIMEOUT_MS,
   fetchVerifiedAsset as fetchVerifiedAssetWithRetry,
 } from './fetch-verified-asset';
 import { runtimeCacheName } from './runtime-cache-names';
+import { readSourceModePreference } from '../sw/cn-mirror';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
   buildFilteredPackIndex,
@@ -149,6 +155,8 @@ export type LoadWasm64Options = {
   readonly concurrency?: number;
   /** 单个资产单个源的下载预算；超时后中止并尝试下一个源。 */
   readonly assetTimeoutMs?: number;
+  /** 诊断强制源模式；缺省读取 `?source=` 写入 CacheStorage 的偏好。 */
+  readonly sourceMode?: SourceMode | null;
 };
 
 const sha256Of = (bytes: Uint8Array): Promise<string> => sha256Hex(bytes as BufferSource);
@@ -316,6 +324,11 @@ export const loadWasm64Runtime = async (
     }
   }
 
+  const sourceMode =
+    options.sourceMode !== undefined
+      ? options.sourceMode
+      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
+
   const fetchVerifiedAsset = (asset: Wasm64Asset, skipCachePut: boolean): Promise<Uint8Array> =>
     fetchVerifiedAssetWithRetry({
       asset,
@@ -326,6 +339,7 @@ export const loadWasm64Runtime = async (
       fetchImpl,
       timeoutMs: options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS,
       arch: 'wasm64',
+      sourceMode,
       label: 'wasm64',
     });
 

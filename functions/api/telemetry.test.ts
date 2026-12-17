@@ -26,6 +26,9 @@ describe('POST /api/telemetry', () => {
     );
     expect(response.status).toBe(405);
     expect(response.headers.get('Allow')).toBe('POST');
+    expect(response.headers.get('Content-Security-Policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
   });
 
   it('同一 IP 超过每分钟额度时返回 429', async () => {

@@ -394,7 +394,7 @@ export const renderLeanMarkup = (
             <p class="mt-1.5 mb-0 text-xs text-muted">${t.hint}</p>
             <p data-role="seo-facts" class="mt-1 mb-0 text-xs leading-relaxed text-muted">
               ${t.facts(LESSON_CATALOG.length)}
-              <a class="inline-flex min-h-7 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
+              <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
             </p>
           </div>
           <div class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>
@@ -426,7 +426,7 @@ export const renderLeanMarkup = (
         >
           ${QUICK_SYMBOLS.map(
             ({ symbol, abbr }) =>
-              `<button type="button" class="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-sm text-fg hover:border-line-strong hover:bg-panel-soft" data-insert-symbol="${symbol}" title="\\${abbr}" aria-label="${t.symbolsTitle}: ${symbol} (\\${abbr})">${symbol}</button>`,
+              `<button type="button" class="inline-flex min-h-8 min-w-8 max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11 cursor-pointer items-center justify-center rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-sm text-fg hover:border-line-strong hover:bg-panel-soft" data-insert-symbol="${symbol}" title="\\${abbr}" aria-label="${t.symbolsTitle}: ${symbol} (\\${abbr})">${symbol}</button>`,
           ).join('')}
         </div>
         ${renderWorkspace(t, false)}

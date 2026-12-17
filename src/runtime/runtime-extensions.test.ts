@@ -212,14 +212,43 @@ const { loadExtensionPacks, extensionMirrorFirst } = await import('./runtime-ext
 
 const createMockOpfs = (options?: {
   failWrites?: boolean;
+  namespaces?: readonly string[];
 }): {
   storage: OpfsStorageLike;
   files: Map<string, Uint8Array>;
+  dirs: Set<string>;
+  removedNamespaces: string[];
 } => {
   const files = new Map<string, Uint8Array>();
+  const dirs = new Set<string>(options?.namespaces ?? []);
+  const removedNamespaces: string[] = [];
   const ensureDir = (prefix: string): OpfsDirectoryHandle => ({
-    getDirectoryHandle: async (name: string) => ensureDir(`${prefix}/${name}`),
-    removeEntry: async () => {},
+    getDirectoryHandle: async (name: string) => {
+      if (prefix === 'root/lean-packs-v1') dirs.add(name);
+      return ensureDir(`${prefix}/${name}`);
+    },
+    removeEntry: async (name: string) => {
+      if (prefix === 'root/lean-packs-v1') {
+        dirs.delete(name);
+        removedNamespaces.push(name);
+      }
+      for (const key of [...files.keys()]) {
+        if (key.startsWith(`${prefix}/${name}/`)) files.delete(key);
+      }
+    },
+    keys: async function* () {
+      if (prefix === 'root/lean-packs-v1') {
+        yield* [...dirs];
+        return;
+      }
+      const childPrefix = `${prefix}/`;
+      const children = new Set<string>();
+      for (const key of files.keys()) {
+        if (!key.startsWith(childPrefix)) continue;
+        children.add(key.slice(childPrefix.length).split('/')[0]!);
+      }
+      yield* children;
+    },
     getFileHandle: async (name: string, opts?: { create?: boolean }) => {
       const key = `${prefix}/${name}`;
       if (!files.has(key) && !opts?.create) throw new Error('NotFoundError');
@@ -261,6 +290,8 @@ const createMockOpfs = (options?: {
   return {
     storage: { getDirectory: async () => ensureDir('root') },
     files,
+    dirs,
+    removedNamespaces,
   };
 };
 
@@ -366,6 +397,64 @@ describe('loadExtensionPacks', () => {
     expect(seenUrls.some((u) => u.includes('lean-std-64-00.pack.zst.bin'))).toBe(false);
   });
 
+  it('wasm32 扩展 OPFS 按 cacheKey 分区并清理旧 ext-wasm32 命名空间', async () => {
+    const opfs = createMockOpfs({
+      namespaces: ['ext-wasm32', 'ext-wasm32-old', 'wasm64-current'],
+    });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('lean-std.index.json')) {
+        return new Response(new Uint8Array(emptyIndexBytes), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await loadExtensionPacks(['std'], undefined, 'wasm32', {
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      createDecoder: async () => ({ init: async () => {}, decode: () => rawSmall }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(opfs.dirs.has('ext-wasm32-z-test-32')).toBe(true);
+    expect(opfs.dirs.has('wasm64-current')).toBe(true);
+    expect(opfs.dirs.has('ext-wasm32')).toBe(false);
+    expect(opfs.dirs.has('ext-wasm32-old')).toBe(false);
+    expect(opfs.removedNamespaces.sort()).toEqual(['ext-wasm32', 'ext-wasm32-old']);
+  });
+
+  it('sourceMode 为 cdn 时大分片跳过国内镜像解析并直接走同源 Range', async () => {
+    const opfs = createMockOpfs();
+    const seenUrls: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      seenUrls.push(url);
+      if (url.includes('lean-batteries.index.json')) {
+        return new Response(new Uint8Array(w32IndexBytes), { status: 200 });
+      }
+      const range = new Headers(init?.headers).get('Range') ?? '';
+      const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+      if (!match) return new Response('range required', { status: 400 });
+      const start = Number(match[1]);
+      const end = Number(match[2]);
+      return new Response(compLarge.subarray(start, end + 1), {
+        status: 206,
+        headers: { 'Content-Range': `bytes ${start}-${end}/${compLarge.byteLength}` },
+      });
+    }) as unknown as typeof fetch;
+
+    const packs = await loadExtensionPacks(['batteries'], undefined, 'wasm32', {
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      sourceMode: 'cdn',
+      createDecoder: async () => ({ init: async () => {}, decode: () => rawLarge }),
+    });
+
+    expect(packs['lean-batteries-00.pack']).toBeDefined();
+    expect(seenUrls.some((url) => url.includes('mirror=1'))).toBe(false);
+    expect(seenUrls.some((url) => url.includes('_cn-mirror-batch'))).toBe(false);
+  });
+
   it('wasm64 无 OPFS 时预加载直接返回空，由运行时在 Worker 内纯内存挂载', async () => {
     const fetchImpl = vi.fn();
     const packs = await loadExtensionPacks(['std'], undefined, 'wasm64', {
@@ -448,7 +537,7 @@ describe('loadExtensionPacks', () => {
     expect(ratios.at(-1)).toBe(1);
     expect(packs['lean-batteries-00.pack']).toEqual({
       __opfsPack: true,
-      dir: 'ext-wasm32',
+      dir: 'ext-wasm32-z-test-32',
       fileName: `lean-batteries-00.pack.${largePrefix}.bin`,
       bytes: rawLarge.byteLength,
     });

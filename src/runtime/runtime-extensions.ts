@@ -8,9 +8,19 @@ import {
 } from './asset-loader-core';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import type { AssetSourcePreference } from './asset-source';
-import { browserAssetSources, type RuntimeManifest } from './asset-sources.mjs';
-import { openOpfsPackStore, type OpfsPackRef, type OpfsStorageLike } from './opfs-pack-store';
-import { invalidateCnMirrorUrl, resolveCnMirrorUrl } from '../sw/cn-mirror';
+import { browserAssetSources, type RuntimeManifest, type SourceMode } from './asset-sources.mjs';
+import {
+  openOpfsPackStore,
+  pruneStaleNamespaces,
+  type OpfsPackRef,
+  type OpfsStorageLike,
+} from './opfs-pack-store';
+import {
+  CN_MIRROR_TIMEOUT_MS,
+  invalidateCnMirrorUrl,
+  readSourceModePreference,
+  resolveCnMirrorUrl,
+} from '../sw/cn-mirror';
 import { downloadRanges, downloadStream } from '../sw/sw-download';
 
 /**
@@ -203,6 +213,7 @@ const fetchAsset = async (
   manifest: Manifest,
   onChunkProgress?: (loaded: number) => void,
   fetchImpl?: typeof fetch,
+  sourceMode?: SourceMode | null,
 ): Promise<Uint8Array> => {
   const resolved = browserAssetSources(manifest, { ...asset, encoding: 'zstd' });
   const sources = resolved.map((source) =>
@@ -220,6 +231,8 @@ const fetchAsset = async (
         const mirrorUrl = await resolveCnMirrorUrl(source.url, {
           ...(fetchImpl ? { fetchImpl } : {}),
           signal: controller.signal,
+          timeoutMs: CN_MIRROR_TIMEOUT_MS,
+          sourceMode,
         });
         if (mirrorUrl) {
           try {
@@ -296,6 +309,8 @@ export type LoadExtensionOptions = {
    * 预加载只负责预热 OPFS，配额不足/无痕模式下直接停止预加载，不抛错也不白占内存。
    */
   readonly retainInMemory?: boolean;
+  /** 诊断强制源模式；缺省读取 `?source=` 写入 CacheStorage 的偏好。 */
+  readonly sourceMode?: SourceMode | null;
 };
 
 /**
@@ -328,8 +343,17 @@ export const loadExtensionPacks = async (
   const opfsNamespace =
     arch === 'wasm64'
       ? `wasm64-${(wasm64Manifest as unknown as { cacheKey: string }).cacheKey}`
-      : `ext-${arch}`;
+      : `ext-wasm32-${manifest.cacheKey}`;
   const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
+  if (arch === 'wasm32' && opfsStore) {
+    void pruneStaleNamespaces('ext-wasm32', opfsNamespace, options?.opfsStorage).catch(
+      () => undefined,
+    );
+  }
+  const sourceMode =
+    options?.sourceMode !== undefined
+      ? options.sourceMode
+      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
   const retainInMemory = options?.retainInMemory !== false;
   // wasm64 无 OPFS 时无需预加载：运行时会在 Worker 内走纯内存挂载。
   if (!opfsStore && !retainInMemory) return {};
@@ -385,6 +409,7 @@ export const loadExtensionPacks = async (
           (chunkLoaded) =>
             reportChunkProgress(indexAsset.name, extension.label, chunkLoaded, indexAsset.bytes),
           options?.fetchImpl,
+          sourceMode,
         );
         inFlightBytes.delete(indexAsset.name);
         loaded += indexAsset.bytes;
@@ -404,6 +429,7 @@ export const loadExtensionPacks = async (
             (chunkLoaded) =>
               reportChunkProgress(depAsset.name, extension.label, chunkLoaded, depAsset.bytes),
             options?.fetchImpl,
+            sourceMode,
           );
           inFlightBytes.delete(depAsset.name);
           loaded += depAsset.bytes;
@@ -444,6 +470,7 @@ export const loadExtensionPacks = async (
               (chunkLoaded) =>
                 reportChunkProgress(chunk.path, extension.label, chunkLoaded, asset.bytes),
               options?.fetchImpl,
+              sourceMode,
             );
             inFlightBytes.set(chunk.path, asset.bytes * 0.85);
             emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);

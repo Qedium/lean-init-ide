@@ -62,8 +62,8 @@ export const coreZh: CoreMessages = {
         body: 'COOP/COEP 与 SharedArrayBuffer 让 Lean 的内存模型原样运行，这也是它和普通在线沙盒最大的区别。',
       },
       {
-        title: '102MB 运行时按 4MB 分片校验',
-        body: 'Service Worker 经同源网关从 R2 拉取运行时，逐块做 SHA-256 校验，失败自动回退其他源，之后走浏览器持久缓存。',
+        title: '102MB 运行时按 4MB 分片下载',
+        body: 'Service Worker 经同源网关从 R2 分片拉取运行时，使用前校验完整字节与 SHA-256，失败自动回退其他源，之后走浏览器持久缓存。',
       },
       {
         title: 'Init + Std + Batteries + Mathlib 4 按需分包',
@@ -274,6 +274,10 @@ end
     startFailureTitle: 'Lean 启动失败',
     loadFailureDetail:
       'Lean 运行时没有下载完整。可以点击重试；如果开着 VPN 或网络代理，请先关闭后再试。',
+    offlineTitle: '当前处于离线状态',
+    offlineDetail: '网络已断开，页面脚本尚未加载完成。请检查网络连接后刷新页面。',
+    bootFailureTitle: '页面启动失败',
+    bootFailureDetail: '页面资源加载失败，请检查网络或刷新页面后重试。',
     staleChunkTitle: '站点刚发布了新版本',
     staleChunkDetail: '站点刚发布了新版本，当前页面引用的旧脚本分片已过期，请刷新页面后重试。',
     reloadPage: '刷新页面',

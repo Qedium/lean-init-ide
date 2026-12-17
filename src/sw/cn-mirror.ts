@@ -5,8 +5,9 @@
  * 1. 核心包下载时并发共享一次批量解析 `GET /cdn/_cn-mirror-batch?arch=wasm32|wasm64`，
  *    由边缘端并行拿到全部大文件的带签名阿里云 CDN 二跳直链（`cdn-lfs-*.modelscope.cn`），
  *    省去逐文件跨太平洋往返；扩展包或未命中的单文件按需走 `/cdn/<key>?mirror=1`。
- * 2. 不再使用短超时硬掐解析，让正常握手慢的地区也能顺利拿到二跳地址；
- *    真正连不上二跳、返回非 2xx、读流彻底卡死或 SHA-256 不符时才回退同源 `/cdn/`。
+ * 2. 解析请求带 8–10s 有界超时并透传 AbortSignal，既避免跨洋握手无限挂起，
+ *    也让正常握手慢的地区仍有机会拿到二跳地址；连不上二跳、返回非 2xx、
+ *    读流彻底卡死或 SHA-256 不符时才回退同源 `/cdn/`。
  * 3. 海外用户首次收到 `{ reason: 'non-cn' }` 后在当前会话内熔断，后续零额外请求。
  */
 import {
@@ -24,6 +25,10 @@ export type CnMirrorArch = 'wasm32' | 'wasm64';
 
 const ALLOWED_CN_MIRROR_HOST_RE = /^cdn-lfs(?:-[a-z0-9-]+)?\.modelscope\.cn$/i;
 const CLIENT_CACHE_TTL_MS = 10 * 60_000;
+const OSS_EXPIRES_SAFETY_MS = 30_000;
+/** 镜像解析请求的默认有界超时（8–10s 区间内），避免跨洋握手无限挂起。 */
+export const CN_MIRROR_TIMEOUT_MS = 9_000;
+export const CN_MIRROR_MAX_TIMEOUT_MS = 10_000;
 
 let cnMirrorDisabledForSession = false;
 const resolvedUrlCache = new Map<string, { url: string; expiresAt: number }>();
@@ -33,6 +38,51 @@ export const resetCnMirrorSessionState = (): void => {
   cnMirrorDisabledForSession = false;
   resolvedUrlCache.clear();
   inflightBatch.clear();
+};
+
+/** 仅清理已解析二跳 URL 缓存，不改变海外会话级熔断状态。 */
+export const clearCnMirrorUrlCache = (): void => {
+  resolvedUrlCache.clear();
+};
+
+/** 解析阿里云 OSS 签名 URL 的 `Expires`（秒级时间戳），缺失或非法时返回 null。 */
+export const parseOssExpiresAt = (rawUrl: string): number | null => {
+  try {
+    const parsed = new URL(rawUrl);
+    const raw =
+      parsed.searchParams.get('Expires') ??
+      parsed.searchParams.get('expires') ??
+      parsed.searchParams.get('x-oss-expires');
+    if (!raw) return null;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return value > 1e12 ? value : value * 1000;
+  } catch {
+    return null;
+  }
+};
+
+/** 把缓存 TTL 钳位到 OSS 签名剩余有效期（留 30s 安全余量），无 `Expires` 时保持原 TTL。 */
+export const clampCacheTtlMs = (ttlMs: number, rawUrl: string, now: number): number => {
+  const expiresAt = parseOssExpiresAt(rawUrl);
+  if (expiresAt === null) return ttlMs;
+  return Math.max(0, Math.min(ttlMs, expiresAt - OSS_EXPIRES_SAFETY_MS - now));
+};
+
+/** 通知已激活的 Service Worker 清空镜像二跳 URL 缓存（主线程校验失败时调用）。 */
+export const notifyCnMirrorInvalidation = (): void => {
+  try {
+    const navigatorLike = (
+      globalThis as {
+        navigator?: {
+          serviceWorker?: { controller?: { postMessage?: (message: unknown) => void } };
+        };
+      }
+    ).navigator;
+    navigatorLike?.serviceWorker?.controller?.postMessage?.({ type: 'lean-invalidate-cn-mirror' });
+  } catch {
+    // 无 SW 或跨源受限环境静默忽略。
+  }
 };
 
 /** 诊断开关 `?source=cdn` 强制走同源 `/cdn/` 时跳过国内镜像解析。 */
@@ -117,7 +167,7 @@ export const invalidateCnMirrorUrl = (cdnUrl: string, origin?: string): void => 
 export type ResolveCnMirrorOptions = {
   readonly fetchImpl?: typeof fetch;
   readonly signal?: AbortSignal;
-  /** 可选超时上限；缺省不设短超时，依赖真实连接结果或调用方 signal 控制。 */
+  /** 可选超时上限；缺省使用 `CN_MIRROR_TIMEOUT_MS`，最大钳位到 `CN_MIRROR_MAX_TIMEOUT_MS`。 */
   readonly timeoutMs?: number;
   readonly origin?: string;
   /** 传入运行时架构时，同架构并发请求自动合并为一次 `/cdn/_cn-mirror-batch` 批量解析。 */
@@ -127,19 +177,26 @@ export type ResolveCnMirrorOptions = {
   readonly now?: () => number;
 };
 
+const boundedTimeoutMs = (timeoutMs?: number): number => {
+  if (timeoutMs === undefined) return CN_MIRROR_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return 0;
+  return Math.min(timeoutMs, CN_MIRROR_MAX_TIMEOUT_MS);
+};
+
 const fetchJsonWithOptionalTimeout = async (
   url: string,
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
   timeoutMs?: number,
 ): Promise<Record<string, unknown> | null> => {
-  const useController = Boolean(signal || (typeof timeoutMs === 'number' && timeoutMs > 0));
+  const effectiveTimeoutMs = boundedTimeoutMs(timeoutMs);
+  const useController = Boolean(signal || effectiveTimeoutMs > 0);
   const controller = useController ? new AbortController() : null;
   const onAbort = () => controller?.abort(signal?.reason);
   signal?.addEventListener('abort', onAbort, { once: true });
   const timer =
-    controller && typeof timeoutMs === 'number' && timeoutMs > 0
-      ? setTimeout(() => controller.abort(), timeoutMs)
+    controller && effectiveTimeoutMs > 0
+      ? setTimeout(() => controller.abort(), effectiveTimeoutMs)
       : null;
 
   try {
@@ -161,21 +218,50 @@ const fetchJsonWithOptionalTimeout = async (
   }
 };
 
+const awaitWithAbort = async <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> => {
+  if (!signal) return promise;
+  if (signal.aborted) return null;
+  return new Promise<T | null>((resolve, reject) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+};
+
+const cacheResolvedUrl = (assetKey: string, rawUrl: string, now: () => number): string => {
+  const current = now();
+  const ttl = clampCacheTtlMs(CLIENT_CACHE_TTL_MS, rawUrl, current);
+  if (ttl > 0) {
+    resolvedUrlCache.set(assetKey, { url: rawUrl, expiresAt: current + ttl });
+  }
+  return rawUrl;
+};
+
 const prefetchBatchForArch = async (
   arch: CnMirrorArch,
   fetchImpl: typeof fetch,
   origin: string | undefined,
   now: () => number,
   timeoutMs?: number,
+  signal?: AbortSignal,
 ): Promise<void> => {
   const existing = inflightBatch.get(arch);
   if (existing) {
-    await existing;
+    await awaitWithAbort(existing, signal);
     return;
   }
   const run = (async () => {
     const batchUrl = buildCnMirrorBatchUrl(arch, origin);
-    const payload = await fetchJsonWithOptionalTimeout(batchUrl, fetchImpl, undefined, timeoutMs);
+    const payload = await fetchJsonWithOptionalTimeout(batchUrl, fetchImpl, signal, timeoutMs);
     if (!payload) return;
     if (payload.reason === 'non-cn') {
       cnMirrorDisabledForSession = true;
@@ -183,10 +269,9 @@ const prefetchBatchForArch = async (
     }
     const urls = payload.urls;
     if (urls && typeof urls === 'object') {
-      const expiresAt = now() + CLIENT_CACHE_TTL_MS;
       for (const [assetKey, rawUrl] of Object.entries(urls as Record<string, unknown>)) {
         if (typeof rawUrl === 'string' && isAllowedCnMirrorUrl(rawUrl)) {
-          resolvedUrlCache.set(assetKey, { url: rawUrl, expiresAt });
+          cacheResolvedUrl(assetKey, rawUrl, now);
         }
       }
     }
@@ -194,7 +279,7 @@ const prefetchBatchForArch = async (
     inflightBatch.delete(arch);
   });
   inflightBatch.set(arch, run);
-  await run;
+  await awaitWithAbort(run, signal);
 };
 
 export const resolveCnMirrorUrl = async (
@@ -213,7 +298,7 @@ export const resolveCnMirrorUrl = async (
   if (cached) return cached;
 
   if (arch) {
-    await prefetchBatchForArch(arch, fetchImpl, origin, now, timeoutMs);
+    await prefetchBatchForArch(arch, fetchImpl, origin, now, timeoutMs, signal);
     if (cnMirrorDisabledForSession || signal?.aborted) return null;
     const fromBatch = getCachedUrl(assetKey, now());
     if (fromBatch) return fromBatch;
@@ -230,8 +315,7 @@ export const resolveCnMirrorUrl = async (
     return null;
   }
   if (typeof payload.url === 'string' && isAllowedCnMirrorUrl(payload.url)) {
-    resolvedUrlCache.set(assetKey, { url: payload.url, expiresAt: now() + CLIENT_CACHE_TTL_MS });
-    return payload.url;
+    return cacheResolvedUrl(assetKey, payload.url, now);
   }
   return null;
 };

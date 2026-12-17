@@ -4,7 +4,9 @@ import {
   CN_MIRROR_BATCH_KEY,
   CN_MIRROR_QUERY_PARAM,
   CN_MIRROR_QUERY_VALUE,
+  clampCacheTtlMs,
   isAllowedCnMirrorUrl,
+  parseOssExpiresAt,
 } from '../../src/sw/cn-mirror';
 import { parseRangeHeader, type ByteRange } from '../../src/sw/cdn-range';
 
@@ -101,7 +103,7 @@ const BATCH_CORE_ASSETS: Record<'wasm32' | 'wasm64', RuntimeAsset[]> = {
 };
 
 const CACHE_CONTROL = 'public,max-age=31536000,immutable';
-const MIRROR_POSITIVE_TTL_SECONDS = 900;
+const MIRROR_POSITIVE_TTL_MS = 900_000;
 const MIRROR_NEGATIVE_TTL_SECONDS = 120;
 const MIRROR_RESOLVE_TIMEOUT_MS = 15_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -115,6 +117,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
 };
 
 const withSecurityHeaders = (init?: HeadersInit): Headers => {
@@ -190,7 +193,11 @@ const resolveSingleAssetMirror = async (
         const parsed = (await cached.json()) as { url?: unknown };
         const url =
           typeof parsed.url === 'string' && isAllowedCnMirrorUrl(parsed.url) ? parsed.url : null;
-        return { url, hit: true };
+        if (url === null) return { url: null, hit: true };
+        const expiresAt = parseOssExpiresAt(url);
+        if (expiresAt === null || expiresAt > Date.now() + 1_000) {
+          return { url, hit: true };
+        }
       } catch {
         // 缓存损坏时重新回源解析。
       }
@@ -221,8 +228,10 @@ const resolveSingleAssetMirror = async (
   }
 
   const payload = resolvedUrl ? { url: resolvedUrl } : { url: null, reason: 'unavailable' };
-  const ttl = resolvedUrl ? MIRROR_POSITIVE_TTL_SECONDS : MIRROR_NEGATIVE_TTL_SECONDS;
-  if (cache && cacheKey) {
+  const ttl = resolvedUrl
+    ? Math.floor(clampCacheTtlMs(MIRROR_POSITIVE_TTL_MS, resolvedUrl, Date.now()) / 1000)
+    : MIRROR_NEGATIVE_TTL_SECONDS;
+  if (cache && cacheKey && ttl > 0) {
     const cacheable = new Response(JSON.stringify(payload), {
       status: 200,
       headers: {

@@ -1,5 +1,6 @@
 import type { LeanPanel, LspDiagnostic } from '../components/lean-panel';
 import { buttonClass, ghostButtonClass } from '../components/ui';
+import { isStaleChunkError } from '../runtime/lean-recovery';
 import { issueUrl } from '../site/feedback';
 import type { Locale } from '../i18n/core';
 import {
@@ -526,6 +527,25 @@ export const renderOutput = (output: HTMLElement, list: LspDiagnostic[], emptyLa
     .join('');
 };
 
+export type LessonRunFailureKind = 'offline' | 'compatibility' | 'crash';
+
+const LESSON_OFFLINE_RE = /failed to fetch|network|offline|timed out|timeout/i;
+const LESSON_COMPATIBILITY_RE = /cross-origin isolation|sharedarraybuffer|coop\/coep/i;
+
+/** 区分课程运行的离线、非隔离兼容态与真实崩溃，避免把断网或浏览器限制误报成 Lean 崩溃。 */
+export const classifyLessonRunFailure = (
+  message: string,
+  options: { readonly online?: boolean; readonly runtimeSupported?: boolean } = {},
+): LessonRunFailureKind => {
+  const runtimeSupported = options.runtimeSupported ?? true;
+  if (!runtimeSupported || LESSON_COMPATIBILITY_RE.test(message)) return 'compatibility';
+  const online = options.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine);
+  if (!online) return 'offline';
+  if (isStaleChunkError(message)) return 'crash';
+  if (LESSON_OFFLINE_RE.test(message)) return 'offline';
+  return 'crash';
+};
+
 /** 课程代码块运行失败或分片加载失败：给出统一错误卡片和就地重试/重启按钮，不要求刷新整页。 */
 export const renderRunFailure = (
   output: HTMLElement,
@@ -533,6 +553,7 @@ export const renderRunFailure = (
   panel: LeanPanel | null,
   t: LessonMessages,
   onRestarted: () => void,
+  kind: LessonRunFailureKind = classifyLessonRunFailure(message),
 ) => {
   output.hidden = false;
   output.replaceChildren();
@@ -542,18 +563,41 @@ export const renderRunFailure = (
 
   const title = document.createElement('p');
   title.className = 'm-0 text-sm font-[650] text-err';
-  title.textContent = t.runCrashed;
+  title.textContent =
+    kind === 'offline' ? t.runOffline : kind === 'compatibility' ? t.runIncompatible : t.runCrashed;
 
   const detail = document.createElement('p');
   detail.className = 'mb-2 mt-1 break-words font-mono text-xs leading-normal text-muted';
-  detail.textContent = message;
+  detail.textContent =
+    kind === 'offline'
+      ? t.runOfflineDetail
+      : kind === 'compatibility'
+        ? t.runIncompatibleDetail
+        : message;
+
+  const raw = document.createElement('p');
+  raw.className = 'mb-2 mt-0 break-words font-mono text-[11px] leading-normal text-muted/80';
+  raw.textContent = message;
+
+  card.append(title, detail, raw);
+  if (kind === 'compatibility') {
+    output.append(card);
+    return;
+  }
 
   const button = document.createElement('button');
   button.type = 'button';
-  button.dataset.role = 'restart-lean';
+  button.dataset.role = kind === 'offline' ? 'retry-run' : 'restart-lean';
   button.className =
     'inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line bg-panel px-3 py-1.5 text-xs text-fg transition hover:border-line-strong disabled:cursor-progress disabled:opacity-55';
-  button.textContent = t.restartLean;
+  button.textContent = kind === 'offline' ? t.retryRun : t.restartLean;
+  if (kind === 'offline') {
+    button.addEventListener('click', () => onRestarted());
+    card.append(button);
+    output.append(card);
+    return;
+  }
+
   const markRestartFailed = () => {
     button.disabled = false;
     button.textContent = t.restartLean;
@@ -578,6 +622,6 @@ export const renderRunFailure = (
       .catch(markRestartFailed);
   });
 
-  card.append(title, detail, button);
+  card.append(button);
   output.append(card);
 };

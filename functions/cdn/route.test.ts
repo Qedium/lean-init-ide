@@ -70,6 +70,9 @@ describe('同源 /cdn 网关', () => {
     expect(response.headers.get('Content-Type')).toBe(sample.contentType);
     expect(response.headers.get('Accept-Ranges')).toBe('bytes');
     expect(response.headers.get('Cache-Control')).toBe('public,max-age=31536000,immutable');
+    expect(response.headers.get('Content-Security-Policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
     expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
     expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(response.headers.get('Content-Range')).toBeNull();
@@ -524,6 +527,69 @@ describe('边缘缓存', () => {
       expect(await res2.json()).toEqual({ url: null, reason: 'unavailable' });
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('按 OSS Expires 钳位镜像边缘缓存 TTL 并在签名过期后重新解析', async () => {
+    const store = new Map<string, Response>();
+    const fakeCache = {
+      match: vi.fn(async (req: Request) => store.get(req.url)?.clone()),
+      put: vi.fn(async (req: Request, res: Response) => {
+        store.set(req.url, res.clone());
+      }),
+    };
+    vi.stubGlobal('caches', { default: fakeCache });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const now = 1_800_000_000_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const expiresSec = Math.floor(now / 1000) + 120;
+      const hop = `https://cdn-lfs-cn-1.modelscope.cn/prod/a?Expires=${expiresSec}`;
+      fetchSpy.mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { Location: hop } }),
+      );
+      const makeReq = () => {
+        const req = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+          cf?: { country?: string };
+        };
+        req.cf = { country: 'CN' };
+        return req;
+      };
+      const res1 = await onRequest({
+        request: makeReq(),
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res1.headers.get('X-Cdn-Cache')).toBe('MISS');
+      expect(await res1.json()).toEqual({ url: hop });
+      const putResponse = fakeCache.put.mock.calls[0]?.[1];
+      expect(putResponse?.headers.get('Cache-Control')).toBe('public, max-age=90');
+
+      const res2 = await onRequest({
+        request: makeReq(),
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res2.headers.get('X-Cdn-Cache')).toBe('HIT');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      nowSpy.mockReturnValue((expiresSec + 1) * 1000);
+      const refreshed = 'https://cdn-lfs-cn-1.modelscope.cn/prod/a?Expires=' + (expiresSec + 3600);
+      fetchSpy.mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { Location: refreshed } }),
+      );
+      const res3 = await onRequest({
+        request: makeReq(),
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res3.headers.get('X-Cdn-Cache')).toBe('MISS');
+      expect(await res3.json()).toEqual({ url: refreshed });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      nowSpy.mockRestore();
       fetchSpy.mockRestore();
       vi.unstubAllGlobals();
     }

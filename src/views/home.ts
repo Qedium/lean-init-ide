@@ -134,7 +134,7 @@ export const renderHome = (
         <p class="mt-0 mb-3.5 max-w-[700px] text-[15px] leading-relaxed text-muted">${t.heroNote}</p>
         <p data-role="seo-facts" class="mt-0 mb-6 max-w-[700px] text-[13.5px] leading-relaxed text-muted">
           ${escapeHtml(t.facts(LESSON_CATALOG.length))}
-          <a class="inline-flex min-h-7 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
+          <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
         </p>
         <div class="flex flex-wrap gap-3">
           <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-game" href="/${locale}/game">

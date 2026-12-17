@@ -64,8 +64,8 @@ export const coreEn: CoreMessages = {
         body: 'COOP/COEP and SharedArrayBuffer let Lean’s memory model run unchanged, which is the biggest difference from an ordinary online sandbox.',
       },
       {
-        title: '102 MB runtime in verified 4 MB ranges',
-        body: 'A Service Worker streams the runtime from R2 through the same-origin gateway, verifies every range with SHA-256, falls back to other sources, and then uses the persistent browser cache.',
+        title: '102 MB runtime downloaded in 4 MB ranges',
+        body: 'A Service Worker fetches the runtime in 4 MB ranges from R2 through the same-origin gateway, verifies the complete asset and its SHA-256 before use, falls back to other sources on failure, and then uses the persistent browser cache.',
       },
       {
         title: 'Init + Std + Batteries + Mathlib 4 on demand',
@@ -285,6 +285,12 @@ end
     startFailureTitle: 'Lean failed to start',
     loadFailureDetail:
       'The Lean runtime did not download completely. Click Retry, or turn off any VPN/proxy and try again.',
+    offlineTitle: 'You are offline',
+    offlineDetail:
+      'The network is disconnected and the page scripts could not finish loading. Check your connection and refresh the page.',
+    bootFailureTitle: 'Page failed to start',
+    bootFailureDetail:
+      'Page resources could not be loaded. Check your connection or refresh the page to try again.',
     staleChunkTitle: 'Site updated to a new version',
     staleChunkDetail:
       'The site was just updated and an older script chunk is no longer available. Please refresh the page and try again.',

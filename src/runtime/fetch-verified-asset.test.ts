@@ -109,10 +109,20 @@ describe('fetchVerifiedAsset', () => {
         sleep,
         label: 'wasm32',
       }),
-    ).rejects.toThrow(/wasm32 资产 chunk-00\.pack\.zst\.bin 所有源均失败.*HTTP 404/);
+    ).rejects.toThrow(/wasm32 asset chunk-00\.pack\.zst\.bin failed from all sources.*HTTP 404/);
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
+
+    const error = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/cdn/missing.bin?r=v1'],
+      cacheUrl: '/cdn/missing.bin?r=v1',
+      fetchImpl,
+      sleep,
+      label: 'wasm32',
+    }).catch((err: Error) => err);
+    expect((error as Error).message).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('SHA-256 校验失败、长度不符或 SPA text/html 回退均拒绝且不重试', async () => {
@@ -275,6 +285,77 @@ describe('fetchVerifiedAsset', () => {
 
     expect(result).toEqual(payload);
     expect(seenUrls).toEqual(['/cdn/_cn-mirror-batch?arch=wasm64', mirrorUrl]);
+  });
+
+  it('sourceMode 为 cdn 时大文件跳过国内镜像解析并直接请求同源候选', async () => {
+    const payload = new Uint8Array(1024 * 1024).fill(9);
+    const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
+    const seenUrls: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      seenUrls.push(url);
+      return new Response(payload, { status: 200 });
+    });
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=w64'],
+      cacheUrl: '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=w64',
+      arch: 'wasm64',
+      sourceMode: 'cdn',
+      fetchImpl,
+      sleep: async () => {},
+    });
+
+    expect(result).toEqual(payload);
+    expect(seenUrls).toEqual(['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=w64']);
+  });
+
+  it('镜像 SHA-256 校验失败时失效镜像缓存并通知 Service Worker', async () => {
+    const payload = new Uint8Array(1024 * 1024).fill(7);
+    const tampered = new Uint8Array(1024 * 1024).fill(8);
+    const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
+    const hop2 =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/lean-init-00?auth_key=1';
+    let resolveCalls = 0;
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('mirror=1')) {
+        resolveCalls += 1;
+        return new Response(JSON.stringify({ url: hop2 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === hop2) return new Response(tampered, { status: 200 });
+      return new Response(payload, { status: 200 });
+    });
+    const postMessage = vi.fn();
+    vi.stubGlobal('navigator', { serviceWorker: { controller: { postMessage } } });
+
+    try {
+      const first = await fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1'],
+        cacheUrl: '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1',
+        fetchImpl,
+        sleep: async () => {},
+      });
+      expect(first).toEqual(payload);
+      expect(postMessage).toHaveBeenCalledWith({ type: 'lean-invalidate-cn-mirror' });
+      expect(resolveCalls).toBe(1);
+
+      await fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1'],
+        cacheUrl: '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1',
+        fetchImpl,
+        sleep: async () => {},
+      });
+      expect(resolveCalls).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('CacheStorage 命中时直接返回，损坏缓存自动删除并重下写入', async () => {

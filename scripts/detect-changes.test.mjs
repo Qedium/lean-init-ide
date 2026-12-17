@@ -220,12 +220,14 @@ describe('CI 变更分类', () => {
     expect(result.deployable).toBe(true);
   });
 
-  it('改动 e2e-ui 脚本只触发构建与 UI E2E，不触发部署', () => {
-    const result = flags(['scripts/e2e-ui.mjs']);
-    expect(result.build).toBe(true);
-    expect(result.ui).toBe(true);
-    expect(result.smoke).toBe(false);
-    expect(result.deployable).toBe(false);
+  it('改动 e2e-ui / e2e-resilience 脚本只触发构建与 UI E2E，不触发部署', () => {
+    for (const script of ['scripts/e2e-ui.mjs', 'scripts/e2e-resilience.mjs']) {
+      const result = flags([script]);
+      expect(result.build, script).toBe(true);
+      expect(result.ui, script).toBe(true);
+      expect(result.smoke, script).toBe(false);
+      expect(result.deployable, script).toBe(false);
+    }
   });
 
   it('课程目录或加载器变化时回退到全量', () => {

@@ -12,7 +12,13 @@ import manifestJson from '../../config/lean4-runtime.json';
 import { sha256Hex } from './asset-loader-core';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { runtimeCacheName } from './runtime-cache-names';
-import { browserAssetSources, type RuntimeAsset, type RuntimeManifest } from './asset-sources.mjs';
+import { readSourceModePreference } from '../sw/cn-mirror';
+import {
+  browserAssetSources,
+  type RuntimeAsset,
+  type RuntimeManifest,
+  type SourceMode,
+} from './asset-sources.mjs';
 import {
   DEFAULT_ASSET_TIMEOUT_MS,
   fetchVerifiedAsset as fetchVerifiedAssetWithRetry,
@@ -79,6 +85,8 @@ export type LoadWasm32Options = {
   readonly onStage?: (stage: string) => void;
   readonly concurrency?: number;
   readonly assetTimeoutMs?: number;
+  /** 诊断强制源模式；缺省读取 `?source=` 写入 CacheStorage 的偏好。 */
+  readonly sourceMode?: SourceMode | null;
 };
 
 const sha256Of = (bytes: Uint8Array): Promise<string> => sha256Hex(bytes as BufferSource);
@@ -203,6 +211,11 @@ export const loadWasm32Runtime = async (
     }
   }
 
+  const sourceMode =
+    options.sourceMode !== undefined
+      ? options.sourceMode
+      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
+
   const fetchVerifiedAsset = (asset: Wasm32Asset, skipCachePut: boolean): Promise<Uint8Array> =>
     fetchVerifiedAssetWithRetry({
       asset,
@@ -213,6 +226,7 @@ export const loadWasm32Runtime = async (
       fetchImpl,
       timeoutMs: options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS,
       arch: 'wasm32',
+      sourceMode,
       label: 'wasm32',
     });
 

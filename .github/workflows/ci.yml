@@ -216,6 +216,10 @@ jobs:
         env:
           LEAN_E2E_CHANNEL: chrome
         run: node scripts/e2e-ui.mjs
+      - name: 轻量容灾与故障注入 E2E
+        env:
+          LEAN_E2E_CHANNEL: chrome
+        run: node scripts/e2e-resilience.mjs
       - name: 失败时保留网关日志
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

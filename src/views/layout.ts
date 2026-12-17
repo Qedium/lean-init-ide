@@ -82,8 +82,8 @@ export const renderLayout = (
 
   const navLink = (isActive: boolean) =>
     isActive
-      ? 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg bg-accent-soft px-2.5 py-1.5 text-[13.5px] text-fg no-underline max-[1024px]:min-h-10 min-[1025px]:px-3 min-[1025px]:text-[15px] touch:min-h-11'
-      : 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] text-muted no-underline hover:bg-panel-soft hover:text-fg max-[1024px]:min-h-10 min-[1025px]:px-3 min-[1025px]:text-[15px] touch:min-h-11';
+      ? 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg bg-accent-soft px-2.5 py-1.5 text-[13.5px] text-fg no-underline max-[1024px]:min-h-11 min-[1025px]:px-3 min-[1025px]:text-[15px] touch:min-h-11'
+      : 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] text-muted no-underline hover:bg-panel-soft hover:text-fg max-[1024px]:min-h-11 min-[1025px]:px-3 min-[1025px]:text-[15px] touch:min-h-11';
 
   const nav = navItems
     .map((item) => {

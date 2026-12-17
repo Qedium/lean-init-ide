@@ -4,8 +4,15 @@
  * - 长度校验、SHA-256 校验、同源 SPA `text/html` 回退拦截、读流卡死看门狗与超时中止；
  * - 单源瞬时网络故障（如 `TypeError: Failed to fetch`、断流、读流卡死）及 408/429/5xx 有限次指数退避重试。
  */
-import { invalidateCnMirrorUrl, resolveCnMirrorUrl, type CnMirrorArch } from '../sw/cn-mirror';
+import {
+  CN_MIRROR_TIMEOUT_MS,
+  invalidateCnMirrorUrl,
+  notifyCnMirrorInvalidation,
+  resolveCnMirrorUrl,
+  type CnMirrorArch,
+} from '../sw/cn-mirror';
 import { sha256Hex } from './asset-loader-core';
+import type { SourceMode } from './asset-sources.mjs';
 
 export const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
 export const DEFAULT_STALL_TIMEOUT_MS = 25_000;
@@ -32,6 +39,8 @@ export type FetchVerifiedAssetOptions = {
   readonly stallTimeoutMs?: number;
   /** 透传给国内镜像批量解析（`/cdn/_cn-mirror-batch?arch=...`）。 */
   readonly arch?: CnMirrorArch;
+  /** 诊断强制源模式；`'cdn'` 时跳过国内镜像解析。 */
+  readonly sourceMode?: SourceMode | null;
   /** 每个候选 URL 遇到瞬时网络故障、读流卡死或 408/429/5xx 时的最大重试次数（默认 2，即最多 3 次尝试）。 */
   readonly retries?: number;
   /** 指数退避基数（毫秒，默认 250）。 */
@@ -124,6 +133,7 @@ export const fetchVerifiedAsset = async (
     timeoutMs = DEFAULT_ASSET_TIMEOUT_MS,
     stallTimeoutMs = DEFAULT_STALL_TIMEOUT_MS,
     arch,
+    sourceMode,
     retries = DEFAULT_RETRIES,
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     sleep = defaultSleep,
@@ -151,7 +161,9 @@ export const fetchVerifiedAsset = async (
     if (url.startsWith('/cdn/') && asset.bytes >= CN_MIRROR_MIN_BYTES) {
       const mirrorUrl = await resolveCnMirrorUrl(url, {
         fetchImpl,
+        timeoutMs: CN_MIRROR_TIMEOUT_MS,
         ...(arch ? { arch } : {}),
+        ...(sourceMode !== undefined ? { sourceMode } : {}),
       });
       if (mirrorUrl) expandedEntries.push({ url: mirrorUrl, sourceCdnUrl: url });
     }
@@ -201,6 +213,7 @@ export const fetchVerifiedAsset = async (
           }
           if ((await sha256Hex(delivered as BufferSource)) !== asset.sha256) {
             errors.push(`${url}: SHA-256 mismatch`);
+            notifyCnMirrorInvalidation();
             break;
           }
           if (cache && !skipCachePut) {
@@ -242,6 +255,6 @@ export const fetchVerifiedAsset = async (
     if (sourceCdnUrl) invalidateCnMirrorUrl(sourceCdnUrl);
   }
 
-  const prefix = label ? `${label} 资产 ` : '资产 ';
-  throw new Error(`${prefix}${asset.name} 所有源均失败: ${errors.join(' | ')}`);
+  const prefix = label ? `${label} asset ` : 'Asset ';
+  throw new Error(`${prefix}${asset.name} failed from all sources: ${errors.join(' | ')}`);
 };

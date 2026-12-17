@@ -111,7 +111,7 @@ const renderWorldPanel = (
       <p data-nng-world-subtitle="${escapeHtml(world.id)}" class="mt-1 mb-2.5 text-xs font-semibold text-accent">${renderInlineCode(world.subtitle[locale])}</p>
       ${prerequisiteHtml}
       <details class="mb-4 rounded-xl border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-muted">
-        <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</summary>
+        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</summary>
         <div class="mt-2">${renderGameMarkdown(world.summary[locale])}</div>
       </details>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">${pills}</div>

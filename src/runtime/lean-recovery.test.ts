@@ -6,6 +6,7 @@ import {
   decideCrashRecovery,
   isAssetRelatedError,
   isOutOfMemoryError,
+  isStaleChunkError,
   isStackOverflowError,
   nextAutoRestartDelayMs,
   shouldPreserveDiagnosticsOnCrash,
@@ -26,12 +27,24 @@ describe('isAssetRelatedError', () => {
     expect(isAssetRelatedError('WebAssembly.instantiate failed: invalid wasm magic')).toBe(true);
     expect(isAssetRelatedError('Failed to fetch')).toBe(true);
     expect(isAssetRelatedError('Request timeout after 15000ms')).toBe(true);
+    expect(isAssetRelatedError('/cdn/a.bin: SHA-256 mismatch')).toBe(true);
+    expect(isAssetRelatedError('/cdn/a.bin: SPA HTML fallback')).toBe(true);
   });
 
   it('不把纯 LSP 或用户代码级错误误判成资产下载失败', () => {
     expect(isAssetRelatedError('Invalid params')).toBe(false);
     expect(isAssetRelatedError('LSP initialize returned null')).toBe(false);
     expect(isAssetRelatedError('Type mismatch')).toBe(false);
+  });
+
+  it('识别站点发版导致的过期 chunk 错误', () => {
+    expect(
+      isStaleChunkError(
+        'TypeError: Failed to fetch dynamically imported module: https://site/assets/chunk.js',
+      ),
+    ).toBe(true);
+    expect(isStaleChunkError('ChunkLoadError: Loading chunk 42 failed.')).toBe(true);
+    expect(isStaleChunkError('SHA-256 mismatch')).toBe(false);
   });
 });
 
