@@ -185,9 +185,23 @@ export const injectPrerenderedHtml = (
   const hasOgUrl = /<meta\s+property="og:url"/.test(templateHtml);
   const hasOgImageAlt = /<meta\s+property="og:image:alt"/.test(templateHtml);
   const hasTwitterImageAlt = /<meta\s+name="twitter:image:alt"/.test(templateHtml);
-  const siteJsonLdPattern = /\s*<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i;
-  // 首页与 Playground 使用按语种本地化的 JSON-LD，替换模板里可能残留的站点级结构化数据。
-  const templateForRoute = isAppPage ? templateHtml.replace(siteJsonLdPattern, '') : templateHtml;
+  const siteJsonLd = isAppPage ? webApplicationJsonLd(route, canonical, title, description) : null;
+  const jsonLdOpenTag = '<script type="application/ld+json">';
+  const jsonLdCloseTag = '</script>';
+  let templateForRoute = templateHtml;
+  let injectJsonLd = false;
+  if (siteJsonLd) {
+    const openIndex = templateForRoute.indexOf(jsonLdOpenTag);
+    const closeIndex =
+      openIndex >= 0
+        ? templateForRoute.indexOf(jsonLdCloseTag, openIndex + jsonLdOpenTag.length)
+        : -1;
+    if (openIndex >= 0 && closeIndex >= 0) {
+      templateForRoute = `${templateForRoute.slice(0, openIndex + jsonLdOpenTag.length)}${siteJsonLd}${templateForRoute.slice(closeIndex)}`;
+    } else {
+      injectJsonLd = true;
+    }
+  }
 
   const headExtra = [
     ...preloads.map(
@@ -208,15 +222,8 @@ export const injectPrerenderedHtml = (
     ...(hasTwitterImageAlt
       ? []
       : [`<meta name="twitter:image:alt" content="${escapeHtml(twitterImageAlt)}" />`]),
-    ...(isAppPage
-      ? [
-          `<script type="application/ld+json">${webApplicationJsonLd(
-            route,
-            canonical,
-            title,
-            description,
-          )}</script>`,
-        ]
+    ...(siteJsonLd && injectJsonLd
+      ? [`<script type="application/ld+json">${siteJsonLd}</script>`]
       : []),
   ].join('\n    ');
 
