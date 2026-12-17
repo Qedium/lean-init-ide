@@ -339,17 +339,23 @@ describe('证明爬塔天梯核心逻辑', () => {
     for (const [count, zhTier, enTier] of [
       [0, '见习学徒', 'Apprentice'],
       [1, '青铜术士', 'Bronze Tactician'],
-      [3, '白银骑士', 'Silver Knight'],
-      [5, '黄金领主', 'Gold Lord'],
-      [6, '形式化大师', 'Formal Master'],
+      [3, '青铜术士', 'Bronze Tactician'],
+      [4, '白银骑士', 'Silver Knight'],
+      [7, '白银骑士', 'Silver Knight'],
+      [8, '黄金领主', 'Gold Lord'],
+      [11, '黄金领主', 'Gold Lord'],
+      [12, '形式化大师', 'Formal Master'],
     ] as const) {
       expect(towerLadderRank(count, 'zh').tier).toContain(zhTier);
       expect(towerLadderRank(count, 'en').tier).toContain(enTier);
     }
-    expect(towerLadderRank(2, 'zh').nextAt).toBe(3);
-    expect(towerLadderRank(2, 'en').nextAt).toBe(3);
-    expect(towerLadderRank(4, 'zh').nextAt).toBe(5);
-    expect(towerLadderRank(4, 'en').nextAt).toBe(5);
+    expect(towerLadderRank(0, 'zh').nextAt).toBe(1);
+    expect(towerLadderRank(2, 'zh').nextAt).toBe(4);
+    expect(towerLadderRank(2, 'en').nextAt).toBe(4);
+    expect(towerLadderRank(4, 'zh').nextAt).toBe(8);
+    expect(towerLadderRank(4, 'en').nextAt).toBe(8);
+    expect(towerLadderRank(8, 'zh').nextAt).toBe(12);
+    expect(towerLadderRank(12, 'zh').nextAt).toBeNull();
 
     const f5 = towerFloorById('f5');
     expect(buildTowerLeanCode(f5, ['intro_hp'], 'zh', false)).toContain('sorry');
