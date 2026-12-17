@@ -124,6 +124,10 @@ describe('renderPrDiffMarkdown', () => {
     const md = renderPrDiffMarkdown(report);
 
     expect(md).toContain(STICKY_COMMENT_MARKER);
+    expect(md).toContain('<details>\n<summary>简体中文</summary>');
+    expect(md.indexOf('<summary>简体中文</summary>')).toBeLessThan(
+      md.indexOf('## Qedium PR Structured Diff Radar'),
+    );
     expect(md).toContain('| **L1** | Curriculum & Public Surface |');
     expect(md).toContain('| **L2** | Runtime & TCB Security Boundary |');
     expect(md).toContain('| **L3** | Test & Code Health / Entropy |');

@@ -324,8 +324,46 @@ export const renderPrDiffMarkdown = (report) => {
     ? `**WARNING: Net assertion drop (${delta.net_delta})**`
     : `${l3.test_files_touched} test file(s), assertions ${formatSigned(delta.net_delta)}`;
 
+  const l1StatusZh = l1.impact ? `命中（${l1.touched_files.length} 个文件）` : '无变更';
+  const l2StatusZh = l2.red_team_recommended
+    ? `**高风险**（运行时：${l2.runtime_files.length}，TCB：${l2.tcb_files.length}）`
+    : '无变更';
+  const l3StatusZh = delta.warning
+    ? `**警告：测试断言净减少（${delta.net_delta}）**`
+    : `${l3.test_files_touched} 个测试文件，断言净变化 ${formatSigned(delta.net_delta)}`;
+
+  const zhLines = [
+    '<details>',
+    '<summary>简体中文</summary>',
+    '',
+    '### Qedium PR 结构化变更雷达（L1 / L2 / L3）',
+    '',
+    `对比范围：\`${report.base_ref}...${report.head_ref}\` ｜ 变更文件：\`${report.total_files}\`（净 \`${formatSigned(report.net_files)}\`）｜ 代码行：\`+${report.lines_added} / -${report.lines_removed}\`（净 \`${formatSigned(report.net_loc)}\`）`,
+    `自动标签：${report.labels.all.map((lbl) => `\`${lbl}\``).join('、')}`,
+    '',
+    '| 层级 | 变更面 | 状态 |',
+    '| :--- | :--- | :--- |',
+    `| **L1** | 课程与公共页面表面 | ${l1StatusZh} |`,
+    `| **L2** | 运行时与 TCB 安全边界 | ${l2StatusZh} |`,
+    `| **L3** | 测试健康度与熵值 | ${l3StatusZh} |`,
+  ];
+  if (l2.red_team_recommended) {
+    zhLines.push(
+      '',
+      `> **命中高风险运行时 / TCB 边界（${l2Count} 个文件）** — 合并前需深度审阅（\`review:deep\`）。`,
+    );
+  }
+  if (delta.warning) {
+    zhLines.push(
+      '',
+      `> **警告：测试断言净减少（\`${delta.net_delta}\`）** — 请确认未意外削弱测试覆盖率或安全不变量。`,
+    );
+  }
+  zhLines.push('', '</details>', '');
+
   const lines = [
     STICKY_COMMENT_MARKER,
+    ...zhLines,
     '## Qedium PR Structured Diff Radar (L1 / L2 / L3)',
     '',
     `Diff range: \`${report.base_ref}...${report.head_ref}\` | Files: \`${report.total_files}\` (net \`${formatSigned(report.net_files)}\`) | LOC: \`+${report.lines_added} / -${report.lines_removed}\` (net \`${formatSigned(report.net_loc)}\`) | Schema: \`${report.schema}\``,
