@@ -5,6 +5,7 @@ run-name: CI · ${{ github.ref_name }} · ${{ github.event_name }}
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  merge_group:
   workflow_dispatch:
     inputs:
       base:
@@ -22,7 +23,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 permissions:
   contents: read
@@ -62,7 +63,7 @@ jobs:
         env:
           # PR 用基线分支 tip；push 用上一次提交；手动刷新可显式传入 base；否则退回 HEAD^。
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.event.inputs.base }}
-          FORCE_FULL: ${{ inputs.full && 'true' || 'false' }}
+          FORCE_FULL: ${{ (inputs.full || github.event_name == 'merge_group') && 'true' || 'false' }}
         run: |
           if [ "$FORCE_FULL" = "true" ]; then
             node scripts/detect-changes.mjs --full

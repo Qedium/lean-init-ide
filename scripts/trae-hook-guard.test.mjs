@@ -1,16 +1,19 @@
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  classifyCiRollup,
   evaluatePreToolUse,
   evaluateStopHook,
   fetchGithubTrackerViaApi,
   formatPreToolUseOutput,
+  formatSessionStartOutput,
   formatStopOutput,
   getTraeScheduleWindow,
   parseGithubRepoFromRemote,
+  SESSION_START_CONTEXT,
 } from './trae-hook-guard.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -20,16 +23,44 @@ afterEach(() => {
   delete process.env.TRAE_HOOK_NOW;
 });
 
-describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
+describe('Trae 无人值守监工 Hook（SessionStart / PreToolUse / Stop）', () => {
   it('`.trae/hooks.json` 符合官方 schema（顶层 version: 1、Stop group 级 loop_limit: 20 与显式 timeout）', () => {
     const hooksPath = resolve(SCRIPT_DIR, '../.trae/hooks.json');
-    const config = JSON.parse(readFileSync(hooksPath, 'utf8'));
+    const raw = existsSync(hooksPath)
+      ? readFileSync(hooksPath, 'utf8')
+      : execFileSync('git', ['show', 'HEAD:.trae/hooks.json'], {
+          cwd: resolve(SCRIPT_DIR, '..'),
+          encoding: 'utf8',
+        });
+    const config = JSON.parse(raw);
     expect(config.version).toBe(1);
     expect(config.hooks.PreToolUse[0].matcher).toBe('.*');
     expect(config.hooks.PreToolUse[0].hooks[0].timeout).toBe(10);
     expect(config.hooks.Stop[0].loop_limit).toBe(20);
     expect(config.hooks.Stop[0].hooks[0].loop_limit).toBeUndefined();
     expect(config.hooks.Stop[0].hooks[0].timeout).toBeGreaterThanOrEqual(120);
+  });
+
+  it('SessionStart 输出符合官方 hookSpecificOutput.additionalContext 协议并注入双语规则', () => {
+    const out = formatSessionStartOutput();
+    expect(out).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'SessionStart',
+        additionalContext: SESSION_START_CONTEXT,
+      },
+    });
+    expect(SESSION_START_CONTEXT).toContain('lane:agent-1..4,status:in-progress');
+    expect(SESSION_START_CONTEXT).toContain('allow-gate-edit');
+    expect(SESSION_START_CONTEXT).toContain('简体中文');
+
+    const cliRun = spawnSync(process.execPath, [HOOK_SCRIPT, '--event', 'SessionStart'], {
+      input: JSON.stringify({ hook_event_name: 'SessionStart' }),
+      encoding: 'utf8',
+    });
+    expect(cliRun.status).toBe(0);
+    const parsed = JSON.parse(cliRun.stdout);
+    expect(parsed.hookSpecificOutput?.hookEventName).toBe('SessionStart');
+    expect(parsed.hookSpecificOutput?.additionalContext).toContain('lean-init-ide');
   });
 
   it('stdout 格式化严格遵守 Trae 官方 PreToolUse 与 Stop JSON 协议', () => {
@@ -200,7 +231,30 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     expect(getTraeScheduleWindow(new Date('2026-12-06T16:00:00+08:00')).mode).toBe('off_peak');
   });
 
-  it('忙时直接放行；收工暂存窗要求 commit Check 指令 + push；闲时监督 Issue/PR 待办与本地门禁', () => {
+  it('CI 检查汇总按名称去重并优先采用最新成功状态，准确识别失败与排队项', () => {
+    const rollup = [
+      {
+        name: '静态检查',
+        status: 'COMPLETED',
+        conclusion: 'CANCELLED',
+        completedAt: '2026-12-01T10:00:00Z',
+      },
+      {
+        name: '静态检查',
+        status: 'COMPLETED',
+        conclusion: 'SUCCESS',
+        completedAt: '2026-12-01T10:05:00Z',
+      },
+      { name: '单元测试', status: 'IN_PROGRESS', conclusion: '' },
+      { name: '构建产物', status: 'COMPLETED', conclusion: 'FAILURE' },
+    ];
+    expect(classifyCiRollup(rollup)).toEqual({
+      failed: ['构建产物'],
+      pending: ['单元测试'],
+    });
+  });
+
+  it('忙时直接放行；收工暂存窗要求 commit Check 指令 + push；闲时监督 Issue/PR 待办、本地门禁与 CI 全绿释放槽位', () => {
     process.env.TRAE_HOOK_NOW = '2026-12-01T10:30:00+08:00';
     expect(
       evaluateStopHook('- [ ] Phase 2: write STG levels\n', {
@@ -281,6 +335,40 @@ describe('Trae 无人值守监工 Hook（PreToolUse / Stop）', () => {
     });
     expect(dirtyOffPeak.decision).toBe('block');
     expect(dirtyOffPeak.reason).toContain('git push');
+
+    // PR 已 OPEN、非 Draft、工作区干净已推送且 CI 全绿 -> 直接放行释放车道槽位
+    expect(
+      evaluateStopHook('## 进度\n- [ ] Follow-up item\n', {
+        trackerKind: 'pr',
+        source: 'PR #256',
+        prState: 'OPEN',
+        isDraft: false,
+        gitState: { dirty: false, unpushed: false },
+        gateResult: { ok: true },
+        ciState: { ok: true, prState: 'OPEN', isDraft: false },
+      }).decision,
+    ).toBe('allow');
+
+    // CI 失败时阻断
+    const ciBlocked = evaluateStopHook('## 进度\n- [x] Done\n', {
+      trackerKind: 'pr',
+      source: 'PR #256',
+      prState: 'OPEN',
+      isDraft: false,
+      gitState: { dirty: false, unpushed: false },
+      gateResult: { ok: true },
+      ciState: { ok: false, summary: 'PR #256 有 1 项 CI 检查失败：单元测试' },
+    });
+    expect(ciBlocked.decision).toBe('block');
+    expect(ciBlocked.reason).toContain('CI/CD 监工拦截');
+
+    // MERGED / CLOSED PR 立即放行
+    expect(
+      evaluateStopHook('- [ ] Residual task\n', {
+        prState: 'MERGED',
+        gitState: { dirty: true, unpushed: true },
+      }).decision,
+    ).toBe('allow');
 
     expect(evaluateStopHook('').decision).toBe('allow');
   });

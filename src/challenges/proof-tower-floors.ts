@@ -1,11 +1,25 @@
 /**
- * 证明爬塔天梯 6 层核心关卡数据（类型与关卡牌组）。
+ * 证明爬塔天梯 12 层核心关卡数据（类型与关卡牌组）。
  */
 import type { LocalizedText } from './challenges';
+import { EXTRA_TOWER_FLOORS } from './proof-tower-floors-extra';
 
-export type TowerFloorId = 'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6';
+export type TowerFloorId =
+  'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9' | 'f10' | 'f11' | 'f12';
 
-export type TowerMonsterId = 'slime' | 'goblin' | 'golem' | 'sentinel' | 'hydra' | 'king';
+export type TowerMonsterId =
+  | 'slime'
+  | 'goblin'
+  | 'golem'
+  | 'sentinel'
+  | 'hydra'
+  | 'king'
+  | 'wraith'
+  | 'treant'
+  | 'serpent'
+  | 'oracle'
+  | 'archmage'
+  | 'titan';
 
 export type TowerTacticId =
   | 'rfl'
@@ -24,7 +38,22 @@ export type TowerTacticId =
   | 'exact_hq'
   | 'unfold_withdraw'
   | 'omega'
-  | 'exact_sub_add_cancel';
+  | 'exact_sub_add_cancel'
+  | 'use_witness'
+  | 'decide'
+  | 'induction_nat'
+  | 'nat_zero'
+  | 'nat_succ'
+  | 'induction_list'
+  | 'list_nil'
+  | 'list_cons'
+  | 'by_cases_prop'
+  | 'or_left'
+  | 'or_right'
+  | 'rw_add_mul'
+  | 'rw_mul_add'
+  | 'grind'
+  | 'use_boss_witness';
 
 export type TowerCard = {
   id: TowerTacticId;
@@ -62,6 +91,8 @@ export type TowerFloor = {
   starterCode: string;
   initialHypotheses: string[];
   initialGoals: TowerGoalNode[];
+  /** 三层渐进提示：方向 → 关键战术/引理 → 完整出牌顺序。 */
+  hints: readonly LocalizedText[];
   deck: readonly TowerCard[];
   parSteps: number;
   unlocks: LocalizedText;
@@ -93,6 +124,17 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
     starterCode: 'theorem tower_f1 : 2 + 2 = 4 := by\n  sorry\n',
     initialHypotheses: [],
     initialGoals: [{ id: 'main', label: t('主目标', 'Main Goal'), target: '2 + 2 = 4' }],
+    hints: [
+      t(
+        '目标是 2 + 2 = 4，先看左右两边是否已经相等。',
+        'The goal is 2 + 2 = 4—check whether both sides already coincide.',
+      ),
+      t(
+        '不需要拆前提，找一张「直接收尾」的牌。',
+        'No premise to unpack—pick a card that closes the goal directly.',
+      ),
+      t('打出 rfl，一击秒杀史莱姆。', 'Play rfl for an instant KO on the slime.'),
+    ],
     deck: [
       card(
         'rfl',
@@ -131,6 +173,17 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
       'theorem tower_f2 (x y : Nat) (hx : x = 3) (hy : y = 2) : x + y = 5 := by\n  sorry\n',
     initialHypotheses: ['hx : x = 3', 'hy : y = 2'],
     initialGoals: [{ id: 'main', label: t('主目标', 'Main Goal'), target: 'x + y = 5' }],
+    hints: [
+      t(
+        '目标里还有未知数 x 与 y，先想办法把它们换成常数。',
+        'Unknowns x and y remain—replace them with constants first.',
+      ),
+      t(
+        'hx 负责把 x 换成 3，hy 负责把 y 换成 2，顺序可以交换。',
+        'hx rewrites x to 3 and hy rewrites y to 2, in either order.',
+      ),
+      t('依次打出 rw [hx] 与 rw [hy]。', 'Play rw [hx] then rw [hy].'),
+    ],
     deck: [
       card(
         'rw_hx',
@@ -173,6 +226,17 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
       'theorem tower_f3 (a b c : Nat) (h1 : b = a) (h2 : b = c) : a = c := by\n  sorry\n',
     initialHypotheses: ['h1 : b = a', 'h2 : b = c'],
     initialGoals: [{ id: 'main', label: t('主目标', 'Main Goal'), target: 'a = c' }],
+    hints: [
+      t(
+        '目标 a = c 里没有 b，正向 rw 找不到入口。',
+        'The goal a = c contains no b, so forward rw has no target.',
+      ),
+      t(
+        '用 ← 反向代换先把 a 改写成 b，再正向把 b 改成 c。',
+        'Use ← to turn a into b first, then rewrite b into c.',
+      ),
+      t('先 rw [← h1]，再 rw [h2]。', 'Play rw [← h1], then rw [h2].'),
+    ],
     deck: [
       card(
         'rw_rev_h1',
@@ -222,6 +286,20 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
       'theorem tower_f4 (P Q R : Prop) (hpq : P → Q) (hqr : Q → R) : P → R := by\n  sorry\n',
     initialHypotheses: ['hpq : P → Q', 'hqr : Q → R'],
     initialGoals: [{ id: 'main', label: t('主目标', 'Main Goal'), target: 'P → R' }],
+    hints: [
+      t(
+        '目标是 P → R，先用 intro 把前提 P 收进背包。',
+        'The goal is P → R—bring P into your pack with intro first.',
+      ),
+      t(
+        '沿着 hqr 从 R 倒推到 Q，再沿着 hpq 从 Q 倒推到 P。',
+        'Backchain hqr from R to Q, then hpq from Q to P.',
+      ),
+      t(
+        'intro hp → apply hqr → apply hpq → exact hp。',
+        'intro hp → apply hqr → apply hpq → exact hp.',
+      ),
+    ],
     deck: [
       card(
         'intro_hp',
@@ -273,6 +351,17 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
     starterCode: 'theorem tower_f5 (P Q : Prop) (hp : P) (hq : Q) : Q ∧ P := by\n  sorry\n',
     initialHypotheses: ['hp : P', 'hq : Q'],
     initialGoals: [{ id: 'main', label: t('双盾合体', 'Twin Shield'), target: 'Q ∧ P' }],
+    hints: [
+      t(
+        '目标 Q ∧ P 是一面合取双盾，需要左右分别证明。',
+        'Q ∧ P is a twin shield—conjunction needs both halves proved.',
+      ),
+      t(
+        '用 constructor 劈开双盾，锁定顺序是先左 Q 后右 P。',
+        'Split it with constructor: left shield Q first, right shield P second.',
+      ),
+      t('constructor → exact hq → exact hp。', 'constructor → exact hq → exact hp.'),
+    ],
     deck: [
       card(
         'constructor',
@@ -323,6 +412,20 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
         target: 'safeWithdraw balance amount + amount = balance',
       },
     ],
+    hints: [
+      t(
+        'safeWithdraw 把减法包在外壳里，先剥开函数定义。',
+        'safeWithdraw wraps subtraction behind a helper—unfold it first.',
+      ),
+      t(
+        '展开后露出 balance - amount，再交给线性算术或标准消去引理。',
+        'After unfolding, balance - amount is exposed; finish with linear arithmetic or the cancel lemma.',
+      ),
+      t(
+        'unfold safeWithdraw → omega（或 exact Nat.sub_add_cancel h）。',
+        'unfold safeWithdraw → omega (or exact Nat.sub_add_cancel h).',
+      ),
+    ],
     deck: [
       card(
         'unfold_withdraw',
@@ -366,6 +469,7 @@ export const TOWER_FLOORS: readonly TowerFloor[] = [
     unlocks: t('omega · 算术终结技', 'omega · Linear Solver'),
     unlocksCode: 'unfold / omega',
   },
+  ...EXTRA_TOWER_FLOORS,
 ];
 
 export const towerFloorById = (id: TowerFloorId | string | undefined): TowerFloor =>

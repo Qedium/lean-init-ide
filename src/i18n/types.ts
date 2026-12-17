@@ -139,11 +139,13 @@ export type Messages = {
       gameCta: string;
     };
     cardCta: string;
-    /** 证明爬塔天梯（6 层递进核心游乐场）。 */
+    /** 证明爬塔天梯（12 层递进核心游乐场）。 */
     tower: {
       eyebrow: string;
       title: string;
       subtitle: string;
+      hintsTitle: string;
+      hintStepLabel: (current: number, total: number) => string;
       floorBadge: (level: number) => string;
       rankPrefix: string;
       comboLabel: (combo: number) => string;

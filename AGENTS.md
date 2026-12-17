@@ -11,7 +11,7 @@
 5. **进度与基线**：禁根目录 `TODO.md`（维护在 GitHub Issue/Discussion，commit 用 `Check: #<id> <词>`）；禁手改 `config/perf-baseline.json` 与 `PERF-FACTS` 数字。
 6. **隐私底线**：禁采用户 Lean 代码、cookie、设备指纹；遥测失败静默降级，改字段同步 `src/views/privacy.ts` 与 `src/i18n/`。
 7. **门禁与范围**：改门禁需 `allow-gate-edit`；`edge-sw-runtime` 与 `ui-curriculum` 禁混改（豁免 `allow-cross-domain`）；上限：高危 ≤10 文件/500 行、普通 ≤18 文件/800 行（豁免 `allow-large-pr`）。
-8. **分支与双语**：从最新 `origin/main` 拉分支开 PR（自动化 `agent/*`），禁直推/代合 `main`；前端文案、课程与 `docs/` 严格双语同步。
+8. **四车道与双语**：按四车道并发模型认领（`lane:agent-1..4` + `status:in-progress`），1 Issue = 1 分支 = 1 PR，从最新 `origin/main` 拉分支（自动化 `agent/*`），禁直推/代合 `main`；PR 已 OPEN 且 CI 全绿且工作区干净已推送后立即停机释放车道槽位；前端文案、课程与 `docs/` 严格双语同步。
 
 ## 2. SSOT 索引
 
@@ -39,4 +39,5 @@
 - **Feature-with-Gate**：新增功能或脚本须在**同 PR** 补齐单测、E2E 或 `verify:*` 契约。
 - **函数级单测**：单测按导出函数/模块能力划分 `describe`（禁把全量用例堆入单个顶层 `describe`）；改既有行为且未扩公共 API 时就地更新或合并对应函数用例，禁在末尾追加回归；标题描述契约行为，禁补丁叙事（如 `修复…`、`B2:`、`不再…`、Issue/PR 编号），跨模块场景单测单独精简。
 - **性能 A/B**：标题含 `perf(` / `perf:` / `,perf)` 须带 `perf-ab` 触发 [perf-ab.yml](.github/workflows/perf-ab.yml)。
-- **PR 自证**：顶部 `<details><summary>简体中文</summary>...</details>` + 英文 `## Summary` + 勾选 `- [x]`（禁留空/删光复选框）；交付贴实跑结果。PowerShell 写 UTF-8 禁 `>` 重定向。
+- **PR 自证与自动分层**：顶部 `<details><summary>简体中文</summary>...</details>` + 英文 `## Summary` + 勾选 `- [x]`（禁留空/删光复选框；人工紧急 PR 可打 `human:fast-track` 豁免严格格式校验）；零 LLM 两段式 Diff Bot（[pr-diff-summary.yml](.github/workflows/pr-diff-summary.yml) + [pr-diff-comment.yml](.github/workflows/pr-diff-comment.yml)）自动输出 L1/L2/L3 雷达表并同步 `review:fast`/`review:standard`/`review:deep` 与 `impact:curriculum`/`impact:runtime`/`impact:tcb` 标签。交付贴实跑结果；PowerShell 写 UTF-8 禁 `>` 重定向。
+- **Merge Queue 就绪**：[ci.yml](.github/workflows/ci.yml) 支持 `merge_group` 触发并自动执行全量检查（`--full`），且并发控制不取消在途 `merge_group` 运行。
