@@ -12,7 +12,7 @@ export type SyncPackReader = {
   close: () => void;
 };
 
-export type SyncPackAccessHandle = SyncPackReader & {
+type SyncPackAccessHandle = SyncPackReader & {
   truncate?: (size: number) => void;
   write?: (data: BufferSource, options?: { at?: number }) => number;
   flush?: () => void;

@@ -21,6 +21,17 @@ const buildHost = () => {
   `;
   return host;
 };
+const buildArchHost = () => {
+  const host = document.createElement('div');
+  host.innerHTML = `
+        <span data-role="runtime-arch-label"></span>
+        <span data-role="runtime-arch-note"></span>
+        <button data-runtime-arch="wasm32"></button>
+        <button data-runtime-arch="wasm64"></button>
+        <button data-library="std" data-extension-arch="wasm32"></button>
+      `;
+  return host;
+};
 
 describe('createExtensionController', () => {
   const t = zh.playground;
@@ -588,7 +599,7 @@ describe('createExtensionController', () => {
     controller.dispose();
   });
 
-  it('缺少所有可选节点、非法默认扩展偏好与复选框取消依赖时安全处理', async () => {
+  it('缺少所有可选节点时 restore/release/clear/dispose 安全收敛', async () => {
     const empty = createExtensionController({
       host: document.createElement('div'),
       t,
@@ -606,7 +617,9 @@ describe('createExtensionController', () => {
     expect(empty.getActiveExtensions()).toEqual([]);
     empty.clearPackCache();
     empty.dispose();
+  });
 
+  it('非法默认扩展偏好按架构过滤并忽略隐藏架构的勾选变更', async () => {
     localStorage.setItem(
       'lean:default-extensions',
       JSON.stringify([
@@ -675,7 +688,10 @@ describe('createExtensionController', () => {
       '[data-library="std"][data-extension-arch="wasm64"]',
     )!;
     expect(() => std64Btn.click()).not.toThrow();
+    controller.dispose();
+  });
 
+  it('取消 std 默认勾选会联动取消依赖它的 batteries', async () => {
     // 取消 std 默认勾选会联动取消依赖它的 batteries
     localStorage.setItem(
       'lean:default-extensions',
@@ -704,24 +720,11 @@ describe('createExtensionController', () => {
     expect(JSON.parse(localStorage.getItem('lean:default-extensions') ?? '[]')).not.toContain(
       'wasm32:batteries',
     );
-    controller.dispose();
     dep.dispose();
   });
 
-  it('wasm64 不可用原因分档阻断切换，同架构忽略，空/非空保留扩展分别走重启或排队', async () => {
-    const makeArchHost = () => {
-      const host = document.createElement('div');
-      host.innerHTML = `
-        <span data-role="runtime-arch-label"></span>
-        <span data-role="runtime-arch-note"></span>
-        <button data-runtime-arch="wasm32"></button>
-        <button data-runtime-arch="wasm64"></button>
-        <button data-library="std" data-extension-arch="wasm32"></button>
-      `;
-      return host;
-    };
-
-    const unsupportedHost = makeArchHost();
+  it('wasm64 不可用原因分档阻断切换，同架构点击直接返回', async () => {
+    const unsupportedHost = buildArchHost();
     const logs: string[] = [];
     const closeMenus = vi.fn();
     const unsupported = createExtensionController({
@@ -752,7 +755,7 @@ describe('createExtensionController', () => {
     expect(logs.length).toBe(logsBefore);
     unsupported.dispose();
 
-    const notPublishedHost = makeArchHost();
+    const notPublishedHost = buildArchHost();
     const notPublished = createExtensionController({
       host: notPublishedHost,
       t,
@@ -770,7 +773,7 @@ describe('createExtensionController', () => {
     );
     notPublished.dispose();
 
-    const noLibsHost = makeArchHost();
+    const noLibsHost = buildArchHost();
     const noLibsLogs: string[] = [];
     const noLibs = createExtensionController({
       host: noLibsHost,
@@ -793,11 +796,13 @@ describe('createExtensionController', () => {
     noLibsBtn.click();
     expect(noLibsLogs.at(-1)).toBe(t.runtimeWasm64NoLibraries);
     noLibs.dispose();
+  });
 
+  it('无保留扩展切换架构时按会话活跃态决定是否重启', async () => {
     // 无保留扩展且会话活跃 -> 切换直接重启；会话不活跃 -> 不重启
     for (const active of [true, false]) {
       localStorage.setItem('lean:runtime-arch', 'wasm32');
-      const host = makeArchHost();
+      const host = buildArchHost();
       const restartSession = vi.fn(async () => {});
       const menu = vi.fn();
       const onArch = vi.fn();
@@ -822,10 +827,11 @@ describe('createExtensionController', () => {
       expect(restartSession).toHaveBeenCalledTimes(active ? 1 : 0);
       controller.dispose();
     }
+  });
 
-    // 有保留扩展时切换后自动重下新架构包
+  it('有保留扩展切换架构后自动重下新架构包', async () => {
     localStorage.setItem('lean:runtime-arch', 'wasm32');
-    const retainedHost = makeArchHost();
+    const retainedHost = buildArchHost();
     const loadPacks = vi.fn(async () => ({ 'std.pack': new ArrayBuffer(4) }));
     const retained = createExtensionController({
       host: retainedHost,
@@ -854,7 +860,7 @@ describe('createExtensionController', () => {
     retained.dispose();
   });
 
-  it('恢复扩展去重/空列表/失败回滚、零缺失缓存、非法进度与 Mathlib 阻断分支', async () => {
+  it('restoreSavedExtensions 去重、非法进度与失败回滚', async () => {
     const host = document.createElement('div');
     host.innerHTML = `
       <span data-role="runtime-arch-label"></span>
@@ -939,7 +945,10 @@ describe('createExtensionController', () => {
     expect(stringLogs.some((m) => m.includes('plain reject'))).toBe(true);
     expect(stringFail.getActiveExtensions()).toEqual([]);
     stringFail.dispose();
+    controller.dispose();
+  });
 
+  it('Mathlib 按需入口按内存与可用目标阻断', async () => {
     // Mathlib 按钮在内存不支持 / 无可用目标时记录并中止
     const blockedHost = document.createElement('div');
     blockedHost.innerHTML = `
@@ -995,7 +1004,11 @@ describe('createExtensionController', () => {
     expect(noTargetLogs.at(-1)).toBe(t.mathlibQuickFixUnsupported);
     noTarget.enableFromQuickFix('mathlib');
     expect(noTargetLogs.at(-1)).toBe(t.mathlibQuickFixUnsupported);
+    blocked.dispose();
+    noTarget.dispose();
+  });
 
+  it('wasm64 下启用 Mathlib 不切换架构并传入 retainInMemory', async () => {
     // 已在 wasm64 下启用 Mathlib 不需要再切架构，并支持显式 requestedId
     localStorage.setItem('lean:runtime-arch', 'wasm64');
     const mathHost = document.createElement('div');
@@ -1021,11 +1034,8 @@ describe('createExtensionController', () => {
     expect(mathPacks).toHaveBeenCalledWith(['mathlib-full'], expect.any(Function), 'wasm64', {
       retainInMemory: false,
     });
-    blocked.dispose();
     math.dispose();
-    controller.dispose();
   });
-
   it('切换架构后旧架构在途加载被代际作废，新架构缓存与选择独立提交', async () => {
     localStorage.setItem('lean:runtime-arch', 'wasm64');
     const host = document.createElement('div');

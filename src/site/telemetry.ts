@@ -36,7 +36,22 @@ let enabled = false;
 let sampled = false;
 let errorCount = 0;
 let flushTimer: number | undefined;
+let detachListeners: (() => void) | undefined;
 const queue: QueuedEvent[] = [];
+
+/** 测试复位：清空初始化状态、缓冲区与定时器，并移除窗口级监听。 */
+export const resetTelemetryForTests = (): void => {
+  if (flushTimer !== undefined) {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+  }
+  queue.length = 0;
+  enabled = false;
+  sampled = false;
+  errorCount = 0;
+  detachListeners?.();
+  detachListeners = undefined;
+};
 
 /** Do Not Track 是用户明确的退出信号，整页都不上报。 */
 const isDoNotTrack = (): boolean => {
@@ -151,11 +166,19 @@ export const initTelemetry = (options: { sampleRate?: number } = {}): void => {
   sampled = Number.isFinite(rate) && rate > 0 ? Math.random() < Math.min(1, rate) : false;
 
   if (typeof window === 'undefined') return;
-  window.addEventListener('error', (event) => {
+  const onError = (event: ErrorEvent) => {
     reportError('window', event.error ?? event.message);
-  });
-  window.addEventListener('unhandledrejection', (event) => {
+  };
+  const onUnhandledRejection = (event: PromiseRejectionEvent) => {
     reportError('promise', event.reason);
-  });
-  window.addEventListener('pagehide', () => flushTelemetry());
+  };
+  const onPageHide = () => flushTelemetry();
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onUnhandledRejection);
+  window.addEventListener('pagehide', onPageHide);
+  detachListeners = () => {
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    window.removeEventListener('pagehide', onPageHide);
+  };
 };

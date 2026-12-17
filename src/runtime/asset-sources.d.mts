@@ -68,7 +68,6 @@ export declare function prefersDomesticMirror(timeZone?: string | null): boolean
 
 /* 诊断用的强制源开关：?source=mirror|cdn|github */
 export type SourceMode = 'mirror' | 'cdn' | 'github';
-export declare const SOURCE_MODES: readonly SourceMode[];
 export declare function isSourceMode(value: string | null | undefined): value is SourceMode;
 /** 页面与 Service Worker 共享强制源配置的 CacheStorage 名与键。 */
 export declare const SOURCE_PREFERENCE_CACHE: string;

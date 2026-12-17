@@ -20,14 +20,15 @@ import {
   type RuntimeManifest,
   type SourceMode,
 } from '../runtime/asset-sources.mjs';
+import { parseRuntimeManifest } from '../runtime/manifest-schema';
 import { invalidateCnMirrorUrl, readSourceModePreference, resolveCnMirrorUrl } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { pruneStaleRuntimeCaches } from './sw-cache-prune';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
-const manifest = manifestJson as unknown as RuntimeManifest;
-const wasm64Manifest = wasm64ManifestJson as unknown as RuntimeManifest;
+const manifest = parseRuntimeManifest(manifestJson, 'wasm32 清单');
+const wasm64Manifest = parseRuntimeManifest(wasm64ManifestJson, 'wasm64 清单');
 
 const ACTIVE_RUNTIME_CACHE_KEYS = {
   wasm32: manifest.cacheKey,

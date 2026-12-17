@@ -141,8 +141,6 @@ export const prefersDomesticMirror = (timeZone) =>
  * ------------------------------------------------------------------------- */
 
 /** 可强制的资产源；与 assetSources 的选项一一对应。 */
-export const SOURCE_MODES = ['mirror', 'cdn', 'github'];
-
 export const isSourceMode = (value) => value === 'mirror' || value === 'cdn' || value === 'github';
 
 export const SOURCE_PREFERENCE_CACHE = 'lean-source';

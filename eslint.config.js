@@ -22,6 +22,32 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/runtime/**/*.ts', 'src/runtime/**/*.mjs'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '../components',
+                '../components/**',
+                '../views',
+                '../views/**',
+                '../../components',
+                '../../components/**',
+                '../../views',
+                '../../views/**',
+              ],
+              message:
+                'runtime 层不得反向依赖 components/ 或 views/，请把共享类型或纯逻辑下沉到 runtime/。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.ts', 'functions/**/*.ts'],
     ignores: ['**/*.test.ts', 'src/i18n/**', 'src/challenges/challenges.ts'],
     rules: {

@@ -5,42 +5,15 @@ import { assembleProofFromSteps, extractTheoremHeader } from '../games/nng-typew
 import type { InteractiveProofShell } from '../components/interactive-proof-shell';
 import { createNngTypewriterController } from './nng-typewriter-controller';
 import { renderGameLevel } from './nng-level-template';
+import { flush, makeShell, type DiagEntry } from './nng-test-helpers';
 
-type ShellMock = {
-  getCode: ReturnType<typeof vi.fn>;
-  setCode: ReturnType<typeof vi.fn>;
-  insert: ReturnType<typeof vi.fn>;
-  focus: ReturnType<typeof vi.fn>;
-  isReady: ReturnType<typeof vi.fn>;
-  start: ReturnType<typeof vi.fn>;
-  whenReady: ReturnType<typeof vi.fn>;
-  restart: ReturnType<typeof vi.fn>;
-  run: ReturnType<typeof vi.fn>;
-  getProgress: ReturnType<typeof vi.fn>;
-};
-
-const makeShell = (): ShellMock => ({
-  getCode: vi.fn(() => 'theorem theorem_1 := by\n  sorry\n'),
-  setCode: vi.fn(),
-  insert: vi.fn(),
-  focus: vi.fn(),
-  isReady: vi.fn(() => true),
-  start: vi.fn(async () => true),
-  whenReady: vi.fn(async () => true),
-  restart: vi.fn(async () => true),
-  run: vi.fn(async () => []),
-  getProgress: vi.fn(() => ({ label: '下载中', kind: 'loading' as const, ratio: null })),
-});
+type ShellMock = ReturnType<typeof makeShell>;
 
 const diag = (message: string, severity = 1) => ({
   severity,
   message,
   range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
 });
-
-const flush = async () => {
-  for (let i = 0; i < 12; i += 1) await Promise.resolve();
-};
 
 const mountController = (
   slug = 'tutorial-1',
@@ -576,11 +549,11 @@ describe('单步提交、运行时握手与错误回滚', () => {
   });
 
   it('等待运行时期间防止重复提交，未挂载前提交进入队列并在挂载后执行', async () => {
-    let resolveRun!: (value: unknown[]) => void;
+    let resolveRun!: (value: DiagEntry[]) => void;
     const pending = mountController('tutorial-1');
     pending.shell.run.mockImplementation(
       () =>
-        new Promise<unknown[]>((resolve) => {
+        new Promise<DiagEntry[]>((resolve) => {
           resolveRun = resolve;
         }),
     );

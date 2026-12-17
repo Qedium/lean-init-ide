@@ -8,6 +8,23 @@
  */
 import type { DataCallback, Event, Message } from 'vscode-jsonrpc/browser';
 import type { LeanSessionServer } from './lean-session';
+import {
+  applyDocumentChanges,
+  documentByteLength,
+  isActiveDocument,
+  isFullTextDidChange,
+  MAX_DOCUMENT_BYTES,
+  type ActiveDocument,
+  type LspMessage,
+} from './lsp-document-sync';
+import {
+  createLspWatchdog,
+  stripWatchdogCapabilities,
+  UNSUPPORTED_METHODS,
+  type LspWatchdog,
+} from './lsp-watchdog';
+
+export type { LspMessage } from './lsp-document-sync';
 
 /** 最小事件发射器：只需要 vscode-jsonrpc 的 Event 形状，避免在 Node 单测里加载浏览器入口。 */
 const createEmitter = <T>() => {
@@ -24,24 +41,6 @@ const createEmitter = <T>() => {
     },
     dispose: (): void => listeners.clear(),
   };
-};
-
-export type LspMessage = {
-  jsonrpc?: string;
-  id?: number | string;
-  method?: string;
-  params?: Record<string, unknown> & {
-    textDocument?: { uri?: string; [key: string]: unknown };
-    contentChanges?: Array<{
-      text: string;
-      range?: {
-        start: { line: number; character: number };
-        end: { line: number; character: number };
-      };
-    }>;
-  };
-  result?: { capabilities?: Record<string, unknown>; [key: string]: unknown };
-  error?: { code: number; message: string };
 };
 
 export type LeanProcessCallbacks = {
@@ -88,16 +87,8 @@ export type Wasm64SupervisorOptions = {
   healthCheckTimeoutMs?: number;
 };
 
-type ActiveDocument = {
-  uri: string;
-  languageId?: string;
-  version?: number;
-  text: string;
-};
-
 const RESTART_EXIT_CODE = 2;
 const INTERNAL_INIT_ID = 'lean-browser:init';
-const INTERNAL_HEALTH_PREFIX = 'lean-browser:health:';
 const DEFAULT_MAX_RESTARTS = 5;
 const DEFAULT_RESTART_WINDOW_MS = 60_000;
 const DEFAULT_HEALTH_SILENCE_MS = 8_000;
@@ -106,62 +97,6 @@ const DEFAULT_HEALTH_PROBE_TIMEOUT_MS = 8_000;
 /** 只有启动后很快退出（而不是用户改 header 后正常重启）才计入重启风暴。 */
 const FAST_RESTART_MS = 15_000;
 const MAX_EARLY_REQUESTS = 128;
-const MAX_DOCUMENT_BYTES = 8 * 1024 ** 2;
-const utf8Encoder = new TextEncoder();
-
-// 这些操作需要原生项目 watchdog，浏览器里没有。
-const UNSUPPORTED_METHODS = new Set([
-  'workspace/symbol',
-  'textDocument/references',
-  'textDocument/rename',
-  'textDocument/prepareRename',
-  'textDocument/prepareCallHierarchy',
-  'callHierarchy/incomingCalls',
-  'callHierarchy/outgoingCalls',
-  '$/lean/prepareModuleHierarchy',
-  '$/lean/moduleHierarchy/imports',
-  '$/lean/moduleHierarchy/importedBy',
-]);
-
-// 这些能力属于原生 watchdog，不属于 FileWorker。
-const WATCHDOG_CAPABILITIES = [
-  'referencesProvider',
-  'renameProvider',
-  'callHierarchyProvider',
-  'workspaceSymbolProvider',
-] as const;
-
-const isFullTextDidChange = (message: LspMessage): string | undefined => {
-  if (message.method !== 'textDocument/didChange') return undefined;
-  const uri = message.params?.textDocument?.uri;
-  const changes = message.params?.contentChanges;
-  if (
-    typeof uri !== 'string' ||
-    !Array.isArray(changes) ||
-    changes.length === 0 ||
-    changes.some((change) => change.range !== undefined)
-  ) {
-    return undefined;
-  }
-  return uri.toLowerCase();
-};
-
-const offsetOf = (text: string, position: { line: number; character: number }): number => {
-  let offset = 0;
-  const targetLine = Math.max(0, position.line);
-  for (let line = 0; line < targetLine; line += 1) {
-    const end = text.indexOf('\n', offset);
-    if (end < 0) return text.length;
-    offset = end + 1;
-  }
-  const nextNewline = text.indexOf('\n', offset);
-  let lineEnd = nextNewline < 0 ? text.length : nextNewline;
-  if (lineEnd > offset && text.charCodeAt(lineEnd - 1) === 13) {
-    lineEnd -= 1;
-  }
-  const character = Math.max(0, position.character);
-  return Math.min(offset + character, lineEnd);
-};
 
 export const createWasm64Supervisor = async (
   factory: LeanProcessFactory,
@@ -195,46 +130,14 @@ export const createWasm64Supervisor = async (
       : DEFAULT_OPEN_HEALTH_SILENCE_MS;
   const healthTimeoutMs = options.healthCheckTimeoutMs ?? DEFAULT_HEALTH_PROBE_TIMEOUT_MS;
   let restartTimestamps: number[] = [];
-  let healthSeq = 0;
-  let activeHealthProbeId: string | undefined;
-  let healthSilenceTimer: ReturnType<typeof setTimeout> | undefined;
-  let healthProbeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const clearHealthCheck = (): void => {
-    if (healthSilenceTimer !== undefined) {
-      clearTimeout(healthSilenceTimer);
-      healthSilenceTimer = undefined;
-    }
-    if (healthProbeTimer !== undefined) {
-      clearTimeout(healthProbeTimer);
-      healthProbeTimer = undefined;
-    }
-    activeHealthProbeId = undefined;
-  };
+  function clearHealthCheck(): void {
+    watchdog?.clear();
+  }
 
-  const armHealthCheck = (delayMs: number, expectedToken: number): void => {
-    clearHealthCheck();
-    if (delayMs <= 0 || healthTimeoutMs <= 0 || disposed) return;
-    healthSilenceTimer = setTimeout(() => {
-      healthSilenceTimer = undefined;
-      if (disposed || expectedToken !== generation || !fileProcess || !active) return;
-      healthSeq += 1;
-      const probeId = `${INTERNAL_HEALTH_PREFIX}${healthSeq}`;
-      activeHealthProbeId = probeId;
-      fileProcess.send({
-        jsonrpc: '2.0',
-        id: probeId,
-        method: 'textDocument/documentSymbol',
-        params: { textDocument: { uri: active.uri } },
-      });
-      healthProbeTimer = setTimeout(() => {
-        healthProbeTimer = undefined;
-        if (disposed || expectedToken !== generation || activeHealthProbeId !== probeId) return;
-        activeHealthProbeId = undefined;
-        fail('Lean document process became unresponsive (LSP health check timed out).');
-      }, healthTimeoutMs);
-    }, delayMs);
-  };
+  function armHealthCheck(delayMs: number, expectedToken: number): void {
+    watchdog?.arm(delayMs, expectedToken);
+  }
 
   /** 已转发给文件进程、尚未收到响应的请求。 */
   const pending = new Set<number | string>();
@@ -302,6 +205,15 @@ export const createWasm64Supervisor = async (
     dispose();
   };
 
+  const watchdog: LspWatchdog = createLspWatchdog({
+    healthTimeoutMs,
+    isCurrent: (token) => !disposed && token === generation,
+    getActive: () => active,
+    getFileProcess: () => fileProcess,
+    onTimeout: () =>
+      fail('Lean document process became unresponsive (LSP health check timed out).'),
+  });
+
   const fileOutput = (message: LspMessage): void => {
     if (message.method && message.id !== undefined) {
       // 客户端与服务端的请求 ID 相互独立；跨进程重启时给服务端 ID 加前缀。
@@ -319,8 +231,7 @@ export const createWasm64Supervisor = async (
         }
         return;
       }
-      if (typeof message.id === 'string' && message.id.startsWith(INTERNAL_HEALTH_PREFIX)) {
-        if (message.id === activeHealthProbeId) clearHealthCheck();
+      if (typeof message.id === 'string' && watchdog?.handleProbeResponse(message.id)) {
         return;
       }
       clearHealthCheck();
@@ -428,7 +339,7 @@ export const createWasm64Supervisor = async (
       !url.pathname.endsWith('.lean') ||
       typeof document.text !== 'string' ||
       // 环形缓冲按 UTF-8 字节计容量；非 ASCII 文档不能按 UTF-16 长度放行。
-      utf8Encoder.encode(document.text).byteLength > MAX_DOCUMENT_BYTES
+      documentByteLength(document.text) > MAX_DOCUMENT_BYTES
     ) {
       throw new Error('Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).');
     }
@@ -503,10 +414,7 @@ export const createWasm64Supervisor = async (
         if (!message.method && message.id === initializeId && (message.result || message.error)) {
           if (message.result) {
             // 这些能力属于原生 watchdog，不属于 FileWorker。
-            const capabilities = { ...message.result.capabilities };
-            for (const key of WATCHDOG_CAPABILITIES) delete capabilities[key];
-            delete capabilities.experimental;
-            const filteredResult = { ...message.result, capabilities };
+            const filteredResult = stripWatchdogCapabilities(message.result);
             initialized = true;
             options.onInitializeResult?.(filteredResult);
             emit({ ...message, result: filteredResult });
@@ -562,7 +470,10 @@ export const createWasm64Supervisor = async (
       case 'exit':
         return;
       case 'textDocument/didOpen': {
-        const document = message.params?.textDocument as unknown as ActiveDocument;
+        const document = message.params?.textDocument;
+        if (!isActiveDocument(document)) {
+          throw new Error('Lean LSP requires a valid didOpen document.');
+        }
         await openDocument(document);
         return;
       }
@@ -581,15 +492,8 @@ export const createWasm64Supervisor = async (
       case 'textDocument/didChange': {
         if (!active || message.params?.textDocument?.uri !== active.uri) return;
         // 保留当前缓冲区，供 FileWorker 请求重启时重放；增量编辑原样转发给 Lean 处理。
-        let nextText = active.text;
-        for (const change of message.params.contentChanges ?? []) {
-          nextText = change.range
-            ? nextText.slice(0, offsetOf(nextText, change.range.start)) +
-              change.text +
-              nextText.slice(offsetOf(nextText, change.range.end))
-            : change.text;
-        }
-        if (utf8Encoder.encode(nextText).byteLength > MAX_DOCUMENT_BYTES) {
+        const nextText = applyDocumentChanges(active.text, message.params.contentChanges);
+        if (documentByteLength(nextText) > MAX_DOCUMENT_BYTES) {
           throw new Error('Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).');
         }
         active.text = nextText;

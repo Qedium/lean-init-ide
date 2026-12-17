@@ -4,11 +4,12 @@ import runtimeManifest from '../../config/lean4-runtime.json';
 import { REPO_URL } from '../site/feedback';
 import { QUICK_SYMBOLS } from '../lean/lean-abbreviations';
 import { runtimeExtensions } from '../runtime/runtime-extensions';
+import type { LeanPanelVariant } from '../runtime/lean-recovery';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from './ui';
 
 const runtimeLabel = `${runtimeManifest.runtime.replace(/ Init$/, '')} · WebAssembly · Init + Std + Batteries + Mathlib 4`;
 
-export type LeanPanelVariant = 'full' | 'compact';
+export type { LeanPanelVariant };
 
 export const panelClass = (compact: boolean) =>
   `flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-panel ${

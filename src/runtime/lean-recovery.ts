@@ -1,4 +1,4 @@
-import type { LeanPanelVariant } from '../components/lean-markup';
+export type LeanPanelVariant = 'full' | 'compact';
 
 export const CRASH_DEDUP_MS = 2_000;
 export const AUTO_RESTART_COOLDOWN_MS = 60_000;

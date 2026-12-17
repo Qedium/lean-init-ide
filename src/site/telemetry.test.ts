@@ -41,6 +41,16 @@ describe('telemetry', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('resetTelemetryForTests 清空队列、计数与初始化状态', async () => {
+    const telemetry = await loadTelemetry();
+    telemetry.initTelemetry({ sampleRate: 1 });
+    telemetry.track('boot', { page: 'home' });
+    telemetry.resetTelemetryForTests();
+    telemetry.flushTelemetry();
+    telemetry.track('boot', { page: 'home' });
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
   it('Do Not Track 为 1 时整体关闭', async () => {
     Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
     const { initTelemetry, track, flushTelemetry } = await loadTelemetry();
