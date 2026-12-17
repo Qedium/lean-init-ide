@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluatePrBody } from './check-pr-body.mjs';
+import { evaluatePrBody, FAST_TRACK_LABEL, parseLabels } from './check-pr-body.mjs';
 
 describe('PR 描述双语与防摆设门禁（check-pr-body）', () => {
   it('已如实填写中文折叠置顶 + 英文摘要与勾选验证项的 PR 描述应当放行', () => {
@@ -147,5 +147,22 @@ describe('PR 描述双语与防摆设门禁（check-pr-body）', () => {
     });
     expect(evaluatePrBody({ body: '', author: 'renovate[bot]' }).skipped).toBe(true);
     expect(evaluatePrBody({ body: '', author: 'github-actions[bot]' }).skipped).toBe(true);
+  });
+
+  it('带 human:fast-track 标签的 PR 自动豁免双语与复选框格式校验，并支持 JSON/CSV 解析', () => {
+    expect(evaluatePrBody({ body: 'hotfix', author: 'alice', labels: [FAST_TRACK_LABEL] })).toEqual(
+      {
+        ok: true,
+        skipped: true,
+        reason: FAST_TRACK_LABEL,
+        errors: [],
+      },
+    );
+    expect(evaluatePrBody({ body: '', author: 'alice', labels: ['Human:Fast-Track'] }).ok).toBe(
+      true,
+    );
+    expect(parseLabels('["bug", "human:fast-track"]', '')).toEqual(['bug', 'human:fast-track']);
+    expect(parseLabels('', 'human:fast-track, docs')).toEqual(['human:fast-track', 'docs']);
+    expect(parseLabels('invalid-json', 'human:fast-track')).toEqual(['human:fast-track']);
   });
 });

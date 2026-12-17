@@ -2,9 +2,12 @@
 /**
  * PR 描述双语与防摆设门禁（PR Body Gate）：
  * 防止云端或本地 Agent 提 PR 时提交未填写的模板、空描述、全空复选框或单语描述；
- * 强制要求非机器人 PR 正文同时包含英文说明与简体中文说明；若使用 `<details><summary>简体中文</summary>` 折叠块，必须置顶在英文正文 / `## Summary` 之前。
+ * 强制要求非机器人 PR 正文同时包含英文说明与简体中文说明；若使用 `<details><summary>简体中文</summary>` 折叠块，必须置顶在英文正文 / `## Summary` 之前；
+ * 带有 `human:fast-track` 标签的人工紧急 PR 自动豁免严格双语与复选框格式校验。
  */
 import { pathToFileURL } from 'node:url';
+
+export const FAST_TRACK_LABEL = 'human:fast-track';
 
 const BOT_AUTHORS = new Set(['dependabot[bot]', 'renovate[bot]', 'github-actions[bot]']);
 
@@ -27,6 +30,30 @@ const ENGLISH_WORD_RE = /\b[A-Za-z]{3,}\b/g;
 
 const MIN_ENGLISH_WORDS = 3;
 const MIN_CHINESE_CHARS = 4;
+
+export const parseLabels = (rawJson = '', rawCsv = '') => {
+  const labels = [];
+  if (rawJson && String(rawJson).trim()) {
+    try {
+      const parsed = JSON.parse(String(rawJson));
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          const name = typeof item === 'string' ? item : String(item?.name ?? '');
+          if (name.trim()) labels.push(name.trim());
+        }
+      }
+    } catch {
+      // 忽略无效 JSON，回退读取逗号分隔的 PR_LABELS
+    }
+  }
+  if (rawCsv && String(rawCsv).trim()) {
+    for (const part of String(rawCsv).split(',')) {
+      const trimmed = part.trim();
+      if (trimmed) labels.push(trimmed);
+    }
+  }
+  return [...new Set(labels)];
+};
 
 const stripHtmlComments = (raw) => {
   let cur = raw;
@@ -65,6 +92,19 @@ export const evaluatePrBody = (options) => {
   const author = (options?.author ?? '').trim().toLowerCase();
   if (author && BOT_AUTHORS.has(author)) {
     return { ok: true, skipped: true, errors: [] };
+  }
+
+  const labelSet = new Set(
+    (options?.labels ?? [])
+      .map((item) =>
+        String(item ?? '')
+          .trim()
+          .toLowerCase(),
+      )
+      .filter(Boolean),
+  );
+  if (labelSet.has(FAST_TRACK_LABEL)) {
+    return { ok: true, skipped: true, reason: FAST_TRACK_LABEL, errors: [] };
   }
 
   const rawBody = options?.body ?? '';
@@ -140,9 +180,16 @@ export const evaluatePrBody = (options) => {
 const main = () => {
   const body = process.env.PR_BODY ?? '';
   const author = process.env.PR_AUTHOR ?? '';
-  const verdict = evaluatePrBody({ body, author });
+  const labels = parseLabels(process.env.PR_LABELS_JSON ?? '', process.env.PR_LABELS ?? '');
+  const verdict = evaluatePrBody({ body, author, labels });
 
   if (verdict.skipped) {
+    if (verdict.reason === FAST_TRACK_LABEL) {
+      process.stdout.write(
+        `PR Body Gate: 已检测到 \`${FAST_TRACK_LABEL}\` 标签，豁免严格双语与复选框格式校验。\n`,
+      );
+      return;
+    }
     process.stdout.write(`PR Body Gate: 已跳过自动化机器人（${author}）。\n`);
     return;
   }
