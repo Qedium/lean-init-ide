@@ -340,6 +340,107 @@ describe('createLayoutController', () => {
     controller.dispose();
   });
 
+  it('分割条支持方向键 / Home / End 调节并同步 aria-valuenow 与持久化', () => {
+    localStorage.setItem(
+      'lean-panel:layout',
+      JSON.stringify({ editorRatio: 0.45, panelWidth: 380 }),
+    );
+    const host = buildHost();
+    const wrap = host.querySelector<HTMLElement>('[data-role="editor-wrap"]')!;
+    const workspace = host.querySelector<HTMLElement>('[data-role="workspace"]')!;
+    Object.defineProperty(workspace, 'clientWidth', { value: 1200, configurable: true });
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+
+    const controller = createLayoutController(host, 'compact');
+    const resize = host.querySelector<HTMLElement>('[data-role="resize"]')!;
+    expect(resize.getAttribute('aria-valuenow')).toBe('45');
+
+    resize.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    expect(wrap.style.flex).toContain('50%');
+    expect(resize.getAttribute('aria-valuenow')).toBe('50');
+    expect(JSON.parse(localStorage.getItem('lean-panel:layout')!)).toMatchObject({
+      editorRatio: 0.5,
+    });
+
+    resize.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, cancelable: true }),
+    );
+    expect(wrap.style.flex).toContain('40%');
+    resize.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', cancelable: true }));
+    expect(wrap.style.flex).toContain('20%');
+    resize.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', cancelable: true }));
+    expect(wrap.style.flex).toContain('70%');
+    const unchanged = wrap.style.flex;
+    resize.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    expect(wrap.style.flex).toBe(unchanged);
+
+    const split = host.querySelector<HTMLElement>('[data-role="split"]')!;
+    expect(split.getAttribute('aria-valuenow')).toBe('380');
+    expect(split.getAttribute('aria-valuemax')).toBe('842');
+    split.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }));
+    expect(workspace.style.gridTemplateColumns).toContain('396px');
+    expect(split.getAttribute('aria-valuenow')).toBe('396');
+    split.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, cancelable: true }),
+    );
+    expect(workspace.style.gridTemplateColumns).toContain('364px');
+    split.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', cancelable: true }));
+    expect(workspace.style.gridTemplateColumns).toContain('300px');
+    split.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', cancelable: true }));
+    expect(workspace.style.gridTemplateColumns).toContain('842px');
+    expect(JSON.parse(localStorage.getItem('lean-panel:layout')!)).toMatchObject({
+      panelWidth: 842,
+    });
+    const beforeIgnored = workspace.style.gridTemplateColumns;
+    split.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    expect(workspace.style.gridTemplateColumns).toBe(beforeIgnored);
+
+    controller.dispose();
+  });
+
+  it('诊断或 Goal 更新时防抖播报到 sr-only aria-live 区域', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = buildHost();
+      const announcer = document.createElement('div');
+      announcer.dataset.role = 'live-announcer';
+      const diagnostics = document.createElement('ul');
+      diagnostics.dataset.role = 'diagnostics';
+      const goal = document.createElement('pre');
+      goal.dataset.role = 'goal';
+      host.append(announcer, diagnostics, goal);
+
+      const controller = createLayoutController(host, 'full');
+      diagnostics.textContent = 'first';
+      await Promise.resolve();
+      vi.advanceTimersByTime(100);
+      diagnostics.textContent = 'second';
+      await Promise.resolve();
+      vi.advanceTimersByTime(299);
+      expect(announcer.textContent).toBe('');
+      vi.advanceTimersByTime(1);
+      expect(announcer.textContent).toBe('second');
+
+      diagnostics.textContent = '';
+      goal.textContent = '⊢ True';
+      await Promise.resolve();
+      vi.advanceTimersByTime(300);
+      expect(announcer.textContent).toBe('⊢ True');
+
+      controller.dispose();
+      diagnostics.textContent = 'after dispose';
+      await Promise.resolve();
+      vi.advanceTimersByTime(400);
+      expect(announcer.textContent).toBe('⊢ True');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('拖拽边界：指针捕获异常、无捕获释放、无 aside 默认宽度、重复结束与宽屏关闭', () => {
     const host = buildHost();
     const wrap = host.querySelector<HTMLElement>('[data-role="editor-wrap"]')!;

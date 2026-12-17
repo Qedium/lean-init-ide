@@ -92,6 +92,13 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
         : 'grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_6px_clamp(320px,32vw,380px)] gap-4 px-[clamp(16px,4vw,40px)] py-4 max-[1024px]:grid-cols-1'
     }"
   >
+    <div
+      class="sr-only"
+      data-role="live-announcer"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
     <section
       ${compact ? 'data-role="editor-wrap" style="flex:0 0 45%"' : ''}
       class="${
@@ -141,14 +148,24 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
         ? `<div
              data-role="resize"
              role="separator"
+             tabindex="0"
+             aria-label="${t.resizeHint}"
              aria-orientation="horizontal"
+             aria-valuemin="20"
+             aria-valuemax="70"
+             aria-valuenow="45"
              title="${t.resizeHint}"
              class="group flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center"
            ><span class="h-[3px] w-12 rounded-full bg-line transition-colors group-hover:bg-accent"></span></div>`
         : `<div
              data-role="split"
              role="separator"
+             tabindex="0"
+             aria-label="${t.splitHint}"
              aria-orientation="vertical"
+             aria-valuemin="300"
+             aria-valuemax="800"
+             aria-valuenow="380"
              title="${t.splitHint}"
              class="flex cursor-col-resize touch-none items-center justify-center max-[1024px]:hidden"
            ><span class="h-12 w-[3px] rounded-full bg-line transition-colors hover:bg-accent"></span></div>`
@@ -161,8 +178,8 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
           : 'flex h-[calc(100svh-292px)] flex-col gap-4 max-[1024px]:h-auto min-[1025px]:min-h-[420px]'
       }"
     >
-      <section data-panel="goal" class="${panelClass(compact)} shrink-0">
-        <h2 class="${panelHeadingClass}">${t.goalTitle}</h2>
+      <section data-panel="goal" aria-labelledby="lean-goal-title" class="${panelClass(compact)} shrink-0">
+        <h2 id="lean-goal-title" class="${panelHeadingClass}">${t.goalTitle}</h2>
         <div
           data-role="goal-statement"
           hidden
@@ -175,8 +192,8 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
           }"
         >${t.goalPlaceholder}</pre>
       </section>
-      <section data-panel="diagnostics" class="${panelClass(compact)} min-h-0 flex-1">
-        <h2 class="${panelHeadingClass}">${t.diagnosticsTitle} <span data-role="count" class="min-w-6 rounded-full bg-panel-soft px-[7px] py-px text-center text-xs text-fg">0</span></h2>
+      <section data-panel="diagnostics" aria-labelledby="lean-diagnostics-title" class="${panelClass(compact)} min-h-0 flex-1">
+        <h2 id="lean-diagnostics-title" class="${panelHeadingClass}">${t.diagnosticsTitle} <span data-role="count" class="min-w-6 rounded-full bg-panel-soft px-[7px] py-px text-center text-xs text-fg">0</span></h2>
         <div
           data-role="load-failure"
           hidden
@@ -218,7 +235,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
             <span data-role="run-ok-detail" class="block text-xs text-muted"></span>
           </span>
         </div>
-        <ul data-role="diagnostics" class="m-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
+        <ul data-role="diagnostics" aria-label="${t.diagnosticsTitle}" class="m-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
           <li class="${mutedItemClass}">${t.diagnosticsPlaceholder}</li>
         </ul>
       </section>
@@ -293,7 +310,7 @@ export const renderLeanMarkup = (
     <details class="relative shrink-0" data-role="libraries">
       <summary class="${ghostButtonClass} cursor-pointer list-none" title="${t.librariesTitle}">
         ${t.librariesTitle}
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
       <div data-role="menu-popover" class="absolute left-0 min-[1025px]:left-auto min-[1025px]:right-0 top-[calc(100%+6px)] z-20 w-[min(256px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2 shadow-[var(--shadow)]">
         <div class="flex items-center justify-between gap-2 px-1.5 py-1 text-[13px]">
@@ -305,7 +322,7 @@ export const renderLeanMarkup = (
             (extension) => `
           <div class="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[13px] hover:bg-panel-soft" data-extension-row="${extension.id}" data-extension-arch="${extension.arch}">
             <label class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 min-w-0 cursor-pointer items-center gap-2">
-              <input type="checkbox" class="size-4 shrink-0 accent-[var(--accent)]" data-library-default="${extension.id}" data-extension-arch="${extension.arch}" aria-label="${t.libraryDefault}" />
+              <input type="checkbox" class="size-4 shrink-0 accent-[var(--accent)]" data-library-default="${extension.id}" data-extension-arch="${extension.arch}" aria-label="${extension.label} · ${t.libraryDefault}" />
               <span class="min-w-0 truncate">${extension.label}</span>
             </label>
             <button type="button" class="${toolbarButtonClass}" data-library="${extension.id}" data-extension-arch="${extension.arch}" data-state="idle">${t.libraryLoad}</button>
@@ -331,7 +348,7 @@ export const renderLeanMarkup = (
     <details class="relative shrink-0" data-role="runtime-arch">
       <summary class="${ghostButtonClass} cursor-pointer list-none" title="${t.advancedTitle}">
         ${t.advancedTitle}
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
       <div data-role="menu-popover" class="absolute left-0 min-[1025px]:left-auto min-[1025px]:right-0 top-[calc(100%+6px)] z-20 w-[min(288px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2.5 shadow-[var(--shadow)]">
         <!-- 实验性运行时默认折叠在高级设置里，普通访客只看到稳定的 wasm32 -->
@@ -409,7 +426,7 @@ export const renderLeanMarkup = (
         >
           ${QUICK_SYMBOLS.map(
             ({ symbol, abbr }) =>
-              `<button type="button" class="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-sm text-fg hover:border-line-strong hover:bg-panel-soft" data-insert-symbol="${symbol}" title="\\${abbr}">${symbol}</button>`,
+              `<button type="button" class="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-sm text-fg hover:border-line-strong hover:bg-panel-soft" data-insert-symbol="${symbol}" title="\\${abbr}" aria-label="${t.symbolsTitle}: ${symbol} (\\${abbr})">${symbol}</button>`,
           ).join('')}
         </div>
         ${renderWorkspace(t, false)}

@@ -43,6 +43,15 @@ describe('applyPageMeta', () => {
     expect(
       document.head.querySelector<HTMLMetaElement>('meta[property="og:locale"]')?.content,
     ).toBe('en_US');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:locale:alternate"]')?.content,
+    ).toBe('zh_CN');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:image:alt"]')?.content,
+    ).toContain('browser-native Lean 4.36.0 IDE');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[name="twitter:image:alt"]')?.content,
+    ).toContain('browser-native Lean 4.36.0 IDE');
 
     const zh = document.head.querySelector<HTMLLinkElement>('link[rel="alternate"][hreflang="zh"]');
     const en = document.head.querySelector<HTMLLinkElement>('link[rel="alternate"][hreflang="en"]');
@@ -90,6 +99,12 @@ describe('applyPageMeta', () => {
     expect(
       document.head.querySelector<HTMLMetaElement>('meta[property="og:locale"]')?.content,
     ).toBe('zh_CN');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:locale:alternate"]')?.content,
+    ).toBe('en_US');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:image:alt"]')?.content,
+    ).toContain('浏览器里的 Lean 4.36.0 定理证明器');
     expect(
       document.head.querySelector<HTMLLinkElement>('link[rel="alternate"][hreflang="x-default"]')
         ?.href,

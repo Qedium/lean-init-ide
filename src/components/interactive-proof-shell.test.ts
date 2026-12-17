@@ -567,6 +567,43 @@ describe('InteractiveProofShell 降级与辅助绑定', () => {
     expect(() => celebrateVictory(document.createElement('div'))).not.toThrow();
   });
 
+  it('CJK IME 组合输入期间忽略证明快捷键', () => {
+    const root = document.createElement('div');
+    const onRun = vi.fn();
+    const onBack = vi.fn();
+    bindProofShortcuts(root, { onRun, onBack });
+
+    const composingEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(composingEnter, 'keyCode', { value: 229 });
+    root.dispatchEvent(composingEnter);
+    expect(onRun).not.toHaveBeenCalled();
+
+    const composingBack = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(composingBack, 'isComposing', { value: true });
+    root.dispatchEvent(composingBack);
+    expect(onBack).not.toHaveBeenCalled();
+
+    root.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Process',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
   it('快捷键缺少处理器或撤销返回 false 时不拦截默认行为，并跳过表单控件内撤销', () => {
     const root = document.createElement('div');
     const textarea = document.createElement('textarea');

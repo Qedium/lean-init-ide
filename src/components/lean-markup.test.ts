@@ -86,13 +86,43 @@ describe('renderLeanMarkup', () => {
     const html = renderLeanMarkup('zh', 'full', t);
     expect(html).toContain('data-library-default="std"');
     expect(html).toContain('data-library-default="batteries"');
-    expect(html).toContain(`aria-label="${t.libraryDefault}"`);
+    expect(html).toContain(`Std · ${t.libraryDefault}`);
+    expect(html).toContain(`Batteries · ${t.libraryDefault}`);
     expect(html).toContain('data-role="release-all-libraries"');
     expect(html).toContain(t.libraryReleaseAll);
     // 单个库的释放按钮仍然存在，释放全部是独立控件。
     expect(html).toContain('data-library="std"');
     expect(html).toContain(t.librariesScope);
     expect(html).toContain('docs/MATHLIB-SUBSET.md');
+  });
+
+  it('分隔条支持键盘聚焦与 ARIA 数值，并暴露防抖播报区与符号无障碍名称', () => {
+    const t = messagesFor('zh').playground;
+    document.body.innerHTML = renderLeanMarkup('zh', 'compact', t);
+
+    const resize = document.body.querySelector<HTMLElement>('[data-role="resize"]')!;
+    expect(resize.getAttribute('role')).toBe('separator');
+    expect(resize.getAttribute('tabindex')).toBe('0');
+    expect(resize.getAttribute('aria-label')).toBe(t.resizeHint);
+    expect(resize.getAttribute('aria-valuemin')).toBe('20');
+    expect(resize.getAttribute('aria-valuemax')).toBe('70');
+
+    const announcer = document.body.querySelector<HTMLElement>('[data-role="live-announcer"]')!;
+    expect(announcer.className).toContain('sr-only');
+    expect(announcer.getAttribute('aria-live')).toBe('polite');
+    expect(announcer.getAttribute('role')).toBe('status');
+
+    const full = renderLeanMarkup('zh', 'full', t);
+    expect(full).toContain('data-role="split"');
+    expect(full).toContain(`aria-label="${t.splitHint}"`);
+    expect(full).toContain('aria-valuemin="300"');
+    expect(full).toContain('aria-valuemax="800"');
+    expect(full).toContain(`aria-label="${t.symbolsTitle}: → (\\to)"`);
+    document.body.innerHTML = full;
+    for (const role of ['libraries', 'runtime-arch']) {
+      const summary = document.body.querySelector(`details[data-role="${role}"] > summary`)!;
+      expect(summary.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
   });
 
   it('完整变体提供默认 wasm32、实验性 wasm64 手动切换、安全菜单浮层，且清理失效换源按钮并保留重试/刷新', () => {

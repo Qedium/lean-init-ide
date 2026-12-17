@@ -8,14 +8,21 @@ import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { lessonsFor, messagesFor } from '../i18n';
-import { SITE_ORIGIN } from './meta';
-import { FIRST_LESSON_SLUG, type Route } from './router';
+import { SITE_ORIGIN, swapLocalePath } from './meta';
+import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
+
+export type SitemapAlternate = {
+  hreflang: string;
+  href: string;
+};
 
 export type SitemapEntry = {
   /** 绝对 URL，由 canonical 路由路径拼上 SITE_ORIGIN。 */
   loc: string;
   /** YYYY-MM-DD；缺省时不写 <lastmod>，避免伪造修改时间。 */
   lastmod?: string;
+  /** 中英文与 x-default 的 alternate 链接；缺省时按 loc 路径自动推导。 */
+  alternates?: readonly SitemapAlternate[];
 };
 
 /** robots.txt 里不抓取的路径：运行时二进制分片与指标接收端没有索引价值。 */
@@ -31,11 +38,41 @@ export const escapeXml = (value: string): string =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 
+const sitemapAlternatesForLoc = (loc: string): SitemapAlternate[] => {
+  try {
+    const url = new URL(loc);
+    const pathname = url.pathname;
+    if (pathname === '/') {
+      return [
+        { hreflang: 'zh', href: `${url.origin}/zh/` },
+        { hreflang: 'en', href: `${url.origin}/` },
+        { hreflang: 'x-default', href: `${url.origin}/` },
+      ];
+    }
+    if (!/^\/(?:zh|en)(?:\/|$)/.test(pathname)) return [];
+    const rest = pathname.replace(/^\/(?:zh|en)/, '') || '/';
+    const zhPath = rest === '/' ? '/zh/' : `/zh${rest}`;
+    const enPath = rest === '/' ? '/' : `/en${rest}`;
+    return [
+      { hreflang: 'zh', href: `${url.origin}${zhPath}` },
+      { hreflang: 'en', href: `${url.origin}${enPath}` },
+      { hreflang: 'x-default', href: `${url.origin}${enPath}` },
+    ];
+  } catch {
+    return [];
+  }
+};
+
 export const buildSitemapXml = (entries: readonly SitemapEntry[]): string => {
-  const urls = entries.map(({ loc, lastmod }) => {
+  const urls = entries.map(({ loc, lastmod, alternates }) => {
     const lines = [`    <loc>${escapeXml(loc)}</loc>`];
     // 只接受完整日期，避免把构建时间戳或空串写进 sitemap。
     if (lastmod && LAST_MOD_PATTERN.test(lastmod)) lines.push(`    <lastmod>${lastmod}</lastmod>`);
+    for (const alternate of alternates ?? sitemapAlternatesForLoc(loc)) {
+      lines.push(
+        `    <xhtml:link xmlns:xhtml="http://www.w3.org/1999/xhtml" rel="alternate" hreflang="${escapeXml(alternate.hreflang)}" href="${escapeXml(alternate.href)}" />`,
+      );
+    }
     return `  <url>\n${lines.join('\n')}\n  </url>`;
   });
 
@@ -168,19 +205,42 @@ const VIEW_SOURCE: Record<Route['page'], string | null> = {
   notFound: null,
 };
 
+/** 生成单条路由的 zh / en / x-default alternate 链接，与预渲染 hreflang 保持同源。 */
+export const sitemapAlternates = (route: Route): SitemapAlternate[] => {
+  const pathname = canonicalRoutePath(route);
+  const zhPath = route.locale === 'zh' ? pathname : swapLocalePath(pathname, route.locale);
+  const enPath = route.locale === 'en' ? pathname : swapLocalePath(pathname, route.locale);
+  const zh = `${SITE_ORIGIN}${zhPath}`;
+  const en = `${SITE_ORIGIN}${enPath}`;
+  return [
+    { hreflang: 'zh', href: zh },
+    { hreflang: 'en', href: en },
+    { hreflang: 'x-default', href: en },
+  ];
+};
+
 /**
  * 路由对应的源文件，用于 git log 取真实最后修改日期。
- * 课程正文在语言包里，所以中英文课程各自跟随 i18n/{locale}.ts 的提交时间；
- * 挑战题的双语正文在 src/challenges.ts，单题页额外跟随这份数据源。
+ * 每个页面跟随 core 语言包与所属分域语言包，避免薄 barrel 让 lastmod 失真；
+ * 挑战题正文在 src/challenges/challenges.ts，游戏关卡在 src/games/ 下。
  */
 export const routeSourceFiles = (route: Route): string[] => {
-  const files = [`src/i18n/${route.locale}.ts`];
+  const files = [`src/i18n/core/${route.locale}.ts`];
   const view = VIEW_SOURCE[route.page];
   if (view) files.push(view);
-  if (route.page === 'lesson') files.push(`src/i18n/lessons-${route.locale}.ts`);
-  if (route.page === 'challenge') files.push('src/challenges.ts');
+  if (route.page === 'lesson') {
+    files.push(`src/i18n/lessons/${route.locale}.ts`, `src/i18n/lessons-${route.locale}.ts`);
+  }
+  if (route.page === 'challenges' || route.page === 'challenge') {
+    files.push(`src/i18n/challenges/${route.locale}.ts`);
+  }
+  if (route.page === 'challenge') files.push('src/challenges/challenges.ts');
   if (route.page === 'game' || route.page === 'gameLevel') {
-    files.push('src/game-registry.ts', 'src/nng-levels.ts');
+    files.push(
+      `src/i18n/nng/${route.locale}.ts`,
+      'src/games/game-registry.ts',
+      'src/games/nng-levels.ts',
+    );
   }
   return files;
 };

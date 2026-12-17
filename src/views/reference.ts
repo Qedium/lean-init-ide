@@ -209,8 +209,12 @@ export const mountReference = (root: HTMLElement, locale: Locale): void => {
     }
   };
 
-  input?.addEventListener('input', applyFilter);
+  input?.addEventListener('input', (event) => {
+    if ((event as InputEvent).isComposing) return;
+    applyFilter();
+  });
   input?.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
     if (event.key === 'Escape' && input.value) {
       input.value = '';
       applyFilter();

@@ -357,6 +357,23 @@ describe('renderGameLevel', () => {
     expect(form.className).not.toContain('mt-auto');
   });
 
+  it('单步舞台为状态/警告/反馈提供 live role，并为符号按钮提供无障碍名称', () => {
+    document.body.innerHTML = renderGameLevel('en', 'tutorial-1');
+    const status = document.body.querySelector<HTMLElement>('[data-role="nng-goal-status"]')!;
+    const warning = document.body.querySelector<HTMLElement>('[data-role="nng-rule-warning"]')!;
+    const feedback = document.body.querySelector<HTMLElement>('[data-role="nng-step-feedback"]')!;
+    const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+    const symbolBtn = document.body.querySelector<HTMLButtonElement>('[data-nng-symbol="⊢"]')!;
+
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(warning.getAttribute('role')).toBe('alert');
+    expect(feedback.getAttribute('role')).toBe('status');
+    expect(input.id).toBe('nng-step-input');
+    expect(input.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(symbolBtn.getAttribute('aria-label')).toContain('⊢');
+  });
+
   it('单步策略输入框具备防截断最小宽度、中栏最小列宽与精简双语 placeholder', () => {
     for (const locale of ['zh', 'en'] as const) {
       document.body.innerHTML = renderGameLevel(locale, 'tutorial-1');

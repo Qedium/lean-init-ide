@@ -103,7 +103,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
     <section class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h1 class="m-0 text-[clamp(20px,2.6vw,28px)] leading-tight tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
       <div class="flex flex-wrap items-center gap-2">
-        <span data-role="nng-goal-status" class="${IDLE_STATUS_CLASS}">${escapeHtml(g.statusWaiting)}</span>
+        <span data-role="nng-goal-status" role="status" aria-live="polite" class="${IDLE_STATUS_CLASS}">${escapeHtml(g.statusWaiting)}</span>
       </div>
     </section>
 
@@ -161,6 +161,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
     <section
       data-role="nng-rule-warning"
+      role="alert"
       hidden
       class="mb-4 rounded-xl border border-warn/50 bg-warn/10 px-4 py-2.5 text-sm font-medium text-fg"
     ></section>
@@ -239,7 +240,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             class="flex flex-col gap-2.5"
           >${renderProofTimeline(level.goalPreview, [], false, g, { victoryCta: victoryPrimaryCta, locale, goalMode: 'plain' })}</div>
 
-          <div data-role="nng-step-feedback" hidden class="rounded-xl border px-3 py-2 text-[13.5px] leading-relaxed"></div>
+          <div data-role="nng-step-feedback" role="status" aria-live="polite" aria-atomic="true" hidden class="rounded-xl border px-3 py-2 text-[13.5px] leading-relaxed"></div>
 
           <form data-role="nng-step-form" class="mt-1 flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <span class="font-mono text-[15px] font-bold text-accent" aria-hidden="true">&gt;</span>
@@ -253,10 +254,12 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
               ></ul>
               <input
                 type="text"
+                id="nng-step-input"
                 data-role="nng-step-input"
                 role="combobox"
                 aria-label="${escapeHtml(g.stepPlaceholder)}"
                 aria-autocomplete="list"
+                aria-haspopup="listbox"
                 aria-controls="nng-step-autocomplete"
                 aria-expanded="false"
                 autocomplete="off"
@@ -283,6 +286,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
               (symbol) => `<button
                 type="button"
                 data-nng-symbol="${escapeHtml(symbol)}"
+                aria-label="${escapeHtml(`${symbol} (${g.multiGame.symbolBarTitle})`)}"
                 class="min-h-8 min-w-8 cursor-pointer rounded-lg border border-line bg-panel-soft px-2 py-1 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 max-[1024px]:min-w-11 touch:min-h-11 touch:min-w-11"
               >${escapeHtml(symbol)}</button>`,
             ).join('')}

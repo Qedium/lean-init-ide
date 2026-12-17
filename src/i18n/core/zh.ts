@@ -115,6 +115,7 @@ export const coreZh: CoreMessages = {
     editorLoading: '正在加载编辑器…',
     editorLoadingHint: '正在准备代码高亮与交互环境',
     editorLoadFailed: '编辑器主包加载失败，请检查网络后重试。',
+    editorAriaLabel: 'Lean 4 代码编辑器。按 Ctrl+M 切换 Tab 键焦点导航。',
     seoDescription:
       '打开 Lean 4 在线 Playground：Monaco 编辑器与语言服务器在浏览器内以 WebAssembly 和 Web Worker 运行，内置 Init，按需加载 Std / Batteries 与实验性 wasm64 全量 Mathlib 4（10,035 模块），零后端，代码不会上传。',
     facts: (lessonCount) =>

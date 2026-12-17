@@ -6,8 +6,21 @@
  */
 export const SITE_ORIGIN = 'https://criticalthinking.de5.net';
 
+type SiteLocale = 'zh' | 'en';
+
+/** 分享图按语种本地化的替代文本，供 SSG 与客户端 meta 同步复用。 */
+export const OG_IMAGE_ALT: Record<SiteLocale, string> = {
+  zh: 'Lean Init IDE by Qedium — 浏览器里的 Lean 4.36.0 定理证明器',
+  en: 'Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE',
+};
+
+export const TWITTER_IMAGE_ALT: Record<SiteLocale, string> = {
+  zh: 'Lean Init IDE by Qedium — 浏览器里的 Lean 4.36.0 定理证明器',
+  en: 'Lean Init IDE by Qedium — browser-native Lean 4.36.0 IDE',
+};
+
 type MetaOptions = {
-  locale: 'zh' | 'en';
+  locale: SiteLocale;
   /** location.pathname，形如 /zh/learn/first-proof。 */
   pathname: string;
   title: string;
@@ -52,9 +65,13 @@ export const applyPageMeta = (doc: Document, options: MetaOptions): void => {
   const canonical = `${SITE_ORIGIN}${options.pathname}`;
   ensureLink(doc, 'canonical').href = canonical;
 
+  const other = options.locale === 'zh' ? 'en' : 'zh';
   ensureMeta(doc, 'property', 'og:url').content = canonical;
   ensureMeta(doc, 'property', 'og:title').content = options.title;
   ensureMeta(doc, 'property', 'og:locale').content = options.locale === 'zh' ? 'zh_CN' : 'en_US';
+  ensureMeta(doc, 'property', 'og:locale:alternate').content = other === 'zh' ? 'zh_CN' : 'en_US';
+  ensureMeta(doc, 'property', 'og:image:alt').content = OG_IMAGE_ALT[options.locale];
+  ensureMeta(doc, 'name', 'twitter:image:alt').content = TWITTER_IMAGE_ALT[options.locale];
   if (options.description) {
     ensureMeta(doc, 'name', 'description').content = options.description;
     ensureMeta(doc, 'property', 'og:description').content = options.description;

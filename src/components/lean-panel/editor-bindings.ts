@@ -97,6 +97,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     automaticLayout: true,
     minimap: { enabled: false },
     fontSize: 15,
+    ariaLabel: t.editorAriaLabel,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     lineHeight: 24,
     scrollBeyondLastLine: false,
@@ -114,8 +115,24 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
   editor.layout();
   host.querySelector('[data-role="editor-loading"]')?.remove();
 
+  let composing = false;
+  let spaceTimer: number | undefined;
+  const compositionStartDisposable = editor.onDidCompositionStart?.(() => {
+    composing = true;
+    window.clearTimeout(spaceTimer);
+  });
+  if (compositionStartDisposable) disposables.push(compositionStartDisposable);
+  const compositionEndDisposable = editor.onDidCompositionEnd?.(() => {
+    composing = false;
+  });
+  if (compositionEndDisposable) disposables.push(compositionEndDisposable);
+
+  const isImeEvent = (
+    event: KeyboardEvent | { isComposing?: boolean; keyCode?: number; key?: string },
+  ) => Boolean(event.isComposing) || event.keyCode === 229 || event.key === 'Process';
+
   const acceptSuggestionWithEnter = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.key !== 'Enter' || composing || isImeEvent(event)) return;
     const widget = document.querySelector<HTMLElement>('.suggest-widget.visible');
     if (!widget?.querySelector('.monaco-list-row.focused')) return;
     event.preventDefault();
@@ -181,6 +198,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
   );
 
   const expandAbbreviation = (offset: number): boolean => {
+    if (composing) return false;
     const pos = editor.getPosition();
     if (!pos) return false;
     const targetColumn = pos.column - offset;
@@ -204,13 +222,13 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
 
   disposables.push(
     editor.onKeyDown((event) => {
+      if (composing || isImeEvent(event.browserEvent)) return;
       if (event.keyCode === monaco.KeyCode.Tab && expandAbbreviation(0)) {
         event.preventDefault();
       }
     }),
   );
 
-  let spaceTimer: number | undefined;
   let draftTimer: number | undefined;
   cleanups.push(() => {
     window.clearTimeout(spaceTimer);
@@ -409,12 +427,16 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
 
   disposables.push(
     model.onDidChangeContent((event) => {
-      if (event.changes.length === 1) {
-        const change = event.changes[0];
-        if (change?.text === ' ' && change.rangeLength === 0) {
-          window.clearTimeout(spaceTimer);
-          spaceTimer = window.setTimeout(() => expandAbbreviation(1), 0);
-        }
+      if (
+        !composing &&
+        event.changes.length === 1 &&
+        event.changes[0]?.text === ' ' &&
+        event.changes[0].rangeLength === 0
+      ) {
+        window.clearTimeout(spaceTimer);
+        spaceTimer = window.setTimeout(() => {
+          if (!composing) expandAbbreviation(1);
+        }, 0);
       }
       scheduleDraftSave();
       disarmReset();

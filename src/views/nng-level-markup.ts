@@ -621,8 +621,11 @@ export const renderProofTimeline = (
     `<button
       type="button"
       role="tab"
+      id="nng-step-tab-0"
       data-nng-step-tab="0"
       aria-selected="${viewedIndex === 0 ? 'true' : 'false'}"
+      aria-controls="nng-step-panel"
+      tabindex="${viewedIndex === 0 ? '0' : '-1'}"
       class="${viewedIndex === 0 ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS}"
     ><span class="truncate">${escapeHtml(g.stepTabStart)}</span></button>`,
   ];
@@ -643,14 +646,17 @@ export const renderProofTimeline = (
     tabs.push(`<button
       type="button"
       role="tab"
+      id="nng-step-tab-${stepNum}"
       data-nng-step-tab="${stepNum}"
       aria-selected="${isSelected ? 'true' : 'false'}"
+      aria-controls="nng-step-panel"
+      tabindex="${isSelected ? '0' : '-1'}"
       title="${escapeHtml(entry.tactic)}"
       class="${tabClass}"
     ><span class="shrink-0">${icon}</span><span class="truncate">${stepNum}: ${escapeHtml(entry.tactic)}</span></button>`);
   });
 
-  const tabsBarHtml = `<div data-role="nng-step-tabs" role="tablist" class="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-bg/60 px-2.5 py-2">${tabs.join('')}</div>`;
+  const tabsBarHtml = `<div data-role="nng-step-tabs" role="tablist" aria-label="${escapeHtml(g.stepsTitle)}" class="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-bg/60 px-2.5 py-2">${tabs.join('')}</div>`;
 
   const historyLabel = viewedIndex === 0 ? g.initialGoalTitle : g.stepGoalTitle(viewedIndex);
   const historyBannerHtml = isViewingHistory
@@ -718,7 +724,7 @@ export const renderProofTimeline = (
     );
   }
 
-  return `${tabsBarHtml}${historyBannerHtml}${focusedCardHtml}`;
+  return `${tabsBarHtml}${historyBannerHtml}<div id="nng-step-panel" role="tabpanel" aria-labelledby="nng-step-tab-${viewedIndex}">${focusedCardHtml}</div>`;
 };
 
 /** 渲染单步输入框自动补全下拉列表。 */
@@ -733,27 +739,27 @@ export const renderAutocompleteList = (
       const active = idx === activeIndex;
       const badge = item.kind === 'tactic' ? g.inventoryDoc.tacticBadge : g.inventoryDoc.lemmaBadge;
       return `
-      <li role="option" aria-selected="${active ? 'true' : 'false'}">
-        <button
-          type="button"
-          data-nng-ac-index="${idx}"
-          class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
-            active ? 'bg-accent text-bg' : 'text-fg hover:bg-accent-soft'
-          }"
-        >
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold ${
-              active ? 'bg-bg/20 text-bg' : 'border border-line bg-panel-soft text-muted'
-            }">${escapeHtml(badge)}</span>
-            <span class="truncate font-mono text-xs font-bold">${escapeHtml(item.label)}</span>
-          </span>
-          <span class="truncate font-mono text-[11px] ${
-            active ? 'text-bg/85' : 'text-muted'
-          }">${escapeHtml(item.detail.replace(/`([^`\n]+)`/g, '$1'))}</span>
-        </button>
+      <li
+        id="nng-step-autocomplete-option-${idx}"
+        role="option"
+        data-nng-ac-index="${idx}"
+        aria-selected="${active ? 'true' : 'false'}"
+        class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
+          active ? 'bg-accent text-bg' : 'text-fg hover:bg-accent-soft'
+        }"
+      >
+        <span class="flex min-w-0 items-center gap-1.5">
+          <span class="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold ${
+            active ? 'bg-bg/20 text-bg' : 'border border-line bg-panel-soft text-muted'
+          }">${escapeHtml(badge)}</span>
+          <span class="truncate font-mono text-xs font-bold">${escapeHtml(item.label)}</span>
+        </span>
+        <span class="truncate font-mono text-[11px] ${
+          active ? 'text-bg/85' : 'text-muted'
+        }">${escapeHtml(item.detail.replace(/`([^`\n]+)`/g, '$1'))}</span>
       </li>`;
     })
     .join('');
 
-  return `<li class="px-2 py-1 text-[10px] font-medium text-muted">${escapeHtml(g.autocompleteHint)}</li>${rows}`;
+  return `<li role="presentation" class="px-2 py-1 text-[10px] font-medium text-muted">${escapeHtml(g.autocompleteHint)}</li>${rows}`;
 };

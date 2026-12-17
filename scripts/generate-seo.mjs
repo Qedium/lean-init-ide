@@ -63,9 +63,9 @@ try {
   await build({
     stdin: {
       contents: `
-        export { loadLessons, loadLocale } from './src/i18n/index.ts';
+        export { loadLessons, loadLocale, LOCALES } from './src/i18n/index.ts';
         export { allStaticRoutes } from './src/site/prerender.ts';
-        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles } from './src/site/seo.ts';
+        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles, sitemapAlternates } from './src/site/seo.ts';
         export { canonicalRoutePath } from './src/site/router.ts';
         export { SITE_ORIGIN } from './src/site/meta.ts';
       `,
@@ -96,17 +96,17 @@ try {
   });
 
   const ssr = await import(pathToFileURL(ssrBundle).href);
+  const locales = [...ssr.LOCALES];
   await Promise.all([
-    ssr.loadLocale('zh'),
-    ssr.loadLocale('en'),
-    ssr.loadLessons('zh'),
-    ssr.loadLessons('en'),
+    ...locales.map((locale) => ssr.loadLocale(locale)),
+    ...locales.map((locale) => ssr.loadLessons(locale)),
   ]);
 
-  const routes = ssr.allStaticRoutes(['zh', 'en']);
+  const routes = ssr.allStaticRoutes(locales);
   const entries = routes.map((route) => ({
     loc: `${ssr.SITE_ORIGIN}${ssr.canonicalRoutePath(route)}`,
     lastmod: lastModifiedFor(route, ssr.routeSourceFiles),
+    alternates: ssr.sitemapAlternates(route),
   }));
 
   await mkdir(dist, { recursive: true });

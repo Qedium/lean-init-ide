@@ -171,6 +171,130 @@ describe('提示抽屉 / 参考解法 / 显示模式与布局切换', () => {
   });
 });
 
+describe('CJK IME 守卫、Unicode 缩写与 ARIA 1.2 Combobox', () => {
+  it('组合输入期间忽略 keydown 采纳/提交与缩写展开，普通输入支持 \\ 缩写', () => {
+    mountController('addition-4');
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const list = q<HTMLUListElement>('[data-role="nng-step-autocomplete"]');
+
+    input.value = 'rw [add';
+    input.setSelectionRange(7, 7);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(list.hidden).toBe(false);
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(input.value).toBe('rw [add');
+    expect(list.hidden).toBe(false);
+
+    const composingInput = new Event('input', { bubbles: true }) as InputEvent;
+    Object.defineProperty(composingInput, 'isComposing', { value: true });
+    input.value = '\\to ';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(composingInput);
+    expect(input.value).toBe('\\to ');
+
+    input.value = '\\to ';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(input.value).toBe('→ ');
+
+    input.value = '\\forall';
+    input.setSelectionRange(7, 7);
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+    );
+    expect(input.value).toBe('∀');
+  });
+
+  it('ARIA 1.2 Combobox 同步唯一 option id 与 aria-activedescendant，关闭时移除', () => {
+    mountController('addition-4');
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const list = q<HTMLUListElement>('[data-role="nng-step-autocomplete"]');
+
+    input.value = 'rw [add';
+    input.setSelectionRange(7, 7);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const active = list.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')!;
+    expect(active.id).toBe('nng-step-autocomplete-option-0');
+    expect(input.getAttribute('aria-activedescendant')).toBe(active.id);
+    expect(list.querySelector('button')).toBeNull();
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(input.getAttribute('aria-activedescendant')).toBe('nng-step-autocomplete-option-1');
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+  });
+
+  it('步骤标签页支持方向键 / Home / End 漫游并同步选中态与焦点', async () => {
+    const { shell, controller } = mountController('addition-2');
+    controller.attachPanelInteractions();
+    shell.run.mockResolvedValue([{ severity: 1, message: 'unsolved goals\na b : ℕ\n⊢ a = a' }]);
+    await submitForm('induction b with d hd');
+
+    const tab1 = q<HTMLButtonElement>('[data-nng-step-tab="1"]');
+    const tab0 = q<HTMLButtonElement>('[data-nng-step-tab="0"]');
+    expect(tab1.getAttribute('tabindex')).toBe('0');
+    expect(tab0.getAttribute('tabindex')).toBe('-1');
+
+    tab1.focus();
+    tab1.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute('data-nng-step-tab')).toBe('0');
+    expect(q('[data-role="nng-history-banner"]')).not.toBeNull();
+
+    const activeZero = q<HTMLButtonElement>('[data-nng-step-tab="0"]');
+    activeZero.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute('data-nng-step-tab')).toBe('1');
+    expect(q('[data-role="nng-history-banner"]')).toBeNull();
+
+    const activeOne = q<HTMLButtonElement>('[data-nng-step-tab="1"]');
+    activeOne.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute('data-nng-step-tab')).toBe('0');
+
+    const activeZeroAgain = q<HTMLButtonElement>('[data-nng-step-tab="0"]');
+    activeZeroAgain.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute('data-nng-step-tab')).toBe('1');
+
+    const current = q<HTMLButtonElement>('[data-nng-step-tab="1"]');
+    current.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.activeElement?.getAttribute('data-nng-step-tab')).toBe('1');
+  });
+
+  it('警告反馈切换为 alert 语义，普通反馈保持 status', async () => {
+    const { shell, controller } = mountController('addition-2');
+    controller.attachPanelInteractions();
+    const feedback = q<HTMLElement>('[data-role="nng-step-feedback"]');
+    expect(feedback.getAttribute('role')).toBe('status');
+    shell.run.mockResolvedValueOnce([
+      { severity: 1, message: 'Tactic `rewrite` failed: Did not find an occurrence' },
+    ]);
+    await submitForm('rw [h]');
+    expect(feedback.getAttribute('role')).toBe('alert');
+    expect(feedback.getAttribute('aria-live')).toBe('assertive');
+  });
+});
+
 describe('自动补全下拉交互', () => {
   it('支持聚焦/输入弹出、上下键循环、Tab/点击采纳、Escape 与失焦关闭', () => {
     mountController('addition-4');
