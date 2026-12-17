@@ -4,6 +4,7 @@ import {
   findTopLevelTerminator,
   maskLeanComments,
   maskLeanNonCode,
+  maskLeanSource,
 } from './lean-lexer';
 
 describe('lean-lexer 单遍状态机词法遮罩器', () => {
@@ -58,5 +59,39 @@ describe('lean-lexer 单遍状态机词法遮罩器', () => {
     const whereSig = 'structure Point (x : Nat := 0) where';
     const whereIdx = findTopLevelTerminator(whereSig);
     expect(whereSig.slice(0, whereIdx).trim()).toBe('structure Point (x : Nat := 0)');
+  });
+
+  it('覆盖未闭合字符串/引用/字符/块注释、转义字符、标识符后缀撇号与原始字符串边界', () => {
+    expect(maskLeanNonCode('"-- unterminated')).toHaveLength('"-- unterminated'.length);
+    expect(maskLeanNonCode('"a\\"b" sorry')).toContain('sorry');
+    expect(maskLeanNonCode('def r := r#"unterminated raw')).toContain('r#"');
+    expect(maskLeanNonCode('def r := rec"not raw" sorry')).toContain('sorry');
+    expect(maskLeanNonCode("def c := '\\n' sorry")).toContain('sorry');
+    expect(maskLeanNonCode("def rec' := 1\nsorry")).toContain('sorry');
+    expect(maskLeanNonCode('-- eof comment')).toBe(' '.repeat('-- eof comment'.length));
+    expect(maskLeanSource('«unterminated')).toBe('«unterminated');
+    expect(maskLeanNonCode('/- a /- b -/ c -/ sorry')).toContain('sorry');
+    expect(maskLeanNonCode('/- a /- b')).not.toContain('b');
+    expect(maskLeanNonCode('/- a /- b -/ c')).not.toContain('b');
+    expect(maskLeanComments('"x" y')).toContain('"x"');
+    expect(maskLeanSource('"a\nb"', { maskStrings: true })).toContain('\n');
+    expect(maskLeanSource('"--"', { maskStrings: true })).not.toContain('--');
+    expect(maskLeanSource('r"a"', { maskStrings: true })).not.toContain('a');
+  });
+
+  it('顶层定位器跳过 guillemet 标识符、忽略不配对闭括号并从负起点安全查找', () => {
+    expect(findTopLevelAssign('def «a := b» := by')).toBe('def «a := b» '.length);
+    expect(findTopLevelAssign('def f := (x : Nat := 1)')).toBe('def f '.length);
+    expect(findTopLevelAssign('def f ) := 1')).toBe('def f ) '.length);
+    expect(findTopLevelAssign('no assign', -5)).toBe(-1);
+    expect(findTopLevelAssign('')).toBe(-1);
+
+    expect(findTopLevelTerminator('def «where» := 1')).toBe('def «where» '.length);
+    expect(findTopLevelTerminator('def byline := 1')).toBe('def byline '.length);
+    expect(findTopLevelTerminator('def whereis := 1')).toBe('def whereis '.length);
+    expect(findTopLevelTerminator('structure S where')).toBe('structure S '.length);
+    expect(findTopLevelTerminator('theorem t : True := by')).toBe('theorem t : True '.length);
+    expect(findTopLevelTerminator('')).toBe(-1);
+    expect(findTopLevelTerminator('def f (x : Nat) where', -3)).toBeGreaterThanOrEqual(0);
   });
 });

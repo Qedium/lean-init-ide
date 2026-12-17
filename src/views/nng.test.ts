@@ -1348,3 +1348,101 @@ describe('mountGameHub 降级与进度导入', () => {
     );
   });
 });
+
+describe('mountGameLevel 可选节点与战绩海报降级', () => {
+  it('缺少运行时状态与进度子节点时 ready/loading/error/idle 回调均安全返回', async () => {
+    const mounted = await mountLevel('tutorial-1', {
+      prepare: () => {
+        for (const selector of [
+          '[data-role="nng-runtime-prompt"]',
+          '[data-role="nng-dismissed-bar"]',
+          '[data-role="nng-runtime-actions"]',
+          '[data-role="nng-runtime-bar"]',
+          '[data-role="nng-runtime-status-meta"]',
+          '[data-role="nng-runtime-status-label"]',
+          '[data-role="nng-goal-status"]',
+        ]) {
+          document.body.querySelector(selector)?.remove();
+        }
+      },
+    });
+    expect(() => {
+      mounted.emitProgress({ label: 'ready', kind: 'ready', ratio: 1 });
+      mounted.emitProgress({ label: '', kind: 'loading', ratio: null });
+      mounted.emitProgress({ label: 'err', kind: 'error', ratio: null });
+      mounted.emitProgress({ label: 'idle', kind: 'idle', ratio: null });
+    }).not.toThrow();
+
+    const noStatus = await mountLevel('tutorial-1', {
+      prepare: () => {
+        document.body.querySelector('[data-role="nng-runtime-status"]')?.remove();
+      },
+    });
+    expect(() => {
+      noStatus.emitProgress({ label: 'loading', kind: 'loading', ratio: null });
+      noStatus.emitProgress({ label: 'err', kind: 'error', ratio: null });
+      noStatus.emitProgress({ label: 'ready', kind: 'ready', ratio: 1 });
+    }).not.toThrow();
+  });
+
+  it('自由编辑模式缺少警告/状态/通关节点时仍完成通关、违规提示与退回校验', async () => {
+    const { level, panel, emitDiagnostics } = await mountLevel('tutorial-1', {
+      prepare: () => {
+        for (const selector of [
+          '[data-role="nng-rule-warning"]',
+          '[data-role="nng-goal-status"]',
+          '[data-role="nng-victory-card"]',
+        ]) {
+          document.body.querySelector(selector)?.remove();
+        }
+      },
+    });
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
+    panel.setCode(level.solution.zh);
+    emitDiagnostics([]);
+    panel.setCode(`${level.solution.zh}  omega\n`);
+    emitDiagnostics([]);
+    panel.setCode(`${level.solution.zh}  simp\n`);
+    emitDiagnostics([]);
+    panel.setCode(level.starter.zh);
+    emitDiagnostics([{ severity: 1, message: 'unsolved goals' }]);
+    expect(document.body.querySelectorAll('[data-nng-step-tab]').length).toBeGreaterThan(0);
+
+    const withStatus = await mountLevel('tutorial-1', {
+      prepare: () => {
+        document.body.querySelector('[data-role="nng-rule-warning"]')?.remove();
+      },
+    });
+    document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
+    withStatus.emitGoal('x : ℕ\n⊢ x = x');
+    withStatus.panel.setCode(withStatus.level.starter.zh);
+    withStatus.emitDiagnostics([{ severity: 1, message: 'type mismatch' }]);
+    expect(document.body.querySelector('[data-role="nng-goal-status"]')?.textContent).toContain(
+      '1',
+    );
+  });
+
+  it('点击战绩海报按钮在无成就与已解锁成就两种路径下均可完成输入构建', async () => {
+    const first = await mountLevel('tutorial-1');
+    expect(() =>
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-poster-btn"]')?.click(),
+    ).not.toThrow();
+    await submitStep('rfl');
+    expect(() =>
+      document.body.querySelector<HTMLButtonElement>('[data-role="nng-poster-btn"]')?.click(),
+    ).not.toThrow();
+    void first;
+
+    const store = new NngProgressStore();
+    for (const level of NNG_LEVELS) {
+      if (level.slug !== 'tutorial-1') store.recordClear(level.slug, { codeChars: 1 });
+    }
+    await mountLevel('tutorial-1');
+    await submitStep('rfl');
+    const posterBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="nng-poster-btn"]',
+    );
+    expect(posterBtn).not.toBeNull();
+    expect(() => posterBtn?.click()).not.toThrow();
+  });
+});

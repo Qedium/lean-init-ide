@@ -99,4 +99,31 @@ describe('速查表页面', () => {
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('→'));
     expect(copyBtn.textContent).toContain(messagesFor('en').reference.copiedLabel);
   });
+
+  it('mountReference 缺少输入框/空复制值/剪贴板抛错时安全降级', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <button data-role="reference-filter-clear"></button>
+      <p data-role="reference-empty"></p>
+      <section data-ref-section><div data-ref-item data-ref-search="abc"></div></section>
+      <button data-ref-copy=""></button>
+      <button data-ref-copy="x"></button>
+    `;
+    const clipboard = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: clipboard },
+      configurable: true,
+    });
+    expect(() => mountReference(root, 'en')).not.toThrow();
+    root.querySelector<HTMLButtonElement>('[data-role="reference-filter-clear"]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-ref-copy=""]')!.click();
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-ref-copy="x"]')!;
+    copyBtn.click();
+    await vi.waitFor(() => expect(clipboard).toHaveBeenCalledWith('x'));
+    expect(copyBtn.textContent).not.toContain('✓');
+
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    copyBtn.click();
+    await vi.waitFor(() => expect(copyBtn.textContent).toContain('✓'));
+  });
 });

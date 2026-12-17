@@ -77,4 +77,22 @@ describe('applyPageMeta', () => {
         ?.href,
     ).toBe('https://criticalthinking.de5.net/');
   });
+
+  it('中文页面且省略 description 时只写入必要 OG 字段，x-default 指向英文版本', () => {
+    document.head.innerHTML = '';
+    applyPageMeta(document, {
+      locale: 'zh',
+      pathname: '/zh/game',
+      title: '自然数游戏',
+    });
+    expect(document.documentElement.lang).toBe('zh-CN');
+    expect(document.head.querySelector('meta[name="description"]')).toBeNull();
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:locale"]')?.content,
+    ).toBe('zh_CN');
+    expect(
+      document.head.querySelector<HTMLLinkElement>('link[rel="alternate"][hreflang="x-default"]')
+        ?.href,
+    ).toBe('https://criticalthinking.de5.net/en/game');
+  });
 });

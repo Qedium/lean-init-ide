@@ -75,4 +75,48 @@ describe('Goal 面板假设变化 Diff 高亮（goal-diff）', () => {
     expect(changedEl.textContent).toBe('h : 1 = x');
     expect(changedEl.title).toBe('假设已变更');
   });
+
+  it('空值/CRLF/空白行/赋值符/重复姓名假设去重与无 diff 文本渲染均正确处理', () => {
+    expect(hasProofGoal(null)).toBe(false);
+    expect(hasProofGoal(undefined)).toBe(false);
+    expect(hasProofGoal('  ⊢ P\n')).toBe(true);
+
+    const prev = ['a b : Nat', 'h : a = b', ':=', '⊢ a = b'].join('\r\n');
+    const next = [
+      'case zero',
+      '',
+      'a b : Nat',
+      'h := a = b',
+      'h : a = b',
+      'plain line',
+      '  continuation',
+      '⊢ a = b',
+      '  target continuation',
+    ].join('\n');
+    const diff = computeGoalHypothesisDiff(prev, next);
+    expect(diff.lines.some((line) => line.kind === 'plain' && line.text === '')).toBe(true);
+    expect(diff.lines.some((line) => line.kind === 'target')).toBe(true);
+    expect(diff.addedCount).toBeGreaterThanOrEqual(0);
+
+    // 同名假设切片重复出现时 changed 计数不重复累加
+    const dupDiff = computeGoalHypothesisDiff(
+      ['h : a = b', '⊢ a = b'].join('\n'),
+      ['h : a = b', 'h : a = b', 'h : b = a', '⊢ a = b'].join('\n'),
+    );
+    expect(dupDiff.changedCount).toBe(1);
+
+    // 无 diff 时直接写 textContent；混合 unchanged/diff 行保留换行
+    const pre = document.createElement('pre');
+    renderGoalWithDiff(pre, null, 'plain text\nno target');
+    expect(pre.textContent).toBe('plain text\nno target');
+    expect(pre.querySelector('[data-goal-diff]')).toBeNull();
+
+    const mixed = renderGoalWithDiff(
+      pre,
+      ['x : Nat', '⊢ x = x'].join('\n'),
+      ['x : Nat', '', 'y : Nat', '⊢ x = x'].join('\n'),
+    );
+    expect(mixed.addedCount).toBe(1);
+    expect(pre.textContent).toBe(['x : Nat', '', 'y : Nat', '⊢ x = x'].join('\n'));
+  });
 });

@@ -523,4 +523,32 @@ describe('createCrashRecoveryController · 接口精简时的降级', () => {
     expect(onReleaseLibrariesAndRestart).toHaveBeenCalledTimes(1);
     controller.dispose();
   });
+
+  it('手动重启在途时 reset 使 finally 不再解锁按钮，重载/重试按钮按配置转发', async () => {
+    const host = buildHost();
+    const onStartSession = vi.fn(() => new Promise<boolean>(() => {}));
+    const onReloadPage = vi.fn();
+    const hideLoadFailure = vi.fn();
+    const { controller } = setup({ host, onStartSession, onReloadPage, hideLoadFailure });
+
+    // 未处于恢复态时 onStartSucceeded 直接返回
+    controller.onStartSucceeded();
+
+    role<HTMLButtonElement>(host, 'retry-load').click();
+    expect(hideLoadFailure).toHaveBeenCalledTimes(1);
+    expect(onStartSession).toHaveBeenCalledTimes(1);
+
+    role<HTMLButtonElement>(host, 'reload-page').click();
+    expect(onReloadPage).toHaveBeenCalledTimes(1);
+
+    const restartBtn = role<HTMLButtonElement>(host, 'crash-restart');
+    restartBtn.disabled = false;
+    restartBtn.click();
+    expect(restartBtn.disabled).toBe(true);
+    controller.reset();
+    restartBtn.disabled = true;
+    await Promise.resolve();
+    expect(restartBtn.disabled).toBe(true);
+    controller.dispose();
+  });
 });

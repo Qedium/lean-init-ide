@@ -231,4 +231,20 @@ describe('wasm32/wasm64 memory ceilings & probeMemory64Support', () => {
     ).toBeNull();
     expect(await probeStorageFreeBytes(null)).toBeNull();
   });
+
+  it('probeStorageFreeBytes 覆盖缺失 estimate、非有限字段与默认 navigator.storage 分支', async () => {
+    expect(await probeStorageFreeBytes({} as never)).toBeNull();
+    expect(
+      await probeStorageFreeBytes({
+        estimate: async () => ({ quota: Number.POSITIVE_INFINITY, usage: 1 }),
+      }),
+    ).toBeNull();
+    expect(
+      await probeStorageFreeBytes({
+        estimate: async () => ({ quota: 100, usage: Number.NaN }),
+      }),
+    ).toBeNull();
+    const free = await probeStorageFreeBytes();
+    expect(free === null || typeof free === 'number').toBe(true);
+  });
 });

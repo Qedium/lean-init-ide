@@ -22,6 +22,7 @@
     "e2e:lessons": "node scripts/e2e-lessons.mjs",
     "e2e:mathlib": "node scripts/e2e-mathlib.mjs",
     "e2e:ui": "node scripts/e2e-ui.mjs",
+    "e2e:nng": "node scripts/e2e-nng.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && tsc -p tsconfig.functions.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

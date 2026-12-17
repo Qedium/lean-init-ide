@@ -92,4 +92,42 @@ describe('隐藏前导代码行号平移', () => {
       range: { start: { line: 3, character: 2 }, end: { line: 3, character: 9 } },
     });
   });
+
+  it('已带换行前导保持原样，零偏移与倒置区间诊断安全折叠', () => {
+    expect(normalizePrefix('def a := 1\n')).toEqual({ text: 'def a := 1\n', lineCount: 1 });
+    const diag: LspDiagnostic = {
+      severity: 1,
+      message: 'x',
+      range: { start: { line: 5, character: 2 }, end: { line: 5, character: 3 } },
+    };
+    expect(shiftDiagnosticFromPrefix(diag, 0)).toBe(diag);
+    const inverted: LspDiagnostic = {
+      severity: 1,
+      message: 'inv',
+      range: { start: { line: 12, character: 5 }, end: { line: 10, character: 1 } },
+    };
+    expect(shiftDiagnosticFromPrefix(inverted, 8)).toEqual({
+      ...inverted,
+      range: { start: { line: 4, character: 5 }, end: { line: 4, character: 5 } },
+    });
+    const noSeverity: LspDiagnostic = {
+      message: 'no sev',
+      range: { start: { line: 10, character: 0 }, end: { line: 10, character: 1 } },
+    };
+    expect(shiftDiagnosticsFromPrefix([noSeverity], 8)).toEqual([
+      {
+        ...noSeverity,
+        range: { start: { line: 2, character: 0 }, end: { line: 2, character: 1 } },
+      },
+    ]);
+    expect(
+      shiftLocationFromPrefix(
+        {
+          uri: 'u',
+          range: { start: { line: 9, character: 0 }, end: { line: 7, character: 0 } },
+        },
+        8,
+      ),
+    ).toBeNull();
+  });
 });

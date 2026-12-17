@@ -117,4 +117,21 @@ describe('NNG 与扩展游戏单步输入框自动补全（nng-step-autocomplete
     expect(suggestStepCompletions('rfl ', 4, add4, 'zh')).toEqual([]);
     expect(suggestStepCompletions('rw [add_zero]', 13, add4, 'zh')).toEqual([]);
   });
+
+  it('去重已解锁与游戏内建引理、拒绝含空格括号参数，并在自定义战术不匹配时返回空', () => {
+    const duplicated = { ...add4, unlockedLemmas: ['add_zero', 'add_zero'] };
+    const bracket = suggestStepCompletions('rw [', 4, duplicated, 'zh');
+    expect(bracket.filter((item) => item.label === 'add_zero')).toHaveLength(1);
+    expect(suggestStepCompletions('rw [add zero', 11, add4, 'zh')).toEqual([]);
+
+    const stgWithBuiltIn = { ...stgUnion, unlockedLemmas: ['MySet.mem'] };
+    const scoped = suggestStepCompletions('rw [MySet.', 10, stgWithBuiltIn, 'en', 20);
+    expect(scoped.filter((item) => item.label === 'MySet.mem')).toHaveLength(1);
+    expect(suggestStepCompletions('q', 1, stgUnion, 'en')).toEqual([]);
+    const customDisabled = {
+      ...stgUnion,
+      allowedTactics: stgUnion.allowedTactics.filter((t) => t !== 'funext' && t !== 'propext'),
+    };
+    expect(suggestStepCompletions('funext', 6, customDisabled, 'en')).toEqual([]);
+  });
 });

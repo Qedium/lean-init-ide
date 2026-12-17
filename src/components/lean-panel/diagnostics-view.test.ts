@@ -321,4 +321,384 @@ describe('createDiagnosticsView', () => {
     expect(statuses.at(-1)).toEqual({ text: t.statusRunUnconfirmed, kind: 'loading' });
     view.dispose();
   });
+
+  it('缺少可选节点时安全降级，并覆盖 URI 过滤、警告/信息诊断与 Bash 库一键修复', () => {
+    const host = document.createElement('div');
+    host.innerHTML = `<ul data-role="diagnostics"></ul><span data-role="count"></span>`;
+    const onQuickFixLibrary = vi.fn();
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'compact',
+      starterCode: 'theorem t : True := sorry',
+      t,
+      getCode: () => 'theorem t : True := sorry',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => null,
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      lessonSlug: 'demo-lesson',
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary,
+      getLastAssetFallback: () => null,
+      trackEvent: undefined,
+      perfNow: undefined,
+    });
+
+    // 不匹配 URI 与大小写不同 URI 的处理
+    view.renderDiagnostics({ uri: 'file:///other.lean', diagnostics: [] });
+    view.handleFileProgress({ uri: 'file:///other.lean', processingCount: 1 });
+    expect(view.isFileProcessing()).toBe(false);
+    view.handleFileProgress({ uri: URI.toLowerCase(), processingCount: 0 });
+
+    view.renderDiagnostics({
+      uri: URI,
+      diagnostics: [
+        {
+          severity: 2,
+          message: 'warning message',
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+        },
+        {
+          severity: 3,
+          message: 'info message',
+          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } },
+        },
+        {
+          severity: undefined,
+          message: "unknown module prefix 'Std'",
+          range: { start: { line: 2, character: 0 }, end: { line: 2, character: 1 } },
+        },
+      ],
+    });
+    expect(host.querySelector('[data-role="count"]')!.textContent).toBe('3');
+    const fixBtn = host.querySelector<HTMLButtonElement>('[data-role="library-quick-fix"]')!;
+    fixBtn.click();
+    expect(onQuickFixLibrary).toHaveBeenCalledWith('std');
+    expect(fixBtn.textContent).toBe(t.libraryQuickFixDone('Std'));
+
+    // 无 load-failure / passed / run-ok 节点时各方法不抛错
+    expect(() => view.showLoadFailure('boom')).not.toThrow();
+    view.hideLoadFailure();
+    view.resetForStart();
+    view.resetForStop();
+    view.skipRunBarrier();
+    view.onContentChanged('theorem t : True := sorry');
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    view.handleCrashDiagnostics();
+    expect(host.querySelector('[data-role="diagnostics"]')!.textContent).toContain(
+      t.crashDiagnostics,
+    );
+
+    // isSessionReady=false 时 markChecking 直接返回且不切检查态
+    const notReady = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => false,
+      requestDocumentSymbol: async () => [],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    notReady.markChecking();
+    notReady.handleFileProgress({ uri: URI, processingCount: 1 });
+    notReady.renderDiagnostics({ uri: URI, diagnostics: [] });
+    notReady.dispose();
+    view.dispose();
+  });
+
+  it('屏障成功但缺少 run-ok 节点、跳屏障与成功路径的定时竞争均安全处理', async () => {
+    vi.useFakeTimers();
+    const host = buildHost();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const onRunPassed = vi.fn();
+    let symbolResult: null | Array<{ name: string }> = null;
+    let symbolGate: (() => void) | null = null;
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: () => {
+        if (symbolGate) {
+          return new Promise((resolve) => {
+            const gate = symbolGate!;
+            symbolGate = null;
+            gate();
+            resolve(symbolResult);
+          });
+        }
+        return Promise.resolve(symbolResult);
+      },
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      onProcessingChange: () => {},
+      onRunPassed,
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+
+    // 屏障失败且已有诊断时不覆盖诊断列表，第二次不重复记录回退日志
+    const logs: string[] = [];
+    const withDiagView = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => null,
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: (m) => logs.push(m),
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      onProcessingChange: () => {},
+      onRunPassed,
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    withDiagView.renderDiagnostics({
+      uri: URI,
+      diagnostics: [
+        {
+          severity: 2,
+          message: 'warn',
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    withDiagView.renderDiagnostics({
+      uri: URI,
+      diagnostics: [
+        {
+          severity: 2,
+          message: 'warn2',
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(logs.filter((m) => m === t.logRunBarrierFallback)).toHaveLength(1);
+    withDiagView.dispose();
+
+    // 屏障挂起期间收到新诊断 -> seq 失效直接退出
+    symbolGate = () => {};
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    view.resetRunOk();
+
+    // 屏障成功后缺少标题/详情节点：onRunPassed 仍触发但不会亮起横幅
+    symbolResult = [{ name: 't' }];
+    host.querySelector('[data-role="run-ok-title"]')!.remove();
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(onRunPassed).toHaveBeenCalled();
+    expect(host.querySelector<HTMLElement>('[data-role="run-ok"]')!.hidden).toBe(true);
+
+    // 成功定时器排队后再次 resetRunOk 使 seq 失效，不再触发 onRunPassed
+    const callsBeforeReset = onRunPassed.mock.calls.length;
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    view.resetRunOk();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(onRunPassed.mock.calls.length).toBe(callsBeforeReset);
+
+    // 跳过屏障按未确认处理
+    const skipView = createDiagnosticsView({
+      host: buildHost(),
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => [{ name: 't' }],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    skipView.skipRunBarrier();
+    skipView.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(statuses.at(-1)).toEqual({ text: t.statusRunUnconfirmed, kind: 'loading' });
+    skipView.dispose();
+
+    // 缺少整个 run-ok 容器时成功屏障结束后直接返回
+    const noRunOkHost = buildHost();
+    noRunOkHost.querySelector('[data-role="run-ok"]')!.remove();
+    const noRunOkPassed = vi.fn();
+    const noRunOk = createDiagnosticsView({
+      host: noRunOkHost,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => [{ name: 't' }],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: noRunOkPassed,
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    noRunOk.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(noRunOkPassed).not.toHaveBeenCalled();
+    noRunOk.dispose();
+
+    // requestDocumentSymbol 抛错也走屏障失败分支
+    const throwing = createDiagnosticsView({
+      host: buildHost(),
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => {
+        throw new Error('lsp error');
+      },
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    throwing.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    throwing.dispose();
+
+    // fileProcessing 中收到诊断/进度结束的完整分支
+    const host2 = buildHost();
+    const fileView = createDiagnosticsView({
+      host: host2,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => [],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    fileView.handleFileProgress({ uri: URI, processingCount: 1 });
+    fileView.renderDiagnostics({
+      uri: URI,
+      diagnostics: [
+        {
+          severity: 1,
+          message: 'err',
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+        },
+      ],
+    });
+    fileView.handleFileProgress({ uri: URI, processingCount: 0 });
+    // 未处理时直接收到 0 进度：wasProcessing=false 分支
+    fileView.handleFileProgress({ uri: URI, processingCount: 0 });
+    // 会话未就绪时 finishFileProcessing 提前返回
+    const notReady = createDiagnosticsView({
+      host: host2,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => false,
+      requestDocumentSymbol: async () => [],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    notReady.handleFileProgress({ uri: URI, processingCount: 1 });
+    notReady.handleFileProgress({ uri: URI, processingCount: 0 });
+    fileView.dispose();
+    notReady.dispose();
+    vi.useRealTimers();
+  });
 });

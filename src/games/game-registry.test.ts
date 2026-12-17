@@ -8,6 +8,7 @@ import {
   GAME_REGISTRY,
   buildGamePreludeForLevel,
   gameById,
+  gameDefinitionForLevel,
   gameLevelBySlug,
   gameLevelsInWorld,
   gameWorldById,
@@ -16,6 +17,7 @@ import {
   prevGameLevel,
   worldsForGame,
 } from './game-registry';
+import type { GameId } from './nng-level-types';
 import { NNG_BASE_PRELUDE, NNG_LEVELS, NNG_WORLDS } from './nng-levels';
 import { LOGIC_BASE_PRELUDE, SET_THEORY_BASE_PRELUDE } from './nng-prelude-extended';
 
@@ -81,5 +83,28 @@ describe('GameRegistry 多游戏统一注册表', () => {
     expect(buildGamePreludeForLevel('logic-and-assoc')).toContain('axiom logic_and_comm');
     expect(buildGamePreludeForLevel('addition-2')).toContain('axiom zero_add');
     expect(buildGamePreludeForLevel('missing-level')).toBe('');
+  });
+
+  it('未知游戏/世界/关卡与空 slug 查询均安全返回空值', () => {
+    expect(gameById('missing' as GameId)).toBeUndefined();
+    expect(levelsForGame('missing' as GameId)).toEqual([]);
+    expect(worldsForGame('missing' as GameId)).toEqual([]);
+    expect(gameLevelBySlug()).toBeUndefined();
+    expect(gameWorldById()).toBeUndefined();
+    expect(gameLevelsInWorld('missing' as never)).toEqual([]);
+    expect(nextGameLevel('missing-level')).toBeUndefined();
+    expect(prevGameLevel('missing-level')).toBeUndefined();
+    const fallback = gameDefinitionForLevel({
+      ...NNG_LEVELS[0]!,
+      game: 'nng',
+      slug: 'x',
+      world: 'tutorial',
+    } as never);
+    expect(fallback.id).toBe('nng');
+    const unknownGame = gameDefinitionForLevel({
+      ...ALL_GAME_LEVELS[0]!,
+      game: 'missing' as GameId,
+    });
+    expect(unknownGame.id).toBe('nng');
   });
 });
