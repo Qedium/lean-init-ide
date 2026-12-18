@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countEffectiveCodeLines,
   evaluatePrScope,
+  formatActionNotices,
+  formatStepSummary,
   isDocPath,
   isEdgeSwRuntimePath,
+  isLargeFileAuditPath,
   isLockfilePath,
   isPerfPrTitle,
   isTestPath,
@@ -148,5 +152,56 @@ describe('PR 范围与爆炸半径硬门禁（check-pr-scope）', () => {
     expect(parsed.get('src/views/home.ts')).toBe(15);
     expect(parsed.get('public/favicon.png')).toBe(0);
     expect(parsed.get('src/new.ts')).toBe(7);
+  });
+
+  it('大文件统计仅作非阻塞软提示，输出 Actions notice 与 Step Summary', () => {
+    expect(isLargeFileAuditPath('src/runtime/lean-wasm64-runtime.ts')).toBe(true);
+    expect(isLargeFileAuditPath('functions/cdn/[[path]].ts')).toBe(true);
+    expect(isLargeFileAuditPath('src/games/games-extended.test.ts')).toBe(false);
+    expect(isLargeFileAuditPath('src/i18n/core/zh.ts')).toBe(false);
+    expect(isLargeFileAuditPath('src/challenges/challenges.ts')).toBe(false);
+
+    expect(
+      countEffectiveCodeLines(
+        [
+          '// comment',
+          '',
+          '/* block',
+          ' * line',
+          ' */',
+          'const a = 1;',
+          'export const b = 2;',
+        ].join('\n'),
+      ),
+    ).toBe(2);
+
+    const verdict = evaluatePrScope({
+      changedPaths: [
+        'src/games/nng-levels-le.ts',
+        'src/games/games-extended.test.ts',
+        'src/views/home.ts',
+      ],
+      numstat: { 'src/games/nng-levels-le.ts': 20, 'src/views/home.ts': 10 },
+      fileLineCounts: {
+        'src/games/nng-levels-le.ts': 920,
+        'src/games/games-extended.test.ts': 1200,
+        'src/views/home.ts': 300,
+      },
+      title: 'feat(games): tweak levels',
+    });
+
+    expect(verdict.ok).toBe(true);
+    expect(verdict.stats.largeFiles).toEqual([{ path: 'src/games/nng-levels-le.ts', lines: 920 }]);
+
+    const notices = formatActionNotices(verdict);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain(
+      '::notice file=src/games/nng-levels-le.ts,title=大文件软提示（非阻断）::',
+    );
+    expect(notices[0]).toContain('920 行');
+
+    const summary = formatStepSummary(verdict);
+    expect(summary).toContain('### PR Scope 软提示（非阻断）');
+    expect(summary).toContain('`src/games/nng-levels-le.ts`：920 行');
   });
 });

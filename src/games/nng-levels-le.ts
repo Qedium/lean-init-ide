@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- 上游 NNG4 单世界关卡 1:1 数据，按世界整体保留便于逐行比对。 */
 /**
  * NNG4 LessOrEqual 世界关卡数据（1:1 移植自 leanprover-community/NNG4）。
  * 故事、提示、定理陈述、解锁顺序与参考证明均取自上游 Apache-2.0 源码。

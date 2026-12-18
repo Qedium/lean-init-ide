@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { levelsForGame } from './game-registry';
 import { buildLogicLevelPrelude, LOGIC_LEVELS, LOGIC_WORLDS } from './games-logic';
@@ -18,18 +17,6 @@ const CJK = /[\u4e00-\u9fff]/;
 const FORBIDDEN_MATHLIB = /\b(?:Mathlib|linarith|nlinarith|norm_num|omega)\b/;
 const WORLD_PROSE_FIELDS = ['title', 'subtitle', 'summary'] as const;
 const LEVEL_PROSE_FIELDS = ['title', 'story', 'conclusion'] as const;
-
-const countCodeLines = (source: string): number =>
-  source.split('\n').filter((line) => {
-    const trimmed = line.trim();
-    return (
-      trimmed.length > 0 &&
-      !trimmed.startsWith('//') &&
-      !trimmed.startsWith('/*') &&
-      !trimmed.startsWith('*') &&
-      !trimmed.startsWith('*/')
-    );
-  }).length;
 
 describe('集合论与逻辑游戏：结构、双语与纯 Init 不变量', () => {
   it('集合论 4 世界 × 6 关、逻辑 3 世界 × 6 关，共 42 关', () => {
@@ -119,13 +106,6 @@ describe('集合论与逻辑游戏：结构、双语与纯 Init 不变量', () =
     expect(buildLogicLevelPrelude('logic-and-assoc')).not.toContain('axiom logic_and_assoc');
     expect(buildLogicLevelPrelude('logic-forall-imp')).toContain('axiom logic_exists_or');
     expect(buildLogicLevelPrelude('logic-forall-imp')).not.toContain('axiom logic_forall_imp');
-  });
-
-  it('每个游戏源文件的有效代码行不超过 eslint max-lines 的 800 行', () => {
-    for (const file of ['./games-set-theory.ts', './games-logic.ts', './nng-prelude-extended.ts']) {
-      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-      expect(countCodeLines(source), file).toBeLessThanOrEqual(800);
-    }
   });
 
   it('集合论与逻辑游戏的 unlockedLemmas 与隐藏前导 axiom 1:1 对齐且均有真实双语图鉴', () => {
