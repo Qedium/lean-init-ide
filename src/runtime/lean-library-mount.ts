@@ -14,6 +14,7 @@ import {
   type LazyMemfsStreamOps,
   type SyncPackReader,
 } from './lazy-memfs';
+import { parsePackIndexJson, type PackIndex } from './manifest-schema';
 import type { OpfsPackRef } from './opfs-pack-store';
 
 export const LIBRARY_ROOT = '/lean/lib/lean';
@@ -22,7 +23,7 @@ export const LIBRARY_ROOT = '/lean/lib/lean';
  * 允许挂载的库路径：首个目录是模块根（Init / Std / Lean / Lake / Batteries / Mathlib /
  * Aesop / Qq …），后续只允许普通标识符与点号。禁止 `..`、绝对路径与其它后缀。
  */
-export const LIBRARY_PATH =
+const LIBRARY_PATH =
   /^[A-Za-z0-9_]+(\/[A-Za-z0-9_.-]+)*\.(olean(\.server|\.private)?|ilean|ir|ir\.sig)$/;
 
 /** 最小的 UTC TZif 文件：Lean 的 IO 时间处理需要真实的 /etc/localtime。 */
@@ -32,11 +33,6 @@ export const UTC_TZIF = Uint8Array.from([
   102, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 85, 84, 67, 0, 10, 85, 84, 67, 48, 10,
 ]);
-
-type PackIndex = {
-  chunks: Array<{ path: string; offset: number; uncompressedBytes: number }>;
-  files: Array<{ path: string; offset: number; bytes: number }>;
-};
 
 type SabChunk = {
   readonly kind: 'sab';
@@ -73,7 +69,7 @@ const parseSortedIndexes = (
     // 索引只有数百 KB，先复制成普通缓冲再解码。
     return {
       key,
-      index: JSON.parse(decoder.decode(new Uint8Array(indexBytes))) as PackIndex,
+      index: parsePackIndexJson(decoder.decode(new Uint8Array(indexBytes)), `Lean 库索引 ${key}`),
     };
   });
 };

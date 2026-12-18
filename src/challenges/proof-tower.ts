@@ -6,7 +6,7 @@
  * - 0 MB 离线交互推进，同时支持用户显式触发真实 Lean 4.36 内核零错误验证。
  */
 import type { LocalizedText } from './challenges';
-import { towerStepRule } from './proof-tower-floors-extra';
+import { towerStepRule } from './proof-tower-rules';
 import type { Locale } from '../i18n/core';
 import {
   TOWER_FLOORS,
@@ -19,15 +19,24 @@ import {
   type TowerState,
   type TowerTacticId,
 } from './proof-tower-floors';
+import type { TowerStepRule } from './proof-tower-types';
+import {
+  TOWER_PROGRESS_KEY,
+  TowerProgressStore,
+  type TowerProgressData,
+} from './proof-tower-store';
 
 export {
   TOWER_FLOORS,
   towerFloorById,
+  TOWER_PROGRESS_KEY,
+  TowerProgressStore,
   type TowerCard,
   type TowerFloor,
   type TowerFloorId,
   type TowerGoalNode,
   type TowerMonsterId,
+  type TowerProgressData,
   type TowerState,
   type TowerTacticId,
 };
@@ -99,452 +108,93 @@ const advanceStep = (
   lastEvent: { ok: true, message },
 });
 
+const GENERAL_MISMATCH = t('🛡️ 这张牌当前不适用。', '🛡️ This tactic does not apply right now.');
+
+const mismatchMessage = (rule: TowerStepRule, target: string): LocalizedText =>
+  rule.mismatchByTarget?.[target] ??
+  rule.mismatchMessage ??
+  t(
+    '🛡️ 这张牌还接不上当前目标，按提示顺序再试！',
+    '🛡️ This card does not fit the active goal yet—check the hint order!',
+  );
+
+const matchesTarget = (target: string, rule: TowerStepRule): boolean => {
+  if (rule.target === undefined) return true;
+  if (typeof rule.target === 'string') return target === rule.target;
+  rule.target.lastIndex = 0;
+  return rule.target.test(target);
+};
+
+const applyRule = (
+  state: TowerState,
+  cardId: TowerTacticId,
+  active: TowerGoalNode,
+  rule: TowerStepRule,
+): TowerState => {
+  const target = active.target;
+  if (rule.fail) return failStep(state, rule.message);
+  if (rule.forbidPlayed?.some((id) => state.played.includes(id))) {
+    return failStep(state, mismatchMessage(rule, target));
+  }
+  if (rule.requirePlayed?.some((id) => !state.played.includes(id))) {
+    return failStep(state, mismatchMessage(rule, target));
+  }
+  if (rule.requireHypotheses?.some((item) => !state.hypotheses.includes(item))) {
+    return failStep(state, mismatchMessage(rule, target));
+  }
+  if (!matchesTarget(target, rule)) {
+    return failStep(state, mismatchMessage(rule, target));
+  }
+
+  if (rule.rewrite) {
+    const { pattern, replacement } = rule.rewrite;
+    pattern.lastIndex = 0;
+    if (!pattern.test(target)) {
+      return failStep(state, mismatchMessage(rule, target));
+    }
+    pattern.lastIndex = 0;
+    const nextTarget = target.replace(pattern, replacement);
+    if (rule.winWhenTarget !== undefined && nextTarget === rule.winWhenTarget) {
+      return winStep(state, cardId, rule.winMessage ?? rule.message);
+    }
+    return advanceStep(
+      state,
+      cardId,
+      [{ ...active, target: nextTarget }],
+      rule.message,
+      rule.addHypotheses ? [...state.hypotheses, ...rule.addHypotheses] : state.hypotheses,
+    );
+  }
+
+  const hypotheses = rule.addHypotheses
+    ? [...state.hypotheses, ...rule.addHypotheses]
+    : state.hypotheses;
+  if (rule.win) return winStep(state, cardId, rule.winMessage ?? rule.message, hypotheses);
+  if (rule.close) {
+    const rest = state.goals.slice(1);
+    return rest.length === 0
+      ? winStep(state, cardId, rule.winMessage ?? rule.message, hypotheses)
+      : advanceStep(state, cardId, rest, rule.message, hypotheses);
+  }
+  if (rule.goals) return advanceStep(state, cardId, [...rule.goals], rule.message, hypotheses);
+  if (rule.nextTarget !== undefined) {
+    return advanceStep(
+      state,
+      cardId,
+      [{ ...active, target: rule.nextTarget }],
+      rule.message,
+      hypotheses,
+    );
+  }
+  return failStep(state, GENERAL_MISMATCH);
+};
+
 export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerState => {
   if (state.cleared || state.goals.length === 0) return state;
-
   const active = state.goals[0]!;
-  const target = active.target;
-
-  if (state.floorId === 'f1') {
-    if (cardId === 'rfl') {
-      return winStep(
-        state,
-        cardId,
-        t(
-          '💥 暴击！2 + 2 化简为 4，两边相等一击秒杀！',
-          '💥 Direct hit! 2 + 2 simplifies to 4 — KO!',
-        ),
-      );
-    }
-    return failStep(
-      state,
-      t(
-        '🛡️ 格挡：目标 2 + 2 = 4 不是「→」蕴含式，intro 没地方拆！',
-        '🛡️ Blocked: 2 + 2 = 4 has no → for intro!',
-      ),
-    );
-  }
-
-  if (state.floorId === 'f2') {
-    if (cardId === 'rw_hx') {
-      if (!target.includes('x')) {
-        return failStep(
-          state,
-          t(
-            '🛡️ 打空：目标里已经没有 x 了，试试还没用上的 hy！',
-            '🛡️ Missed: x is already replaced — try hy!',
-          ),
-        );
-      }
-      const nextTarget = target.replace(/\bx\b/, '3');
-      if (nextTarget === '3 + 2 = 5') {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 连击终结！3 + 2 = 5 由 rw 自动合拢，哥布林倒下！',
-            '💥 Combo KO! 3 + 2 = 5 closes automatically!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: nextTarget }],
-        t(
-          '⚔️ 命中！x 已被替换为 3，哥布林破去半盾！',
-          '⚔️ Hit! Replaced x with 3 — one variable left!',
-        ),
-      );
-    }
-    if (cardId === 'rw_hy') {
-      if (!target.includes('y')) {
-        return failStep(
-          state,
-          t(
-            '🛡️ 打空：目标里已经没有 y 了，试试还没用上的 hx！',
-            '🛡️ Missed: y is already replaced — try hx!',
-          ),
-        );
-      }
-      const nextTarget = target.replace(/\by\b/, '2');
-      if (nextTarget === '3 + 2 = 5') {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 连击终结！3 + 2 = 5 由 rw 自动合拢，哥布林倒下！',
-            '💥 Combo KO! 3 + 2 = 5 closes automatically!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: nextTarget }],
-        t(
-          '⚔️ 命中！y 已被替换为 2，哥布林破去半盾！',
-          '⚔️ Hit! Replaced y with 2 — one variable left!',
-        ),
-      );
-    }
-    return failStep(
-      state,
-      t(
-        '🛡️ 格挡：目标里还留着未知数，先用 rw 把 hx / hy 代进去！',
-        '🛡️ Blocked: unknown variables remain — rewrite them first!',
-      ),
-    );
-  }
-
-  if (state.floorId === 'f3') {
-    if (cardId === 'rw_rev_h1') {
-      if (!target.includes('a')) {
-        return failStep(
-          state,
-          t('🛡️ 打空：当前目标里已经没有 a！', '🛡️ Missed: a is no longer in the goal!'),
-        );
-      }
-      const nextTarget = target.replace(/\ba\b/g, 'b');
-      if (nextTarget === 'b = b') {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 破盾秒杀！反向代换直接凑出 b = b！',
-            '💥 Shield shattered! Reverse rewrite yields b = b!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: nextTarget }],
-        t(
-          '⚔️ 反向命中！a 变成 b，目标变为 b = c，马上用 h2 收尾！',
-          '⚔️ Reverse hit! a turned into b — finish with rw [h2]!',
-        ),
-      );
-    }
-    if (cardId === 'rw_rev_h2') {
-      if (!target.includes('c')) {
-        return failStep(
-          state,
-          t('🛡️ 打空：当前目标里已经没有 c！', '🛡️ Missed: c is no longer in the goal!'),
-        );
-      }
-      const nextTarget = target.replace(/\bc\b/g, 'b');
-      if (nextTarget === 'b = b') {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 破盾秒杀！反向代换凑出 b = b！',
-            '💥 Shield shattered! Reverse rewrite yields b = b!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: nextTarget }],
-        t(
-          '⚔️ 反向命中！c 变成 b，再用 ← h1 把 a 也变成 b！',
-          '⚔️ Reverse hit! c turned into b — finish with rw [← h1]!',
-        ),
-      );
-    }
-    if (cardId === 'rw_h2') {
-      if (!target.includes('b')) {
-        return failStep(
-          state,
-          t(
-            '🛡️ 格挡！目标 a = c 里没有 b，正向 rw [h2] 找不到入口，试试 ← 反向代换！',
-            '🛡️ Missed! No b in a = c for forward rw [h2] — try reverse ←!',
-          ),
-        );
-      }
-      const nextTarget = target.replace(/\bb\b/g, 'c');
-      if (nextTarget === 'c = c') {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 完美桥接！b 换成 c 后左右相等，魔像碎裂！',
-            '💥 Bridge complete! c = c closes automatically!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: nextTarget }],
-        t('⚔️ 命中：b 替换为 c。', '⚔️ Hit: replaced b with c.'),
-      );
-    }
-    if (cardId === 'rw_h1') {
-      if (!target.includes('b')) {
-        return failStep(
-          state,
-          t(
-            '🛡️ 格挡！目标 a = c 里没有 b，正向 rw [h1] 打空了！',
-            '🛡️ Missed! No b in a = c for forward rw [h1]!',
-          ),
-        );
-      }
-      const nextTarget = target.replace(/\bb\b/g, 'a');
-      if (nextTarget === 'a = a') {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 完美桥接！b 换成 a 后左右相等，魔像碎裂！',
-            '💥 Bridge complete! a = a closes automatically!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: nextTarget }],
-        t('⚔️ 命中：b 替换为 a。', '⚔️ Hit: replaced b with a.'),
-      );
-    }
-  }
-
-  if (state.floorId === 'f4') {
-    if (cardId === 'intro_hp') {
-      if (target !== 'P → R') {
-        return failStep(
-          state,
-          t(
-            '🛡️ 已经剥开过前提 P 了，接下来该用 apply 倒推！',
-            '🛡️ P is already in your pack—use apply to backchain!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: 'R' }],
-        t(
-          '⚔️ 收入囊中！假设 hp : P 已进背包，目标缩成 R！',
-          '⚔️ Gained hp : P! Goal shrinks to R.',
-        ),
-        [...state.hypotheses, 'hp : P'],
-      );
-    }
-    if (cardId === 'apply_hqr') {
-      if (target !== 'R') {
-        return failStep(
-          state,
-          t(
-            '🛡️ hqr 的结论是 R，当前目标不是 R（先把外层 P → 拿进来或检查当前目标）！',
-            '🛡️ hqr proves R, which does not match the current goal!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: 'Q' }],
-        t('⚔️ 倒推成功！要证 R 先证 Q！', '⚔️ Backchained hqr! Now prove Q.'),
-      );
-    }
-    if (cardId === 'apply_hpq') {
-      if (target !== 'Q') {
-        return failStep(
-          state,
-          t(
-            '🛡️ hpq 的结论是 Q，当前还够不到 Q（先用 apply hqr 把 R 变成 Q）！',
-            '🛡️ hpq targets Q—backchain from R using hqr first!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: 'P' }],
-        t(
-          '⚔️ 逼近终局！目标已经缩成 P，亮出背包里的 hp！',
-          '⚔️ One hit left! Goal is P — finish with exact hp!',
-        ),
-      );
-    }
-    if (cardId === 'exact_hp') {
-      if (target === 'P' && state.hypotheses.includes('hp : P')) {
-        return winStep(
-          state,
-          cardId,
-          t(
-            '💥 推理链闭合！hp 精准穿透契约守卫！',
-            '💥 Chain closed! exact hp defeats the Sentinel!',
-          ),
-        );
-      }
-      return failStep(
-        state,
-        t(
-          '🛡️ 目标还不是 P（或背包还没拿到 hp : P），先完成前面步骤！',
-          '🛡️ Goal is not P yet (or hp is not in context)!',
-        ),
-      );
-    }
-  }
-
-  if (state.floorId === 'f5') {
-    if (cardId === 'constructor') {
-      if (target !== 'Q ∧ P') {
-        return failStep(
-          state,
-          t(
-            '🛡️ 护盾已经劈开啦，直接击破剩余小盾牌！',
-            '🛡️ Already split — strike the active subgoal!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [
-          { id: 'left', label: t('① 左护盾（先破）', '1. Left Shield (active)'), target: 'Q' },
-          { id: 'right', label: t('② 右护盾（待机）', '2. Right Shield (queued)'), target: 'P' },
-        ],
-        t(
-          '⚔️ 双盾劈裂！Hydra 分裂成左盾 Q 与右盾 P，先击破左盾 Q！',
-          '⚔️ Split! Two subgoals spawned — clear Q first!',
-        ),
-      );
-    }
-    if (cardId === 'exact_hq') {
-      if (target === 'Q') {
-        const rest = state.goals.slice(1);
-        return rest.length === 0
-          ? winStep(state, cardId, t('💥 全部护盾清零！', '💥 All shields shattered!'))
-          : advanceStep(
-              state,
-              cardId,
-              rest,
-              t(
-                '⚔️ 左盾 Q 击碎！自动锁定最后一面右盾 P！',
-                '⚔️ Shield Q shattered! Switching lock to P!',
-              ),
-            );
-      }
-      return failStep(
-        state,
-        t(
-          '🛡️ 格挡！先用 constructor 劈裂双盾（或当前锁定的不是 Q）！',
-          '🛡️ Blocked! Split Q ∧ P first or match the active target!',
-        ),
-      );
-    }
-    if (cardId === 'exact_hp') {
-      if (target === 'P') {
-        const rest = state.goals.slice(1);
-        return rest.length === 0
-          ? winStep(
-              state,
-              cardId,
-              t(
-                '💥 右盾 P 碎裂！双盾分裂怪彻底通关！',
-                '💥 Shield P shattered! Twin-Shield Hydra defeated!',
-              ),
-            )
-          : advanceStep(state, cardId, rest, t('⚔️ P 击破！', '⚔️ P cleared!'));
-      }
-      return failStep(
-        state,
-        target === 'Q'
-          ? t(
-              '🛡️ 打歪了！当前锁定的是左盾 Q，hp 只能破 P！',
-              '🛡️ Wrong shield! Active goal is Q, not P!',
-            )
-          : t(
-              '🛡️ 先用 constructor 把 Q ∧ P 劈成两个子目标！',
-              '🛡️ Split Q ∧ P with constructor first!',
-            ),
-      );
-    }
-  }
-
-  if (state.floorId === 'f6') {
-    const unfolded = state.played.includes('unfold_withdraw');
-    if (cardId === 'unfold_withdraw') {
-      if (unfolded) {
-        return failStep(
-          state,
-          t(
-            '🛡️ 已经展开过 safeWithdraw 啦，直接上算术终结技！',
-            '🛡️ Already unfolded — finish with omega!',
-          ),
-        );
-      }
-      return advanceStep(
-        state,
-        cardId,
-        [{ ...active, target: '(balance - amount) + amount = balance' }],
-        t(
-          '⚔️ 剥开外壳！露出 (balance - amount) + amount = balance，快上核弹 omega！',
-          '⚔️ Unfolded! Launch omega or Nat.sub_add_cancel h!',
-        ),
-      );
-    }
-    if (cardId === 'omega' || cardId === 'exact_sub_add_cancel') {
-      if (!unfolded) {
-        return failStep(
-          state,
-          t(
-            '🛡️ 被函数外壳挡住了！omega 看不穿 safeWithdraw 的定义，先出 unfold safeWithdraw！',
-            '🛡️ Blocked by wrapper! Unfold safeWithdraw before finishing!',
-          ),
-        );
-      }
-      return winStep(
-        state,
-        cardId,
-        t(
-          '💥 终极 Boss 击破！钱包余额守恒已在数学上永久证死！',
-          '💥 Final Boss KO! Wallet conservation is mathematically proved!',
-        ),
-      );
-    }
-    if (cardId === 'rfl') {
-      return failStep(
-        state,
-        t(
-          '🛡️ rfl 破不了带条件 h 的减法消去，展开后用 omega 或 Nat.sub_add_cancel h！',
-          '🛡️ rfl cannot use hypothesis h — unfold and use omega!',
-        ),
-      );
-    }
-  }
-
   const rule = towerStepRule(state.floorId, cardId);
-  if (rule) {
-    if (target !== rule.target) {
-      return failStep(
-        state,
-        t(
-          '🛡️ 这张牌还接不上当前目标，按提示顺序再试！',
-          '🛡️ This card does not fit the active goal yet—check the hint order!',
-        ),
-      );
-    }
-    if (rule.win) return winStep(state, cardId, rule.message);
-    if (rule.close) {
-      const rest = state.goals.slice(1);
-      return rest.length === 0
-        ? winStep(state, cardId, rule.message)
-        : advanceStep(state, cardId, rest, rule.message);
-    }
-    if (rule.goals) return advanceStep(state, cardId, [...rule.goals], rule.message);
-    if (rule.nextTarget !== undefined) {
-      return advanceStep(state, cardId, [{ ...active, target: rule.nextTarget }], rule.message);
-    }
-  }
-
-  return failStep(state, t('🛡️ 这张牌当前不适用。', '🛡️ This tactic does not apply right now.'));
+  if (!rule) return failStep(state, GENERAL_MISMATCH);
+  return applyRule(state, cardId, active, rule);
 };
 
 export const undoTowerStep = (state: TowerState): TowerState => {
@@ -636,124 +286,3 @@ export const towerLadderRank = (
   if (clearedCount >= 1) return { tier: '🥉 Bronze Tactician', nextAt: 4 };
   return { tier: '🌱 Apprentice', nextAt: 1 };
 };
-
-export const TOWER_PROGRESS_KEY = 'lean-init-ide:proof-tower:v1';
-
-export type TowerProgressData = {
-  version: 1;
-  cleared: TowerFloorId[];
-  verified: TowerFloorId[];
-  bestSteps: Partial<Record<TowerFloorId, number>>;
-};
-
-const VALID_IDS = new Set<string>(TOWER_FLOORS.map((f) => f.id));
-const isFloorId = (value: unknown): value is TowerFloorId =>
-  typeof value === 'string' && VALID_IDS.has(value);
-
-const emptyProgress = (): TowerProgressData => ({
-  version: 1,
-  cleared: [],
-  verified: [],
-  bestSteps: {},
-});
-
-const isProtectedTowerPayload = (raw: string | null): boolean => {
-  if (!raw) return false;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
-    const version = (parsed as { version?: unknown }).version;
-    return typeof version === 'number' && version > 1;
-  } catch {
-    return true;
-  }
-};
-
-export class TowerProgressStore {
-  private readRaw(): string | null {
-    try {
-      return localStorage.getItem(TOWER_PROGRESS_KEY);
-    } catch {
-      return null;
-    }
-  }
-
-  private parseRaw(raw: string | null): TowerProgressData {
-    if (!raw) return emptyProgress();
-    try {
-      const parsed = JSON.parse(raw) as Partial<TowerProgressData> & { version?: unknown };
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return emptyProgress();
-      if (parsed.version !== undefined && parsed.version !== 1) return emptyProgress();
-      const cleared = Array.isArray(parsed.cleared)
-        ? [...new Set(parsed.cleared.filter(isFloorId))]
-        : [];
-      const verified = Array.isArray(parsed.verified)
-        ? [...new Set(parsed.verified.filter(isFloorId))]
-        : [];
-      const bestSteps: Partial<Record<TowerFloorId, number>> = {};
-      if (
-        parsed.bestSteps &&
-        typeof parsed.bestSteps === 'object' &&
-        !Array.isArray(parsed.bestSteps)
-      ) {
-        for (const [k, v] of Object.entries(parsed.bestSteps)) {
-          if (isFloorId(k) && typeof v === 'number' && Number.isFinite(v) && v >= 1) {
-            bestSteps[k] = Math.floor(v);
-          }
-        }
-      }
-      return { version: 1, cleared, verified, bestSteps };
-    } catch {
-      return emptyProgress();
-    }
-  }
-
-  snapshot(): TowerProgressData {
-    return this.parseRaw(this.readRaw());
-  }
-
-  private save(data: TowerProgressData): void {
-    try {
-      localStorage.setItem(TOWER_PROGRESS_KEY, JSON.stringify(data));
-    } catch {
-      // 隐私模式下忽略写入失败。
-    }
-  }
-
-  markCleared(floorId: TowerFloorId, steps: number): TowerProgressData {
-    const raw = this.readRaw();
-    const data = this.parseRaw(raw);
-    if (!data.cleared.includes(floorId)) data.cleared.push(floorId);
-    const prev = data.bestSteps[floorId];
-    if (typeof steps === 'number' && Number.isFinite(steps) && steps >= 1) {
-      const cleanSteps = Math.floor(steps);
-      data.bestSteps[floorId] = prev === undefined ? cleanSteps : Math.min(prev, cleanSteps);
-    }
-    if (!isProtectedTowerPayload(raw)) {
-      this.save(data);
-    }
-    return data;
-  }
-
-  markVerified(floorId: TowerFloorId): TowerProgressData {
-    const raw = this.readRaw();
-    const data = this.parseRaw(raw);
-    if (!data.cleared.includes(floorId)) data.cleared.push(floorId);
-    if (!data.verified.includes(floorId)) data.verified.push(floorId);
-    if (!isProtectedTowerPayload(raw)) {
-      this.save(data);
-    }
-    return data;
-  }
-
-  firstPendingFloor(): TowerFloorId {
-    const data = this.snapshot();
-    const pending = TOWER_FLOORS.find((floor) => !data.cleared.includes(floor.id));
-    return pending ? pending.id : TOWER_FLOORS[TOWER_FLOORS.length - 1]!.id;
-  }
-
-  unlockedCodes(): string[] {
-    const clearedSet = new Set(this.snapshot().cleared);
-    return TOWER_FLOORS.filter((f) => clearedSet.has(f.id)).map((f) => f.unlocksCode);
-  }
-}

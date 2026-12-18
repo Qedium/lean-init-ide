@@ -19,7 +19,7 @@ export type DownloadProgress = {
 };
 
 /** 429/503 等 HTTP 错误：保留状态码与 Retry-After，供上层快速换源而不是继续轰炸。 */
-export class DownloadHttpError extends Error {
+class DownloadHttpError extends Error {
   readonly status: number;
   /** Retry-After 解析出的毫秒数；响应头缺失或非法时为 null。 */
   readonly retryAfterMs: number | null;
@@ -49,7 +49,7 @@ export const isStallError = (error: unknown): error is DownloadStallError =>
 /** 限流类状态码：Retry-After 优先，且重试耗尽后禁止二分拆分。 */
 const RATE_LIMIT_STATUSES = new Set([429, 503]);
 
-export const isRateLimitError = (error: unknown): error is DownloadHttpError =>
+const isRateLimitError = (error: unknown): error is DownloadHttpError =>
   error instanceof DownloadHttpError && RATE_LIMIT_STATUSES.has(error.status);
 
 const MAX_RETRY_AFTER_MS = 60_000;
@@ -157,8 +157,8 @@ export const createDownloadLimiter = (limit: number): DownloadLimiter => {
  * 跨资产共享的同源在途请求上限。单个资产仍可按 4 片并发下载，
  * 但多个 `.pack.gz.bin` 同时预取时全局最多 6 条 Range 请求，避免瞬时尖峰触发平台限流。
  */
-export const GLOBAL_DOWNLOAD_CONCURRENCY = 6;
-export const sharedDownloadLimiter = createDownloadLimiter(GLOBAL_DOWNLOAD_CONCURRENCY);
+const GLOBAL_DOWNLOAD_CONCURRENCY = 6;
+const sharedDownloadLimiter = createDownloadLimiter(GLOBAL_DOWNLOAD_CONCURRENCY);
 
 export type DownloadOptions = {
   url: string;

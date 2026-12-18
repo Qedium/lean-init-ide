@@ -8,7 +8,17 @@ import {
 } from './asset-loader-core';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import type { AssetSourcePreference } from './asset-source';
-import { browserAssetSources, type RuntimeManifest, type SourceMode } from './asset-sources.mjs';
+import { browserAssetSources, type SourceMode } from './asset-sources.mjs';
+import {
+  parsePackIndexJson,
+  parseRuntimeExtensionsManifest,
+  type ExtensionManifestAsset,
+  type PackIndex,
+  type RuntimeArch,
+  type RuntimeExtensionId,
+  type RuntimeExtensionManifest,
+  type RuntimeExtensionsManifest,
+} from './manifest-schema';
 import {
   openOpfsPackStore,
   pruneStaleNamespaces,
@@ -23,6 +33,8 @@ import {
 } from '../sw/cn-mirror';
 import { downloadRanges, downloadStream } from '../sw/sw-download';
 
+export type { RuntimeArch, RuntimeExtensionId } from './manifest-schema';
+
 /**
  * 扩展库（Std / Batteries / Mathlib）的按需下载与 OPFS 持久化：
  *
@@ -32,51 +44,17 @@ import { downloadRanges, downloadStream } from '../sw/sw-download';
  *   立刻释放压缩包与解压后的数百 MB 缓冲；仅当 OPFS 不可用或写入失败时才退回 SharedArrayBuffer。
  */
 
-type ExtensionAsset = {
-  name: string;
-  key: string;
-  bytes: number;
-  sha256: string;
-  contentType: string;
-  encoding?: string;
-  uncompressedBytes?: number;
-  uncompressedSha256?: string;
-};
-
-export type RuntimeArch = 'wasm32' | 'wasm64';
-
-export type RuntimeExtensionId =
-  'std' | 'batteries' | 'mathlib' | 'mathlib-core-tactics' | 'mathlib-full';
-
-export type RuntimeExtension = {
-  id: RuntimeExtensionId;
-  label: string;
-  mode?: 'eager' | 'on-demand';
-  requires: RuntimeExtensionId[];
+export type RuntimeExtension = RuntimeExtensionManifest & {
   /** 扩展包只对指定架构有效；wasm32 的 Std 是 32 位 olean，wasm64 不能复用。 */
   arch: RuntimeArch;
-  depIndexAsset?: ExtensionAsset;
-  assets: ExtensionAsset[];
-};
-
-type PackIndex = {
-  chunks: Array<{
-    path: string;
-    uncompressedBytes?: number;
-    uncompressedSha256?: string;
-  }>;
 };
 
 export type ExtensionPackValue = ArrayBufferLike | OpfsPackRef;
 
 export type ExtensionPacks = Record<string, ExtensionPackValue>;
 
-type Manifest = RuntimeManifest & {
-  extensions?: RuntimeExtension[];
-};
-
-const wasm32Manifest = runtimeManifest as unknown as Manifest;
-const wasm64Manifest = wasm64RuntimeManifest as unknown as Manifest;
+const wasm32Manifest = parseRuntimeExtensionsManifest(runtimeManifest, 'wasm32 清单');
+const wasm64Manifest = parseRuntimeExtensionsManifest(wasm64RuntimeManifest, 'wasm64 清单');
 
 /**
  * 两个运行时的可选库合并成一份目录：按钮按架构过滤，同一个 id 在不同架构下
@@ -209,8 +187,8 @@ export const extensionMirrorFirst = (
 };
 
 const fetchAsset = async (
-  asset: ExtensionAsset,
-  manifest: Manifest,
+  asset: ExtensionManifestAsset,
+  manifest: RuntimeExtensionsManifest,
   onChunkProgress?: (loaded: number) => void,
   fetchImpl?: typeof fetch,
   sourceMode?: SourceMode | null,
@@ -341,9 +319,7 @@ export const loadExtensionPacks = async (
   }, 0);
 
   const opfsNamespace =
-    arch === 'wasm64'
-      ? `wasm64-${(wasm64Manifest as unknown as { cacheKey: string }).cacheKey}`
-      : `ext-wasm32-${manifest.cacheKey}`;
+    arch === 'wasm64' ? `wasm64-${wasm64Manifest.cacheKey}` : `ext-wasm32-${manifest.cacheKey}`;
   const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
   if (arch === 'wasm32' && opfsStore) {
     void pruneStaleNamespaces('ext-wasm32', opfsNamespace, options?.opfsStorage).catch(
@@ -415,7 +391,7 @@ export const loadExtensionPacks = async (
         loaded += indexAsset.bytes;
         emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
         packs[indexAsset.name] = toSharedBuffer(indexBytes);
-        return JSON.parse(new TextDecoder().decode(indexBytes)) as PackIndex;
+        return parsePackIndexJson(new TextDecoder().decode(indexBytes), `${extension.id} 索引`);
       })();
 
       // on-demand 扩展（如全量 Mathlib）：勾选时只预热轻量索引，不预下载数百 MB~1.5 GB 分片；

@@ -25,7 +25,7 @@ export type AssembleOptions = {
   fallbackFetch: (request: Request) => Promise<Response>;
 };
 
-export const errorMessage = (error: unknown): string =>
+const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 const finalizeResponse = (body: BodyInit, size: number): Promise<Response> =>
@@ -55,7 +55,7 @@ export const assembleResponse = (
  * 分片直接以按需拉取的 `ReadableStream` 交还页面，而不是先拼成一个大 `Blob`
  * 或在 start() 中同步入队全部缓冲区：每拉取一片后即释放数组槽位引用。
  */
-export const assemblePartsResponse = (
+const assemblePartsResponse = (
   _request: Request,
   parts: readonly ArrayBuffer[],
   size: number,

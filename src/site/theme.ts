@@ -38,6 +38,14 @@ function notify() {
 export const getThemePreference = (): ThemePreference => preference;
 export const getResolvedTheme = (): ResolvedTheme => resolved;
 
+/** 测试复位：清空订阅者并按当前存储重新解析主题，避免依赖模块缓存。 */
+export const resetThemeForTests = (): void => {
+  listeners.clear();
+  preference = readPreference();
+  resolved = resolve(preference);
+  paint();
+};
+
 export const setThemePreference = (value: ThemePreference) => {
   preference = value;
   try {

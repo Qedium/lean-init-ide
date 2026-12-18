@@ -10,6 +10,7 @@
  */
 import manifestJson from '../../config/lean4-runtime.json';
 import { sha256Hex } from './asset-loader-core';
+import { parseWasm32Manifest, type Wasm32Asset, type Wasm32Manifest } from './manifest-schema';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import { runtimeCacheName } from './runtime-cache-names';
 import { readSourceModePreference } from '../sw/cn-mirror';
@@ -34,31 +35,9 @@ import {
 } from './opfs-pack-store';
 import type { ExtensionPacks } from './runtime-extensions';
 
-export type Wasm32Asset = {
-  readonly name: string;
-  readonly key: string;
-  readonly source?: string;
-  readonly bytes: number;
-  readonly sha256: string;
-  readonly contentType?: string;
-  readonly ranged?: boolean;
-  readonly encoding?: 'zstd';
-  readonly uncompressedBytes?: number;
-  readonly uncompressedSha256?: string;
-};
+export type { Wasm32Asset, Wasm32Manifest };
 
-export type Wasm32Manifest = {
-  readonly revision?: string;
-  readonly cacheKey: string;
-  readonly runtime: string;
-  readonly bucket?: string;
-  readonly primary?: { readonly label: string; readonly baseUrl: string };
-  readonly fallback?: { readonly label: string; readonly baseUrl: string };
-  readonly mirror?: { readonly label: string; readonly baseUrl: string; readonly prefix?: string };
-  readonly assets: readonly Wasm32Asset[];
-};
-
-export const wasm32Manifest = manifestJson as unknown as Wasm32Manifest;
+export const wasm32Manifest = parseWasm32Manifest(manifestJson, 'wasm32 清单');
 
 export const WASM32_GLUE = 'lean.mjs';
 export const WASM32_WASM = 'lean.wasm.gz.bin';
