@@ -7,6 +7,7 @@
  * 4. 性能声明强制 `perf-ab`：若 PR 标题以 `perf(` / `perf:` 开头或含 `,perf)` 声明性能改动但无 `perf-ab` 标签，则拦截。
  */
 import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const FAST_TRACK_LABEL = 'human:fast-track';
@@ -16,6 +17,7 @@ export const HIGH_RISK_MAX_FILES = 10;
 export const HIGH_RISK_MAX_LINES = 500;
 export const NORMAL_MAX_FILES = 18;
 export const NORMAL_MAX_LINES = 800;
+export const LARGE_FILE_SOFT_LINES = 800;
 
 const EDGE_SW_RUNTIME_PREFIXES = ['src/sw/', 'src/runtime/', 'functions/'];
 const EDGE_SW_RUNTIME_EXACT = new Set(['public/_headers', 'public/_routes.json', 'wrangler.toml']);
@@ -114,9 +116,85 @@ export const parseNumstat = (rawStdout) => {
  * @param {string} [options.title]
  * @param {string} [options.eventName]
  */
+export const isLargeFileAuditPath = (rawPath) => {
+  const path = normalizeRepoPath(rawPath);
+  if (!path) return false;
+  if (!(path.startsWith('src/') || path.startsWith('functions/'))) return false;
+  if (!path.endsWith('.ts')) return false;
+  if (isTestPath(path)) return false;
+  if (path.startsWith('src/i18n/') || path === 'src/challenges/challenges.ts') return false;
+  return true;
+};
+
+export const countEffectiveCodeLines = (source) =>
+  String(source ?? '')
+    .split(/\r?\n/)
+    .filter((line) => {
+      const trimmed = line.trim();
+      return (
+        trimmed.length > 0 &&
+        !trimmed.startsWith('//') &&
+        !trimmed.startsWith('/*') &&
+        !trimmed.startsWith('*') &&
+        !trimmed.startsWith('*/')
+      );
+    }).length;
+
+export const escapeAnnotationValue = (value) =>
+  String(value ?? '')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
+
+export const formatActionNotices = (verdict) => {
+  const notices = [];
+  for (const warning of verdict.warnings ?? []) {
+    notices.push(`::notice title=PR Scope 软提示::${escapeAnnotationValue(warning)}`);
+  }
+  for (const item of verdict.stats?.largeFiles ?? []) {
+    notices.push(
+      `::notice file=${item.path},title=大文件软提示（非阻断）::${escapeAnnotationValue(
+        `${item.path} 有效代码共 ${item.lines} 行（软参考线 ${LARGE_FILE_SOFT_LINES} 行）；高内聚模块可保留，无需为凑行数硬拆。`,
+      )}`,
+    );
+  }
+  return notices;
+};
+
+export const formatStepSummary = (verdict) => {
+  const {
+    countedFiles,
+    countedLines,
+    maxFiles,
+    maxLines,
+    isHighRisk,
+    largeFiles = [],
+  } = verdict.stats;
+  const tier = isHighRisk ? '高危域（edge-sw-runtime）' : '普通域';
+  const lines = [
+    '### PR Scope 软提示（非阻断）',
+    '',
+    `- 变更规模（${tier}）：\`${countedFiles}/${maxFiles}\` 文件、\`${countedLines}/${maxLines}\` 行`,
+  ];
+  for (const warning of verdict.warnings ?? []) {
+    lines.push(`- 提示：${warning}`);
+  }
+  if (largeFiles.length > 0) {
+    lines.push(
+      `- 本次触及的大文件（有效代码 > ${LARGE_FILE_SOFT_LINES} 行，仅作可读性参考，不阻断合入）：`,
+    );
+    for (const item of largeFiles) {
+      lines.push(`  - \`${item.path}\`：${item.lines} 行`);
+    }
+  }
+  lines.push('');
+  return `${lines.join('\n')}\n`;
+};
+
 export const evaluatePrScope = ({
   changedPaths = [],
   numstat = new Map(),
+  fileLineCounts = new Map(),
   labels = [],
   title = '',
   eventName = 'pull_request',
@@ -134,6 +212,7 @@ export const evaluatePrScope = ({
         maxLines: NORMAL_MAX_LINES,
         edgeSwHits: [],
         uiCurriculumHits: [],
+        largeFiles: [],
       },
     };
   }
@@ -190,6 +269,22 @@ export const evaluatePrScope = ({
     );
   }
 
+  const fileLineMap =
+    fileLineCounts instanceof Map
+      ? fileLineCounts
+      : new Map(
+          Object.entries(fileLineCounts ?? {}).map(([k, v]) => [
+            normalizeRepoPath(k),
+            Number(v) || 0,
+          ]),
+        );
+
+  const largeFiles = normalizedPaths
+    .filter((p) => isLargeFileAuditPath(p))
+    .map((p) => ({ path: p, lines: fileLineMap.get(p) ?? 0 }))
+    .filter((item) => item.lines > LARGE_FILE_SOFT_LINES)
+    .sort((a, b) => b.lines - a.lines);
+
   return {
     ok: errors.length === 0,
     skipped: false,
@@ -203,6 +298,7 @@ export const evaluatePrScope = ({
       maxLines,
       edgeSwHits,
       uiCurriculumHits,
+      largeFiles,
     },
   };
 };
@@ -260,9 +356,17 @@ const main = () => {
   const numstat = parseNumstat(runGitDiff('--numstat', args.base, args.head));
   const labels = parseLabels(args.labelsJson);
 
+  const fileLineCounts = new Map();
+  for (const relPath of changedPaths) {
+    const normalized = normalizeRepoPath(relPath);
+    if (!isLargeFileAuditPath(normalized) || !existsSync(normalized)) continue;
+    fileLineCounts.set(normalized, countEffectiveCodeLines(readFileSync(normalized, 'utf8')));
+  }
+
   const verdict = evaluatePrScope({
     changedPaths,
     numstat,
+    fileLineCounts,
     labels,
     title: args.title,
     eventName: args.eventName,
@@ -281,9 +385,19 @@ const main = () => {
     process.exit(1);
   }
 
-  const { countedFiles, countedLines, maxFiles, maxLines, isHighRisk } = verdict.stats;
+  for (const notice of formatActionNotices(verdict)) {
+    console.log(notice);
+  }
+  if (
+    process.env.GITHUB_STEP_SUMMARY &&
+    (verdict.warnings.length > 0 || verdict.stats.largeFiles.length > 0)
+  ) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, formatStepSummary(verdict), 'utf8');
+  }
+
+  const { countedFiles, countedLines, maxFiles, maxLines, isHighRisk, largeFiles } = verdict.stats;
   console.log(
-    `PR Scope Gate: 通过（${isHighRisk ? '高危域' : '普通域'}，计入 ${countedFiles}/${maxFiles} 文件、${countedLines}/${maxLines} 行）。`,
+    `PR Scope Gate: 通过（${isHighRisk ? '高危域' : '普通域'}，计入 ${countedFiles}/${maxFiles} 文件、${countedLines}/${maxLines} 行，大文件软提示 ${largeFiles.length} 个）。`,
   );
 };
 
