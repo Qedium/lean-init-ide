@@ -4,6 +4,7 @@
  * - UI 侧在每条直觉说明下方以小号淡字保留原始 Lean 符号，帮助学习者自然过渡到专业记法。
  */
 import type { Locale } from '../i18n/core';
+import { isZhLocale } from '../i18n/locale-meta';
 import type { ParsedSubgoalCard } from './nng-typewriter';
 
 export type GoalDisplayMode = 'plain' | 'lean';
@@ -50,22 +51,22 @@ const splitDecl = (line: string): { names: string; typeExpr: string } | null => 
 const translateCaseHeading = (caseName: string, locale: Locale): string => {
   const clean = caseName.replace(/^case\s+/i, '').trim();
   if (/^(?:zero|0)\b/i.test(clean)) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? '分支一：当数值为 0 时（归纳起点 / 基例）'
       : 'Base case: when the number is 0';
   }
   if (/^succ\b/i.test(clean)) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? '分支二：递推步骤（假设前一项成立，推下一项 succ）'
       : 'Inductive step: assuming it holds for d, prove it for succ d';
   }
   if (/^inl\b/i.test(clean)) {
-    return locale === 'zh' ? '左分支情况（假设左半边成立）' : 'Left branch case';
+    return isZhLocale(locale) ? '左分支情况（假设左半边成立）' : 'Left branch case';
   }
   if (/^inr\b/i.test(clean)) {
-    return locale === 'zh' ? '右分支情况（假设右半边成立）' : 'Right branch case';
+    return isZhLocale(locale) ? '右分支情况（假设右半边成立）' : 'Right branch case';
   }
-  return locale === 'zh' ? `当前分支：${clean}` : `Current branch: ${clean}`;
+  return isZhLocale(locale) ? `当前分支：${clean}` : `Current branch: ${clean}`;
 };
 
 const translateObjectLine = (raw: string, locale: Locale): string => {
@@ -74,18 +75,18 @@ const translateObjectLine = (raw: string, locale: Locale): string => {
   const vars = parsed.names.split(/\s+/).filter(Boolean).join(', ');
   const t = parsed.typeExpr;
   if (/^(?:ℕ|Nat|MyNat)$/.test(t)) {
-    return locale === 'zh' ? `已知变量 ${vars} 是自然数` : `Given natural number(s) ${vars}`;
+    return isZhLocale(locale) ? `已知变量 ${vars} 是自然数` : `Given natural number(s) ${vars}`;
   }
   if (/^(?:Set|MySet)\b/.test(t)) {
-    return locale === 'zh' ? `已知集合 ${vars}` : `Given set(s) ${vars}`;
+    return isZhLocale(locale) ? `已知集合 ${vars}` : `Given set(s) ${vars}`;
   }
   if (/^Prop$/.test(t)) {
-    return locale === 'zh' ? `已知命题 ${vars}` : `Given proposition(s) ${vars}`;
+    return isZhLocale(locale) ? `已知命题 ${vars}` : `Given proposition(s) ${vars}`;
   }
   if (/^Type\b/.test(t)) {
-    return locale === 'zh' ? `已知类型 ${vars}` : `Given type(s) ${vars}`;
+    return isZhLocale(locale) ? `已知类型 ${vars}` : `Given type(s) ${vars}`;
   }
-  return locale === 'zh' ? `已知变量 ${vars}（类型为 ${t}）` : `Given ${vars} of type ${t}`;
+  return isZhLocale(locale) ? `已知变量 ${vars}（类型为 ${t}）` : `Given ${vars} of type ${t}`;
 };
 
 const openDelimiters = new Map([
@@ -171,16 +172,16 @@ const describeBinarySet = (
   locale: Locale,
 ): string => {
   if (operator === '∪') {
-    return locale === 'zh' ? `${lhs} 与 ${rhs} 的并集` : `the union of ${lhs} and ${rhs}`;
+    return isZhLocale(locale) ? `${lhs} 与 ${rhs} 的并集` : `the union of ${lhs} and ${rhs}`;
   }
-  return locale === 'zh' ? `${lhs} 与 ${rhs} 的交集` : `the intersection of ${lhs} and ${rhs}`;
+  return isZhLocale(locale) ? `${lhs} 与 ${rhs} 的交集` : `the intersection of ${lhs} and ${rhs}`;
 };
 
 const describeComplement = (base: string, locale: Locale): string =>
-  locale === 'zh' ? `${base} 的补集` : `the complement of ${base}`;
+  isZhLocale(locale) ? `${base} 的补集` : `the complement of ${base}`;
 
 const describeSet = (expr: string, locale: Locale): string => {
-  if (expr === '∅' || expr === 'MySet.empty') return locale === 'zh' ? '空集' : 'the empty set';
+  if (expr === '∅' || expr === 'MySet.empty') return isZhLocale(locale) ? '空集' : 'the empty set';
   if (isParenthesized(expr)) return `(${describeSet(expr.slice(1, -1).trim(), locale)})`;
   for (const operator of ['∪', '∩'] as const) {
     const parts = splitOperator(expr, operator, true);
@@ -216,9 +217,9 @@ const describeSetRelation = (
 ): string | null => {
   if (['↔', '→', '∨', '∧', '≠', '≤'].some((op) => splitOperator(expr, op))) return null;
   const membership = (value: string, set: string): string =>
-    locale === 'zh' ? `${value} 属于 ${set}` : `${value} is an element of ${set}`;
+    isZhLocale(locale) ? `${value} 属于 ${set}` : `${value} is an element of ${set}`;
   const subset = (lhs: string, rhs: string): string =>
-    locale === 'zh' ? `${lhs} 是 ${rhs} 的子集` : `${lhs} is a subset of ${rhs}`;
+    isZhLocale(locale) ? `${lhs} 是 ${rhs} 的子集` : `${lhs} is a subset of ${rhs}`;
   for (const operator of ['∈', '⊆', '=']) {
     const parts = splitOperator(expr, operator);
     if (!parts) continue;
@@ -228,7 +229,7 @@ const describeSetRelation = (
     if (operator === '∈') return membership(left, right);
     if (operator === '⊆') return subset(left, right);
     if (left !== lhs || right !== rhs)
-      return locale === 'zh' ? `${left} 等于 ${right}` : `${left} equals ${right}`;
+      return isZhLocale(locale) ? `${left} 等于 ${right}` : `${left} equals ${right}`;
     return null;
   }
   // Set Theory Game's Init-only definitions print as MySet applications.
@@ -258,17 +259,17 @@ const translateAssumptionLine = (
   const typeExpr = ungroup(parsed.typeExpr);
 
   if (typeExpr.startsWith('∀')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知全称事实 ${names}：对任意取值都成立（${typeExpr}）`
       : `Known universal fact ${names}: ${typeExpr}`;
   }
   if (typeExpr.startsWith('∃')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知存在事实 ${names}：存在满足条件的见证（${typeExpr}）`
       : `Known existential fact ${names}: ${typeExpr}`;
   }
   if (splitOperator(typeExpr, '↔')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知双向等价 ${names}：${typeExpr}`
       : `Known equivalence ${names}: ${typeExpr}`;
   }
@@ -276,49 +277,49 @@ const translateAssumptionLine = (
   if (implication) {
     const [lhs, rhs] = implication;
     if (lhs && rhs) {
-      return locale === 'zh'
+      return isZhLocale(locale)
         ? `已知推导规则 ${names}：只要有 ${lhs}，就能推出 ${rhs}`
         : `Known rule ${names}: if ${lhs}, then ${rhs}`;
     }
   }
   if (splitOperator(typeExpr, '∨')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知二选一成立 ${names}：${typeExpr}`
       : `Known disjunction ${names}: ${typeExpr}`;
   }
 
   if (splitOperator(typeExpr, '∧')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知同时成立 ${names}：${typeExpr}`
       : `Known conjunction ${names}: ${typeExpr}`;
   }
   if (splitOperator(typeExpr, '≠')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知不等关系 ${names}：${typeExpr}`
       : `Known inequality ${names}: ${typeExpr}`;
   }
   if (splitOperator(typeExpr, '≤')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知大小关系 ${names}：${typeExpr}`
       : `Known order relation ${names}: ${typeExpr}`;
   }
   if (typeExpr.startsWith('¬')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知否定条件 ${names}：${typeExpr.slice(1).trim()} 不成立`
       : `Known negation ${names}: ${typeExpr.slice(1).trim()} is false`;
   }
   const setRelation = describeSetRelation(typeExpr, locale, setNames);
   if (setRelation) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `已知集合关系 ${names}：${setRelation}`
       : `Known set relation ${names}: ${setRelation}`;
   }
   if (splitOperator(typeExpr, '=')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `手里有已知等式 ${names}：${typeExpr}（可用 rw [${names}] 替换）`
       : `Known equality ${names}: ${typeExpr} (use rw [${names}])`;
   }
-  return locale === 'zh'
+  return isZhLocale(locale)
     ? `已知条件 ${names}：${typeExpr}`
     : `Known assumption ${names}: ${typeExpr}`;
 };
@@ -331,79 +332,81 @@ const translateTargetExpr = (
   const clean = ungroup(target.trim());
   if (!clean) return '';
   if (clean === 'False') {
-    return locale === 'zh' ? '当前需要证明：推导出矛盾（False）' : 'Prove a contradiction (False)';
+    return isZhLocale(locale)
+      ? '当前需要证明：推导出矛盾（False）'
+      : 'Prove a contradiction (False)';
   }
   if (clean === 'True') {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? '当前需要证明：恒真命题 True（可直接用 trivial）'
       : 'Prove True (try trivial)';
   }
   if (clean.startsWith('∀')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：对所有取值都成立（可先用 intro 引入变量）—— ${clean}`
       : `Prove for all values (try intro): ${clean}`;
   }
   if (clean.startsWith('∃')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：找出一个具体例子满足条件（可用 use 提供见证）—— ${clean}`
       : `Prove existence by giving a witness (try use): ${clean}`;
   }
   if (splitOperator(clean, '↔')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明两边互相等价（可用 constructor 拆成两个方向）：${clean}`
       : `Prove bidirectional equivalence (try constructor): ${clean}`;
   }
   const implication = splitOperator(clean, '→');
   if (implication) {
     const [lhs, rhs] = implication;
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：假设 ${lhs}，推出 ${rhs}（可先用 intro 引入前提）`
       : `Prove that ${lhs} implies ${rhs} (try intro)`;
   }
   if (splitOperator(clean, '∨')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明左右至少一个成立（可用 left / right 选一支）：${clean}`
       : `Prove at least one branch holds (try left / right): ${clean}`;
   }
 
   if (splitOperator(clean, '∧')) {
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明左右两边同时成立（可用 constructor 拆开）：${clean}`
       : `Prove both sides hold (try constructor): ${clean}`;
   }
   const inequality = splitOperator(clean, '≠');
   if (inequality) {
     const [lhs, rhs] = inequality;
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：${lhs} 不等于 ${rhs}`
       : `Prove that ${lhs} is not equal to ${rhs}`;
   }
   const order = splitOperator(clean, '≤');
   if (order) {
     const [lhs, rhs] = order;
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：${lhs} 小于等于 ${rhs}`
       : `Prove that ${lhs} is less than or equal to ${rhs}`;
   }
   if (clean.startsWith('¬')) {
     const operand = ungroup(clean.slice(1).trim());
     const negated = describeSetRelation(operand, locale, setNames) ?? operand;
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：${negated} 不成立（可先用 intro）`
       : `Prove that (${negated}) does not hold (try intro)`;
   }
   const setRelation = describeSetRelation(clean, locale, setNames);
   if (setRelation) {
-    return locale === 'zh' ? `当前需要证明：${setRelation}` : `Prove that ${setRelation}`;
+    return isZhLocale(locale) ? `当前需要证明：${setRelation}` : `Prove that ${setRelation}`;
   }
   const equality = splitOperator(clean, '=');
   if (equality) {
     const [lhs, rhs] = equality;
-    return locale === 'zh'
+    return isZhLocale(locale)
       ? `当前需要证明：左边 ${lhs} 等于右边 ${rhs}`
       : `Prove that ${lhs} equals ${rhs}`;
   }
-  return locale === 'zh' ? `当前需要证明：${clean}` : `Prove: ${clean}`;
+  return isZhLocale(locale) ? `当前需要证明：${clean}` : `Prove: ${clean}`;
 };
 
 /** 将解析后的单个 Goal 卡片翻译为「小白直觉模式」结构化条目（附原始 Lean 符号）。 */

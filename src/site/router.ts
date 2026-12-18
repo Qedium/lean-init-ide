@@ -1,4 +1,5 @@
 import { isLocale, type Locale } from '../i18n/core';
+import { DEFAULT_LOCALE, localeHomePath as metaHomePath } from '../i18n/locale-meta';
 
 export type Page =
   | 'home'
@@ -31,7 +32,7 @@ export const FIRST_CHALLENGE_SLUG = 'even-plus-even';
 export const FIRST_GAME_LEVEL_SLUG = 'tutorial-1';
 
 /** 各语言首页的规范路径：英文首页固定为根路径，与 Search Console 选定的规范网址一致。 */
-export const localeHomePath = (locale: Locale): string => (locale === 'en' ? '/' : '/zh/');
+export const localeHomePath = (locale: Locale): string => metaHomePath(locale);
 
 /**
  * 路由约定：英文首页 `/`、/{locale}/learn/what-is-lean、/{locale}/playground。
@@ -52,9 +53,9 @@ export const resolveRoute = (pathname: string, fallbackLocale: Locale): RouteRes
 
   const rest = segments.slice(1);
 
-  // /en 与 /en/ 不再是可索引的独立首页；Cloudflare Pages 会先做 301，
+  // 默认语种（英文）的带前缀首页不再是可索引的独立首页；Cloudflare Pages 会先做 301，
   // 这里保留同样的跳转，避免直接以 SPA 形式落到旧地址。
-  if (first === 'en' && rest.length === 0) return { kind: 'redirect', path: '/' };
+  if (first === DEFAULT_LOCALE && rest.length === 0) return { kind: 'redirect', path: '/' };
 
   if (rest.length === 0) return { kind: 'route', route: { page: 'home', locale: first } };
   if (rest[0] === 'playground')

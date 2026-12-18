@@ -1,11 +1,14 @@
-export type Locale = 'zh' | 'en';
+import {
+  DEFAULT_LOCALE,
+  isLocale as isRegisteredLocale,
+  LOCALE_META,
+  LOCALES,
+  type Locale,
+} from '../locale-meta';
 
-export const LOCALES: readonly Locale[] = ['zh', 'en'];
+export { isLocale, LOCALES, localeLabel, otherLocale, type Locale } from '../locale-meta';
 
 const STORAGE_KEY = 'lean:locale';
-
-export const isLocale = (value: string | undefined): value is Locale =>
-  value === 'zh' || value === 'en';
 
 export const createLocaleLoader = <T>(
   loaders: Record<Locale, () => Promise<T>>,
@@ -47,15 +50,11 @@ export const createLocaleLoader = <T>(
   return { load, get, prime };
 };
 
-export const otherLocale = (locale: Locale): Locale => (locale === 'zh' ? 'en' : 'zh');
-
-export const localeLabel = (locale: Locale): string => (locale === 'zh' ? '中文' : 'English');
-
 /** 读取用户手动选择过的语言；没有手动选择时返回 null。 */
 export const readLocalePreference = (): Locale | null => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === 'zh' || saved === 'en' ? saved : null;
+    return isRegisteredLocale(saved) ? saved : null;
   } catch {
     // 忽略隐私模式下的存储异常。
     return null;
@@ -66,7 +65,12 @@ export const detectLocale = (): Locale => {
   const saved = readLocalePreference();
   if (saved) return saved;
   const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
-  return languages.some((language) => language.toLowerCase().startsWith('zh')) ? 'zh' : 'en';
+  for (const locale of LOCALES) {
+    if (languages.some((language) => LOCALE_META[locale].matchesLanguage(language))) {
+      return locale;
+    }
+  }
+  return DEFAULT_LOCALE;
 };
 
 const CRAWLER_UA =
@@ -89,11 +93,14 @@ export type RootLocaleInput = {
  * 并且尊重用户手动选择过的语言偏好。
  */
 export const shouldLocalizeRoot = (input: RootLocaleInput): boolean => {
-  if (input.pathname !== '/' || input.savedLocale === 'en') return false;
+  if (input.pathname !== '/' || input.savedLocale === DEFAULT_LOCALE) return false;
   if (input.webdriver || CRAWLER_UA.test(input.userAgent)) return false;
-  // 手动选过中文的用户回到根路径时也直接进中文首页。
-  if (input.savedLocale === 'zh') return true;
-  return input.languages.some((language) => language.toLowerCase().startsWith('zh'));
+  // 手动选过非默认语种的用户回到根路径时直接进对应语言首页。
+  if (input.savedLocale) return true;
+  const matched = LOCALES.find((locale) =>
+    input.languages.some((language) => LOCALE_META[locale].matchesLanguage(language)),
+  );
+  return matched !== undefined && matched !== DEFAULT_LOCALE;
 };
 
 export const rememberLocale = (locale: Locale) => {

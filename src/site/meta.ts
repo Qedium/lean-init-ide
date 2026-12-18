@@ -4,9 +4,17 @@
  * 站点是 SPA，一条 index.html 服务所有路由，所以这些标签在 boot 时按当前路由补齐；
  * 静态文件里只放语言无关的默认值。
  */
+import {
+  DEFAULT_LOCALE,
+  LOCALE_META,
+  LOCALES,
+  otherLocale,
+  type Locale,
+} from '../i18n/locale-meta';
+
 export const SITE_ORIGIN = 'https://criticalthinking.de5.net';
 
-type SiteLocale = 'zh' | 'en';
+type SiteLocale = Locale;
 
 /** 分享图按语种本地化的替代文本，供 SSG 与客户端 meta 同步复用。 */
 export const OG_IMAGE_ALT: Record<SiteLocale, string> = {
@@ -52,24 +60,29 @@ const ensureMeta = (
   return meta;
 };
 
-/** 把 /zh/... 与 /en/... 互换，用于 hreflang；英文首页的规范路径是根路径。 */
-export const swapLocalePath = (pathname: string, locale: 'zh' | 'en'): string => {
-  const other = locale === 'zh' ? 'en' : 'zh';
-  const rest = pathname.replace(/^\/(?:zh|en)(?=\/|$)/, '');
-  if (other === 'en' && (rest === '' || rest === '/')) return '/';
-  return `/${other}${rest || '/'}`;
+const LOCALE_PREFIX = new RegExp(`^/(?:${LOCALES.join('|')})(?=/|$)`);
+
+/** 把当前语种前缀替换为目标语种；默认语种首页的规范路径是根路径。 */
+export const localePathFor = (pathname: string, targetLocale: Locale): string => {
+  const rest = pathname.replace(LOCALE_PREFIX, '');
+  if (LOCALE_META[targetLocale].homePath === '/' && (rest === '' || rest === '/')) return '/';
+  return `/${targetLocale}${rest || '/'}`;
 };
 
+/** 把当前语种路径切换到另一语种，用于 hreflang 与语言切换链接。 */
+export const swapLocalePath = (pathname: string, locale: Locale): string =>
+  localePathFor(pathname, otherLocale(locale));
+
 export const applyPageMeta = (doc: Document, options: MetaOptions): void => {
-  doc.documentElement.lang = options.locale === 'zh' ? 'zh-CN' : 'en';
+  doc.documentElement.lang = LOCALE_META[options.locale].htmlLang;
   const canonical = `${SITE_ORIGIN}${options.pathname}`;
   ensureLink(doc, 'canonical').href = canonical;
 
-  const other = options.locale === 'zh' ? 'en' : 'zh';
+  const other = otherLocale(options.locale);
   ensureMeta(doc, 'property', 'og:url').content = canonical;
   ensureMeta(doc, 'property', 'og:title').content = options.title;
-  ensureMeta(doc, 'property', 'og:locale').content = options.locale === 'zh' ? 'zh_CN' : 'en_US';
-  ensureMeta(doc, 'property', 'og:locale:alternate').content = other === 'zh' ? 'zh_CN' : 'en_US';
+  ensureMeta(doc, 'property', 'og:locale').content = LOCALE_META[options.locale].ogLocale;
+  ensureMeta(doc, 'property', 'og:locale:alternate').content = LOCALE_META[other].ogLocale;
   ensureMeta(doc, 'property', 'og:image:alt').content = OG_IMAGE_ALT[options.locale];
   ensureMeta(doc, 'name', 'twitter:image:alt').content = TWITTER_IMAGE_ALT[options.locale];
   if (options.description) {
@@ -79,11 +92,11 @@ export const applyPageMeta = (doc: Document, options: MetaOptions): void => {
     ensureMeta(doc, 'name', 'twitter:description').content = options.description;
   }
 
-  for (const locale of ['zh', 'en'] as const) {
+  for (const locale of LOCALES) {
     const link = ensureLink(doc, 'alternate', locale);
-    link.href = `${SITE_ORIGIN}${locale === options.locale ? options.pathname : swapLocalePath(options.pathname, options.locale)}`;
+    link.href = `${SITE_ORIGIN}${locale === options.locale ? options.pathname : localePathFor(options.pathname, locale)}`;
   }
-  // x-default 指向英文版本；英文首页本身就是根路径 `/`。
+  // x-default 指向默认（英文）版本；英文首页本身就是根路径 `/`。
   const xDefault = ensureLink(doc, 'alternate', 'x-default');
-  xDefault.href = `${SITE_ORIGIN}${options.locale === 'en' ? options.pathname : swapLocalePath(options.pathname, options.locale)}`;
+  xDefault.href = `${SITE_ORIGIN}${options.locale === DEFAULT_LOCALE ? options.pathname : localePathFor(options.pathname, DEFAULT_LOCALE)}`;
 };

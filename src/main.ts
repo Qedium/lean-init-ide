@@ -2,6 +2,8 @@ import './index.css';
 import { applySourcePreference } from './runtime/asset-source';
 import { isEmbedRequest } from './site/embed';
 import { loadChallengesMessages } from './i18n/challenges';
+import { loadChallengesContent } from './i18n/challenges-content';
+import { loadGamesContent } from './i18n/games-content';
 import {
   coreMessagesFor,
   detectLocale,
@@ -55,11 +57,16 @@ const loadRouteMessages = (route: Route): Promise<unknown> => {
       break;
     case 'challenges':
     case 'challenge':
-      tasks.push(loadChallengesMessages(route.locale));
+      tasks.push(loadChallengesMessages(route.locale), loadChallengesContent(route.locale));
       break;
     case 'game':
     case 'gameLevel':
-      tasks.push(loadNngMessages(route.locale));
+      tasks.push(loadNngMessages(route.locale), loadGamesContent(route.locale));
+      break;
+    case 'playground':
+      if (new URLSearchParams(location.search).has('challenge')) {
+        tasks.push(loadChallengesContent(route.locale));
+      }
       break;
     default:
       break;

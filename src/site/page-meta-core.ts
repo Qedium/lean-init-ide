@@ -2,6 +2,7 @@ import { buttonClass } from '../components/ui';
 import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { lessonMessagesFor, lessonsFor } from '../i18n/lessons';
+import { pickText } from '../i18n/locale-meta';
 import { nngMessagesFor } from '../i18n/nng';
 import { localeHomePath, type Route } from './router';
 
@@ -74,16 +75,17 @@ const ZH_DESCRIPTION_CLAUSES = [
   '站点提供双语课程、速查表与在线编辑器，并在 GitHub 开源。',
 ];
 
-export const fitPageTitle = (locale: Locale, base: string): string => {
-  if (locale === 'zh') {
-    let title = clean(base);
-    // 短标题补一层中文语义，保证至少 15 个汉字；品牌后缀不计入汉字数。
-    if (hanCount(title) < ZH_TITLE_MIN) {
-      title = `${title} · Lean 4 浏览器定理证明实践与自然数游戏入门`;
-    }
-    if (hanCount(title) > ZH_TITLE_MAX) title = truncateHan(title, ZH_TITLE_MAX);
-    return title.includes(BRAND) ? title : `${title} · ${BRAND}`;
+const fitZhTitle = (base: string): string => {
+  let title = clean(base);
+  // 短标题补一层中文语义，保证至少 15 个汉字；品牌后缀不计入汉字数。
+  if (hanCount(title) < ZH_TITLE_MIN) {
+    title = `${title} · Lean 4 浏览器定理证明实践与自然数游戏入门`;
   }
+  if (hanCount(title) > ZH_TITLE_MAX) title = truncateHan(title, ZH_TITLE_MAX);
+  return title.includes(BRAND) ? title : `${title} · ${BRAND}`;
+};
+
+const fitEnTitle = (base: string): string => {
   let title = clean(base);
   if (title.length < EN_TITLE_MIN) {
     title = title.includes(BRAND) ? `${title} · Lean 4` : `${title} · ${BRAND}`;
@@ -93,18 +95,19 @@ export const fitPageTitle = (locale: Locale, base: string): string => {
   return title;
 };
 
-export const fitPageDescription = (locale: Locale, base: string): string => {
-  if (locale === 'zh') {
-    let description = clean(base);
-    for (const clause of ZH_DESCRIPTION_CLAUSES) {
-      if (hanCount(description) >= ZH_DESCRIPTION_MIN) break;
-      description += clause;
-    }
-    if (hanCount(description) > ZH_DESCRIPTION_MAX) {
-      description = truncateHan(description, ZH_DESCRIPTION_MAX);
-    }
-    return description;
+const fitZhDescription = (base: string): string => {
+  let description = clean(base);
+  for (const clause of ZH_DESCRIPTION_CLAUSES) {
+    if (hanCount(description) >= ZH_DESCRIPTION_MIN) break;
+    description += clause;
   }
+  if (hanCount(description) > ZH_DESCRIPTION_MAX) {
+    description = truncateHan(description, ZH_DESCRIPTION_MAX);
+  }
+  return description;
+};
+
+const fitEnDescription = (base: string): string => {
   let description = clean(base);
   if (description.length > EN_DESCRIPTION_MAX) {
     description = truncateEnglishDescription(description, EN_DESCRIPTION_MAX);
@@ -120,57 +123,59 @@ export const fitPageDescription = (locale: Locale, base: string): string => {
   return description;
 };
 
-export const coreBaseTitle = (route: Route): string => {
-  const core = coreMessagesFor(route.locale);
-  if (route.locale === 'zh') {
-    switch (route.page) {
-      case 'home':
-        return '在浏览器里在线运行 Lean 4 定理证明器：内置 Init、Std 与 Batteries';
-      case 'game':
-        return nngMessagesFor('zh').seoTitle;
-      case 'playground':
-        return 'Lean 4 在线 Playground：浏览器内的实时定理证明编辑器';
-      case 'reference':
-        return 'Lean 4 策略与符号速查表：证明常用命令一览';
-      case 'privacy':
-        return '隐私说明：Lean 4 在线环境收集哪些匿名数据';
-      case 'challenges':
-        return 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想';
-      case 'lesson': {
-        const lessons = lessonsFor('zh');
-        return (
-          (lessons.find((item) => item.slug === route.slug) ?? lessons[0])?.title ??
-          lessonMessagesFor('zh').tocTitle
-        );
-      }
-      default:
-        return core.notFound.title;
-    }
-  }
+const TITLE_FITTERS: Record<Locale, (base: string) => string> = {
+  zh: fitZhTitle,
+  en: fitEnTitle,
+};
 
-  switch (route.page) {
-    case 'home':
-      return 'Lean Init IDE · Run Lean 4 in your browser';
-    case 'game':
-      return nngMessagesFor('en').seoTitle;
-    case 'playground':
-      return 'Lean 4 Playground · WebAssembly in your browser';
-    case 'reference':
-      return `Lean 4 tactics and symbols reference · ${BRAND}`;
-    case 'privacy':
-      return `Privacy notice · ${BRAND}`;
-    case 'challenges':
-      return `Lean 4 math challenges for beginners · ${BRAND}`;
-    case 'lesson': {
-      const lessons = lessonsFor('en');
-      return (
-        (lessons.find((item) => item.slug === route.slug) ?? lessons[0])?.title ??
-        lessonMessagesFor('en').tocTitle
-      );
-    }
-    default:
-      return core.notFound.title;
+const DESCRIPTION_FITTERS: Record<Locale, (base: string) => string> = {
+  zh: fitZhDescription,
+  en: fitEnDescription,
+};
+
+export const fitPageTitle = (locale: Locale, base: string): string => TITLE_FITTERS[locale](base);
+
+export const fitPageDescription = (locale: Locale, base: string): string =>
+  DESCRIPTION_FITTERS[locale](base);
+
+type StaticCorePage = Exclude<Route['page'], 'lesson'>;
+
+const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
+  zh: {
+    home: () => '在浏览器里在线运行 Lean 4 定理证明器：内置 Init、Std 与 Batteries',
+    game: () => nngMessagesFor('zh').seoTitle,
+    playground: () => 'Lean 4 在线 Playground：浏览器内的实时定理证明编辑器',
+    reference: () => 'Lean 4 策略与符号速查表：证明常用命令一览',
+    privacy: () => '隐私说明：Lean 4 在线环境收集哪些匿名数据',
+    challenges: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
+    challenge: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
+    gameLevel: () => nngMessagesFor('zh').seoTitle,
+    notFound: () => coreMessagesFor('zh').notFound.title,
+  },
+  en: {
+    home: () => 'Lean Init IDE · Run Lean 4 in your browser',
+    game: () => nngMessagesFor('en').seoTitle,
+    playground: () => 'Lean 4 Playground · WebAssembly in your browser',
+    reference: () => `Lean 4 tactics and symbols reference · ${BRAND}`,
+    privacy: () => `Privacy notice · ${BRAND}`,
+    challenges: () => `Lean 4 math challenges for beginners · ${BRAND}`,
+    challenge: () => `Lean 4 math challenges for beginners · ${BRAND}`,
+    gameLevel: () => nngMessagesFor('en').seoTitle,
+    notFound: () => coreMessagesFor('en').notFound.title,
+  },
+};
+
+export const coreBaseTitle = (route: Route): string => {
+  if (route.page === 'lesson') {
+    const lessons = lessonsFor(route.locale);
+    return (
+      (lessons.find((item) => item.slug === route.slug) ?? lessons[0])?.title ??
+      lessonMessagesFor(route.locale).tocTitle
+    );
   }
+  return (
+    CORE_BASE_TITLES[route.locale][route.page]?.() ?? coreMessagesFor(route.locale).notFound.title
+  );
 };
 
 export const coreBaseDescription = (route: Route): string => {
@@ -228,10 +233,11 @@ export const resolvePageMeta = async (
     const { ALL_GAME_LEVELS, gameLevelBySlug } = await import('../games/game-registry');
     const level = gameLevelBySlug(route.slug) ?? ALL_GAME_LEVELS[0]!;
     const tabs = nngMessagesFor(route.locale).multiGame.tabs;
-    const rawTitle =
-      route.locale === 'zh'
-        ? `${level.title.zh} · ${tabs[level.game]}`
-        : `${level.title.en} · ${tabs[level.game]} · ${BRAND}`;
+    const rawTitle = pickText(
+      route.locale,
+      `${level.title[route.locale]} · ${tabs[level.game]}`,
+      `${level.title[route.locale]} · ${tabs[level.game]} · ${BRAND}`,
+    );
     return {
       title: fitPageTitle(route.locale, rawTitle),
       description: fitPageDescription(route.locale, level.story[route.locale]),

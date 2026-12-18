@@ -1,5 +1,7 @@
+import { loadChallengesContent } from './challenges-content';
 import { primeChallengesMessages } from './challenges';
 import { createLocaleLoader, primeCoreMessages } from './core';
+import { loadGamesContent } from './games-content';
 import { primeLessonMessages } from './lessons';
 import { primeNngMessages } from './nng';
 import type { Messages } from './types';
@@ -16,26 +18,31 @@ export {
   type Locale,
   type RootLocaleInput,
 } from './core';
+export { LOCALE_META, type LocaleMeta } from './locale-meta';
 export { LESSON_CATALOG, lessonsFor, loadLessons, type LessonCatalogEntry } from './lessons';
 
 const localeLoader = createLocaleLoader<Messages>(
   {
     zh: () =>
-      import('./zh').then((mod) => {
-        primeCoreMessages('zh', mod.zh);
-        primeChallengesMessages('zh', mod.zh.challenges);
-        primeLessonMessages('zh', mod.zh.lesson);
-        primeNngMessages('zh', mod.zh.game);
-        return mod.zh;
-      }),
+      Promise.all([import('./zh'), loadChallengesContent('zh'), loadGamesContent('zh')]).then(
+        ([mod]) => {
+          primeCoreMessages('zh', mod.zh);
+          primeChallengesMessages('zh', mod.zh.challenges);
+          primeLessonMessages('zh', mod.zh.lesson);
+          primeNngMessages('zh', mod.zh.game);
+          return mod.zh;
+        },
+      ),
     en: () =>
-      import('./en').then((mod) => {
-        primeCoreMessages('en', mod.en);
-        primeChallengesMessages('en', mod.en.challenges);
-        primeLessonMessages('en', mod.en.lesson);
-        primeNngMessages('en', mod.en.game);
-        return mod.en;
-      }),
+      Promise.all([import('./en'), loadChallengesContent('en'), loadGamesContent('en')]).then(
+        ([mod]) => {
+          primeCoreMessages('en', mod.en);
+          primeChallengesMessages('en', mod.en.challenges);
+          primeLessonMessages('en', mod.en.lesson);
+          primeNngMessages('en', mod.en.game);
+          return mod.en;
+        },
+      ),
   },
   (locale) => `Locale "${locale}" is not loaded; call await loadLocale("${locale}") first.`,
 );
