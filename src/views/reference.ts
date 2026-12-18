@@ -14,7 +14,7 @@ const mutedChip = (value: string): string =>
   `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-muted">${escapeHtml(value)}</code>`;
 
 const copyButton = (value: string, label: string): string =>
-  `<button type="button" class="shrink-0 cursor-pointer rounded-md border border-line bg-panel-soft px-2 py-1 text-xs font-medium text-muted transition-colors hover:border-line-strong hover:text-fg" data-ref-copy="${escapeHtml(value)}" aria-label="${escapeHtml(`${label} ${value}`)}">${escapeHtml(label)}</button>`;
+  `<button type="button" class="min-h-9 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 cursor-pointer rounded-md border border-line bg-panel-soft px-2 py-1 text-xs font-medium text-muted transition-colors hover:border-line-strong hover:text-fg" data-ref-copy="${escapeHtml(value)}" aria-label="${escapeHtml(`${label} ${value}`)}">${escapeHtml(label)}</button>`;
 
 const searchText = (...parts: string[]): string => escapeHtml(parts.join(' ').toLowerCase());
 
@@ -94,7 +94,7 @@ export const renderReference = (locale: Locale): string => {
         <input
           type="search"
           data-role="reference-filter"
-          class="min-h-10 w-full rounded-xl border border-line bg-panel px-3.5 py-2 text-sm text-fg placeholder:text-muted"
+          class="min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full rounded-xl border border-line bg-panel px-3.5 py-2 text-base text-fg placeholder:text-muted"
           placeholder="${escapeHtml(t.searchPlaceholder)}"
           aria-label="${escapeHtml(t.searchPlaceholder)}"
           autocomplete="off"
@@ -165,7 +165,7 @@ export const renderReference = (locale: Locale): string => {
       </div>
       <p class="mt-3 mb-0 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.tactics.coreNote)}</p>
 
-      <a class="mt-4 inline-flex min-h-7 items-center text-sm text-accent no-underline hover:underline" href="${escapeHtml(mathlibDocHref)}" target="_blank" rel="noreferrer">${escapeHtml(t.mathlib.docLabel)}</a>
+      <a class="mt-4 inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-sm text-accent no-underline hover:underline" href="${escapeHtml(mathlibDocHref)}" target="_blank" rel="noreferrer">${escapeHtml(t.mathlib.docLabel)}</a>
     </section>
 
     <section class="mt-[clamp(36px,5vw,56px)] rounded-2xl border border-line bg-panel p-6">

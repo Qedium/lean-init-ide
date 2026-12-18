@@ -84,6 +84,69 @@ export const findPopoverIssue = (box, label) => {
   return null;
 };
 
+export const findTouchIssues = (report, label = 'page') => {
+  const issues = [];
+  for (const target of report.targets ?? []) {
+    if (target.height < 43.5) {
+      issues.push(
+        `${label} 触控目标高度不足 44px: ${target.target} height=${target.height.toFixed(1)}px`,
+      );
+    }
+    if (
+      ['input', 'select', 'textarea'].includes(target.tag) &&
+      target.fontSize > 0 &&
+      target.fontSize < 16
+    ) {
+      issues.push(
+        `${label} 输入框字号小于 16px 会触发 iOS 自动缩放: ${target.target} fontSize=${target.fontSize}px`,
+      );
+    }
+  }
+  return issues;
+};
+
+const collectTouchReport = (page) =>
+  page.evaluate(() => {
+    const doc = globalThis.document;
+    const isVisible = (el) => {
+      if (el.closest('.monaco-editor')) return false;
+      const style = globalThis.getComputedStyle(el);
+      if (Number(style.opacity) === 0) return false;
+      const rect = el.getBoundingClientRect();
+      return (
+        style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        !el.hidden &&
+        rect.width > 0 &&
+        rect.height > 0
+      );
+    };
+    const describe = (el) => {
+      const role = el.dataset?.role ? `[data-role="${el.dataset.role}"]` : '';
+      const id = el.id ? `#${el.id}` : '';
+      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
+      return `${el.tagName.toLowerCase()}${role}${id}${text ? ` "${text}"` : ''}`;
+    };
+    const selector =
+      'button, summary, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea, a.inline-flex';
+    const targets = [...doc.querySelectorAll(selector)].filter(isVisible).map((el) => {
+      const rect = el.getBoundingClientRect();
+      const style = globalThis.getComputedStyle(el);
+      return {
+        target: describe(el),
+        tag: el.tagName.toLowerCase(),
+        height: rect.height,
+        fontSize: Number.parseFloat(style.fontSize) || 0,
+      };
+    });
+    return { targets };
+  });
+
+const assertTouchTargets = async (page, label) => {
+  const issues = findTouchIssues(await collectTouchReport(page), label);
+  if (issues.length > 0) throw new Error(issues.join('\n'));
+};
+
 export const findA11yIssues = (snapshot, label = 'page') => {
   const issues = [];
   if (!snapshot.lang) {
@@ -442,6 +505,9 @@ const main = async () => {
           await verifyLevel(page, label, route);
         }
         await assertCleanSnapshot(page, `${label} 交互后`);
+        if (vp.name === 'mobile') {
+          await assertTouchTargets(page, `${label} 交互后`);
+        }
       }
 
       if (errors.length > 0) {

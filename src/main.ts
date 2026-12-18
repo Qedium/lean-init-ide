@@ -3,6 +3,7 @@ import { applySourcePreference } from './runtime/asset-source';
 import { isEmbedRequest } from './site/embed';
 import { loadChallengesMessages } from './i18n/challenges';
 import {
+  coreMessagesFor,
   detectLocale,
   loadCoreMessages,
   readLocalePreference,
@@ -10,6 +11,7 @@ import {
 } from './i18n/core';
 import { loadLessonMessages, loadLessons } from './i18n/lessons';
 import { loadNngMessages } from './i18n/nng';
+import { showBootFallback } from './site/boot-fallback';
 import { applyPageMeta } from './site/meta';
 import { renderNotFound, resolvePageMeta } from './site/page-meta-core';
 import { readCompleted, readProgress } from './site/progress';
@@ -23,6 +25,15 @@ const app = document.querySelector<HTMLElement>('#app');
 
 initTelemetry();
 void applySourcePreference(location.search);
+
+// 仅调试查询串暴露轻量资产校验函数，供无需 102MB 运行时的故障注入 E2E 使用。
+if (new URLSearchParams(location.search).has('debug')) {
+  void import('./runtime/fetch-verified-asset').then(({ fetchVerifiedAsset }) => {
+    (
+      window as unknown as { __fetchVerifiedAsset?: typeof fetchVerifiedAsset }
+    ).__fetchVerifiedAsset = fetchVerifiedAsset;
+  });
+}
 
 // 极简嵌入模式：只改展示层，不改变路由与数据加载；同时避免被搜索引擎当作独立页面收录。
 if (isEmbedRequest(location.search)) {
@@ -223,5 +234,14 @@ if (
 }
 
 if (resolution.kind === 'route' && app) {
-  void boot(resolution.route, app);
+  const route = resolution.route;
+  void boot(route, app).catch((error: unknown) => {
+    let messages: ReturnType<typeof coreMessagesFor>['playground'] | undefined;
+    try {
+      messages = coreMessagesFor(route.locale).playground;
+    } catch {
+      messages = undefined;
+    }
+    showBootFallback(app, route.locale, error, messages ? { messages } : {});
+  });
 }

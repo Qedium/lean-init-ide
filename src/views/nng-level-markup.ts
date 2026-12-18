@@ -86,7 +86,7 @@ export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): st
         type="button"
         data-nng-lemma-tag="${escapeHtml(tag)}"
         aria-pressed="false"
-        class="min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg max-[1024px]:min-h-10 touch:min-h-10"
+        class="min-h-7 cursor-pointer rounded-full border border-line bg-panel-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-muted transition hover:border-accent hover:text-fg max-[1024px]:min-h-11 touch:min-h-11"
       >${escapeHtml(tag)}</button>`,
     )
     .join('');
@@ -98,14 +98,14 @@ export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): st
         autocomplete="off"
         spellcheck="false"
         placeholder="${escapeHtml(g.multiGame.inventorySearchPlaceholder)}"
-        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-xs text-fg focus:border-accent focus:outline-none max-[1024px]:min-h-11 touch:min-h-11"
+        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-base text-fg focus:border-accent focus:outline-none max-[1024px]:min-h-11 touch:min-h-11"
       />
       <div class="flex flex-wrap gap-1.5">
         <button
           type="button"
           data-nng-lemma-tag="all"
           aria-pressed="true"
-          class="min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition max-[1024px]:min-h-10 touch:min-h-10"
+          class="min-h-7 cursor-pointer rounded-full border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent transition max-[1024px]:min-h-11 touch:min-h-11"
         >${escapeHtml(g.multiGame.inventoryTagAll)}</button>
         ${tagButtons}
       </div>
@@ -174,7 +174,7 @@ export const renderInventoryDocPanel = (
             type="button"
             data-nng-doc-example="${escapeHtml(item.code)}"
             ${disabledAttr}
-            class="shrink-0 cursor-pointer rounded-md border border-line bg-panel px-2 py-0.5 text-[11.5px] font-semibold text-muted transition hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45"
+            class="min-h-9 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 cursor-pointer rounded-md border border-line bg-panel px-2 py-0.5 text-[11.5px] font-semibold text-muted transition hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45"
           >${escapeHtml(g.inventoryDoc.exampleInsertHint)}</button>
         </div>
         <span class="text-[13px] leading-snug text-muted">${renderInlineCode(item.note[locale])}</span>
@@ -192,7 +192,7 @@ export const renderInventoryDocPanel = (
         type="button"
         data-role="nng-doc-close"
         aria-label="${escapeHtml(g.inventoryDoc.closeLabel)}"
-        class="shrink-0 cursor-pointer rounded-md border border-line bg-panel-soft px-1.5 py-0.5 font-mono text-xs leading-none text-muted transition hover:border-accent hover:text-fg"
+        class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-panel-soft px-1.5 py-0.5 font-mono text-xs leading-none text-muted transition hover:border-accent hover:text-fg"
       >×</button>
     </div>
     <div class="mb-2 rounded-lg border border-line bg-bg px-2.5 py-2">
@@ -232,21 +232,21 @@ export const renderNewUnlockCards = (locale: Locale, level: GameLevelEntry): str
     if (tactic.hidden) continue;
     cards.push(`
       <details class="rounded-xl border border-line bg-panel-soft p-3">
-        <summary class="cursor-pointer font-mono text-xs font-bold text-accent">${escapeHtml(tactic.code)}</summary>
+        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center font-mono text-xs font-bold text-accent">${escapeHtml(tactic.code)}</summary>
         <div class="mt-2 text-xs leading-relaxed text-fg">${renderGameMarkdown(tactic.doc[locale])}</div>
       </details>`);
   }
   for (const theorem of level.unlocksTheorems) {
     cards.push(`
       <details class="rounded-xl border border-line bg-panel-soft p-3">
-        <summary class="cursor-pointer font-mono text-xs font-bold text-fg">${escapeHtml(theorem.name)}</summary>
+        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center font-mono text-xs font-bold text-fg">${escapeHtml(theorem.name)}</summary>
         <div class="mt-2 text-xs leading-relaxed text-fg">${renderGameMarkdown(theorem.doc[locale])}</div>
       </details>`);
   }
   for (const definition of level.unlocksDefinitions) {
     cards.push(`
       <details class="rounded-xl border border-line bg-panel-soft p-3">
-        <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.definitionLabel)} · ${escapeHtml(definition.name)} <span class="font-mono text-accent">${escapeHtml(definition.notation[locale])}</span></summary>
+        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-bold text-fg">${escapeHtml(g.definitionLabel)} · ${escapeHtml(definition.name)} <span class="font-mono text-accent">${escapeHtml(definition.notation[locale])}</span></summary>
         <div class="mt-2 text-xs leading-relaxed text-fg">${renderGameMarkdown(definition.doc[locale])}</div>
       </details>`);
   }
@@ -261,11 +261,11 @@ export type ProofTimelineRenderOptions = {
 };
 
 const TAB_INACTIVE_CLASS =
-  'inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-[13px] font-medium text-muted transition hover:border-accent hover:text-fg';
+  'inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-line bg-panel-soft px-3 py-1 font-mono text-[13px] font-medium text-muted transition hover:border-accent hover:text-fg';
 const TAB_ACTIVE_CLASS =
-  'inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-accent bg-accent px-3 py-1 font-mono text-[13px] font-bold text-bg shadow-sm transition';
+  'inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-accent bg-accent px-3 py-1 font-mono text-[13px] font-bold text-bg shadow-sm transition';
 const TAB_CLEARED_CLASS =
-  'inline-flex max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-[13px] font-bold text-ok shadow-sm transition';
+  'inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-ok bg-ok/15 px-3 py-1 font-mono text-[13px] font-bold text-ok shadow-sm transition';
 
 export const renderProofTimeline = (
   initialGoal: string,
@@ -327,7 +327,7 @@ export const renderProofTimeline = (
           <button
             type="button"
             data-nng-rewind="${viewedIndex}"
-            class="cursor-pointer rounded-md border border-line bg-panel px-2 py-1 text-[11px] font-semibold text-fg transition hover:border-accent hover:text-accent"
+            class="min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer rounded-md border border-line bg-panel px-2 py-1 text-[11px] font-semibold text-fg transition hover:border-accent hover:text-accent"
           >↩ ${escapeHtml(g.rewindStep)}</button>
           <button
             type="button"
@@ -371,7 +371,7 @@ export const renderProofTimeline = (
         ? `<button
             type="button"
             data-nng-rewind="${entries.length - 1}"
-            class="cursor-pointer rounded-md border border-line bg-panel px-2 py-0.5 text-[11px] font-medium text-muted transition hover:border-accent hover:text-fg"
+            class="min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer rounded-md border border-line bg-panel px-2 py-0.5 text-[11px] font-medium text-muted transition hover:border-accent hover:text-fg"
           >↩ ${escapeHtml(g.rewindStep)}</button>`
         : '';
     focusedCardHtml = renderGoalCard(

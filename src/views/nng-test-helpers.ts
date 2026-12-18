@@ -125,6 +125,7 @@ export const mountNngLevel = async (
   );
 
   document.body.innerHTML = renderGameLevel(locale, slug);
+  localStorage.removeItem(`lean-init-ide:nng-timeline:v1:${slug}`);
   opts?.prepare?.();
   await mountGameLevel(document.body, locale, slug);
 

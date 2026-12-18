@@ -4,6 +4,7 @@ import { lessonsFor, messagesFor } from '../i18n';
 import type { LessonPage } from '../i18n/types';
 import type { LeanPanel } from '../components/lean-panel';
 import {
+  classifyLessonRunFailure,
   codeLineClass,
   dropSpuriousRedeclarations,
   extractLessonGoalSteps,
@@ -143,6 +144,30 @@ describe('lesson-markup 辅助函数', () => {
     expect(output.innerHTML).toContain('text-warn');
     expect(output.innerHTML).toContain('text-muted');
     expect(output.querySelectorAll('p')).toHaveLength(4);
+  });
+
+  it('课程运行失败区分离线、非隔离兼容态与真实崩溃文案', () => {
+    const t = messagesFor('zh').lesson;
+    expect(classifyLessonRunFailure('TypeError: Failed to fetch', { online: false })).toBe(
+      'offline',
+    );
+    expect(classifyLessonRunFailure('Lean LSP requires SharedArrayBuffer')).toBe('compatibility');
+    expect(classifyLessonRunFailure('boom', { runtimeSupported: false })).toBe('compatibility');
+    expect(classifyLessonRunFailure('boom', { online: true })).toBe('crash');
+
+    const offlineOutput = document.createElement('div');
+    const onRetry = vi.fn();
+    renderRunFailure(offlineOutput, 'Failed to fetch', null, t, onRetry, 'offline');
+    expect(offlineOutput.textContent).toContain(t.runOffline);
+    expect(offlineOutput.textContent).toContain(t.runOfflineDetail);
+    offlineOutput.querySelector<HTMLButtonElement>('[data-role="retry-run"]')!.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    const compatOutput = document.createElement('div');
+    renderRunFailure(compatOutput, 'SharedArrayBuffer missing', null, t, vi.fn(), 'compatibility');
+    expect(compatOutput.textContent).toContain(t.runIncompatible);
+    expect(compatOutput.textContent).toContain(t.runIncompatibleDetail);
+    expect(compatOutput.querySelector('button')).toBeNull();
   });
 
   it('renderRunFailure 支持无面板时直接重跑以及重启失败/抛错回退', async () => {

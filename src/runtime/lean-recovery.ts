@@ -6,7 +6,13 @@ export const AUTO_RESTART_COOLDOWN_MS = 60_000;
 const AUTO_RESTART_DELAYS_MS = [800, 1600] as const;
 
 const ASSET_ERROR_RE =
-  /asset|fetch|network|timeout|aborted|runtime|http\s*\d{3}|status\s*\d{3}|range|csp|content security policy|worker|wasm|zstd|cache|decode|chunk/i;
+  /asset|fetch|network|timeout|aborted|runtime|http\s*\d{3}|status\s*\d{3}|range|csp|content security policy|worker|wasm|zstd|cache|decode|chunk|sha-?256\s*mismatch|spa html fallback|failed from all sources/i;
+
+const STALE_CHUNK_ERROR_RE =
+  /failed to fetch dynamically imported module|importing a module script failed|loading (?:css )?chunk\b/i;
+
+/** 判断错误是否由站点刚发版导致旧 JS/CSS 分片失效引起。 */
+export const isStaleChunkError = (message: string): boolean => STALE_CHUNK_ERROR_RE.test(message);
 
 const STACK_OVERFLOW_RE =
   /maximum call stack|call stack size exceeded|stack overflow|runtimeerror:\s*unreachable/i;

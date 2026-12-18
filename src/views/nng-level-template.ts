@@ -67,7 +67,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   const hintsOrSolutionBoxHtml =
     level.hints.length > 0
       ? `<details data-role="nng-hints-box" class="rounded-2xl border border-line bg-panel p-4">
-          <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.hintsTitle(level.hints.length))}</summary>
+          <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-bold text-fg">${escapeHtml(g.hintsTitle(level.hints.length))}</summary>
           <p data-role="nng-hint-counter" class="mt-2 mb-2 text-[11px] text-muted">${escapeHtml(g.hintCountLabel(initialHintsShown, level.hints.length))}</p>
           <ol class="m-0 mb-3 flex list-none flex-col gap-2 p-0">${hintsHtml}</ol>
           <div class="flex flex-wrap gap-2">
@@ -81,7 +81,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
           <pre data-role="nng-solution-code" hidden class="mt-2 overflow-auto rounded-lg border border-line bg-panel-soft p-2.5 font-mono text-xs text-fg">${escapeHtml(level.solution[locale])}</pre>
         </details>`
       : `<details data-role="nng-solution-box" class="rounded-2xl border border-line bg-panel p-4">
-          <summary class="cursor-pointer text-xs font-bold text-muted hover:text-fg">${escapeHtml(g.solutionFallbackTitle)}</summary>
+          <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-bold text-muted hover:text-fg">${escapeHtml(g.solutionFallbackTitle)}</summary>
           <pre data-role="nng-solution-code" class="mt-2 mb-0 overflow-auto rounded-lg border border-line bg-panel-soft p-2.5 font-mono text-xs text-fg">${escapeHtml(level.solution[locale])}</pre>
         </details>`;
 
@@ -179,7 +179,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       ${
         level.conclusion[locale]
           ? `<details class="mb-3 rounded-xl border border-line bg-panel px-3 py-2">
-              <summary class="cursor-pointer text-xs font-bold text-fg">${escapeHtml(g.conclusionTitle)}</summary>
+              <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-bold text-fg">${escapeHtml(g.conclusionTitle)}</summary>
               <div class="mt-2">${renderGameMarkdown(level.conclusion[locale])}</div>
             </details>`
           : ''
@@ -265,7 +265,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="${escapeHtml(g.stepPlaceholder)}"
-                class="min-h-10 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[14.5px] text-fg placeholder:text-[13px] focus:border-accent disabled:opacity-50"
+                class="min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full rounded-xl border border-line bg-bg px-3 font-mono text-base text-fg placeholder:text-[13px] focus:border-accent disabled:opacity-50"
               />
             </div>
             <button type="submit" data-role="nng-step-submit" class="${buttonClass} shrink-0 disabled:opacity-50">${escapeHtml(g.stepSubmit)}</button>

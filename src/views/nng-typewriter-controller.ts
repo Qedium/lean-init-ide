@@ -19,6 +19,12 @@ import {
 import { gameLevelPath, gamePath } from '../games/nng-levels';
 import { readNngRuntimeAck } from '../games/nng-progress';
 import {
+  clearNngTimeline,
+  readNngTimeline,
+  saveNngTimeline,
+} from '../games/nng-typewriter-progress';
+import { hashStarter } from '../site/draft';
+import {
   applyCandidateStep,
   assembleProofFromSteps,
   evaluateTypewriterStep,
@@ -47,7 +53,9 @@ export type NngTypewriterControllerOptions = {
 export const createNngTypewriterController = (options: NngTypewriterControllerOptions) => {
   const { root, locale, level, getShell, onCleared, onResetState, isSolved } = options;
   const g = nngMessagesFor(locale);
-  const header = extractTheoremHeader(level.starter[locale]);
+  const starterCode = level.starter[locale];
+  const header = extractTheoremHeader(starterCode);
+  const starterHash = hashStarter(starterCode);
   const next = nextGameLevel(level.slug);
   const victoryCta: TimelineVictoryCta = next
     ? { href: gameLevelPath(locale, next.slug), label: g.victory.nextButton, isFinal: false }
@@ -79,8 +87,10 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
 
   let activeMode: 'typewriter' | 'editor' = 'typewriter';
   let goalMode: GoalDisplayMode = readGoalDisplayMode();
-  let timelineEntries: TimelineEntry[] = [];
-  let viewedStepIndex = 0;
+  let timelineEntries: TimelineEntry[] = readNngTimeline(level.slug, starterCode);
+  let viewedStepIndex = timelineEntries.length;
+  const persistTimeline = () => saveNngTimeline(level.slug, starterCode, timelineEntries);
+  if (timelineEl) timelineEl.dataset.starterHash = starterHash;
   let isBusy = false;
   let shellAttached = false;
   let queuedStep: string | null = null;
@@ -302,6 +312,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       if (outcome.kind === 'cleared') {
         timelineEntries = [...timelineEntries, { tactic: trimmed, goalAfter: '' }];
         viewedStepIndex = timelineEntries.length;
+        persistTimeline();
         if (stepInputEl) stepInputEl.value = '';
         clearStepFeedback();
         onCleared(outcome.codeChars);
@@ -314,6 +325,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
           { tactic: trimmed, goalAfter: outcome.goalText ?? fallbackGoal },
         ];
         viewedStepIndex = timelineEntries.length;
+        persistTimeline();
         if (stepInputEl) stepInputEl.value = '';
         showStepFeedback('ok', g.stepAccepted);
         playArcadeSound('click');
@@ -361,6 +373,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     if (!shell || isBusy) return;
     timelineEntries = timelineEntries.slice(0, Math.max(0, targetLength));
     viewedStepIndex = timelineEntries.length;
+    persistTimeline();
     onResetState();
     if (victoryEl) victoryEl.hidden = true;
     if (warningEl) {
@@ -398,6 +411,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     if (!shell || isBusy) return;
     timelineEntries = [];
     viewedStepIndex = 0;
+    clearNngTimeline(level.slug);
     onResetState();
     if (stepInputEl) stepInputEl.value = '';
     if (victoryEl) victoryEl.hidden = true;
@@ -441,6 +455,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     if (hasRealError) {
       timelineEntries = timelineEntries.slice(0, -1);
       viewedStepIndex = timelineEntries.length;
+      persistTimeline();
       onResetState();
       if (victoryEl) victoryEl.hidden = true;
       if (statusEl) {
@@ -468,6 +483,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
         { tactic: last.tactic, goalAfter: recoveredGoal },
       ];
       viewedStepIndex = timelineEntries.length;
+      persistTimeline();
       onResetState();
       if (victoryEl) victoryEl.hidden = true;
       if (statusEl) {
@@ -542,6 +558,18 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
 
   const attachPanelInteractions = () => {
     shellAttached = true;
+    root.dataset.nngPanelReady = 'true';
+    if (timelineEntries.length > 0) {
+      const shell = getShell();
+      if (shell) {
+        shell.setCode(
+          assembleProofFromSteps(
+            header,
+            timelineEntries.map((entry) => entry.tactic),
+          ),
+        );
+      }
+    }
     if (queuedStep !== null) {
       const pending = queuedStep;
       queuedStep = null;

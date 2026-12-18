@@ -18,6 +18,7 @@ import { anchorImportDiagnostics } from '../runtime/lean-session';
 import { markLessonVisited, readCompleted } from '../site/progress';
 import { bindLessonGoalPanel } from './lesson-goal-controller';
 import {
+  classifyLessonRunFailure,
   dropSpuriousRedeclarations,
   formatElapsed,
   looksLikeProof,
@@ -142,8 +143,18 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-        renderRunFailure(output, message, shell.getPanel(), t, () => runCode(code, output));
-        goalPanel.showLiveState({ badge: t.goalError, text: message, tone: 'error' });
+        const kind = classifyLessonRunFailure(message);
+        renderRunFailure(output, message, shell.getPanel(), t, () => runCode(code, output), kind);
+        goalPanel.showLiveState({
+          badge: t.goalError,
+          text:
+            kind === 'offline'
+              ? t.runOffline
+              : kind === 'compatibility'
+                ? t.runIncompatible
+                : message,
+          tone: 'error',
+        });
       })
       .finally(() => {
         window.clearInterval(timer);

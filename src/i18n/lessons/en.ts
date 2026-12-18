@@ -26,6 +26,13 @@ export const lessonEn: LessonMessages = {
   prereqLabel: 'Prerequisites',
   prereqReview: '30s cheat sheet',
   runCrashed: 'Run failed: the Lean process may have crashed. Your code is preserved.',
+  runOffline: 'You are offline',
+  runOfflineDetail:
+    'The network is disconnected, so the Lean runtime cannot load yet. Reconnect and click Retry to continue.',
+  runIncompatible: 'This browser cannot run the Lean runtime',
+  runIncompatibleDetail:
+    'Running lessons needs cross-origin isolation (COOP/COEP) and SharedArrayBuffer. Open the site in a full desktop browser such as Chrome or Edge.',
+  retryRun: 'Retry run',
   restartLean: 'Restart Lean',
   restarting: 'Restarting…',
   restartDone: 'Restarted — click Run again',

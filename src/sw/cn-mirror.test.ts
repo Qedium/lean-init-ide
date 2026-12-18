@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCnMirrorBatchUrl,
   buildCnMirrorResolveUrl,
+  clampCacheTtlMs,
+  clearCnMirrorUrlCache,
+  CN_MIRROR_TIMEOUT_MS,
   extractCdnAssetKey,
   invalidateCnMirrorUrl,
   isAllowedCnMirrorUrl,
+  parseOssExpiresAt,
   readSourceModePreference,
   resetCnMirrorSessionState,
   resolveCnMirrorUrl,
@@ -111,6 +115,56 @@ describe('invalidateCnMirrorUrl', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
 
     expect(() => invalidateCnMirrorUrl('/not-cdn/c.bin')).not.toThrow();
+  });
+});
+
+describe('parseOssExpiresAt / clampCacheTtlMs', () => {
+  it('解析 OSS Expires 秒级时间戳并按剩余有效期留安全余量钳位 TTL', () => {
+    const url = 'https://cdn-lfs-cn-1.modelscope.cn/prod/a?Expires=1000&auth_key=1';
+    expect(parseOssExpiresAt(url)).toBe(1_000_000);
+    expect(parseOssExpiresAt('/cdn/a.bin')).toBeNull();
+    expect(parseOssExpiresAt('https://cdn-lfs-cn-1.modelscope.cn/prod/a?Expires=bad')).toBeNull();
+    expect(clampCacheTtlMs(600_000, url, 940_000)).toBe(30_000);
+    expect(clampCacheTtlMs(600_000, url, 1_000_000)).toBe(0);
+    expect(clampCacheTtlMs(600_000, '/cdn/a.bin', 0)).toBe(600_000);
+  });
+
+  it('默认镜像解析超时位于 8–10s 有界区间', () => {
+    expect(CN_MIRROR_TIMEOUT_MS).toBeGreaterThanOrEqual(8_000);
+    expect(CN_MIRROR_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
+  });
+
+  it('二跳 URL 缓存按 OSS Expires 提前过期并重新解析', async () => {
+    const hop2 =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/e?Expires=60&auth_key=1';
+    const fetchImpl = vi.fn(async () => jsonResponse({ url: hop2 })) as unknown as typeof fetch;
+    let clock = 0;
+
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl, now: () => clock })).toBe(hop2);
+    clock = 29_999;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl, now: () => clock })).toBe(hop2);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    clock = 30_000;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl, now: () => clock })).toBe(hop2);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('clearCnMirrorUrlCache 清空已解析 URL 但不重置海外会话熔断', async () => {
+    const hop = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/c?auth_key=1';
+    const fetchImpl = vi.fn(async () => jsonResponse({ url: hop })) as unknown as typeof fetch;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl })).toBe(hop);
+    clearCnMirrorUrlCache();
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl })).toBe(hop);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    resetCnMirrorSessionState();
+    const nonCn = vi.fn(async () =>
+      jsonResponse({ url: null, reason: 'non-cn' }),
+    ) as unknown as typeof fetch;
+    expect(await resolveCnMirrorUrl('/cdn/b.bin', { fetchImpl: nonCn })).toBeNull();
+    clearCnMirrorUrlCache();
+    expect(await resolveCnMirrorUrl('/cdn/c.bin', { fetchImpl: nonCn })).toBeNull();
+    expect(nonCn).toHaveBeenCalledTimes(1);
   });
 });
 

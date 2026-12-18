@@ -26,6 +26,12 @@ export const lessonZh: LessonMessages = {
   prereqLabel: '前置技能',
   prereqReview: '忘了？去 30 秒速查',
   runCrashed: '运行失败：Lean 进程可能已崩溃，代码已保留。',
+  runOffline: '当前处于离线状态',
+  runOfflineDetail: '网络已断开，Lean 运行时暂时无法加载。恢复网络后点击重试即可继续。',
+  runIncompatible: '当前浏览器无法启动 Lean',
+  runIncompatibleDetail:
+    '课程运行需要跨源隔离（COOP/COEP）和 SharedArrayBuffer。请改用桌面版 Chrome 或 Edge 等完整浏览器打开。',
+  retryRun: '重试运行',
   restartLean: '重启 Lean',
   restarting: '正在重启…',
   restartDone: '已重启，请再点一次「运行」',

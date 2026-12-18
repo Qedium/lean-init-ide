@@ -201,7 +201,7 @@ const renderStarterTemplatesMarkup = (locale: Locale): string => {
         data-template-id="${tpl.id}"
         aria-pressed="false"
         title="${escapeHtml(tpl.summary[locale])}"
-        class="inline-flex min-h-8 max-[1024px]:min-h-10 touch:min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs text-fg transition hover:border-accent/60 hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-[650]"
+        class="inline-flex min-h-8 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs text-fg transition hover:border-accent/60 hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-[650]"
       >
         <span>${escapeHtml(tpl.title[locale])}</span>
         <span class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${escapeHtml(tpl.badge)}</span>

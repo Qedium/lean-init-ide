@@ -316,7 +316,7 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
           <div class="flex flex-wrap items-end gap-2">
             <label class="flex min-w-[180px] flex-1 flex-col gap-1 text-xs font-[650] text-muted">
               <span>${escapeHtml(detail.poster.nicknameLabel)}</span>
-              <input data-role="poster-nickname" type="text" maxlength="24" placeholder="${escapeHtml(detail.poster.nicknamePlaceholder)}" class="w-full rounded-lg border border-line bg-panel-soft px-3 py-1.5 text-sm text-fg focus:border-accent focus:outline-none" />
+              <input data-role="poster-nickname" type="text" maxlength="24" placeholder="${escapeHtml(detail.poster.nicknamePlaceholder)}" class="min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full rounded-lg border border-line bg-panel-soft px-3 py-1.5 text-base text-fg focus:border-accent focus:outline-none" />
             </label>
             <button type="button" class="${buttonClass}" data-role="generate-poster">${escapeHtml(detail.poster.generateButton)}</button>
             <a class="${ghostButtonClass}" data-role="download-poster" download="lean-proof-card.png" hidden>${escapeHtml(detail.poster.downloadButton)}</a>

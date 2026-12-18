@@ -21,7 +21,13 @@ import {
   type SourceMode,
 } from '../runtime/asset-sources.mjs';
 import { parseRuntimeManifest } from '../runtime/manifest-schema';
-import { invalidateCnMirrorUrl, readSourceModePreference, resolveCnMirrorUrl } from './cn-mirror';
+import {
+  clearCnMirrorUrlCache,
+  CN_MIRROR_TIMEOUT_MS,
+  invalidateCnMirrorUrl,
+  readSourceModePreference,
+  resolveCnMirrorUrl,
+} from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
 import { pruneStaleRuntimeCaches } from './sw-cache-prune';
@@ -114,6 +120,10 @@ sw.addEventListener('message', (event) => {
     sourceMode = isSourceMode(data.mode) ? data.mode : null;
     return;
   }
+  if (data?.type === 'lean-invalidate-cn-mirror') {
+    clearCnMirrorUrlCache();
+    return;
+  }
   if (data?.type !== 'lean-prune-caches') return;
   const port = event.ports?.[0];
   event.waitUntil(
@@ -153,6 +163,7 @@ sw.addEventListener('fetch', (event) => {
         const mode = await getSourceMode();
         const mirrorUrl = await resolveCnMirrorUrl(sourceUrl, {
           signal,
+          timeoutMs: CN_MIRROR_TIMEOUT_MS,
           origin: sw.location.origin,
           arch: is64 ? 'wasm64' : 'wasm32',
           sourceMode: mode,

@@ -324,6 +324,11 @@ export type Messages = {
     prereqReview: string;
     /** 课程代码块运行失败时的恢复文案。 */
     runCrashed: string;
+    runOffline: string;
+    runOfflineDetail: string;
+    runIncompatible: string;
+    runIncompatibleDetail: string;
+    retryRun: string;
     restartLean: string;
     restarting: string;
     restartDone: string;
@@ -540,6 +545,11 @@ export type Messages = {
     loadFailureTitle: string;
     startFailureTitle: string;
     loadFailureDetail: string;
+    /** 页面启动失败（离线 / 通用资源加载失败）兜底文案。 */
+    offlineTitle: string;
+    offlineDetail: string;
+    bootFailureTitle: string;
+    bootFailureDetail: string;
     /** 站点发版导致旧分片加载失败时的刷新提示。 */
     staleChunkTitle: string;
     staleChunkDetail: string;
