@@ -140,6 +140,25 @@ describe('renderLeanMarkup', () => {
     expect(html).not.toContain('data-source=');
   });
 
+  it('加载失败与崩溃告警位于 Diagnostics 面板之外的顶层插槽，compact 也不会被限高截断', () => {
+    const t = messagesFor('zh').playground;
+    for (const variant of ['full', 'compact'] as const) {
+      document.body.innerHTML = renderLeanMarkup('zh', variant, t);
+      const diagnosticsPanel = document.body.querySelector<HTMLElement>(
+        '[data-panel="diagnostics"]',
+      )!;
+      expect(diagnosticsPanel.querySelector('[data-role="load-failure"]')).toBeNull();
+      expect(diagnosticsPanel.querySelector('[data-role="crash"]')).toBeNull();
+
+      const slot = document.body.querySelector<HTMLElement>('[data-role="alert-slot"]')!;
+      expect(slot).not.toBeNull();
+      expect(slot.querySelector('[data-role="load-failure"]')).not.toBeNull();
+      expect(slot.querySelector('[data-role="crash"]')).not.toBeNull();
+      expect(slot.closest('[data-panel="diagnostics"]')).toBeNull();
+      expect(slot.closest('[data-role="workspace"]')).toBeNull();
+    }
+  });
+
   it('按诊断级别区分位置与徽章样式', () => {
     expect(diagnosticLocationClass(1)).toContain('text-err');
     expect(diagnosticLocationClass(2)).toContain('text-warn');

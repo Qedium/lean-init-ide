@@ -30,8 +30,9 @@ import {
 } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
-import { pruneStaleRuntimeCaches } from './sw-cache-prune';
+import { matchesRuntimeAssetVersion, pruneStaleRuntimeCaches } from './sw-cache-prune';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
+import { runtimeCacheNameFromLockName } from '../runtime/runtime-cache-names';
 
 const manifest = parseRuntimeManifest(manifestJson, 'wasm32 清单');
 const wasm64Manifest = parseRuntimeManifest(wasm64ManifestJson, 'wasm64 清单');
@@ -43,6 +44,7 @@ const ACTIVE_RUNTIME_CACHE_KEYS = {
 
 type RangeAsset = {
   bytes: number;
+  sha256: string;
   sources: AssetSource[];
 };
 
@@ -52,6 +54,7 @@ const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
       asset.name,
       {
         bytes: asset.bytes,
+        sha256: asset.sha256,
         sources: browserAssetSources(source, asset),
       },
     ]),
@@ -105,10 +108,52 @@ sw.addEventListener('install', (event) => {
   }
 });
 
+type LockManagerLike = {
+  query?: () => Promise<{
+    readonly held?: ReadonlyArray<{ readonly name?: string | null }>;
+    readonly pending?: ReadonlyArray<{ readonly name?: string | null }>;
+  }>;
+};
+
+const getLockManager = (): LockManagerLike | undefined => {
+  if (typeof navigator === 'undefined') return undefined;
+  return (navigator as unknown as { locks?: LockManagerLike }).locks;
+};
+
+/**
+ * 活跃标签页在运行时生命周期内持有 OPFS 命名空间共享锁；这里把它映射回对应
+ * CacheStorage 缓存名，避免新 SW 在旧标签页仍存活时删掉它们正在读取的旧版本缓存。
+ */
+const collectProtectedRuntimeCacheNames = async (): Promise<Set<string>> => {
+  const protectedNames = new Set<string>();
+  const locks = getLockManager();
+  if (typeof locks?.query !== 'function') return protectedNames;
+  try {
+    const snapshot = await locks.query();
+    for (const lock of snapshot.held ?? []) {
+      const cacheName = runtimeCacheNameFromLockName(lock?.name);
+      if (cacheName) protectedNames.add(cacheName);
+    }
+  } catch {
+    // 锁查询失败时按无保护降级，由下方客户端检查决定是否保守跳过清理。
+  }
+  return protectedNames;
+};
+
+const pruneRuntimeCachesSafely = async (allowWithSingleClient: boolean): Promise<string[]> => {
+  const clients = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const locks = getLockManager();
+  const locksSupported = typeof locks?.query === 'function';
+  // 无 navigator.locks 时无法区分新旧标签页：只要还有多个（或激活阶段仍有）窗口就延迟清理。
+  if (!locksSupported && clients.length > (allowWithSingleClient ? 1 : 0)) return [];
+  const protectedNames = await collectProtectedRuntimeCacheNames();
+  return pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS, { protectedNames });
+};
+
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      await pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS);
+      await pruneRuntimeCachesSafely(false);
       await sw.clients.claim();
     })(),
   );
@@ -124,10 +169,14 @@ sw.addEventListener('message', (event) => {
     clearCnMirrorUrlCache();
     return;
   }
+  if (data?.type === 'SKIP_WAITING') {
+    event.waitUntil(sw.skipWaiting());
+    return;
+  }
   if (data?.type !== 'lean-prune-caches') return;
   const port = event.ports?.[0];
   event.waitUntil(
-    pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS).then((deleted) => {
+    pruneRuntimeCachesSafely(true).then((deleted) => {
       port?.postMessage({ type: 'lean-prune-caches-done', deleted });
     }),
   );
@@ -148,6 +197,21 @@ sw.addEventListener('fetch', (event) => {
   const name = url.pathname.slice((is64 ? WASM64_PREFIX : '/wasm-lean4/').length);
   const asset = rangeAssets.get(name);
   if (!asset) return;
+
+  // 旧标签页可能带着旧 `?v=<sha256>` 请求新 SW：拒绝返回新字节，避免 SHA-256 校验失败。
+  if (!matchesRuntimeAssetVersion(url, asset.sha256)) {
+    event.respondWith(
+      new Response('Runtime asset version mismatch; reload to upgrade.', {
+        status: 409,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+        },
+      }),
+    );
+    return;
+  }
 
   const mirrorLabel =
     (is64 ? wasm64Manifest.mirror?.label : manifest.mirror?.label) ?? 'ModelScope';

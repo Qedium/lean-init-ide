@@ -100,6 +100,8 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       </div>
     </div>
 
+    <div data-role="nng-alert-slot" class="mb-3"></div>
+
     <section class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h1 class="m-0 text-[clamp(20px,2.6vw,28px)] leading-tight tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
       <div class="flex flex-wrap items-center gap-2">

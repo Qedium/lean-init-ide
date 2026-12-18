@@ -27,6 +27,20 @@ beforeEach(() => {
 });
 
 describe('mountGameLevel', () => {
+  describe('故障告警可见性', () => {
+    it('挂载后把加载失败与崩溃告警从隐藏的编辑器面板提升到 NNG 顶层插槽', async () => {
+      await mountLevel('tutorial-1', { ready: true });
+      const slot = document.body.querySelector<HTMLElement>('[data-role="nng-alert-slot"]')!;
+      const editorPanel = document.body.querySelector<HTMLElement>(
+        '[data-role="nng-editor-panel"]',
+      )!;
+      expect(slot.querySelector('[data-role="load-failure"]')).not.toBeNull();
+      expect(slot.querySelector('[data-role="crash"]')).not.toBeNull();
+      expect(editorPanel.querySelector('[data-role="load-failure"]')).toBeNull();
+      expect(editorPanel.querySelector('[data-role="crash"]')).toBeNull();
+    });
+  });
+
   describe('运行时首启门禁与加载状态', () => {
     it('未确认运行时可浏览药丸说明书，仅在点击「立即执行」时提示下载 Lean', async () => {
       const { panel } = await mountLevel(NNG_LEVELS[0]!.slug, { ack: null, ready: false });

@@ -5,7 +5,30 @@
  * SharedArrayBuffer / MEMFS 拷贝，并在二次启动时跳过重下载与 Zstd 解压。
  */
 
+import { opfsNamespaceLockName } from './runtime-cache-names';
+
 export const OPFS_PACK_ROOT = 'lean-packs-v1';
+
+export type OpfsLockLike = {
+  readonly name?: string | null;
+  readonly mode?: string;
+};
+
+export type OpfsLockManagerLike = {
+  request: (
+    name: string,
+    options: { mode?: 'exclusive' | 'shared'; ifAvailable?: boolean },
+    callback: (lock: OpfsLockLike | null) => Promise<void> | void,
+  ) => Promise<unknown>;
+  query?: () => Promise<{
+    readonly held?: ReadonlyArray<OpfsLockLike>;
+    readonly pending?: ReadonlyArray<OpfsLockLike>;
+  }>;
+};
+
+export type OpfsLockLease = {
+  readonly release: () => Promise<void>;
+};
 
 export type SyncPackReader = {
   read: (buffer: Uint8Array, options?: { at?: number }) => number;
@@ -52,6 +75,8 @@ export type OpfsDirectoryHandle = {
 
 export type OpfsStorageLike = {
   getDirectory?: () => Promise<OpfsDirectoryHandle>;
+  /** 测试或受限环境可注入；缺省使用 `navigator.locks`。 */
+  locks?: OpfsLockManagerLike | null;
 };
 
 export type OpfsPackStore = {
@@ -87,6 +112,122 @@ const resolveStorage = (storage?: OpfsStorageLike): OpfsStorageLike | undefined 
   (typeof navigator === 'undefined'
     ? undefined
     : (navigator.storage as OpfsStorageLike | undefined));
+
+const resolveLockManager = (storage?: OpfsStorageLike): OpfsLockManagerLike | undefined => {
+  if (storage?.locks !== undefined) {
+    return storage.locks ?? undefined;
+  }
+  if (typeof navigator === 'undefined') return undefined;
+  const locks = (navigator as unknown as { locks?: OpfsLockManagerLike | null }).locks;
+  return typeof locks?.request === 'function' ? locks : undefined;
+};
+
+/**
+ * 持有指定 OPFS 命名空间的共享锁，直到调用 `release()`。
+ *
+ * 活跃标签页在运行时生命周期内持有共享锁；其它标签页启动清理旧命名空间时尝试获取
+ * 独占锁（`ifAvailable`），拿不到即跳过删除，避免删掉正在被 Worker 读取的分片。
+ * 不支持 `navigator.locks` 的环境返回 `null`，调用方按原有行为降级。
+ */
+export const acquireOpfsNamespaceLock = async (
+  namespace: string,
+  storage?: OpfsStorageLike,
+): Promise<OpfsLockLease | null> => {
+  const locks = resolveLockManager(storage);
+  if (!locks) return null;
+
+  let releaseGate: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve;
+  });
+  let acquired = false;
+  let signalAcquired: (() => void) | undefined;
+  const acquiredPromise = new Promise<void>((resolve) => {
+    signalAcquired = resolve;
+  });
+
+  let requestPromise: Promise<unknown>;
+  try {
+    requestPromise = locks.request(
+      opfsNamespaceLockName(namespace),
+      { mode: 'shared' },
+      async () => {
+        acquired = true;
+        signalAcquired?.();
+        await gate;
+      },
+    );
+  } catch {
+    return null;
+  }
+  const settledRequest = requestPromise.catch(() => undefined);
+  void settledRequest.then(() => signalAcquired?.());
+  await acquiredPromise;
+  if (!acquired) {
+    releaseGate?.();
+    await settledRequest;
+    return null;
+  }
+
+  let released = false;
+  return {
+    release: async () => {
+      if (released) return;
+      released = true;
+      releaseGate?.();
+      await settledRequest;
+    },
+  };
+};
+
+const tryWithExclusiveNamespaceLock = async <T>(
+  namespace: string,
+  storage: OpfsStorageLike | undefined,
+  task: () => Promise<T>,
+  fallback: T,
+): Promise<T> => {
+  const locks = resolveLockManager(storage);
+  if (!locks) return task();
+  let result = fallback;
+  try {
+    await locks.request(
+      opfsNamespaceLockName(namespace),
+      { mode: 'exclusive', ifAvailable: true },
+      async (lock) => {
+        if (!lock) return;
+        result = await task();
+      },
+    );
+  } catch {
+    return fallback;
+  }
+  return result;
+};
+
+const attachedNamespaceLeases = new WeakMap<object, OpfsLockLease>();
+
+/** 把命名空间租约绑定到返回对象（如扩展包 Map），由消费方接管或释放。 */
+export const attachOpfsNamespaceLease = (target: object, lease: OpfsLockLease | null): void => {
+  if (lease) attachedNamespaceLeases.set(target, lease);
+};
+
+/** 取出并移除绑定在对象上的租约；没有时返回 null。 */
+export const takeAttachedOpfsNamespaceLease = (
+  target: object | null | undefined,
+): OpfsLockLease | null => {
+  if (!target) return null;
+  const lease = attachedNamespaceLeases.get(target) ?? null;
+  if (lease) attachedNamespaceLeases.delete(target);
+  return lease;
+};
+
+/** 释放绑定在对象上的租约（若存在）。 */
+export const releaseAttachedOpfsNamespaceLease = async (
+  target: object | null | undefined,
+): Promise<void> => {
+  const lease = takeAttachedOpfsNamespaceLease(target);
+  if (lease) await lease.release();
+};
 
 /**
  * 打开指定命名空间下的 OPFS 分片目录。
@@ -218,9 +359,7 @@ export const openOpfsPackStore = async (
         await writable.close();
       } catch (error) {
         await writable.abort?.(error).catch(() => undefined);
-        if (useAtomicMove) {
-          await dirHandle.removeEntry(targetName).catch(() => undefined);
-        }
+        await dirHandle.removeEntry(useAtomicMove ? targetName : fileName).catch(() => undefined);
         throw error;
       }
       await commitAtomicMove();
@@ -264,7 +403,15 @@ export const pruneStaleNamespaces = async (
       if (name.startsWith(prefix) && name !== keepNamespace) stale.push(name);
     }
     for (const name of stale) {
-      await packRoot.removeEntry(name, { recursive: true }).catch(() => undefined);
+      await tryWithExclusiveNamespaceLock(
+        name,
+        resolved,
+        async () => {
+          await packRoot.removeEntry(name, { recursive: true }).catch(() => undefined);
+          return true;
+        },
+        false,
+      );
     }
   } catch {
     // OPFS 不可用或目录尚未创建时静默忽略。

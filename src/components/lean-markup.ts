@@ -84,6 +84,42 @@ export const showEditorLoadFailure = (
   loadingEl.append(card);
 };
 
+/**
+ * 故障告警顶层插槽：不嵌套在任何可折叠面板里，避免 compact 限高或隐藏 Diagnostics
+ * 时把加载失败/崩溃恢复操作一并截断。
+ */
+const renderAlertSlot = (t: CoreMessages['playground']) => `
+  <div data-role="alert-slot" class="shrink-0">
+    <div
+      data-role="load-failure"
+      hidden
+      role="alert"
+      class="mx-2 mt-2 rounded-lg border border-err/45 bg-err/10 px-2.5 py-2 text-[12.5px] leading-normal"
+    >
+      <p data-role="load-failure-title" class="m-0 font-[650] text-err"></p>
+      <p data-role="load-failure-detail" class="mt-1 mb-2 text-xs leading-normal text-muted"></p>
+      <p data-role="load-failure-error" class="m-0 mb-2 break-words font-mono text-xs leading-normal text-muted"></p>
+      <div data-role="load-failure-actions" class="flex flex-wrap gap-2">
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="retry-load">${t.retryLoad}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast" type="button" data-role="reload-page" hidden>${t.reloadPage}</button>
+      </div>
+    </div>
+    <div
+      data-role="crash"
+      hidden
+      role="alert"
+      class="mx-2 mt-2 rounded-lg border border-err/45 bg-err/10 px-2.5 py-2 text-[12.5px] leading-normal"
+    >
+      <p data-role="crash-title" class="m-0 font-[650] text-err"></p>
+      <p data-role="crash-detail" class="mt-1 mb-2 text-xs leading-normal text-muted"></p>
+      <div class="flex flex-wrap gap-2">
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-restart">${t.restartLean}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs font-[650] text-fg hover:bg-warn/20 disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-release-libs" hidden>${t.crashReleaseLibraries}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-fg" type="button" data-role="crash-copy">${t.copyError}</button>
+      </div>
+    </div>
+  </div>`;
+
 const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
   <div
     data-role="workspace"
@@ -195,34 +231,6 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       </section>
       <section data-panel="diagnostics" aria-labelledby="lean-diagnostics-title" class="${panelClass(compact)} min-h-0 flex-1">
         <h2 id="lean-diagnostics-title" class="${panelHeadingClass}">${t.diagnosticsTitle} <span data-role="count" class="min-w-6 rounded-full bg-panel-soft px-[7px] py-px text-center text-xs text-fg">0</span></h2>
-        <div
-          data-role="load-failure"
-          hidden
-          role="alert"
-          class="mx-2 mt-2 rounded-lg border border-err/45 bg-err/10 px-2.5 py-2 text-[12.5px] leading-normal"
-        >
-          <p data-role="load-failure-title" class="m-0 font-[650] text-err"></p>
-          <p data-role="load-failure-detail" class="mt-1 mb-2 text-xs leading-normal text-muted"></p>
-          <p data-role="load-failure-error" class="m-0 mb-2 break-words font-mono text-xs leading-normal text-muted"></p>
-          <div data-role="load-failure-actions" class="flex flex-wrap gap-2">
-            <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="retry-load">${t.retryLoad}</button>
-            <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast" type="button" data-role="reload-page" hidden>${t.reloadPage}</button>
-          </div>
-        </div>
-        <div
-          data-role="crash"
-          hidden
-          role="alert"
-          class="mx-2 mt-2 rounded-lg border border-err/45 bg-err/10 px-2.5 py-2 text-[12.5px] leading-normal"
-        >
-          <p data-role="crash-title" class="m-0 font-[650] text-err"></p>
-          <p data-role="crash-detail" class="mt-1 mb-2 text-xs leading-normal text-muted"></p>
-          <div class="flex flex-wrap gap-2">
-            <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-restart">${t.restartLean}</button>
-            <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs font-[650] text-fg hover:bg-warn/20 disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-release-libs" hidden>${t.crashReleaseLibraries}</button>
-            <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-fg" type="button" data-role="crash-copy">${t.copyError}</button>
-          </div>
-        </div>
         <div
           data-role="run-ok"
           hidden
@@ -403,6 +411,7 @@ export const renderLeanMarkup = (
             : `<div class="flex flex-wrap items-center justify-end gap-2 border-b border-line gutter-x py-2">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>`
         }
         <div class="h-[3px] bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
+        ${renderAlertSlot(t)}
         <div class="flex flex-wrap items-center gap-2 border-b border-line gutter-x py-2">
           ${
             lessonSlug
@@ -445,6 +454,7 @@ export const renderLeanMarkup = (
         <div class="flex shrink-0 items-center gap-2">${status}${panelsMenu(true)}${start}</div>
       </div>
       <div class="h-[3px] shrink-0 bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
+      ${renderAlertSlot(t)}
       ${renderWorkspace(t, true)}
       <div class="shrink-0 px-3.5 pb-3 pt-1.5 text-right text-xs">
         <a class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 items-center text-muted no-underline hover:text-accent" href="/${locale}/playground">${t.openFull}</a>
