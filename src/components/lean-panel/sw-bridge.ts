@@ -3,7 +3,7 @@
  * 注册 /sw.js，按当前架构过滤分片进度与回退消息，并上报首字节/完成埋点。
  */
 import type { LeanRuntimeArch } from '../../site/device';
-import type { CoreMessages } from '../../i18n/core';
+import type { CoreMessages, Locale } from '../../i18n/core';
 import { track } from '../../site/telemetry';
 
 export type SwProgressKind = 'idle' | 'loading' | 'ready' | 'error';
@@ -33,11 +33,28 @@ export type SwBridgeOptions = {
   readonly setProgress: (ratio: number | null) => void;
   readonly onProgressReset?: () => void;
   readonly trackEvent?: typeof track;
-  readonly serviceWorker?: Pick<
-    ServiceWorkerContainer,
-    'register' | 'ready' | 'addEventListener' | 'removeEventListener'
-  > | null;
+  readonly locale?: Locale;
+  readonly reloadPage?: () => void;
+  readonly serviceWorker?:
+    | (Pick<
+        ServiceWorkerContainer,
+        'register' | 'ready' | 'addEventListener' | 'removeEventListener'
+      > & { readonly controller?: ServiceWorker | null })
+    | null;
   readonly perfNow?: () => number;
+};
+
+const SW_UPDATE_MESSAGES: Record<Locale, { message: string; action: string; dismiss: string }> = {
+  zh: {
+    message: '发现新版本',
+    action: '点击刷新升级',
+    dismiss: '稍后',
+  },
+  en: {
+    message: 'A new version is available',
+    action: 'Reload to upgrade',
+    dismiss: 'Later',
+  },
 };
 
 export type SwBridge = {
@@ -71,12 +88,103 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
   let assetProgressSeen = false;
   let lastAssetFallback: AssetFallbackInfo | null = null;
   const assetTelemetry = { started: false, completed: false, startedAt: 0 };
+  const locale = options.locale ?? 'zh';
+  let updateBannerEl: HTMLElement | null = null;
+  let reloadRequested = false;
+  let reloadTimer: number | undefined;
+  let cleanupRegistration: (() => void) | null = null;
+
+  const removeUpdateBanner = () => {
+    updateBannerEl?.remove();
+    updateBannerEl = null;
+  };
+
+  const onControllerChange = () => {
+    if (!reloadRequested) return;
+    reloadRequested = false;
+    if (reloadTimer !== undefined) {
+      window.clearTimeout(reloadTimer);
+      reloadTimer = undefined;
+    }
+    if (options.reloadPage) options.reloadPage();
+    else window.location.reload();
+  };
+
+  const requestUpgrade = (worker: ServiceWorker) => {
+    if (reloadRequested) return;
+    reloadRequested = true;
+    try {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    } catch {
+      // 极端环境下 postMessage 失败时仍由兜底定时器触发刷新。
+    }
+    sw?.addEventListener('controllerchange', onControllerChange as EventListener);
+    reloadTimer = window.setTimeout(() => {
+      reloadTimer = undefined;
+      if (!reloadRequested) return;
+      reloadRequested = false;
+      if (options.reloadPage) options.reloadPage();
+      else window.location.reload();
+    }, 4000);
+  };
+
+  const showUpdateBanner = (worker: ServiceWorker | null) => {
+    if (!worker || updateBannerEl || typeof document === 'undefined') return;
+    const labels = SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh;
+    const banner = document.createElement('div');
+    banner.dataset.role = 'sw-update-banner';
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    banner.className =
+      'fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-accent/45 bg-panel px-4 py-2.5 text-xs text-fg shadow-[var(--shadow)] max-[520px]:w-[calc(100vw-24px)] max-[520px]:justify-between';
+    const text = document.createElement('span');
+    text.textContent = labels.message;
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.dataset.role = 'sw-update-reload';
+    action.className =
+      'cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast';
+    action.textContent = labels.action;
+    action.addEventListener('click', () => requestUpgrade(worker));
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.dataset.role = 'sw-update-dismiss';
+    dismiss.setAttribute('aria-label', labels.dismiss);
+    dismiss.className =
+      'cursor-pointer rounded-md border border-line px-2 py-1 text-xs text-muted hover:text-fg';
+    dismiss.textContent = labels.dismiss;
+    dismiss.addEventListener('click', () => removeUpdateBanner());
+    banner.append(text, action, dismiss);
+    document.body.append(banner);
+    updateBannerEl = banner;
+  };
+
+  const watchRegistration = (registration: ServiceWorkerRegistration | null | undefined) => {
+    if (!registration || typeof registration.addEventListener !== 'function') return;
+    const onUpdateFound = () => {
+      const installing = registration.installing;
+      if (!installing) return;
+      const onStateChange = () => {
+        if (installing.state !== 'installed') return;
+        const hasExistingController = Boolean(sw?.controller || registration.active);
+        if (hasExistingController && installing !== registration.active) {
+          showUpdateBanner(registration.waiting ?? installing);
+        }
+      };
+      installing.addEventListener?.('statechange', onStateChange);
+      onStateChange();
+    };
+    registration.addEventListener('updatefound', onUpdateFound);
+    cleanupRegistration = () => registration.removeEventListener('updatefound', onUpdateFound);
+    if (registration.waiting) showUpdateBanner(registration.waiting);
+  };
 
   const registerServiceWorker = async () => {
     if (!sw) return;
     const startedAt = perfNow();
     try {
-      await sw.register('/sw.js', { updateViaCache: 'none' });
+      const registration = await sw.register('/sw.js', { updateViaCache: 'none' });
+      watchRegistration(registration as ServiceWorkerRegistration);
       await sw.ready;
       log(t.logSwReady);
       trackEvent('sw', { ok: true, ms: perfNow() - startedAt });
@@ -151,6 +259,15 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     },
     dispose: () => {
       sw?.removeEventListener('message', onMessage as EventListener);
+      sw?.removeEventListener('controllerchange', onControllerChange as EventListener);
+      cleanupRegistration?.();
+      cleanupRegistration = null;
+      if (reloadTimer !== undefined) {
+        window.clearTimeout(reloadTimer);
+        reloadTimer = undefined;
+      }
+      reloadRequested = false;
+      removeUpdateBanner();
     },
   };
 };

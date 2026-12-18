@@ -27,9 +27,12 @@ import {
 import { normalizeChunkLogicalName } from './lean-library-mount';
 import type { ZstdDecoder } from './lean-wasm64-runtime';
 import {
+  acquireOpfsNamespaceLock,
   isOpfsPackRef,
   openOpfsPackStore,
   pruneStaleNamespaces,
+  takeAttachedOpfsNamespaceLease,
+  type OpfsLockLease,
   type OpfsPackRef,
   type OpfsStorageLike,
 } from './opfs-pack-store';
@@ -173,6 +176,9 @@ export const loadWasm32Runtime = async (
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(manifest.cacheKey);
   const opfsStore = await openOpfsPackStore(`wasm32-${manifest.cacheKey}`, options.opfsStorage);
+  const namespaceLease = opfsStore
+    ? await acquireOpfsNamespaceLock(opfsStore.dir, options.opfsStorage)
+    : null;
   if (opfsStore) {
     void pruneStaleNamespaces('wasm32-', opfsStore.dir, options.opfsStorage).catch(() => undefined);
   }
@@ -236,6 +242,7 @@ export const loadWasm32Runtime = async (
   let glueText: string | undefined;
   const library: Record<string, Uint8Array> = {};
   const opfsPacks: Record<string, OpfsPackRef> = {};
+  let extensionLease: OpfsLockLease | null = null;
 
   const processAsset = async (asset: Wasm32Asset): Promise<void> => {
     if (asset.name === 'producer-receipt.json') return;
@@ -398,10 +405,12 @@ export const loadWasm32Runtime = async (
           library[name] = new Uint8Array(value);
         }
       }
+      extensionLease = takeAttachedOpfsNamespaceLease(options.extensionPacks);
     }
   } catch (error) {
     for (const key of Object.keys(library)) delete library[key];
     for (const key of Object.keys(opfsPacks)) delete opfsPacks[key];
+    void namespaceLease?.release();
     throw error;
   } finally {
     workerPool?.dispose();
@@ -416,6 +425,8 @@ export const loadWasm32Runtime = async (
     dispose: () => {
       for (const key of Object.keys(library)) delete library[key];
       for (const key of Object.keys(opfsPacks)) delete opfsPacks[key];
+      void namespaceLease?.release();
+      void extensionLease?.release();
     },
   };
 };

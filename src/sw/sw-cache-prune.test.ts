@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { pruneStaleRuntimeCaches, type CacheStorageLike } from './sw-cache-prune';
+import {
+  matchesRuntimeAssetVersion,
+  pruneStaleRuntimeCaches,
+  type CacheStorageLike,
+} from './sw-cache-prune';
 
 const createMockCaches = (initialNames: string[]) => {
   const store = new Set(initialNames);
@@ -83,5 +87,47 @@ describe('pruneStaleRuntimeCaches', () => {
       delete: vi.fn(async () => false),
     };
     await expect(pruneStaleRuntimeCaches(failingCaches, { wasm32: 'cur123' })).resolves.toEqual([]);
+  });
+
+  it('跳过仍被活跃标签页持有的受保护缓存，其余过期缓存照常回收', async () => {
+    const { cacheStorage, store, deleted } = createMockCaches([
+      'wasm-idle-assets-v1:wasm32:cur123',
+      'wasm-idle-assets-v1:wasm32:old-held',
+      'wasm-idle-assets-v1:wasm32:old-free',
+      'lean-source',
+    ]);
+
+    const pruned = await pruneStaleRuntimeCaches(
+      cacheStorage,
+      { wasm32: 'cur123' },
+      { protectedNames: new Set(['wasm-idle-assets-v1:wasm32:old-held']) },
+    );
+
+    expect(pruned).toEqual(['wasm-idle-assets-v1:wasm32:old-free']);
+    expect(deleted).toEqual(['wasm-idle-assets-v1:wasm32:old-free']);
+    expect([...store]).toEqual([
+      'wasm-idle-assets-v1:wasm32:cur123',
+      'wasm-idle-assets-v1:wasm32:old-held',
+      'lean-source',
+    ]);
+  });
+});
+
+describe('matchesRuntimeAssetVersion', () => {
+  const sha = 'a'.repeat(64);
+
+  it('缺省版本参数保持兼容，命中返回 true，旧版本 sha 返回 false', () => {
+    expect(matchesRuntimeAssetVersion(new URL('https://example.test/wasm-lean4/a'), sha)).toBe(
+      true,
+    );
+    expect(
+      matchesRuntimeAssetVersion(new URL(`https://example.test/wasm-lean4/a?v=${sha}`), sha),
+    ).toBe(true);
+    expect(
+      matchesRuntimeAssetVersion(
+        new URL(`https://example.test/wasm-lean4/a?v=${'b'.repeat(64)}`),
+        sha,
+      ),
+    ).toBe(false);
   });
 });

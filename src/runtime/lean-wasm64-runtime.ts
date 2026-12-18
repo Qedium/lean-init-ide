@@ -45,6 +45,7 @@ import {
   type PackIndexLike,
 } from './mathlib-on-demand';
 import {
+  acquireOpfsNamespaceLock,
   openOpfsPackStore,
   pruneStaleWasm64Namespaces,
   type OpfsPackRef,
@@ -275,6 +276,9 @@ export const loadWasm64Runtime = async (
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(manifest.cacheKey);
   const opfsStore = await openOpfsPackStore(`wasm64-${manifest.cacheKey}`, options.opfsStorage);
+  const namespaceLease = opfsStore
+    ? await acquireOpfsNamespaceLock(opfsStore.dir, options.opfsStorage)
+    : null;
   if (opfsStore) {
     // 清理旧 cacheKey 的 wasm64 目录，避免历史版本在 OPFS 中长期占盘。
     void pruneStaleWasm64Namespaces(opfsStore.dir, options.opfsStorage).catch(() => undefined);
@@ -601,6 +605,7 @@ export const loadWasm64Runtime = async (
   } catch (error) {
     if (glueUrl) URL.revokeObjectURL(glueUrl);
     for (const key of Object.keys(library)) delete library[key];
+    void namespaceLease?.release();
     throw error;
   } finally {
     workerPool?.dispose();
@@ -617,6 +622,7 @@ export const loadWasm64Runtime = async (
       URL.revokeObjectURL(finalGlueUrl);
       for (const key of Object.keys(library)) delete library[key];
       for (const key of Object.keys(opfsPacks)) delete opfsPacks[key];
+      void namespaceLease?.release();
     },
   };
 };

@@ -359,11 +359,22 @@ export const mountGameLevel = async (
     },
   });
 
+  const alertSlotEl = byRole('nng-alert-slot');
+  const adoptAlertNodes = () => {
+    if (!alertSlotEl || !editorHost) return;
+    for (const role of ['load-failure', 'crash']) {
+      const node = editorHost.querySelector<HTMLElement>(`[data-role="${role}"]`);
+      if (node && node.parentElement !== alertSlotEl) alertSlotEl.append(node);
+    }
+  };
+
   const mountPanel = async () => {
     const activeShell = shell;
     if (!activeShell) return;
     const panel = await activeShell.mount();
-    if (!panel || panelBound) return;
+    if (!panel) return;
+    adoptAlertNodes();
+    if (panelBound) return;
     panelBound = true;
 
     typewriter.attachPanelInteractions();

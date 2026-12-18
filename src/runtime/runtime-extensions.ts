@@ -20,6 +20,8 @@ import {
   type RuntimeExtensionsManifest,
 } from './manifest-schema';
 import {
+  acquireOpfsNamespaceLock,
+  attachOpfsNamespaceLease,
   openOpfsPackStore,
   pruneStaleNamespaces,
   type OpfsPackRef,
@@ -321,6 +323,9 @@ export const loadExtensionPacks = async (
   const opfsNamespace =
     arch === 'wasm64' ? `wasm64-${wasm64Manifest.cacheKey}` : `ext-wasm32-${manifest.cacheKey}`;
   const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
+  const namespaceLease = opfsStore
+    ? await acquireOpfsNamespaceLock(opfsNamespace, options?.opfsStorage)
+    : null;
   if (arch === 'wasm32' && opfsStore) {
     void pruneStaleNamespaces('ext-wasm32', opfsNamespace, options?.opfsStorage).catch(
       () => undefined,
@@ -371,6 +376,7 @@ export const loadExtensionPacks = async (
     inFlightBytes.set(key, Math.min(assetBytes, chunkLoaded) * 0.85);
     emitProgress((loaded + currentInFlight()) / total, label);
   };
+  let leaseTransferred = false;
   try {
     let degraded = false;
     for (const extension of selected) {
@@ -493,10 +499,13 @@ export const loadExtensionPacks = async (
       };
       await runWithConcurrency(index.chunks, chunkParallel, processChunk);
     }
+    attachOpfsNamespaceLease(packs, namespaceLease);
+    leaseTransferred = true;
   } finally {
     // 解压结束（无论成功或抛错）立刻回收 Worker 与主线程解码器，释放 zstddec 的 Wasm 堆。
     workerPool?.dispose();
     state.decoder = undefined;
+    if (!leaseTransferred) await namespaceLease?.release();
   }
   emitProgress(1, '');
   return packs;
