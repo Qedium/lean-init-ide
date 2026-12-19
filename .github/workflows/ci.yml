@@ -367,9 +367,7 @@ jobs:
     needs: [changes]
     if: >-
       needs.changes.outputs.nng == 'true' ||
-      needs.changes.outputs.content == 'true' ||
-      needs.changes.outputs.app == 'true' ||
-      needs.changes.outputs.full_lessons == 'true'
+      needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

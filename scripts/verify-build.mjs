@@ -242,15 +242,14 @@ if (!(await exists(assetsDir))) {
 
   // 首屏 JS 预算：index.html 直接加载的入口脚本与 modulepreload 预加载脚本（Brotli 传输体积）。
   const initialJsPaths = new Set();
-  for (const match of indexHtml.matchAll(/<script\b[^>]*>/g)) {
-    const src = /\bsrc=["']([^"']+)["']/.exec(match[0])?.[1];
-    if (src?.startsWith('/assets/') && src.endsWith('.js')) initialJsPaths.add(src);
+  const assetDoc = new JSDOM(indexHtml).window.document;
+  for (const script of assetDoc.querySelectorAll('script[src]')) {
+    const src = script.getAttribute('src') ?? '';
+    if (src.startsWith('/assets/') && src.endsWith('.js')) initialJsPaths.add(src);
   }
-  for (const match of indexHtml.matchAll(/<link\b[^>]*>/g)) {
-    const tag = match[0];
-    if (!/\brel=["']modulepreload["']/.test(tag)) continue;
-    const href = /\bhref=["']([^"']+)["']/.exec(tag)?.[1];
-    if (href?.startsWith('/assets/') && href.endsWith('.js')) initialJsPaths.add(href);
+  for (const link of assetDoc.querySelectorAll('link[rel="modulepreload"][href]')) {
+    const href = link.getAttribute('href') ?? '';
+    if (href.startsWith('/assets/') && href.endsWith('.js')) initialJsPaths.add(href);
   }
   if (initialJsPaths.size === 0) {
     fail('dist/index.html 未引用首屏入口 JS 脚本，无法校验首屏体积预算');
