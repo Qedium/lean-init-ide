@@ -35,7 +35,6 @@ describe('双语内容按域按语种拆分', () => {
       'src/challenges/challenges.ts',
       'src/challenges/proof-tower-floors.ts',
       'src/challenges/proof-tower-floors-extra.ts',
-      'src/challenges/proof-tower-rules.ts',
       'src/games/games-logic.ts',
       'src/games/games-set-theory.ts',
       'src/games/nng-worlds.ts',

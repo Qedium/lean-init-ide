@@ -22,8 +22,11 @@ import {
   buildTowerLeanCode,
   computeChallengeRank,
   createInitialTowerState,
+  emitTowerLeanCode,
   formatElapsedMs,
+  isReflexLensReady,
   TOWER_FLOORS,
+  TOWER_RELICS,
   towerFloorById,
   towerLadderRank,
   TowerProgressStore,
@@ -34,6 +37,7 @@ import {
   type TowerState,
   type TowerTacticId,
 } from '../challenges/proof-tower';
+import type { Expr } from '../challenges/proof-tower-ast';
 import { escapeHtml } from './html';
 
 const MONSTER_COLOR: Record<TowerMonsterId, string> = {
@@ -51,28 +55,50 @@ const MONSTER_COLOR: Record<TowerMonsterId, string> = {
   titan: 'text-warn',
 };
 
+/** Procedural inline SVG monster silhouettes (~1.1 KiB) keyed strictly on goal.expr.k. */
+const GOAL_SILHOUETTE: Record<Expr['k'], string> = {
+  eq: '<polygon points="32,12 52,32 32,52 12,32" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/><line x1="22" y1="29" x2="42" y2="29" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><line x1="22" y1="36" x2="42" y2="36" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
+  imp: '<polygon points="14,16 52,32 14,48 24,32" fill="currentColor" opacity=".22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="30" cy="32" r="2.8" fill="currentColor"/>',
+  and: '<circle cx="22" cy="33" r="11" fill="currentColor" opacity=".22" stroke="currentColor" stroke-width="2.5"/><circle cx="42" cy="33" r="11" fill="currentColor" opacity=".22" stroke="currentColor" stroke-width="2.5"/><circle cx="19" cy="32" r="2.2" fill="currentColor"/><circle cx="45" cy="32" r="2.2" fill="currentColor"/>',
+  or: '<path d="M32 12 L52 48 L32 38 L12 48 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="32" cy="28" r="3" fill="currentColor"/>',
+  not: '<circle cx="32" cy="32" r="19" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="2.5"/><line x1="19" y1="19" x2="45" y2="45" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  exists:
+    '<path d="M20 50 L20 26 A12 12 0 0 1 44 26 L44 50 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/><circle cx="32" cy="27" r="4" fill="currentColor"/>',
+  forall:
+    '<path d="M14 16 L32 50 L50 16 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><line x1="21" y1="29" x2="43" y2="29" stroke="currentColor" stroke-width="2.5"/>',
+  le: '<path d="M14 48 L14 26 L32 26 L32 14 L50 14 L50 48 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>',
+  lt: '<path d="M46 16 L18 32 L46 48 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>',
+  add: '<path d="M26 14 H38 V26 H50 V38 H38 V50 H26 V38 H14 V26 H26 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  mul: '<polygon points="32,12 49,22 49,42 32,52 15,42 15,22" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  sub: '<rect x="14" y="24" width="36" height="16" rx="8" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  app: '<path d="M18 46 Q32 10 46 46 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  len: '<path d="M14 42 Q24 16 32 32 T50 22" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="14" cy="42" r="4" fill="currentColor"/><circle cx="50" cy="22" r="4" fill="currentColor"/>',
+  cons: '<circle cx="20" cy="32" r="8" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="2.5"/><rect x="34" y="22" width="16" height="20" rx="5" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  nil: '<circle cx="32" cy="32" r="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4"/>',
+  var: '<rect x="16" y="16" width="32" height="32" rx="10" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  nat: '<circle cx="32" cy="32" r="17" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5"/>',
+  succ: '<path d="M32 12 L48 28 L40 28 L40 50 L24 50 L24 28 L16 28 Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>',
+};
+
 const renderMonsterSvg = (
   monster: TowerMonsterId,
+  goalKind: Expr['k'],
   shieldCount: number,
   cleared: boolean,
 ): string => {
   const color = cleared ? 'text-ok opacity-40' : MONSTER_COLOR[monster];
   const crown =
     monster === 'king' || monster === 'titan'
-      ? '<path d="M18 18 L24 10 L32 16 L40 10 L46 18 Z" fill="currentColor" opacity="0.9"/>'
+      ? '<path d="M18 16 L24 8 L32 14 L40 8 L46 16 Z" fill="currentColor" opacity=".9"/>'
       : '';
-  const body =
-    monster === 'hydra' && shieldCount > 1
-      ? `<circle cx="22" cy="34" r="11" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.5"/>
-         <circle cx="42" cy="34" r="11" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.5"/>
-         <circle cx="19" cy="33" r="2.2" fill="currentColor"/>
-         <circle cx="45" cy="33" r="2.2" fill="currentColor"/>`
-      : `<rect x="14" y="18" width="36" height="30" rx="12" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2.5"/>
-         <circle cx="26" cy="32" r="2.6" fill="currentColor"/>
-         <circle cx="38" cy="32" r="2.6" fill="currentColor"/>
-         <path d="${cleared ? 'M25 41 L39 39' : 'M26 40 Q32 44 38 40'}" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
-
-  return `<svg viewBox="0 0 64 64" class="size-14 shrink-0 ${color}" aria-hidden="true">${crown}${body}</svg>`;
+  const body = cleared
+    ? '<circle cx="32" cy="32" r="18" fill="currentColor" opacity=".15" stroke="currentColor" stroke-width="2.5"/><path d="M23 33 L29 39 L42 25" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+    : GOAL_SILHOUETTE[goalKind];
+  const badge =
+    !cleared && shieldCount > 1
+      ? `<circle cx="51" cy="14" r="9" fill="currentColor"/><text x="51" y="18" text-anchor="middle" font-size="11" font-weight="700" fill="var(--bg,#111)">${shieldCount}</text>`
+      : '';
+  return `<svg viewBox="0 0 64 64" class="size-14 shrink-0 ${color}" data-goal-kind="${goalKind}" aria-hidden="true">${crown}${body}${badge}</svg>`;
 };
 
 const FLOOR_PILL_BASE =
@@ -111,21 +137,30 @@ const renderFloorPills = (locale: Locale, activeId: TowerFloorId): string => {
   }).join('');
 };
 
-const renderDeckButtons = (floor: TowerFloor, locale: Locale, disabled: boolean): string =>
+const renderDeckButtons = (
+  floor: TowerFloor,
+  locale: Locale,
+  disabled: boolean,
+  highlightRfl = false,
+): string =>
   floor.deck
-    .map(
-      (card) => `
+    .map((card) => {
+      const rflGlow =
+        highlightRfl && card.action.k === 'rfl'
+          ? 'ring-2 ring-ok border-ok bg-ok/10'
+          : 'border-line bg-panel hover:border-accent hover:bg-accent-soft';
+      return `
       <button
         type="button"
         data-tower-card="${card.id}"
         ${disabled ? 'disabled' : ''}
-        class="group flex min-h-11 cursor-pointer flex-col items-start rounded-xl border border-line bg-panel px-3.5 py-2.5 text-left transition hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
+        class="group flex min-h-11 cursor-pointer flex-col items-start rounded-xl border ${rflGlow} px-3.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-45"
       >
         <code class="font-mono text-sm font-bold text-accent group-hover:text-fg">${escapeHtml(card.code)}</code>
         <span class="mt-1 text-xs font-[650] text-fg">${escapeHtml(card.label[locale])}</span>
         <span class="mt-0.5 text-[11px] leading-snug text-muted">${escapeHtml(card.hint[locale])}</span>
-      </button>`,
-    )
+      </button>`;
+    })
     .join('');
 
 const renderTowerHints = (floor: TowerFloor, locale: Locale): string => {
@@ -147,6 +182,8 @@ export const renderProofTower = (locale: Locale): string => {
   const firstFloor = TOWER_FLOORS[0]!;
   const initialRank = towerLadderRank(0, locale);
   const initialCode = buildTowerLeanCode(firstFloor, [], locale, false);
+  const firstGoalKind = firstFloor.initialGoals[0]?.expr.k ?? 'eq';
+  const defaultRelic = TOWER_RELICS[0]!;
 
   return `
     <section
@@ -160,6 +197,9 @@ export const renderProofTower = (locale: Locale): string => {
           <p class="m-0 mt-1 text-xs text-muted">${escapeHtml(tw.subtitle)}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <span data-role="tower-hp" class="rounded-full border border-err/40 bg-err/10 px-2.5 py-1 font-mono text-xs font-bold text-err" aria-label="Integrity HP">♥♥♥ 3/3</span>
+          <span data-role="tower-ap" class="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-xs font-bold text-accent">AP ${firstFloor.parSteps + 1}</span>
+          <span data-role="tower-relic" class="rounded-full border border-ok/35 bg-ok/10 px-2.5 py-1 text-[11px] font-bold text-ok" title="${escapeHtml(defaultRelic.effect[locale])}">${escapeHtml(defaultRelic.name[locale])}</span>
           <span data-role="tower-rank" class="rounded-full border border-warn/40 bg-warn/10 px-3 py-1 text-xs font-bold text-warn">${escapeHtml(`${tw.rankPrefix} · ${initialRank.tier}`)}</span>
           <span data-role="tower-combo" class="rounded-full border border-line bg-panel-soft px-2.5 py-1 font-mono text-xs text-muted">${escapeHtml(tw.comboLabel(0))}</span>
           <button type="button" class="${toolbarButtonClass}" data-role="tower-sfx" aria-pressed="true">${escapeHtml(challengesMessagesFor(locale).detail.sfxOn)}</button>
@@ -174,7 +214,7 @@ export const renderProofTower = (locale: Locale): string => {
         <p data-role="tower-all-cleared-banner" class="m-0 mb-3 rounded-xl border border-ok/45 bg-ok/10 px-3 py-2 text-xs font-bold text-ok" hidden></p>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <div data-role="tower-monster-icon">${renderMonsterSvg(firstFloor.monsterId, 1, false)}</div>
+            <div data-role="tower-monster-icon">${renderMonsterSvg(firstFloor.monsterId, firstGoalKind, 1, false)}</div>
             <div>
               <h3 data-role="tower-floor-title" class="m-0 text-[16px] font-bold text-fg">${escapeHtml(firstFloor.title[locale])}</h3>
               <p data-role="tower-premise" class="m-0 mt-1 max-w-[640px] text-xs leading-relaxed text-muted">${escapeHtml(firstFloor.premise[locale])}</p>
@@ -189,6 +229,7 @@ export const renderProofTower = (locale: Locale): string => {
         <div data-role="tower-hypotheses-wrap" class="mt-3" hidden>
           <p class="m-0 mb-1.5 text-[11px] font-[650] uppercase tracking-[0.06em] text-muted">${escapeHtml(tw.hypothesesLabel)}</p>
           <div data-role="tower-hypotheses" class="flex flex-wrap gap-1.5"></div>
+          <p data-role="tower-inspect" class="m-0 mt-1.5 rounded-lg border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-muted" hidden></p>
         </div>
 
         <div class="mt-3 rounded-xl border border-accent/40 bg-panel p-3.5">
@@ -198,6 +239,7 @@ export const renderProofTower = (locale: Locale): string => {
         </div>
 
         <p data-role="tower-log" aria-live="polite" class="m-0 mt-2.5 text-xs font-[650] text-muted">${escapeHtml(tw.idleLog)}</p>
+        <div data-role="tower-error" role="alert" class="mt-2 rounded-lg border border-err/40 bg-err/10 px-3 py-2 font-mono text-[11px] text-err" hidden></div>
 
         <div class="mt-3">
           <p class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(tw.hintsTitle)}</p>
@@ -269,12 +311,19 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const tw = t.tower;
   const store = new TowerProgressStore();
 
-  let state: TowerState = createInitialTowerState(store.firstPendingFloor());
+  let runHp = 3;
+  let state: TowerState = createInitialTowerState(store.firstPendingFloor(), {
+    hp: runHp,
+    relicId: 'reflex_lens',
+  });
   let combo = 0;
   let floorStartedAt = Date.now();
   let sfxEnabled = getSfxEnabled();
 
   const floorBtns = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-tower-floor]'));
+  const hpEl = host.querySelector<HTMLElement>('[data-role="tower-hp"]');
+  const apEl = host.querySelector<HTMLElement>('[data-role="tower-ap"]');
+  const relicEl = host.querySelector<HTMLElement>('[data-role="tower-relic"]');
   const rankEl = host.querySelector<HTMLElement>('[data-role="tower-rank"]');
   const comboEl = host.querySelector<HTMLElement>('[data-role="tower-combo"]');
   const sfxBtn = host.querySelector<HTMLButtonElement>('[data-role="tower-sfx"]');
@@ -289,9 +338,11 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const verifiedBadgeEl = host.querySelector<HTMLElement>('[data-role="tower-verified-badge"]');
   const hypWrapEl = host.querySelector<HTMLElement>('[data-role="tower-hypotheses-wrap"]');
   const hypEl = host.querySelector<HTMLElement>('[data-role="tower-hypotheses"]');
+  const inspectEl = host.querySelector<HTMLElement>('[data-role="tower-inspect"]');
   const goalEl = host.querySelector<HTMLElement>('[data-role="tower-goal"]');
   const queuedEl = host.querySelector<HTMLElement>('[data-role="tower-queued-goals"]');
   const logEl = host.querySelector<HTMLElement>('[data-role="tower-log"]');
+  const errorEl = host.querySelector<HTMLElement>('[data-role="tower-error"]');
   const hintsEl = host.querySelector<HTMLElement>('[data-role="tower-hints"]');
   const victoryEl = host.querySelector<HTMLElement>('[data-role="tower-victory"]');
   const victoryTitleEl = host.querySelector<HTMLElement>('[data-role="tower-victory-title"]');
@@ -340,6 +391,19 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     const verifiedSet = new Set(progress.verified);
     const rank = towerLadderRank(progress.cleared.length, locale);
 
+    if (hpEl) {
+      const filled = '♥'.repeat(state.hp);
+      const empty = '♡'.repeat(Math.max(0, state.maxHp - state.hp));
+      hpEl.textContent = `${filled}${empty} ${state.hp}/${state.maxHp}`;
+    }
+    if (apEl) apEl.textContent = `AP ${state.ap}`;
+    if (relicEl && state.relicId) {
+      const relic = TOWER_RELICS.find((r) => r.id === state.relicId);
+      if (relic) {
+        relicEl.textContent = relic.name[locale];
+        relicEl.title = relic.effect[locale];
+      }
+    }
     if (rankEl) rankEl.textContent = `${tw.rankPrefix} · ${rank.tier}`;
     if (comboEl) comboEl.textContent = tw.comboLabel(combo);
 
@@ -361,8 +425,14 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       if (markEl) markEl.textContent = vDone ? '✓ Lean' : done ? '★' : '';
     }
 
+    const activeGoalKind: Expr['k'] = state.goals[0]?.expr.k ?? 'eq';
     if (iconEl) {
-      iconEl.innerHTML = renderMonsterSvg(floor.monsterId, state.goals.length, state.cleared);
+      iconEl.innerHTML = renderMonsterSvg(
+        floor.monsterId,
+        activeGoalKind,
+        state.goals.length,
+        state.cleared,
+      );
       if (justHit) {
         iconEl.classList.remove('tower-boss-hit');
         void iconEl.offsetWidth;
@@ -396,10 +466,20 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       hypWrapEl.hidden = state.hypotheses.length === 0;
       hypEl.innerHTML = state.hypotheses
         .map(
-          (h) =>
-            `<code class="rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-xs text-fg">${escapeHtml(h)}</code>`,
+          (h, idx) =>
+            `<button type="button" data-hyp-chip="${idx}" class="inline-flex min-h-11 min-w-11 cursor-pointer items-center rounded-md border border-line bg-panel px-3 py-1.5 font-mono text-xs text-fg hover:border-accent">${escapeHtml(h)}</button>`,
         )
         .join('');
+      for (const chip of hypEl.querySelectorAll<HTMLButtonElement>('[data-hyp-chip]')) {
+        chip.addEventListener('click', () => {
+          if (!inspectEl) return;
+          const idx = Number(chip.dataset.hypChip);
+          const text = state.hypotheses[idx];
+          if (!text) return;
+          inspectEl.textContent = text;
+          inspectEl.hidden = false;
+        });
+      }
     }
 
     if (goalEl) {
@@ -428,6 +508,17 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         ? `m-0 mt-2.5 text-xs font-[650] ${state.lastEvent.ok ? 'text-ok' : 'text-err'}`
         : 'm-0 mt-2.5 text-xs font-[650] text-muted';
     }
+    if (errorEl) {
+      const err = state.lastError;
+      errorEl.hidden = !err;
+      if (err) {
+        const detail =
+          err.expected !== undefined && err.actual !== undefined
+            ? ` (${err.expected} vs ${err.actual})`
+            : '';
+        errorEl.textContent = `[${err.code}] ${err.message[locale]}${detail}`;
+      }
+    }
     if (hintsEl) hintsEl.innerHTML = renderTowerHints(floor, locale);
 
     if (playedEl) {
@@ -438,7 +529,13 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (undoBtn) undoBtn.disabled = state.played.length === 0;
 
     if (deckEl) {
-      deckEl.innerHTML = renderDeckButtons(floor, locale, state.cleared);
+      const highlightRfl = state.relicId === 'reflex_lens' && isReflexLensReady(state);
+      deckEl.innerHTML = renderDeckButtons(
+        floor,
+        locale,
+        state.cleared || state.defeated,
+        highlightRfl,
+      );
       for (const btn of deckEl.querySelectorAll<HTMLButtonElement>('[data-tower-card]')) {
         const cardId = btn.dataset.towerCard as TowerTacticId | undefined;
         if (!cardId) continue;
@@ -459,7 +556,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
           : `<span>${escapeHtml(tw.spellbookEmpty)}</span>`;
     }
 
-    const codeText = buildTowerLeanCode(floor, state.played, locale, state.cleared);
+    const codeText = emitTowerLeanCode(floor, state, locale);
     if (codePreEl) {
       const codeEl = codePreEl.querySelector('code');
       if (codeEl) codeEl.textContent = codeText;
@@ -490,8 +587,13 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   };
 
   const switchFloor = (floorId: TowerFloorId) => {
-    state = createInitialTowerState(floorId);
+    state = createInitialTowerState(floorId, {
+      hp: runHp > 0 ? runHp : 3,
+      relicId: state.relicId,
+      relicUsed: state.relicUsed,
+    });
     floorStartedAt = Date.now();
+    if (inspectEl) inspectEl.hidden = true;
     if (posterWrap) posterWrap.hidden = true;
     if (posterDl) posterDl.hidden = true;
     if (copyTextStatusEl) copyTextStatusEl.hidden = true;
@@ -504,6 +606,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     const prevSteps = state.played.length;
     const next = applyTowerCard(state, cardId);
     state = next;
+    runHp = next.hp;
 
     if (next.lastEvent?.ok) {
       combo += 1;
@@ -540,6 +643,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   resetBtn?.addEventListener('click', () => {
     playArcadeSound('click', sfxEnabled);
     combo = 0;
+    runHp = 3;
     switchFloor(state.floorId);
   });
 

@@ -7,7 +7,6 @@ type ChallengesContentPack = typeof import('./zh').challengesZhContent;
 const registerPack = (locale: Locale, pack: ChallengesContentPack): ChallengesContentPack => {
   registerContent('challenges', locale, pack.challenges);
   registerContent('towerFloors', locale, pack.towerFloors);
-  registerContent('towerRules', locale, pack.towerRules);
   return pack;
 };
 

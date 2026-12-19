@@ -1,11 +1,25 @@
 /**
- * 证明爬塔天梯共享类型：抽离后关卡数据、声明式规则与存储互不反向依赖。
+ * Proof Tower shared types: pure-Init AST goals, composable tactic actions,
+ * roguelite state (Integrity HP, AP, Relics, unlocked lemmas), and localized floor metadata.
  */
 import { localizedAt } from '../i18n/content-store';
 import type { LocalizedText } from '../i18n/core/types';
+import type { Expr, TacticStmt } from './proof-tower-ast';
 
 export type TowerFloorId =
-  'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9' | 'f10' | 'f11' | 'f12';
+  | 'f1'
+  | 'f2'
+  | 'f3'
+  | 'f4'
+  | 'f5'
+  | 'f6'
+  | 'f7'
+  | 'f8'
+  | 'f9'
+  | 'f10'
+  | 'f11'
+  | 'f12'
+  | `gen-${string}`;
 
 export type TowerMonsterId =
   | 'slime'
@@ -21,62 +35,121 @@ export type TowerMonsterId =
   | 'archmage'
   | 'titan';
 
-export type TowerTacticId =
-  | 'rfl'
-  | 'rw_hx'
-  | 'rw_hy'
-  | 'rw_h1'
-  | 'rw_h2'
-  | 'rw_rev_h1'
-  | 'rw_rev_h2'
-  | 'exact_h2'
-  | 'intro_hp'
-  | 'apply_hqr'
-  | 'apply_hpq'
-  | 'exact_hp'
-  | 'constructor'
-  | 'exact_hq'
-  | 'unfold_withdraw'
-  | 'omega'
-  | 'exact_sub_add_cancel'
-  | 'use_witness'
-  | 'decide'
-  | 'induction_nat'
-  | 'nat_zero'
-  | 'nat_succ'
-  | 'induction_list'
-  | 'list_nil'
-  | 'list_cons'
-  | 'by_cases_prop'
-  | 'or_left'
-  | 'or_right'
-  | 'rw_add_mul'
-  | 'rw_mul_add'
-  | 'grind'
-  | 'use_boss_witness';
+/** Parameterized generic Lean 4.36 Init tactic actions (zero floor-scoped macros). */
+export type CardAction =
+  | { k: 'rfl' }
+  | { k: 'intro'; name: string }
+  | { k: 'exact'; hyp: string }
+  | { k: 'exact_lemma'; lemma: 'Nat.sub_add_cancel'; arg: string }
+  | { k: 'exact_or'; side: 'inl' | 'inr'; hyp: string }
+  | { k: 'apply'; hyp: string }
+  | { k: 'rw'; rules: Array<{ name: string; rev?: boolean }> }
+  | { k: 'constructor' }
+  | { k: 'left' }
+  | { k: 'right' }
+  | { k: 'cases'; target: string }
+  | { k: 'byCases'; hyp: string; prop: Expr }
+  | { k: 'induction'; target: string; kind: 'nat' | 'list' }
+  | { k: 'unfold'; name: string }
+  | { k: 'refine'; witness: Expr }
+  | { k: 'simp'; names: string[]; only?: boolean }
+  | { k: 'decide' }
+  | { k: 'omega' }
+  | { k: 'grind' };
+
+/** Card ID string scoped to a floor deck (e.g. 'rfl', 'rw:hx', 'unfold:safeWithdraw'). */
+export type TowerTacticId = string;
 
 export type TowerCard = {
   id: TowerTacticId;
   code: string;
+  action: CardAction;
   label: LocalizedText;
   hint: LocalizedText;
   kind: 'finish' | 'rewrite' | 'split' | 'logic' | 'auto';
 };
 
+export type TowerHyp = {
+  name: string;
+  type: Expr;
+  /** Optional raw display override (e.g. typeclass `[Decidable P]`). */
+  raw?: string;
+  /** Optional definition body for `unfold`. */
+  defBody?: { params: string[]; body: Expr };
+};
+
 export type TowerGoalNode = {
   id: string;
   label: LocalizedText;
+  /** Exact Lean 4.36 goal expression AST. */
+  expr: Expr;
+  /** Cached pretty-printed goal target string (`printExpr(expr)`). */
   target: string;
+  /** Goal-local hypotheses (supports branch-local `ih`, `h : P`, `h : ¬ P`). */
+  hyps?: TowerHyp[];
 };
+
+export type KernelErrorCode =
+  | 'RFL_MISMATCH'
+  | 'INTRO_NOT_IMP'
+  | 'EXACT_MISMATCH'
+  | 'APPLY_MISMATCH'
+  | 'RW_NOT_FOUND'
+  | 'RW_NO_MATCH'
+  | 'CONSTRUCTOR_NOT_SPLITTABLE'
+  | 'OR_NOT_DISJUNCTION'
+  | 'CASES_UNSUPPORTED'
+  | 'BY_CASES_INVALID'
+  | 'INDUCTION_UNSUPPORTED'
+  | 'UNFOLD_NOT_FOUND'
+  | 'REFINE_NOT_EXISTS'
+  | 'SIMP_NO_PROGRESS'
+  | 'DECIDE_FAILED'
+  | 'OMEGA_FAILED'
+  | 'GRIND_FAILED'
+  | 'OUT_OF_AP'
+  | 'RUN_DEFEATED'
+  | 'UNKNOWN_CARD';
+
+export type KernelError = {
+  code: KernelErrorCode;
+  message: LocalizedText;
+  expected?: string;
+  actual?: string;
+};
+
+/** Path pointing to the active branch `TacticStmt[]` inside `TowerState.script`. */
+export type BranchSlot = {
+  /** Index into the parent array where the splitting stmt lives. */
+  stmtIndex: number;
+  /** Which branch array on that stmt (`0`, `1`, ...). */
+  branchIndex: number;
+};
+
+export type TowerRelicId = 'reflex_lens' | 'shield_ward' | 'extra_ap';
 
 export type TowerState = {
   floorId: TowerFloorId;
   hypotheses: string[];
+  hyps: TowerHyp[];
   goals: TowerGoalNode[];
   played: TowerTacticId[];
+  /** 1:1 composable tactic AST script built as moves succeed. */
+  script: TacticStmt[];
+  /** Stack of branch slots tracking where the next tactic inserts. */
+  cursor: BranchSlot[][];
+  /** Persistent run integrity (starts at 3; illegal move = -1 hp). */
+  hp: number;
+  maxHp: number;
+  /** Floor action points (`parSteps + 1`, optionally +1 with `extra_ap` relic). */
+  ap: number;
   mistakes: number;
   cleared: boolean;
-  lastEvent: { ok: boolean; message: LocalizedText } | null;
+  defeated: boolean;
+  relicId: TowerRelicId | null;
+  relicUsed: boolean;
+  lastError: KernelError | null;
+  lastEvent: { ok: boolean; message: LocalizedText; error?: KernelError } | null;
 };
 
 export type TowerFloor = {
@@ -90,16 +163,19 @@ export type TowerFloor = {
   headerCode: string;
   starterCode: string;
   initialHypotheses: string[];
+  initialHyps: TowerHyp[];
   initialGoals: TowerGoalNode[];
-  /** 三层渐进提示：方向 → 关键战术/引理 → 完整出牌顺序。 */
+  /** Three-layer progressive hints. */
   hints: readonly LocalizedText[];
   deck: readonly TowerCard[];
   parSteps: number;
   unlocks: LocalizedText;
   unlocksCode: string;
+  /** Optional definitions available for `unfold` / `simp` on this floor. */
+  defs?: Record<string, { params: string[]; body: Expr }>;
 };
 
-/** 关卡结构元数据：不含任何双语文案，文案由按语种懒加载内容包补齐。 */
+/** Structural floor metadata (no inline bilingual strings; loaded via i18n content pack). */
 export type TowerFloorMeta = {
   id: TowerFloorId;
   level: number;
@@ -108,11 +184,13 @@ export type TowerFloorMeta = {
   headerCode: string;
   starterCode: string;
   initialHypotheses: string[];
-  initialGoals: Array<Pick<TowerGoalNode, 'id' | 'target'>>;
+  initialHyps: TowerHyp[];
+  initialGoals: Array<{ id: string; expr: Expr; target: string }>;
   hintCount: number;
-  deck: Array<Pick<TowerCard, 'id' | 'code' | 'kind'>>;
+  deck: Array<Pick<TowerCard, 'id' | 'code' | 'action' | 'kind'>>;
   parSteps: number;
   unlocksCode: string;
+  defs?: Record<string, { params: string[]; body: Expr }>;
 };
 
 export const localizeTowerFloor = (meta: TowerFloorMeta): TowerFloor => {
@@ -156,24 +234,4 @@ export const localizeTowerFloor = (meta: TowerFloorMeta): TowerFloor => {
       return text('unlocks');
     },
   } as TowerFloor;
-};
-
-export type TowerStepRule = {
-  /** 精确目标或匹配模式；缺省表示任意目标都可继续校验状态守卫。 */
-  target?: string | RegExp;
-  message: LocalizedText;
-  mismatchMessage?: LocalizedText;
-  mismatchByTarget?: Readonly<Record<string, LocalizedText>>;
-  rewrite?: { readonly pattern: RegExp; readonly replacement: string };
-  winWhenTarget?: string;
-  winMessage?: LocalizedText;
-  nextTarget?: string;
-  goals?: readonly TowerGoalNode[];
-  addHypotheses?: readonly string[];
-  requireHypotheses?: readonly string[];
-  requirePlayed?: readonly TowerTacticId[];
-  forbidPlayed?: readonly TowerTacticId[];
-  close?: boolean;
-  win?: boolean;
-  fail?: boolean;
 };

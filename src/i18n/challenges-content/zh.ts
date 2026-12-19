@@ -566,12 +566,20 @@ export const challengesZhContent = {
           hint: '拆成 zero 与 succ 两支，后者自带归纳假设 ih。',
         },
         {
-          label: '零起点：两边都算成 0',
-          hint: 'towerTriple 0 与 3 * 0 都化简为 0。',
+          label: '零起点：rfl',
+          hint: 'towerTriple 0 与 3 * 0 都严格计算为 0。',
         },
         {
-          label: '后继步：展开一步再代换 ih',
-          hint: '用 h 展开 towerTriple，再 rw [ih, Nat.mul_succ] 闭合两边。',
+          label: '展开 towerTriple',
+          hint: '把 towerTriple (n + 1) 展开为 towerTriple n + 3。',
+        },
+        {
+          label: '代入归纳假设 ih',
+          hint: '将 towerTriple n 替换为 3 * n。',
+        },
+        {
+          label: '应用 Nat.mul_succ',
+          hint: '将 3 * (n + 1) 展开为 3 * n + 3 并自动闭合。',
         },
       ],
       unlocks: 'induction · 归纳阶梯',
@@ -593,12 +601,20 @@ export const challengesZhContent = {
           hint: '列表只有 nil 与 cons 两种构造子。',
         },
         {
-          label: '空表分支：化简两边为 ys.length',
-          hint: 'simp [towerMerge] 展开定义并消去 0 + ys.length。',
+          label: '空表分支：simp [towerMerge]',
+          hint: '展开定义并消去 0 + ys.length。',
         },
         {
-          label: '非空分支：展开定义并用 ih',
-          hint: '展开后把 ih 代入，再由 omega 整理加法结合。',
+          label: '展开 towerMerge 与 List.length_cons',
+          hint: '把表头长度 +1 提取出来。',
+        },
+        {
+          label: '代入归纳假设 ih',
+          hint: '将 (towerMerge xs ys).length 替换为 xs.length + ys.length。',
+        },
+        {
+          label: '用 omega 整理加法',
+          hint: '闭合 xs.length + ys.length + 1 = xs.length + 1 + ys.length。',
         },
       ],
       unlocks: 'List 归纳 · 长度守恒',
@@ -687,161 +703,6 @@ export const challengesZhContent = {
         },
       ],
       unlocks: 'refine / omega · 塔顶制霸',
-    },
-  },
-  towerRules: {
-    'f1.rfl': {
-      message: '💥 暴击！2 + 2 化简为 4，两边相等一击秒杀！',
-    },
-    'f1.intro_hp': {
-      message: '🛡️ 格挡：目标 2 + 2 = 4 不是「→」蕴含式，intro 没地方拆！',
-    },
-    'f2.rw_hx': {
-      message: '⚔️ 命中！x 已被替换为 3，哥布林破去半盾！',
-      mismatchMessage: '🛡️ 打空：目标里已经没有 x 了，试试还没用上的 hy！',
-      winMessage: '💥 连击终结！3 + 2 = 5 由 rw 自动合拢，哥布林倒下！',
-    },
-    'f2.rw_hy': {
-      message: '⚔️ 命中！y 已被替换为 2，哥布林破去半盾！',
-      mismatchMessage: '🛡️ 打空：目标里已经没有 y 了，试试还没用上的 hx！',
-      winMessage: '💥 连击终结！3 + 2 = 5 由 rw 自动合拢，哥布林倒下！',
-    },
-    'f2.rfl': {
-      message: '🛡️ 格挡：目标里还留着未知数，先用 rw 把 hx / hy 代进去！',
-    },
-    'f3.rw_rev_h1': {
-      message: '⚔️ 反向命中！a 变成 b，目标变为 b = c，马上用 h2 收尾！',
-      mismatchMessage: '🛡️ 打空：当前目标里已经没有 a！',
-      winMessage: '💥 破盾秒杀！反向代换直接凑出 b = b！',
-    },
-    'f3.rw_h2': {
-      message: '⚔️ 命中：b 替换为 c。',
-      mismatchMessage: '🛡️ 格挡！目标 a = c 里没有 b，正向 rw [h2] 找不到入口，试试 ← 反向代换！',
-      winMessage: '💥 完美桥接！b 换成 c 后左右相等，魔像碎裂！',
-    },
-    'f3.rw_rev_h2': {
-      message: '⚔️ 反向命中！c 变成 b，再用 ← h1 把 a 也变成 b！',
-      mismatchMessage: '🛡️ 打空：当前目标里已经没有 c！',
-      winMessage: '💥 破盾秒杀！反向代换凑出 b = b！',
-    },
-    'f3.rw_h1': {
-      message: '⚔️ 命中：b 替换为 a。',
-      mismatchMessage: '🛡️ 格挡！目标 a = c 里没有 b，正向 rw [h1] 打空了！',
-      winMessage: '💥 完美桥接！b 换成 a 后左右相等，魔像碎裂！',
-    },
-    'f4.intro_hp': {
-      message: '⚔️ 收入囊中！假设 hp : P 已进背包，目标缩成 R！',
-      mismatchMessage: '🛡️ 已经剥开过前提 P 了，接下来该用 apply 倒推！',
-    },
-    'f4.apply_hqr': {
-      message: '⚔️ 倒推成功！要证 R 先证 Q！',
-      mismatchMessage: '🛡️ hqr 的结论是 R，当前目标不是 R（先把外层 P → 拿进来或检查当前目标）！',
-    },
-    'f4.apply_hpq': {
-      message: '⚔️ 逼近终局！目标已经缩成 P，亮出背包里的 hp！',
-      mismatchMessage: '🛡️ hpq 的结论是 Q，当前还够不到 Q（先用 apply hqr 把 R 变成 Q）！',
-    },
-    'f4.exact_hp': {
-      message: '💥 推理链闭合！hp 精准穿透契约守卫！',
-      mismatchMessage: '🛡️ 目标还不是 P（或背包还没拿到 hp : P），先完成前面步骤！',
-    },
-    'f5.constructor': {
-      message: '⚔️ 双盾劈裂！Hydra 分裂成左盾 Q 与右盾 P，先击破左盾 Q！',
-      mismatchMessage: '🛡️ 护盾已经劈开啦，直接击破剩余小盾牌！',
-      goals: ['① 左护盾（先破）', '② 右护盾（待机）'],
-    },
-    'f5.exact_hq': {
-      message: '⚔️ 左盾 Q 击碎！自动锁定最后一面右盾 P！',
-      mismatchMessage: '🛡️ 格挡！先用 constructor 劈裂双盾（或当前锁定的不是 Q）！',
-      winMessage: '💥 全部护盾清零！',
-    },
-    'f5.exact_hp': {
-      message: '⚔️ P 击破！',
-      mismatchMessage: '🛡️ 先用 constructor 把 Q ∧ P 劈成两个子目标！',
-      winMessage: '💥 右盾 P 碎裂！双盾分裂怪彻底通关！',
-      mismatchByTarget: ['🛡️ 打歪了！当前锁定的是左盾 Q，hp 只能破 P！'],
-    },
-    'f6.unfold_withdraw': {
-      message: '⚔️ 剥开外壳！露出 (balance - amount) + amount = balance，快上核弹 omega！',
-      mismatchMessage: '🛡️ 已经展开过 safeWithdraw 啦，直接上算术终结技！',
-    },
-    'f6.omega': {
-      message: '💥 终极 Boss 击破！钱包余额守恒已在数学上永久证死！',
-      mismatchMessage:
-        '🛡️ 被函数外壳挡住了！omega 看不穿 safeWithdraw 的定义，先出 unfold safeWithdraw！',
-    },
-    'f6.exact_sub_add_cancel': {
-      message: '💥 终极 Boss 击破！钱包余额守恒已在数学上永久证死！',
-      mismatchMessage:
-        '🛡️ 被函数外壳挡住了！omega 看不穿 safeWithdraw 的定义，先出 unfold safeWithdraw！',
-    },
-    'f6.rfl': {
-      message: '🛡️ rfl 破不了带条件 h 的减法消去，展开后用 omega 或 Nat.sub_add_cancel h！',
-    },
-    'f7.use_witness': {
-      message: '⚔️ 见证已就位，劈开合取！',
-    },
-    'f7.constructor': {
-      message: '⚔️ 合取劈开！',
-      goals: ['① 加法等式', '② 不等式'],
-    },
-    'f7.rfl': {
-      message: '⚔️ 等式闭合！',
-    },
-    'f7.decide': {
-      message: '💥 存在幽灵破盾！',
-    },
-    'f8.induction_nat': {
-      message: '⚔️ 归纳展开！',
-      goals: ['① 零起点', '② 后继步'],
-    },
-    'f8.nat_zero': {
-      message: '⚔️ 零起点闭合！',
-    },
-    'f8.nat_succ': {
-      message: '💥 归纳树妖倒下！',
-    },
-    'f9.induction_list': {
-      message: '⚔️ 列表归纳展开！',
-      goals: ['① 空表分支', '② 非空分支'],
-    },
-    'f9.list_nil': {
-      message: '⚔️ 空表闭合！',
-    },
-    'f9.list_cons': {
-      message: '💥 归并链蛇解开！',
-    },
-    'f10.by_cases_prop': {
-      message: '⚔️ 按 P 分情况！',
-      goals: ['① 假设 P 成立', '② 假设 ¬ P 成立'],
-    },
-    'f10.or_left': {
-      message: '⚔️ 左支闭合！',
-    },
-    'f10.or_right': {
-      message: '💥 排中律证毕！',
-    },
-    'f11.rw_add_mul': {
-      message: '⚔️ 外层加法拆开！',
-    },
-    'f11.rw_mul_add': {
-      message: '⚔️ 乘法展开完毕！',
-    },
-    'f11.grind': {
-      message: '💥 代数大法师倒下！',
-    },
-    'f12.use_boss_witness': {
-      message: '⚔️ 见证 n + 1 已交出！',
-    },
-    'f12.constructor': {
-      message: '⚔️ 合取劈开！',
-      goals: ['① 自反等式', '② 线性算术'],
-    },
-    'f12.rfl': {
-      message: '⚔️ 自反等式闭合！',
-    },
-    'f12.omega': {
-      message: '💥 塔顶泰坦倒下！',
     },
   },
 };

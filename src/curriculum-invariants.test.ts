@@ -5,7 +5,6 @@ import {
   buildTowerLeanCode,
   createInitialTowerState,
   TOWER_FLOORS,
-  type TowerFloorId,
   type TowerTacticId,
 } from './challenges/proof-tower';
 import { isExerciseSolved, isExerciseStarter } from './lean/exercise';
@@ -216,7 +215,7 @@ describe('proof tower 12-floor curriculum invariants', () => {
   });
 
   it('每层都有零失误通关路径，生成的 Lean 4 Init 代码零 sorry 并通过判题合约', () => {
-    const winningRuns: Record<TowerFloorId, TowerTacticId[]> = {
+    const winningRuns: Record<string, TowerTacticId[]> = {
       f1: ['rfl'],
       f2: ['rw_hx', 'rw_hy'],
       f3: ['rw_rev_h1', 'rw_h2'],
@@ -224,15 +223,15 @@ describe('proof tower 12-floor curriculum invariants', () => {
       f5: ['constructor', 'exact_hq', 'exact_hp'],
       f6: ['unfold_withdraw', 'omega'],
       f7: ['use_witness', 'constructor', 'rfl', 'decide'],
-      f8: ['induction_nat', 'nat_zero', 'nat_succ'],
-      f9: ['induction_list', 'list_nil', 'list_cons'],
+      f8: ['induction_nat', 'rfl', 'unfold_triple', 'rw_ih', 'rw_mul_succ'],
+      f9: ['induction_list', 'simp_merge', 'simp_cons', 'rw_ih', 'omega'],
       f10: ['by_cases_prop', 'or_left', 'or_right'],
       f11: ['rw_add_mul', 'rw_mul_add', 'grind'],
       f12: ['use_boss_witness', 'constructor', 'rfl', 'omega'],
     };
 
     for (const floor of TOWER_FLOORS) {
-      const run = winningRuns[floor.id];
+      const run = winningRuns[floor.id]!;
       expect(run, floor.id).toHaveLength(floor.parSteps);
       const deckIds = new Set(floor.deck.map((card) => card.id));
       for (const cardId of run) expect(deckIds.has(cardId), `${floor.id}:${cardId}`).toBe(true);
@@ -266,7 +265,7 @@ describe('proof tower 12-floor curriculum invariants', () => {
 
     const list = buildTowerLeanCode(
       TOWER_FLOORS.find((floor) => floor.id === 'f9')!,
-      ['induction_list', 'list_nil'],
+      ['induction_list', 'simp_merge'],
       'en',
       false,
     );

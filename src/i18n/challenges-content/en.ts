@@ -587,12 +587,20 @@ export const challengesEnContent = {
           hint: 'Splits into zero and succ branches; ih is available in succ.',
         },
         {
-          label: 'Zero case: both sides compute to 0',
+          label: 'Base case: rfl',
           hint: 'towerTriple 0 and 3 * 0 both reduce to 0.',
         },
         {
-          label: 'Successor: unfold one step and rewrite with ih',
-          hint: 'Unfold towerTriple via h, then rw [ih, Nat.mul_succ] closes both sides.',
+          label: 'Unfold towerTriple',
+          hint: 'Rewrites towerTriple (n + 1) to towerTriple n + 3.',
+        },
+        {
+          label: 'Rewrite with ih',
+          hint: 'Replaces towerTriple n with 3 * n.',
+        },
+        {
+          label: 'Rewrite with Nat.mul_succ',
+          hint: 'Expands 3 * (n + 1) to 3 * n + 3 and closes.',
         },
       ],
       unlocks: 'induction · Induction Ladder',
@@ -614,12 +622,20 @@ export const challengesEnContent = {
           hint: 'A list has only nil and cons constructors.',
         },
         {
-          label: 'Nil branch: simplify both sides to ys.length',
-          hint: 'simp [towerMerge] unfolds the definition and removes 0 + ys.length.',
+          label: 'Nil branch: simp [towerMerge]',
+          hint: 'Unfolds the definition and removes 0 + ys.length.',
         },
         {
-          label: 'Cons branch: unfold definitions and use ih',
-          hint: 'Unfold, substitute ih, then let omega sort out associativity.',
+          label: 'Simplify towerMerge & List.length_cons',
+          hint: 'Pulls the + 1 length term out of cons.',
+        },
+        {
+          label: 'Rewrite with ih',
+          hint: 'Replaces (towerMerge xs ys).length with xs.length + ys.length.',
+        },
+        {
+          label: 'Close with omega',
+          hint: 'Closes xs.length + ys.length + 1 = xs.length + 1 + ys.length.',
         },
       ],
       unlocks: 'List induction · Length Invariant',
@@ -708,159 +724,6 @@ export const challengesEnContent = {
         },
       ],
       unlocks: 'refine / omega · Summit Mastery',
-    },
-  },
-  towerRules: {
-    'f1.rfl': {
-      message: '💥 Direct hit! 2 + 2 simplifies to 4 — KO!',
-    },
-    'f1.intro_hp': {
-      message: '🛡️ Blocked: 2 + 2 = 4 has no → for intro!',
-    },
-    'f2.rw_hx': {
-      message: '⚔️ Hit! Replaced x with 3 — one variable left!',
-      mismatchMessage: '🛡️ Missed: x is already replaced — try hy!',
-      winMessage: '💥 Combo KO! 3 + 2 = 5 closes automatically!',
-    },
-    'f2.rw_hy': {
-      message: '⚔️ Hit! Replaced y with 2 — one variable left!',
-      mismatchMessage: '🛡️ Missed: y is already replaced — try hx!',
-      winMessage: '💥 Combo KO! 3 + 2 = 5 closes automatically!',
-    },
-    'f2.rfl': {
-      message: '🛡️ Blocked: unknown variables remain — rewrite them first!',
-    },
-    'f3.rw_rev_h1': {
-      message: '⚔️ Reverse hit! a turned into b — finish with rw [h2]!',
-      mismatchMessage: '🛡️ Missed: a is no longer in the goal!',
-      winMessage: '💥 Shield shattered! Reverse rewrite yields b = b!',
-    },
-    'f3.rw_h2': {
-      message: '⚔️ Hit: replaced b with c.',
-      mismatchMessage: '🛡️ Missed! No b in a = c for forward rw [h2] — try reverse ←!',
-      winMessage: '💥 Bridge complete! c = c closes automatically!',
-    },
-    'f3.rw_rev_h2': {
-      message: '⚔️ Reverse hit! c turned into b — finish with rw [← h1]!',
-      mismatchMessage: '🛡️ Missed: c is no longer in the goal!',
-      winMessage: '💥 Shield shattered! Reverse rewrite yields b = b!',
-    },
-    'f3.rw_h1': {
-      message: '⚔️ Hit: replaced b with a.',
-      mismatchMessage: '🛡️ Missed! No b in a = c for forward rw [h1]!',
-      winMessage: '💥 Bridge complete! a = a closes automatically!',
-    },
-    'f4.intro_hp': {
-      message: '⚔️ Gained hp : P! Goal shrinks to R.',
-      mismatchMessage: '🛡️ P is already in your pack—use apply to backchain!',
-    },
-    'f4.apply_hqr': {
-      message: '⚔️ Backchained hqr! Now prove Q.',
-      mismatchMessage: '🛡️ hqr proves R, which does not match the current goal!',
-    },
-    'f4.apply_hpq': {
-      message: '⚔️ One hit left! Goal is P — finish with exact hp!',
-      mismatchMessage: '🛡️ hpq targets Q—backchain from R using hqr first!',
-    },
-    'f4.exact_hp': {
-      message: '💥 Chain closed! exact hp defeats the Sentinel!',
-      mismatchMessage: '🛡️ Goal is not P yet (or hp is not in context)!',
-    },
-    'f5.constructor': {
-      message: '⚔️ Split! Two subgoals spawned — clear Q first!',
-      mismatchMessage: '🛡️ Already split — strike the active subgoal!',
-      goals: ['1. Left Shield (active)', '2. Right Shield (queued)'],
-    },
-    'f5.exact_hq': {
-      message: '⚔️ Shield Q shattered! Switching lock to P!',
-      mismatchMessage: '🛡️ Blocked! Split Q ∧ P first or match the active target!',
-      winMessage: '💥 All shields shattered!',
-    },
-    'f5.exact_hp': {
-      message: '⚔️ P cleared!',
-      mismatchMessage: '🛡️ Split Q ∧ P with constructor first!',
-      winMessage: '💥 Shield P shattered! Twin-Shield Hydra defeated!',
-      mismatchByTarget: ['🛡️ Wrong shield! Active goal is Q, not P!'],
-    },
-    'f6.unfold_withdraw': {
-      message: '⚔️ Unfolded! Launch omega or Nat.sub_add_cancel h!',
-      mismatchMessage: '🛡️ Already unfolded — finish with omega!',
-    },
-    'f6.omega': {
-      message: '💥 Final Boss KO! Wallet conservation is mathematically proved!',
-      mismatchMessage: '🛡️ Blocked by wrapper! Unfold safeWithdraw before finishing!',
-    },
-    'f6.exact_sub_add_cancel': {
-      message: '💥 Final Boss KO! Wallet conservation is mathematically proved!',
-      mismatchMessage: '🛡️ Blocked by wrapper! Unfold safeWithdraw before finishing!',
-    },
-    'f6.rfl': {
-      message: '🛡️ rfl cannot use hypothesis h — unfold and use omega!',
-    },
-    'f7.use_witness': {
-      message: '⚔️ Witness placed—split the conjunction!',
-    },
-    'f7.constructor': {
-      message: '⚔️ Conjunction split!',
-      goals: ['1. Addition equation', '2. Inequality'],
-    },
-    'f7.rfl': {
-      message: '⚔️ Equation closed!',
-    },
-    'f7.decide': {
-      message: '💥 Witness Wraith defeated!',
-    },
-    'f8.induction_nat': {
-      message: '⚔️ Induction opened!',
-      goals: ['1. Base', '2. Successor'],
-    },
-    'f8.nat_zero': {
-      message: '⚔️ Base closed!',
-    },
-    'f8.nat_succ': {
-      message: '💥 Induction Treant falls!',
-    },
-    'f9.induction_list': {
-      message: '⚔️ List induction opened!',
-      goals: ['1. Nil branch', '2. Cons branch'],
-    },
-    'f9.list_nil': {
-      message: '⚔️ Nil branch closed!',
-    },
-    'f9.list_cons': {
-      message: '💥 Merge Serpent unwinds!',
-    },
-    'f10.by_cases_prop': {
-      message: '⚔️ Case-split on P!',
-      goals: ['1. Assume P', '2. Assume ¬ P'],
-    },
-    'f10.or_left': {
-      message: '⚔️ Left branch closed!',
-    },
-    'f10.or_right': {
-      message: '💥 Excluded middle proved!',
-    },
-    'f11.rw_add_mul': {
-      message: '⚔️ Outer addition split!',
-    },
-    'f11.rw_mul_add': {
-      message: '⚔️ Products expanded!',
-    },
-    'f11.grind': {
-      message: '💥 Algebra Archmage falls!',
-    },
-    'f12.use_boss_witness': {
-      message: '⚔️ Witness n + 1 handed over!',
-    },
-    'f12.constructor': {
-      message: '⚔️ Conjunction split!',
-      goals: ['1. Reflexive equality', '2. Linear arithmetic'],
-    },
-    'f12.rfl': {
-      message: '⚔️ Reflexive equality closed!',
-    },
-    'f12.omega': {
-      message: '💥 Tower Titan falls!',
     },
   },
 };
