@@ -617,6 +617,15 @@ describe('挑战页挂载', () => {
     expect(panel.setCode).toHaveBeenCalledTimes(2);
   });
 
+  it('缺少新手导览节点时跳导航览初始化并正常挂载面板', async () => {
+    document.body.innerHTML = renderChallenge('zh', challenge.slug);
+    document.body.querySelector('[data-role="challenge-onboarding"]')?.remove();
+
+    await mountChallenge(document.body, 'zh', challenge.slug);
+
+    expect(createLeanPanel).toHaveBeenCalledTimes(1);
+  });
+
   it('真假审判庭草稿恢复为判真模板时自动同步判真按钮', async () => {
     const verdict = CHALLENGES.find((item) => item.slug === 'nat-sub-trap')!;
     const panel = makePanel();

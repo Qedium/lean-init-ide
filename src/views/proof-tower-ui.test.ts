@@ -345,6 +345,20 @@ describe('证明爬塔天梯视图', () => {
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
   });
 
+  it('缺失出牌记录与牌库节点时挂载及切层仍正常刷新', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    for (const role of ['tower-played', 'tower-deck']) {
+      document.body.querySelector(`[data-role="${role}"]`)?.remove();
+    }
+
+    mountProofTower(document.body, 'zh');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]')!.click();
+
+    expect(document.body.querySelector('[data-role="tower-floor-title"]')?.textContent).toBe(
+      TOWER_FLOORS[1]!.title.zh,
+    );
+  });
+
   it('认证加载失败时显示重试入口，重试后重新唤醒面板', async () => {
     createLeanPanel.mockImplementationOnce(() => {
       throw new Error('chunk failed');
