@@ -89,7 +89,7 @@ jobs:
         uses: ./.github/actions/host-info
       - name: Actions 工作流静态检查
         if: needs.changes.outputs.workflows == 'true'
-        uses: Qedium/.github/.github/actions/actionlint@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/actionlint@3e3b395d4ddc8f605d7715986326362fb1dca33b
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: needs.changes.outputs.static != 'true' && (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true')
         with:
@@ -99,15 +99,15 @@ jobs:
         run: node scripts/verify-docs.mjs
       - name: 安装 Node 与 pnpm（仅审计路径）
         if: needs.changes.outputs.deps == 'true' && needs.changes.outputs.static != 'true'
-        uses: Qedium/.github/.github/actions/node-pnpm@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
         with:
           install: 'false'
       - name: 安装 Node、pnpm 与依赖
         if: needs.changes.outputs.static == 'true'
-        uses: Qedium/.github/.github/actions/node-pnpm@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
       - name: 生产依赖高危漏洞
         if: needs.changes.outputs.deps == 'true'
-        uses: Qedium/.github/.github/actions/audit-prod-deps@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/audit-prod-deps@3e3b395d4ddc8f605d7715986326362fb1dca33b
       - name: 代码格式
         if: needs.changes.outputs.static == 'true'
         run: pnpm run format:check
@@ -140,7 +140,7 @@ jobs:
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
-        uses: Qedium/.github/.github/actions/node-pnpm@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
       # 覆盖率阈值写在 vitest.config.ts，低于阈值即失败。
       - run: pnpm test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -164,7 +164,7 @@ jobs:
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
-        uses: Qedium/.github/.github/actions/node-pnpm@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
       # build:web 跳过 102 MB 资产下载，运行时由 /cdn 网关按需拉取。
       - run: pnpm run build:web
       - name: 产物契约
@@ -196,7 +196,7 @@ jobs:
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
-        uses: Qedium/.github/.github/actions/node-pnpm@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist
@@ -375,7 +375,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 安装 Node、pnpm 与依赖
-        uses: Qedium/.github/.github/actions/node-pnpm@a2cd0e995529b6df4b704bef597cf013b4fb8325
+        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
       - name: 缓存官方 Lean v4.36.0 CLI
         id: lean-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
