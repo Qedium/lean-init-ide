@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -237,6 +238,40 @@ if (!(await exists(assetsDir))) {
   const jsTexts = await Promise.all(jsFiles.map((file) => readFile(file.path, 'utf8')));
   if (!jsTexts.some((text) => text.includes('zstddec.mjs'))) {
     fail('worker 产物没有引用 zstddec.mjs，zstd 资产会在启动时失败');
+  }
+
+  // 首屏 JS 预算：index.html 直接加载的入口脚本与 modulepreload 预加载脚本（Brotli 传输体积）。
+  const initialJsPaths = new Set();
+  const assetDoc = new JSDOM(indexHtml).window.document;
+  for (const script of assetDoc.querySelectorAll('script[src]')) {
+    const src = script.getAttribute('src') ?? '';
+    if (src.startsWith('/assets/') && src.endsWith('.js')) initialJsPaths.add(src);
+  }
+  for (const link of assetDoc.querySelectorAll('link[rel="modulepreload"][href]')) {
+    const href = link.getAttribute('href') ?? '';
+    if (href.startsWith('/assets/') && href.endsWith('.js')) initialJsPaths.add(href);
+  }
+  if (initialJsPaths.size === 0) {
+    fail('dist/index.html 未引用首屏入口 JS 脚本，无法校验首屏体积预算');
+  } else {
+    let initialJsBrotliBytes = 0;
+    for (const rel of initialJsPaths) {
+      const file = resolve(dist, rel.slice(1));
+      if (!(await exists(file))) {
+        fail(`dist/index.html 引用的首屏脚本不存在：${rel}`);
+        continue;
+      }
+      initialJsBrotliBytes += brotliCompressSync(await readFile(file)).length;
+    }
+    const initialBudget = 64 * 1024;
+    if (initialJsBrotliBytes > initialBudget) {
+      fail(
+        `首屏 JS 的 Brotli 体积 ${(initialJsBrotliBytes / 1024).toFixed(1)} KiB 超过预算 ${initialBudget / 1024} KiB`,
+      );
+    }
+    console.log(
+      `首屏 JS：${initialJsPaths.size} 个脚本 / ${(initialJsBrotliBytes / 1024).toFixed(1)} KiB br（预算 ${initialBudget / 1024} KiB）`,
+    );
   }
 
   console.log(

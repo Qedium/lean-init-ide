@@ -202,6 +202,9 @@ const createFakeOpfsStorage = () => {
           removeEntry: async (name) => {
             files.delete(name);
           },
+          async *keys() {
+            for (const name of files.keys()) yield name;
+          },
         }),
         getFileHandle: async () => {
           throw new Error('unused');
@@ -1006,11 +1009,13 @@ describe('loadWasm64Runtime — OPFS pack persistence & worker-pool offloading',
       },
     );
 
-    return { manifest, packRaw, opfs, fetchedPacks, fetchImpl };
+    return { manifest, packRaw, packZst, opfs, fetchedPacks, fetchImpl };
   };
 
   it('persists decoded pack chunks to OPFS on cold start, skips pack download on warm start, and clears references on dispose', async () => {
     const { manifest, packRaw, opfs, fetchedPacks, fetchImpl } = await setupOpfsFixture();
+    opfs.files.set('lean-old.pack.0000000000000000.bin', new Uint8Array([1]));
+    opfs.files.set('lean-init-64-00.pack.stale.bin.tmp.crashed', new Uint8Array([2]));
 
     const first = await loadWasm64Runtime({
       manifest,
@@ -1021,6 +1026,10 @@ describe('loadWasm64Runtime — OPFS pack persistence & worker-pool offloading',
     expect(fetchedPacks).toHaveLength(1);
     expect(first.library['lean-init-64-00.pack']).toBeUndefined();
     expect(first.opfsPacks?.['lean-init-64-00.pack']?.bytes).toBe(packRaw.byteLength);
+    const keptFileName = first.opfsPacks?.['lean-init-64-00.pack']?.fileName;
+    expect(keptFileName && opfs.files.has(keptFileName)).toBe(true);
+    expect(opfs.files.has('lean-old.pack.0000000000000000.bin')).toBe(false);
+    expect(opfs.files.has('lean-init-64-00.pack.stale.bin.tmp.crashed')).toBe(false);
 
     first.dispose();
     expect(Object.keys(first.library)).toEqual([]);
@@ -1038,9 +1047,14 @@ describe('loadWasm64Runtime — OPFS pack persistence & worker-pool offloading',
     second.dispose();
   });
 
-  it('falls back to SharedArrayBuffer in library when OPFS pack write fails', async () => {
-    const { manifest, packRaw, opfs, fetchImpl } = await setupOpfsFixture();
+  it('falls back to SharedArrayBuffer in library when OPFS pack write fails and caches the compressed pack', async () => {
+    const { manifest, packRaw, packZst, opfs, fetchImpl } = await setupOpfsFixture();
     opfs.setFailWrite(true);
+    const cache = createFakeCache();
+    vi.stubGlobal('caches', { open: async () => cache });
+    const packAsset = manifest.assets.find(
+      (asset) => asset.name === 'lean-init-64-00.pack.zst.bin',
+    )!;
 
     const fallback = await loadWasm64Runtime({
       manifest,
@@ -1052,6 +1066,8 @@ describe('loadWasm64Runtime — OPFS pack persistence & worker-pool offloading',
     expect(fallback.opfsPacks).toBeUndefined();
     expect(fallback.library['lean-init-64-00.pack']).toEqual(packRaw);
     expect(fallback.library['lean-init-64-00.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
+    const cached = cache.entries.get(wasm64CdnUrl(manifest, packAsset));
+    expect(cached?.bytes).toEqual(packZst);
     fallback.dispose();
   });
 

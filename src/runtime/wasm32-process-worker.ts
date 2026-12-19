@@ -66,6 +66,8 @@ type ProxyThread = {
 
 const threads = new Map<number, ProxyThread>();
 let nextThreadId = 0;
+let activeCloseReaders: (() => void) | null = null;
+let failureReported = false;
 
 // 代理 Emscripten 内部 new Worker(url)，由父线程持有物理 pthread Worker 以便立即回收。
 (globalThis as unknown as { Worker: unknown }).Worker =
@@ -96,21 +98,29 @@ let nextThreadId = 0;
 const errorStack = (error: unknown, fallback?: string): string =>
   formatWorkerError(error, fallback);
 
+const reportFailure = (error: unknown, fallback?: string): void => {
+  if (failureReported) return;
+  failureReported = true;
+  activeCloseReaders?.();
+  scope.postMessage({ failure: errorStack(error, fallback) });
+};
+
 self.addEventListener('error', (event: ErrorEvent) => {
   event.preventDefault();
-  scope.postMessage({
-    failure: errorStack(event.error ?? event, event.message || 'Lean wasm32 worker failed.'),
-  });
+  reportFailure(event.error ?? event, event.message || 'Lean wasm32 worker failed.');
 });
 
 self.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
   event.preventDefault();
-  scope.postMessage({
-    failure: errorStack(event.reason, 'Lean wasm32 worker unhandled rejection.'),
-  });
+  reportFailure(event.reason, 'Lean wasm32 worker unhandled rejection.');
+});
+
+self.addEventListener('messageerror', () => {
+  reportFailure('Lean wasm32 worker message deserialization failed.');
 });
 
 const start = async (data: StartMessage): Promise<void> => {
+  failureReported = false;
   let openedReaders: SyncPackReader[] = [];
   const closeReaders = (): void => {
     for (const reader of openedReaders) {
@@ -122,6 +132,7 @@ const start = async (data: StartMessage): Promise<void> => {
     }
     openedReaders = [];
   };
+  activeCloseReaders = closeReaders;
 
   try {
     let exited = false;
@@ -160,7 +171,7 @@ const start = async (data: StartMessage): Promise<void> => {
       ) {
         void WebAssembly.instantiate(data.wasmModule, imports).then(
           (instance) => receive(instance, data.wasmModule),
-          (error: unknown) => scope.postMessage({ failure: errorStack(error) }),
+          (error: unknown) => reportFailure(error),
         );
         return {};
       },
@@ -240,7 +251,5 @@ self.onmessage = (event: MessageEvent<StartMessage | ThreadEventMessage>) => {
     else thread?.onmessage?.({ data: data.threadEvent.data });
     return;
   }
-  start(data as StartMessage).catch((error: unknown) =>
-    scope.postMessage({ failure: errorStack(error) }),
-  );
+  start(data as StartMessage).catch((error: unknown) => reportFailure(error));
 };

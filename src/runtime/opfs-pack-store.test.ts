@@ -613,15 +613,18 @@ describe('openOpfsPackStore', () => {
     expect(events.some((e) => e.startsWith(`remove:${failedFileName}.tmp.`))).toBe(true);
   });
 
-  it('prune 保留指定集合、清理多余条目，缺 keys 或遍历/删除抛错时静默返回', async () => {
+  it('prune 保留指定集合、清理多余条目与崩溃残留临时文件，缺 keys 或遍历/删除抛错时静默返回', async () => {
     const { storage, dirs } = createFakeOpfs();
     const store = await openOpfsPackStore('wasm64-prune', storage);
     const keep = await store!.write('keep.pack', SHA, new Uint8Array([1]));
     const stale = await store!.write('stale.pack', SHA, new Uint8Array([2]));
+    const crashedTemp = `${keep.fileName}.tmp.crashed`;
+    dirs.get('wasm64-prune')?.set(crashedTemp, { bytes: new Uint8Array([3]) });
 
     await store!.prune(new Set([keep.fileName]));
     expect(dirs.get('wasm64-prune')?.has(keep.fileName)).toBe(true);
     expect(dirs.get('wasm64-prune')?.has(stale.fileName)).toBe(false);
+    expect(dirs.get('wasm64-prune')?.has(crashedTemp)).toBe(false);
 
     const noKeys = await openOpfsPackStore('wasm64-nokeys', packDirStorage({}));
     await expect(noKeys!.prune(new Set())).resolves.toBeUndefined();
@@ -701,11 +704,11 @@ describe('cross-tab OPFS namespace locks', () => {
     await leaseB!.release();
   });
 
-  it('无 navigator.locks 时降级为直接清理，租约绑定可转移与释放', async () => {
+  it('无 navigator.locks 时保守跳过清理，租约绑定可转移与释放', async () => {
     const { storage, dirs } = createFakeOpfs();
     dirs.set('wasm64-old', new Map());
     await pruneStaleNamespaces('wasm64-', 'wasm64-current', storage);
-    expect(dirs.has('wasm64-old')).toBe(false);
+    expect(dirs.has('wasm64-old')).toBe(true);
 
     const locks = createFakeLocks();
     const lease = await acquireOpfsNamespaceLock('ns-transfer', { ...storage, locks });
@@ -726,7 +729,10 @@ describe('pruneStaleWasm64Namespaces', () => {
     dirs.set('wasm64-current', new Map());
     dirs.set('ext-wasm32', new Map());
 
-    await pruneStaleWasm64Namespaces('wasm64-current', storage);
+    await pruneStaleWasm64Namespaces('wasm64-current', {
+      ...storage,
+      locks: createFakeLocks(),
+    });
 
     expect([...dirs.keys()]).toEqual(['wasm64-current', 'ext-wasm32']);
     expect(removedNamespaces).toEqual(['wasm64-old']);
@@ -748,6 +754,7 @@ describe('pruneStaleWasm64Namespaces', () => {
       throw new Error('busy');
     });
     const storage: OpfsStorageLike = {
+      locks: createFakeLocks(),
       getDirectory: async () => ({
         getDirectoryHandle: async () => ({
           getDirectoryHandle: async () => {
@@ -774,6 +781,7 @@ describe('pruneStaleWasm64Namespaces', () => {
 
     // 包根目录没有 keys() 时直接返回。
     const noKeys: OpfsStorageLike = {
+      locks: createFakeLocks(),
       getDirectory: async () => ({
         getDirectoryHandle: async () => ({
           getDirectoryHandle: async () => {

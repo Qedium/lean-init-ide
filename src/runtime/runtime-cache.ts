@@ -4,8 +4,7 @@
  * 运行时字节由自研运行时加载器放在 CacheStorage 的
  * `wasm-idle-assets-v1:<namespace>` 里，解压后的分片也保存在 OPFS 的
  * `lean-packs-v1` 目录；这里一并删掉，避免把站点自己的 `lean-source`
- * 等偏好设置一起清掉。IndexedDB 里只是元数据，下次读取发现 body 缺失
- * 会自动移除并重新下载，不需要在这里阻塞等待删库。
+ * 等偏好设置一起清掉。
  */
 import { clearOpfsPackRoot } from './opfs-pack-store';
 import { RUNTIME_CACHE_PREFIX } from './runtime-cache-names';

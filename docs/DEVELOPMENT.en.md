@@ -77,6 +77,7 @@ CI runs the following commands; any failure blocks the merge (local runs are onl
 | `pnpm run verify:docs` | Docs-as-Code invariants: broken links, ghost commands/paths, workflow/version/lesson-count sync, bilingual doc pairing & gate-script indexing |
 | `pnpm run verify:nng-lean` | Real Lean 4.36.0 verification of all Natural Number Game (NNG4) level starters & solutions |
 | `pnpm run verify:games-lean` | Real Lean 4.36.0 verification of all Set Theory & Logic game level starters & solutions |
+| `pnpm run verify:tower-lean` | Real Lean 4.36.0 verification of the 12-floor Proof Tower starters and reference solutions (24 theorem snippets) |
 | `pnpm run check:anti-tamper` | CI anti-tamper gate blocking unauthorized edits to workflows, gate scripts, and `AGENTS.md` without `allow-gate-edit` |
 | `pnpm run check:agent-guard` | Zero-trust external `@`-mention triage and PR secret/privilege-escalation guard |
 | `pnpm run check:pr-body` | Bilingual PR body gate (enforces top-placed Chinese fold, non-empty summary, and verification checklist) |

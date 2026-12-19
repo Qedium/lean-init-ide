@@ -192,6 +192,10 @@ export const createWasm32ProcessFactory =
       );
     };
 
+    worker.onmessageerror = () => {
+      fail('Lean wasm32 process worker message deserialization failed.');
+    };
+
     worker.postMessage({
       type: 'start',
       glueUrl,

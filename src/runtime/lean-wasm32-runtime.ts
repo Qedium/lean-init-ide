@@ -30,6 +30,7 @@ import {
   acquireOpfsNamespaceLock,
   isOpfsPackRef,
   openOpfsPackStore,
+  opfsPackFileName,
   pruneStaleNamespaces,
   takeAttachedOpfsNamespaceLease,
   type OpfsLockLease,
@@ -215,21 +216,40 @@ export const loadWasm32Runtime = async (
       label: 'wasm32',
     });
 
-  const decodeZstd = async (asset: Wasm32Asset, skipCachePut: boolean): Promise<Uint8Array> => {
+  const cacheCompressedPack = async (asset: Wasm32Asset, compressed: Uint8Array): Promise<void> => {
+    if (!cache) return;
+    try {
+      await cache.put(
+        wasm32CdnUrl(manifest, asset),
+        new Response(compressed as unknown as BodyInit, {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        }),
+      );
+    } catch {
+      // 配额满或隐私模式写缓存失败时保持 SharedArrayBuffer 降级运行。
+    }
+  };
+
+  const decodeCompressed = async (
+    asset: Wasm32Asset,
+    compressed: Uint8Array,
+  ): Promise<Uint8Array> => {
     const expected = asset.uncompressedBytes;
     const expectedHash = asset.uncompressedSha256;
     if (expected === undefined || expectedHash === undefined) {
       throw new Error(`wasm32 资产 ${asset.name} 缺少解压回执`);
     }
     const decoder = await zstd();
-    const decoded = await (async () => {
-      const delivered = await fetchVerifiedAsset(asset, skipCachePut);
-      return decoder.decode(delivered, expected);
-    })();
+    const decoded = decoder.decode(compressed, expected);
     if (decoded.byteLength !== expected || (await sha256Of(decoded)) !== expectedHash) {
       throw new Error(`wasm32 资产 ${asset.name} 解压后校验失败`);
     }
     return decoded;
+  };
+
+  const decodeZstd = async (asset: Wasm32Asset, skipCachePut: boolean): Promise<Uint8Array> => {
+    const delivered = await fetchVerifiedAsset(asset, skipCachePut);
+    return decodeCompressed(asset, delivered);
   };
 
   const download = async (asset: Wasm32Asset, skipCachePut: boolean): Promise<Uint8Array> => {
@@ -347,6 +367,7 @@ export const loadWasm32Runtime = async (
       if (asset.encoding === 'zstd' && workerPool && hasReceipt) {
         options.onStage?.(asset.name);
         const compressed = await fetchVerifiedAsset(asset, Boolean(opfsStore));
+        const retainedCompressed = opfsStore && cache ? compressed.slice() : undefined;
         const decoded = await workerPool.decode({
           compressed: transferableBuffer(compressed),
           expectedBytes: asset.uncompressedBytes!,
@@ -359,10 +380,20 @@ export const loadWasm32Runtime = async (
           return;
         }
         if (!decoded.raw) throw new Error(`wasm32 资产 ${asset.name} 解压结果缺失`);
+        if (retainedCompressed) await cacheCompressedPack(asset, retainedCompressed);
         library[logicalName] = share(new Uint8Array(decoded.raw));
         return;
       }
-      const bytes = await download(asset, Boolean(opfsStore && hasReceipt));
+      const canPersist = Boolean(opfsStore && hasReceipt);
+      let compressed: Uint8Array | undefined;
+      let bytes: Uint8Array;
+      if (asset.encoding === 'zstd' && hasReceipt) {
+        options.onStage?.(asset.name);
+        compressed = await fetchVerifiedAsset(asset, canPersist);
+        bytes = await decodeCompressed(asset, compressed);
+      } else {
+        bytes = await download(asset, false);
+      }
       if (opfsStore && asset.uncompressedSha256 !== undefined) {
         try {
           opfsPacks[logicalName] = await opfsStore.write(
@@ -372,7 +403,8 @@ export const loadWasm32Runtime = async (
           );
           return;
         } catch {
-          // OPFS 写入失败自动降级回 SharedArrayBuffer。
+          // OPFS 写入失败自动降级回 SharedArrayBuffer，并回填压缩包到 CacheStorage。
+          if (compressed) await cacheCompressedPack(asset, compressed);
         }
       }
       library[logicalName] = share(bytes);
@@ -406,6 +438,19 @@ export const loadWasm32Runtime = async (
         }
       }
       extensionLease = takeAttachedOpfsNamespaceLease(options.extensionPacks);
+    }
+
+    if (opfsStore) {
+      const keepFileNames = new Set<string>();
+      for (const asset of manifest.assets) {
+        if (isPackAsset(asset.name) && asset.uncompressedSha256) {
+          keepFileNames.add(
+            opfsPackFileName(normalizeChunkLogicalName(asset.name), asset.uncompressedSha256),
+          );
+        }
+      }
+      for (const ref of Object.values(opfsPacks)) keepFileNames.add(ref.fileName);
+      await opfsStore.prune(keepFileNames).catch(() => undefined);
     }
   } catch (error) {
     for (const key of Object.keys(library)) delete library[key];

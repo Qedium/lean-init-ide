@@ -12,7 +12,12 @@ import {
   type Wasm32Asset,
   type Wasm32Manifest,
 } from './lean-wasm32-runtime';
-import type { OpfsDirectoryHandle, OpfsFileHandle, OpfsStorageLike } from './opfs-pack-store';
+import {
+  opfsPackFileName,
+  type OpfsDirectoryHandle,
+  type OpfsFileHandle,
+  type OpfsStorageLike,
+} from './opfs-pack-store';
 
 // 最小合法 Wasm 模块（仅包含 magic + version，8 字节）。
 const EMPTY_WASM = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
@@ -311,9 +316,11 @@ describe('loadWasm32Runtime', () => {
     second.dispose();
   });
 
-  it('OPFS 落盘失败时降级为 SharedArrayBuffer 分片', async () => {
+  it('OPFS 落盘失败时降级为 SharedArrayBuffer 分片，并把压缩包回填到 CacheStorage', async () => {
     const manifest = makeManifest(zstdAssets(), 'zquota');
     const { storage } = createMemoryOpfs(true);
+    const { entries } = createCacheStub();
+    const packAsset = zstdAssets().find((asset) => asset.name === 'lean-init-00.pack.gz.bin')!;
 
     const runtime = await loadWasm32Runtime({
       manifest,
@@ -324,6 +331,31 @@ describe('loadWasm32Runtime', () => {
 
     expect(runtime.opfsPacks).toBeUndefined();
     expect(runtime.library['lean-init-00.pack']).toBeInstanceOf(Uint8Array);
+    expect(entries.has(wasm32CdnUrl(manifest, packAsset))).toBe(true);
+    runtime.dispose();
+  });
+
+  it('启动完成后清理 OPFS 崩溃残留临时文件与过期分片', async () => {
+    const manifest = makeManifest(zstdAssets(), 'zprune');
+    const { storage, files } = createMemoryOpfs();
+    const packAsset = zstdAssets().find((asset) => asset.name === 'lean-init-00.pack.gz.bin')!;
+    const keepName = opfsPackFileName('lean-init-00.pack', packAsset.uncompressedSha256!);
+    files.set(`lean-packs-v1/wasm32-zprune/${keepName}.tmp.crashed`, new Uint8Array([1]));
+    files.set(
+      'lean-packs-v1/wasm32-zprune/lean-old.pack.0000000000000000.bin',
+      new Uint8Array([2]),
+    );
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      opfsStorage: storage,
+      createZstd,
+    });
+
+    expect(files.has(`lean-packs-v1/wasm32-zprune/${keepName}`)).toBe(true);
+    expect(files.has(`lean-packs-v1/wasm32-zprune/${keepName}.tmp.crashed`)).toBe(false);
+    expect(files.has('lean-packs-v1/wasm32-zprune/lean-old.pack.0000000000000000.bin')).toBe(false);
     runtime.dispose();
   });
 
