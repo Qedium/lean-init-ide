@@ -61,11 +61,11 @@ jobs:
 
           if [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ]; then
             gate_base="$BEFORE_SHA"
-            target_sha="$TARGET_SHA"
+            resolved_sha="$TARGET_SHA"
           else
             # 非 push 事件（schedule / pull_request / workflow_dispatch）回退到 origin/main，执行纯 Domino v2 调度。
             gate_base=""
-            target_sha="$(git rev-parse origin/main)"
+            resolved_sha="$(git rev-parse origin/main)"
           fi
 
           prs_json="$(gh pr list \
@@ -78,7 +78,7 @@ jobs:
           enriched_file="$(mktemp)"
           trap 'rm -f "$enriched_file"' EXIT
 
-          TARGET_SHA_RESOLVED="$target_sha" PRS_JSON="$prs_json" node -e "
+          TARGET_SHA_RESOLVED="$resolved_sha" PRS_JSON="$prs_json" node -e "
             const { execFileSync } = require('node:child_process');
             const fs = require('node:fs');
             const targetSha = process.env.TARGET_SHA_RESOLVED;
@@ -112,7 +112,7 @@ jobs:
             --max-leaf-batch 3
           )
           if [ -n "$gate_base" ]; then
-            batch_args+=(--gate-base "$gate_base" --gate-head "$target_sha")
+            batch_args+=(--gate-base "$gate_base" --gate-head "$resolved_sha")
           fi
 
           schedule_json="$(node scripts/pr-refresh-policy.mjs "${batch_args[@]}")"
@@ -134,7 +134,7 @@ jobs:
 
           for row in "${selected_prs[@]}"; do
             IFS=$'\t' read -r pr_num head_ref head_oid pr_tier pr_lanes <<< "$row"
-            marker="gate-refresh:${target_sha:0:7}"
+            marker="gate-refresh:${resolved_sha:0:7}"
             existing_comments="$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[].body' 2>/dev/null || true)"
 
             if [ "$USING_BOT_TOKEN" = "true" ]; then
@@ -148,14 +148,14 @@ jobs:
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）的 Domino v2 刷新（\`${target_sha:0:7}\`）自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
+                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）的 Domino v2 刷新（\`${resolved_sha:0:7}\`）自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
               fi
             else
               echo "PR #$pr_num ($head_ref) [tier=$pr_tier, lanes=${pr_lanes:-none}]：未配置 CI_BOT_TOKEN，发送去重评论提醒..."
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 已更新至 \`${target_sha:0:7}\`（Domino v2：tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）。为避免默认 \`GITHUB_TOKEN\` 推送的机器人合并提交触发 GitHub 审批拦截，请在 PR 页面点击 **Update branch** 或本地执行 \`git fetch origin && git merge origin/main && git push\`。"
+                  --body "<!-- $marker -->⚠️ \`main\` 已更新至 \`${resolved_sha:0:7}\`（Domino v2：tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）。为避免默认 \`GITHUB_TOKEN\` 推送的机器人合并提交触发 GitHub 审批拦截，请在 PR 页面点击 **Update branch** 或本地执行 \`git fetch origin && git merge origin/main && git push\`。"
               fi
             fi
           done
