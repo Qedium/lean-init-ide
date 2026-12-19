@@ -11,6 +11,7 @@ import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
+import { hasValidSitemapUrlsetDeclaration } from './lib/sitemap-xml.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
@@ -311,7 +312,7 @@ if (!(await exists(robotsPath))) {
 
 if (await exists(sitemapPath)) {
   const xml = await readFile(sitemapPath, 'utf8');
-  if (!xml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')) {
+  if (!hasValidSitemapUrlsetDeclaration(xml)) {
     fail('sitemap.xml 缺少合法的 urlset 声明');
   }
 

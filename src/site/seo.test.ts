@@ -30,8 +30,10 @@ describe('SEO 产物生成', () => {
     const xml = buildSitemapXml(entriesForAllRoutes());
 
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(xml).toContain(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    );
+    expect(xml.match(/xmlns:xhtml=/g)).toHaveLength(1);
     expect(xml.endsWith('</urlset>\n')).toBe(true);
 
     const locs = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), (match) => match[1]!);
@@ -67,7 +69,7 @@ describe('SEO 产物生成', () => {
       routes.length,
     );
     expect(xml).toContain(
-      `<xhtml:link xmlns:xhtml="http://www.w3.org/1999/xhtml" rel="alternate" hreflang="en" href="${SITE_ORIGIN}/en/learn/what-is-lean" />`,
+      `<xhtml:link rel="alternate" hreflang="en" href="${SITE_ORIGIN}/en/learn/what-is-lean" />`,
     );
   });
 

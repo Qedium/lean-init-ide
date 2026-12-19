@@ -63,6 +63,8 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('data-role="resize"');
     expect(html).toContain('<details data-panel="log"');
     expect(html).toContain('href="/zh/playground"');
+    expect(html).toContain('Lean 4 · WASM');
+    expect(html).not.toContain('Batteries + Mathlib 4');
   });
 
   it('状态胶囊声明 live region，紧凑面板按钮提供 aria-label 且装饰 SVG 隐藏', () => {

@@ -42,6 +42,7 @@ describe('renderInlineCode / renderGameMarkdown', () => {
     expect(renderInlineCode('$a \\cdot b$')).toContain('·');
     expect(renderInlineCode('$x^{12}$')).toContain('<sup>12</sup>');
     expect(renderInlineCode('$x^2$')).toContain('<sup>2</sup>');
+    expect(renderInlineCode('$a + b = c$')).toContain('whitespace-nowrap');
     expect(renderInlineCode('a `x` b `y` c')).toContain('c');
   });
 

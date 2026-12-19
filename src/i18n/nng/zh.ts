@@ -33,7 +33,7 @@ export const nngZh: NngMessages = {
     acceptButton: '下载并启动 Lean',
     dismissButton: '忽略（先浏览关卡）',
     dismissedHint:
-      '你已忽略自动下载：当前可自由浏览题面或切换关卡，随时点击右侧面板「启动 Lean」或下方按钮即可拉起实时检查。',
+      '你已忽略自动下载：当前可自由浏览题面或切换关卡，准备好后点击上方横幅里的「⚡ 立即下载并启动 Lean」按钮即可拉起实时检查。',
     reopenButton: '⚡ 立即下载并启动 Lean',
   },
   runtimeStatus: {
