@@ -16,10 +16,41 @@
  * LEAN_E2E_LESSONS / LEAN_E2E_CHALLENGES 可只跑改动到的条目（CI 增量门禁用）。
  * 同一 context 共享 Service Worker 与运行时缓存。
  */
-import { pathToFileURL } from 'node:url';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import { CHALLENGES } from '../src/challenges/challenges.ts';
-import { LESSON_CATALOG } from '../src/i18n/lesson-catalog.ts';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const loadCatalogs = async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'lean-e2e-lessons-'));
+  try {
+    const outfile = join(tempDir, 'catalogs.mjs');
+    await build({
+      stdin: {
+        contents: `
+          export { CHALLENGES } from './src/challenges/challenges.ts';
+          export { LESSON_CATALOG } from './src/i18n/lesson-catalog.ts';
+        `,
+        resolveDir: root,
+        loader: 'ts',
+      },
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      outfile,
+      logLevel: 'silent',
+    });
+    return await import(pathToFileURL(outfile).href);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+};
+
+const { CHALLENGES, LESSON_CATALOG } = await loadCatalogs();
 
 const port = Number(process.env.LEAN_GATEWAY_PORT ?? 4174);
 const origin = `http://127.0.0.1:${port}`;

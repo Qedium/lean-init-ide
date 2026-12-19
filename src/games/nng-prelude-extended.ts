@@ -4,7 +4,7 @@
  * 运行时固定为 Lean 4.36.0 默认 Init，不引入任何外部包；所有关卡只在
  * “基础前导 + 此前已通关定理的 axiom 签名”之上编译，避免提前泄露后续关卡。
  */
-import type { LocalizedText } from '../challenges/challenges';
+import type { LocalizedText } from '../i18n/core/types';
 
 export type GameId = 'set-theory' | 'logic';
 

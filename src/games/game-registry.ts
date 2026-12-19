@@ -10,6 +10,7 @@ import {
   buildSetTheoryLevelPrelude,
 } from './games-set-theory';
 import { NNG_LEVELS, NNG_WORLDS, buildLevelPrelude } from './nng-levels';
+import { withDescriptors } from './content-localize';
 import type {
   GameId,
   GameLevelEntry,
@@ -28,33 +29,30 @@ export type GameDefinition = {
   readonly buildPrelude: (levelSlug: string) => string;
 };
 
-const normalizeNngWorld = (world: NngWorld): GameWorldEntry => ({ ...world, game: 'nng' });
+const normalizeNngWorld = (world: NngWorld): GameWorldEntry =>
+  withDescriptors(world, { game: 'nng' }) as GameWorldEntry;
 
-const normalizeNngLevel = (level: (typeof NNG_LEVELS)[number]): GameLevelEntry => ({
-  ...level,
-  game: 'nng',
-});
+const normalizeNngLevel = (level: (typeof NNG_LEVELS)[number]): GameLevelEntry =>
+  withDescriptors(level, { game: 'nng' }) as GameLevelEntry;
 
-const normalizeExtendedWorld = (world: ExtendedGameWorld): GameWorldEntry => ({
-  ...world,
-  id: world.id as GameWorldId,
-});
+const normalizeExtendedWorld = (world: ExtendedGameWorld): GameWorldEntry =>
+  withDescriptors(world, { id: world.id as GameWorldId }) as GameWorldEntry;
 
 const normalizeExtendedLevel = (
   level: ExtendedGameLevel,
   index: number,
   allLevels: readonly ExtendedGameLevel[],
-): GameLevelEntry => ({
-  ...level,
-  world: level.world as GameWorldId,
-  allowedTactics: level.allowedTactics as readonly NngTacticId[],
-  theoremTab: level.game === 'set-theory' ? 'STG' : 'LOGIC',
-  unlockedLemmas: allLevels.slice(0, index).map((prev) => prev.theoremName),
-  unlocksTactics: [],
-  unlocksTheorems: [],
-  unlocksDefinitions: [],
-  quickChips: [],
-});
+): GameLevelEntry =>
+  withDescriptors(level, {
+    world: level.world as GameWorldId,
+    allowedTactics: level.allowedTactics as readonly NngTacticId[],
+    theoremTab: level.game === 'set-theory' ? 'STG' : 'LOGIC',
+    unlockedLemmas: allLevels.slice(0, index).map((prev) => prev.theoremName),
+    unlocksTactics: [],
+    unlocksTheorems: [],
+    unlocksDefinitions: [],
+    quickChips: [],
+  }) as unknown as GameLevelEntry;
 
 const NNG_DEFINITION: GameDefinition = {
   id: 'nng',

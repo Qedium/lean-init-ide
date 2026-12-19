@@ -6,6 +6,7 @@
  * - 0 MB 离线交互推进，同时支持用户显式触发真实 Lean 4.36 内核零错误验证。
  */
 import type { LocalizedText } from './challenges';
+import { isZhLocale } from '../i18n/locale-meta';
 import { towerStepRule } from './proof-tower-rules';
 import type { Locale } from '../i18n/core';
 import {
@@ -213,10 +214,9 @@ export const buildTowerLeanCode = (
   cleared = false,
 ): string => {
   const preamble = floor.preambleCode ? `${floor.preambleCode}\n` : '';
-  const comment =
-    locale === 'zh'
-      ? `-- 证明爬塔 ${floor.level}F：${floor.monsterName.zh}`
-      : `-- Proof Tower ${floor.level}F: ${floor.monsterName.en}`;
+  const comment = isZhLocale(locale)
+    ? `-- 证明爬塔 ${floor.level}F：${floor.monsterName.zh}`
+    : `-- Proof Tower ${floor.level}F: ${floor.monsterName.en}`;
 
   if (played.length === 0) {
     return `${preamble}${comment}\n${floor.headerCode}\n  sorry\n`;
@@ -273,7 +273,7 @@ export const towerLadderRank = (
   clearedCount: number,
   locale: Locale,
 ): { tier: string; nextAt: number | null } => {
-  if (locale === 'zh') {
+  if (isZhLocale(locale)) {
     if (clearedCount >= 12) return { tier: '👑 形式化大师', nextAt: null };
     if (clearedCount >= 8) return { tier: '🥇 黄金领主', nextAt: 12 };
     if (clearedCount >= 4) return { tier: '🥈 白银骑士', nextAt: 8 };

@@ -7,6 +7,8 @@
  * 改编致谢：The Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0）。
  */
 import type { Locale } from '../i18n/core';
+import { loadGamesContent } from '../i18n/games-content';
+import { withDescriptors } from './content-localize';
 import { NNG_ADDITION_LEVELS } from './nng-levels-addition';
 import { NNG_ADVADDITION_LEVELS } from './nng-levels-advanced-addition';
 import { NNG_ADVMULTIPLICATION_LEVELS } from './nng-levels-advanced-multiplication';
@@ -21,6 +23,10 @@ import { NNG_WORLDS } from './nng-worlds';
 
 export type { NngLevel, NngQuickChip, NngTacticId, NngWorld, NngWorldId } from './nng-level-types';
 export { NNG_WORLDS } from './nng-worlds';
+
+if (typeof window === 'undefined') {
+  await Promise.all([loadGamesContent('zh'), loadGamesContent('en')]);
+}
 
 export const NNG_BASE_PRELUDE = `inductive MyNat where
   | zero : MyNat
@@ -271,10 +277,7 @@ const hydrateCumulativeUnlockedLemmas = (levels: readonly NngLevel[]): NngLevel[
       inherited.add(thm.name);
     }
 
-    return {
-      ...level,
-      unlockedLemmas: hydratedLemmas,
-    };
+    return withDescriptors(level, { unlockedLemmas: hydratedLemmas });
   });
 };
 

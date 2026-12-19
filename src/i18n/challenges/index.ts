@@ -1,7 +1,7 @@
 import { createLocaleLoader } from '../core/locale';
-import type { ChallengesMessages } from '../types';
+import type { ChallengesMessages } from './types';
 
-export type { ChallengesMessages } from '../types';
+export type { ChallengesMessages } from './types';
 
 const challengesLoader = createLocaleLoader<ChallengesMessages>(
   {

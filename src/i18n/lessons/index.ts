@@ -1,8 +1,8 @@
 import { createLocaleLoader } from '../core/locale';
-import type { LessonMessages, LessonPage } from '../types';
+import type { LessonMessages, LessonPage } from './types';
 
 export { LESSON_CATALOG, type LessonCatalogEntry } from '../lesson-catalog';
-export type { LessonBlock, LessonLibrary, LessonMessages, LessonPage, LessonTrack } from '../types';
+export type { LessonBlock, LessonLibrary, LessonMessages, LessonPage, LessonTrack } from './types';
 
 const lessonUiLoader = createLocaleLoader<LessonMessages>(
   {

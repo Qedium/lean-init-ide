@@ -8,7 +8,8 @@ import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { lessonsFor, messagesFor } from '../i18n';
-import { SITE_ORIGIN, swapLocalePath } from './meta';
+import { LOCALES } from '../i18n/locale-meta';
+import { localePathFor, SITE_ORIGIN } from './meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 
 export type SitemapAlternate = {
@@ -38,25 +39,32 @@ export const escapeXml = (value: string): string =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 
+const LOCALE_PREFIX = new RegExp(`^/(?:${LOCALES.join('|')})(?=/|$)`);
+
 const sitemapAlternatesForLoc = (loc: string): SitemapAlternate[] => {
   try {
     const url = new URL(loc);
     const pathname = url.pathname;
     if (pathname === '/') {
       return [
-        { hreflang: 'zh', href: `${url.origin}/zh/` },
-        { hreflang: 'en', href: `${url.origin}/` },
-        { hreflang: 'x-default', href: `${url.origin}/` },
+        ...LOCALES.map((locale) => ({
+          hreflang: locale,
+          href: `${url.origin}${localePathFor(pathname, locale)}`,
+        })),
+        { hreflang: 'x-default', href: `${url.origin}${localePathFor(pathname, 'en')}` },
       ];
     }
-    if (!/^\/(?:zh|en)(?:\/|$)/.test(pathname)) return [];
-    const rest = pathname.replace(/^\/(?:zh|en)/, '') || '/';
-    const zhPath = rest === '/' ? '/zh/' : `/zh${rest}`;
-    const enPath = rest === '/' ? '/' : `/en${rest}`;
+    if (!LOCALE_PREFIX.test(pathname)) return [];
+    const rest = pathname.replace(LOCALE_PREFIX, '') || '/';
     return [
-      { hreflang: 'zh', href: `${url.origin}${zhPath}` },
-      { hreflang: 'en', href: `${url.origin}${enPath}` },
-      { hreflang: 'x-default', href: `${url.origin}${enPath}` },
+      ...LOCALES.map((locale) => ({
+        hreflang: locale,
+        href: `${url.origin}${localePathFor(`/${locale}${rest === '/' ? '' : rest}`, locale)}`,
+      })),
+      {
+        hreflang: 'x-default',
+        href: `${url.origin}${localePathFor(`/en${rest === '/' ? '' : rest}`, 'en')}`,
+      },
     ];
   } catch {
     return [];
@@ -208,14 +216,16 @@ const VIEW_SOURCE: Record<Route['page'], string | null> = {
 /** 生成单条路由的 zh / en / x-default alternate 链接，与预渲染 hreflang 保持同源。 */
 export const sitemapAlternates = (route: Route): SitemapAlternate[] => {
   const pathname = canonicalRoutePath(route);
-  const zhPath = route.locale === 'zh' ? pathname : swapLocalePath(pathname, route.locale);
-  const enPath = route.locale === 'en' ? pathname : swapLocalePath(pathname, route.locale);
-  const zh = `${SITE_ORIGIN}${zhPath}`;
-  const en = `${SITE_ORIGIN}${enPath}`;
+  const byLocale = LOCALES.map((locale) => ({
+    hreflang: locale,
+    href: `${SITE_ORIGIN}${locale === route.locale ? pathname : localePathFor(pathname, locale)}`,
+  }));
   return [
-    { hreflang: 'zh', href: zh },
-    { hreflang: 'en', href: en },
-    { hreflang: 'x-default', href: en },
+    ...byLocale,
+    {
+      hreflang: 'x-default',
+      href: `${SITE_ORIGIN}${localePathFor(pathname, 'en')}`,
+    },
   ];
 };
 
@@ -232,12 +242,16 @@ export const routeSourceFiles = (route: Route): string[] => {
     files.push(`src/i18n/lessons/${route.locale}.ts`, `src/i18n/lessons-${route.locale}.ts`);
   }
   if (route.page === 'challenges' || route.page === 'challenge') {
-    files.push(`src/i18n/challenges/${route.locale}.ts`);
+    files.push(
+      `src/i18n/challenges/${route.locale}.ts`,
+      `src/i18n/challenges-content/${route.locale}.ts`,
+    );
   }
   if (route.page === 'challenge') files.push('src/challenges/challenges.ts');
   if (route.page === 'game' || route.page === 'gameLevel') {
     files.push(
       `src/i18n/nng/${route.locale}.ts`,
+      `src/i18n/games-content/${route.locale}.ts`,
       'src/games/game-registry.ts',
       'src/games/nng-levels.ts',
     );

@@ -1,7 +1,7 @@
 import { createLocaleLoader } from '../core/locale';
-import type { NngMessages } from '../types';
+import type { NngMessages } from './types';
 
-export type { NngMessages } from '../types';
+export type { NngMessages } from './types';
 
 const nngLoader = createLocaleLoader<NngMessages>(
   {

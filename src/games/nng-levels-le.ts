@@ -1,43 +1,21 @@
 /**
- * NNG4 LessOrEqual 世界关卡数据（1:1 移植自 leanprover-community/NNG4）。
- * 故事、提示、定理陈述、解锁顺序与参考证明均取自上游 Apache-2.0 源码。
+ * NNG4 le 世界关卡结构元数据：故事/提示/图鉴文案由按语种懒加载的 games-content 提供。
  */
-import { nngChip, nngText, type NngLevel } from './nng-level-types';
+import { localizeNngLevel } from './content-localize';
+import type { NngLevel } from './nng-level-types';
 
 export const NNG_LE_LEVELS: readonly NngLevel[] = [
-  {
+  localizeNngLevel({
     slug: 'le-1',
     world: 'le',
     order: 1,
     number: 1,
     theoremName: 'le_refl',
     theoremTab: '≤',
-    title: nngText('`use` 策略', 'The `use` tactic'),
-    story: nngText(
-      '`a ≤ b` 是 `∃ c, b = a + c` 的*符号表示*。这个“倒 E”代表“存在”。所以 `a ≤ b` 意味着存在一个数字 `c` 使得 `b = a + c`。这个定义有效是因为在这个游戏中没有负数。\n\n要*证明*一个“存在性”定理，可以使用 `use` 策略。\n让我们看一个例子。',
-      '\n`a ≤ b` is *notation* for `∃ c, b = a + c`. This "backwards E"\nmeans "there exists". So `a ≤ b` means that there exists\na number `c` such that `b = a + c`. This definition works\nbecause there are no negative numbers in this game.\n\nTo *prove* an "exists" statement, use the `use` tactic.\nLet\'s see an example.\n',
-    ),
     goalPreview: 'x : ℕ\n⊢ x ≤ x',
-    hints: [
-      {
-        text: nngText(
-          '`x ≤ x` 成立是因为 `x = x + 0`。\n  因此这个证明应从 `use 0` 开始。',
-          'The reason `x ≤ x` is because `x = x + 0`.\n  So you should start this proof with `use 0`.',
-        ),
-        hidden: false,
-      },
-      { text: nngText('你可以从这里开始。', 'You can probably take it from here.'), hidden: false },
-    ],
-    statement: nngText('theorem le_refl (x : ℕ) : x ≤ x', 'theorem le_refl (x : ℕ) : x ≤ x'),
-    starter: nngText(
-      'theorem le_refl (x : ℕ) : x ≤ x := by\n  sorry\n',
-      'theorem le_refl (x : ℕ) : x ≤ x := by\n  sorry\n',
-    ),
-    solution: nngText(
-      'theorem le_refl (x : ℕ) : x ≤ x := by\n  use 0\n  rw [add_zero]\n  rfl\n',
-      'theorem le_refl (x : ℕ) : x ≤ x := by\n  use 0\n  rw [add_zero]\n  rfl\n',
-    ),
-    conclusion: nngText('', ''),
+    statementCode: 'theorem le_refl (x : ℕ) : x ≤ x',
+    starterCode: 'theorem le_refl (x : ℕ) : x ≤ x := by\n  sorry\n',
+    solutionCode: 'theorem le_refl (x : ℕ) : x ≤ x := by\n  use 0\n  rw [add_zero]\n  rfl\n',
     allowedTactics: [
       'rfl',
       'rw',
@@ -54,12 +32,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'use',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -69,7 +55,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -78,6 +66,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -87,57 +77,49 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'add_right_eq_zero',
       'add_left_eq_zero',
     ],
+    hints: [
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+    ],
     unlocksTactics: [
       {
         id: 'use',
         code: 'use',
-        name: nngText('use', 'use'),
-        doc: nngText('## 概述', '## Summary'),
       },
     ],
     unlocksTheorems: [
       {
         name: 'le_refl',
-        doc: nngText('`le_refl x` 是 `x ≤ x` 的证明。', '`le_refl x` is a proof of `x ≤ x`.'),
       },
     ],
     unlocksDefinitions: [
       {
         name: 'LE',
-        notation: nngText('≤', '≤'),
-        doc: nngText(
-          '`a ≤ b` 是 `∃ c, b = a + c` 的*符号表示*。',
-          '`a ≤ b` is *notation* for `∃ c, b = a + c`.',
-        ),
+      },
+    ],
+    quickChips: [
+      {
+        snippet: 'use 0',
+        kind: 'tactic',
       },
     ],
     preludeTheorem: 'axiom le_refl (x : ℕ) : x ≤ x',
-    quickChips: [nngChip(nngText('取 use', 'use'), 'use 0', 'tactic')],
-  },
-  {
+  }),
+  localizeNngLevel({
     slug: 'le-2',
     world: 'le',
     order: 2,
     number: 2,
     theoremName: 'zero_le',
     theoremTab: '≤',
-    title: nngText('零小于等于 x', '0 ≤ x'),
-    story: nngText(
-      '\n要通关本关，你需要 `use` 一个满足 `x = 0 + _` 的值。\n',
-      '\nTo solve this level, you need to `use` something such that `x = 0 + _`.\n',
-    ),
     goalPreview: 'x : ℕ\n⊢ 0 ≤ x',
-    hints: [],
-    statement: nngText('theorem zero_le (x : ℕ) : 0 ≤ x', 'theorem zero_le (x : ℕ) : 0 ≤ x'),
-    starter: nngText(
-      'theorem zero_le (x : ℕ) : 0 ≤ x := by\n  sorry\n',
-      'theorem zero_le (x : ℕ) : 0 ≤ x := by\n  sorry\n',
-    ),
-    solution: nngText(
-      'theorem zero_le (x : ℕ) : 0 ≤ x := by\n  use x\n  rw [zero_add]\n  rfl\n',
-      'theorem zero_le (x : ℕ) : 0 ≤ x := by\n  use x\n  rw [zero_add]\n  rfl\n',
-    ),
-    conclusion: nngText('', ''),
+    statementCode: 'theorem zero_le (x : ℕ) : 0 ≤ x',
+    starterCode: 'theorem zero_le (x : ℕ) : 0 ≤ x := by\n  sorry\n',
+    solutionCode: 'theorem zero_le (x : ℕ) : 0 ≤ x := by\n  use x\n  rw [zero_add]\n  rfl\n',
     allowedTactics: [
       'rfl',
       'rw',
@@ -154,12 +136,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'use',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -169,7 +159,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -178,6 +170,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -188,51 +182,42 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'add_left_eq_zero',
       'le_refl',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'zero_le',
-        doc: nngText('`zero_le x` 是 `0 ≤ x` 的证明。', '`zero_le x` is a proof that `0 ≤ x`.'),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom zero_le (x : ℕ) : 0 ≤ x',
     quickChips: [
-      nngChip(nngText('取 use x', 'use x'), 'use x', 'tactic'),
-      nngChip(nngText('重写 rw [zero_add]', 'rw [zero_add]'), 'rw [zero_add]', 'tactic'),
-      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      {
+        snippet: 'use x',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [zero_add]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rfl',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom zero_le (x : ℕ) : 0 ≤ x',
+  }),
+  localizeNngLevel({
     slug: 'le-3',
     world: 'le',
     order: 3,
     number: 3,
     theoremName: 'le_succ_self',
     theoremTab: '+',
-    title: nngText('x 小于等于后继 x', 'x ≤ succ x'),
-    story: nngText(
-      '如果你使用错误的数字，你将卡在一个无法证明的目标中。\n你将在这里使用哪个数字？',
-      "If you `use` the wrong number, you get stuck with a goal you can't prove.\nWhat number will you `use` here?",
-    ),
     goalPreview: 'x : ℕ\n⊢ x ≤ succ x',
-    hints: [],
-    statement: nngText(
-      'theorem le_succ_self (x : ℕ) : x ≤ succ x',
-      'theorem le_succ_self (x : ℕ) : x ≤ succ x',
-    ),
-    starter: nngText(
-      'theorem le_succ_self (x : ℕ) : x ≤ succ x := by\n  sorry\n',
-      'theorem le_succ_self (x : ℕ) : x ≤ succ x := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem le_succ_self (x : ℕ) : x ≤ succ x',
+    starterCode: 'theorem le_succ_self (x : ℕ) : x ≤ succ x := by\n  sorry\n',
+    solutionCode:
       'theorem le_succ_self (x : ℕ) : x ≤ succ x := by\n  use 1\n  rw [succ_eq_add_one]\n  rfl\n',
-      'theorem le_succ_self (x : ℕ) : x ≤ succ x := by\n  use 1\n  rw [succ_eq_add_one]\n  rfl\n',
-    ),
-    conclusion: nngText(
-      '这是两行的证明：\n```\nuse 1\nexact succ_eq_add_one x\n```\n\n这是有效的，因为 `succ_eq_add_one x` 是 `succ x = x + 1` 的证明。',
-      "\nHere's a two-liner:\n```\nuse 1\nexact succ_eq_add_one x\n```\n\nThis works because `succ_eq_add_one x` is a proof of `succ x = x + 1`.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -249,12 +234,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'use',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -264,7 +257,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -273,6 +268,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -284,77 +281,43 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_refl',
       'zero_le',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_succ_self',
-        doc: nngText(
-          '`le_succ_self x` 是 `x ≤ succ x` 的证明。',
-          '`le_succ_self x` is a proof that `x ≤ succ x`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_succ_self (x : ℕ) : x ≤ succ x',
     quickChips: [
-      nngChip(nngText('取 use 1', 'use 1'), 'use 1', 'tactic'),
-      nngChip(
-        nngText('重写 rw [succ_eq_add_one]', 'rw [succ_eq_add_one]'),
-        'rw [succ_eq_add_one]',
-        'tactic',
-      ),
-      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      {
+        snippet: 'use 1',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [succ_eq_add_one]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rfl',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_succ_self (x : ℕ) : x ≤ succ x',
+  }),
+  localizeNngLevel({
     slug: 'le-4',
     world: 'le',
     order: 4,
     number: 4,
     theoremName: 'le_trans',
     theoremTab: '≤',
-    title: nngText('x ≤ y 且 y ≤ z 意味着 x ≤ z', 'x ≤ y and y ≤ z implies x ≤ z'),
-    story: nngText(
-      '在本关，我们将不等视为 *假设* 。我们以前没有见过这个。\n`cases` 策略可用于拆解 `hxy` 假设。',
-      '\nIn this level, we see inequalities as *hypotheses*. We have not seen this before.\nThe `cases` tactic can be used to take `hxy` apart.\n',
-    ),
     goalPreview: 'x y z : ℕ\nhxy : x ≤ y\nhyz : y ≤ z\n⊢ x ≤ z',
-    hints: [
-      {
-        text: nngText('从 `cases hxy with a ha` 开始。', 'Start with `cases hxy with a ha`.'),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '现在 `ha` 是 `y = x + {a}` 的证明，而 `hxy` 已经消失。类似地，你可以用\n  `cases hyz with b hb` 把 `hyz` 拆成两部分。',
-          'Now `ha` is a proof that `y = x + {a}`, and `hxy` has vanished. Similarly, you can destruct\n  `hyz` into its parts with `cases hyz with b hb`.',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '现在你需要弄清楚使用（ `use` ）哪个数字。看看你是否可以从这里继续。',
-          'Now you need to figure out which number to `use`. See if you can take it from here.',
-        ),
-        hidden: false,
-      },
-    ],
-    statement: nngText(
-      'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z',
-      'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z',
-    ),
-    starter: nngText(
+    statementCode: 'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z',
+    starterCode:
       'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z := by\n  sorry\n',
-      'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z := by\n  sorry\n',
-    ),
-    solution: nngText(
+    solutionCode:
       'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z := by\n  cases hxy with a ha\n  cases hyz with b hb\n  use a + b\n  rw [hb, ha]\n  exact add_assoc x a b\n',
-      'theorem le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z := by\n  cases hxy with a ha\n  cases hyz with b hb\n  use a + b\n  rw [hb, ha]\n  exact add_assoc x a b\n',
-    ),
-    conclusion: nngText(
-      '一个路过的数学家指出，随着自反性和传递性的解决，你已经证明了 `≤` 是 `ℕ` 上的一个*预序*。',
-      '\nA passing mathematician remarks that with reflexivity and transitivity out of the way,\nyou have proved that `≤` is a *preorder* on `ℕ`.\n',
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -371,12 +334,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'use',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -386,7 +357,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -395,6 +368,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -407,68 +382,56 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'zero_le',
       'le_succ_self',
     ],
+    hints: [
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+    ],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_trans',
-        doc: nngText(
-          '`le_trans x y z` 是以下命题的证明：若 `x ≤ y` 且 `y ≤ z`，则 `x ≤ z`。\n更准确地说，它证明了 `x ≤ y → (y ≤ z → x ≤ z)`。用文字表述：\n如果 $x \\le y$，那么（停顿）如果 $y \\le z$，则 $x \\le z$。',
-          '`le_trans x y z` is a proof that if `x ≤ y` and `y ≤ z` then `x ≤ z`.\nMore precisely, it is a proof that `x ≤ y → (y ≤ z → x ≤ z)`. In words,\nIf $x \\le y$ then (pause) if $y \\le z$ then $x \\le z$.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z',
     quickChips: [
-      nngChip(
-        nngText('分类讨论 cases hxy with a ha', 'cases hxy with a ha'),
-        'cases hxy with a ha',
-        'tactic',
-      ),
-      nngChip(
-        nngText('分类讨论 cases hyz with b hb', 'cases hyz with b hb'),
-        'cases hyz with b hb',
-        'tactic',
-      ),
-      nngChip(nngText('取 use a + b', 'use a + b'), 'use a + b', 'tactic'),
-      nngChip(nngText('重写 rw [hb, ha]', 'rw [hb, ha]'), 'rw [hb, ha]', 'tactic'),
+      {
+        snippet: 'cases hxy with a ha',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'cases hyz with b hb',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'use a + b',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [hb, ha]',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_trans (x y z : ℕ) (hxy : x ≤ y) (hyz : y ≤ z) : x ≤ z',
+  }),
+  localizeNngLevel({
     slug: 'le-5',
     world: 'le',
     order: 5,
     number: 5,
     theoremName: 'le_zero',
     theoremTab: '+',
-    title: nngText('x 小于等于零则为零', 'x ≤ 0 → x = 0'),
-    story: nngText(
-      '没有小于零的数，这是 "直觉上显而易见的"、\n但是在高级加法世界要你需要证明这一点。',
-      '\nIt\'s "intuitively obvious" that there are no numbers less than zero,\nbut to prove it you will need a result which you showed in advanced\naddition world.\n',
-    ),
     goalPreview: 'x : ℕ\nhx : x ≤ 0\n⊢ x = 0',
-    hints: [
-      {
-        text: nngText(
-          '你想使用 `add_right_eq_zero`，这是你已经证明过的，但你需要从对你的假设使用 `symm at` 开始。',
-          "You want to use `add_right_eq_zero`, which you already\n  proved, but you'll have to start with `symm at` your hypothesis.",
-        ),
-        hidden: true,
-      },
-    ],
-    statement: nngText(
-      'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0',
-      'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0',
-    ),
-    starter: nngText(
-      'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0 := by\n  sorry\n',
-      'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0 := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0',
+    starterCode: 'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0 := by\n  sorry\n',
+    solutionCode:
       'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0 := by\n  cases hx with y hy\n  symm at hy\n  apply add_right_eq_zero at hy\n  exact hy\n',
-      'theorem le_zero (x : ℕ) (hx : x ≤ 0) : x = 0 := by\n  cases hx with y hy\n  symm at hy\n  apply add_right_eq_zero at hy\n  exact hy\n',
-    ),
-    conclusion: nngText('', ''),
     allowedTactics: [
       'rfl',
       'rw',
@@ -485,12 +448,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'use',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -500,7 +471,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -509,6 +482,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -522,63 +497,51 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_succ_self',
       'le_trans',
     ],
+    hints: [
+      {
+        hidden: true,
+      },
+    ],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_zero',
-        doc: nngText(
-          '`le_zero x` 是一个蕴含式 `x ≤ 0 → x = 0` 的证明。',
-          '`le_zero x` is a proof of the implication `x ≤ 0 → x = 0`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_zero (x : ℕ) (hx : x ≤ 0) : x = 0',
     quickChips: [
-      nngChip(
-        nngText('分类讨论 cases hx with y hy', 'cases hx with y hy'),
-        'cases hx with y hy',
-        'tactic',
-      ),
-      nngChip(nngText('对称 symm at hy', 'symm at hy'), 'symm at hy', 'tactic'),
-      nngChip(
-        nngText('应用 apply add_right_eq_zero at hy', 'apply add_right_eq_zero at hy'),
-        'apply add_right_eq_zero at hy',
-        'tactic',
-      ),
-      nngChip(nngText('精确 exact hy', 'exact hy'), 'exact hy', 'tactic'),
+      {
+        snippet: 'cases hx with y hy',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'symm at hy',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'apply add_right_eq_zero at hy',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'exact hy',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_zero (x : ℕ) (hx : x ≤ 0) : x = 0',
+  }),
+  localizeNngLevel({
     slug: 'le-6',
     world: 'le',
     order: 6,
     number: 6,
     theoremName: 'le_antisymm',
     theoremTab: '≤',
-    title: nngText('x ≤ y 且 y ≤ x 意味着 x = y', 'x ≤ y and y ≤ x implies x = y'),
-    story: nngText(
-      '这一关卡要求你证明 $\\leq$ 的 *反对称性* 。换句话说，如果 $x \\leq y$ 且 $y \\leq x$，那么 $x = y$。\n这是本游戏到目前最棘手的证明之一。祝你好运！',
-      "\nThis level asks you to prove *antisymmetry* of $\\leq$.\nIn other words, if $x \\leq y$ and $y \\leq x$ then $x = y$.\nIt's the trickiest one so far. Good luck!\n",
-    ),
     goalPreview: 'x y : ℕ\nhxy : x ≤ y\nhyx : y ≤ x\n⊢ x = y',
-    hints: [],
-    statement: nngText(
-      'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y',
-      'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y',
-    ),
-    starter: nngText(
+    statementCode: 'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y',
+    starterCode:
       'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y := by\n  sorry\n',
-      'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y := by\n  sorry\n',
-    ),
-    solution: nngText(
+    solutionCode:
       'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y := by\n  cases hxy with a ha\n  cases hyx with b hb\n  rw [ha]\n  rw [ha, add_assoc] at hb\n  symm at hb\n  apply add_right_eq_self at hb\n  apply add_right_eq_zero at hb\n  rw [hb, add_zero]\n  rfl\n',
-      'theorem le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y := by\n  cases hxy with a ha\n  cases hyx with b hb\n  rw [ha]\n  rw [ha, add_assoc] at hb\n  symm at hb\n  apply add_right_eq_self at hb\n  apply add_right_eq_zero at hb\n  rw [hb, add_zero]\n  rfl\n',
-    ),
-    conclusion: nngText(
-      '这是我的证明：\n```\ncases hxy with a ha\ncases hyx with b hb\nrw [ha]\nrw [ha, add_assoc] at hb\nsymm at hb\napply add_right_eq_self at hb\napply add_right_eq_zero at hb\nrw [hb, add_zero]\nrfl\n```\n\n\n一位路过的数学家评论说，你已经运用“反对称性”证明了 `≤` 在 `ℕ` 上是一个*偏序*。\n\n这个世界中的 Boss 关卡是证明 `≤` 是一个全序。我们先学习两个更简单的策略。',
-      "\nHere's my proof:\n```\ncases hxy with a ha\ncases hyx with b hb\nrw [ha]\nrw [ha, add_assoc] at hb\nsymm at hb\napply add_right_eq_self at hb\napply add_right_eq_zero at hb\nrw [hb, add_zero]\nrfl\n```\n\nA passing mathematician remarks that with antisymmetry as well,\nyou have proved that `≤` is a *partial order* on `ℕ`.\n\nThe boss level of this world is to prove\nthat `≤` is a total order. Let's learn two more easy tactics\nfirst.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -595,12 +558,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'use',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -610,7 +581,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -619,6 +592,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -633,86 +608,46 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_trans',
       'le_zero',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_antisymm',
-        doc: nngText(
-          '`le_antisymm x y` 是如果 `x ≤ y` 和 `y ≤ x` 则 `x = y` 的证明。',
-          '`le_antisymm x y` is a proof that if `x ≤ y` and `y ≤ x` then `x = y`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y',
     quickChips: [
-      nngChip(
-        nngText('分类讨论 cases hxy with a ha', 'cases hxy with a ha'),
-        'cases hxy with a ha',
-        'tactic',
-      ),
-      nngChip(
-        nngText('分类讨论 cases hyx with b hb', 'cases hyx with b hb'),
-        'cases hyx with b hb',
-        'tactic',
-      ),
-      nngChip(nngText('重写 rw [ha]', 'rw [ha]'), 'rw [ha]', 'tactic'),
-      nngChip(
-        nngText('重写 rw [ha, add_assoc] at hb', 'rw [ha, add_assoc] at hb'),
-        'rw [ha, add_assoc] at hb',
-        'tactic',
-      ),
+      {
+        snippet: 'cases hxy with a ha',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'cases hyx with b hb',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [ha]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [ha, add_assoc] at hb',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_antisymm (x y : ℕ) (hxy : x ≤ y) (hyx : y ≤ x) : x = y',
+  }),
+  localizeNngLevel({
     slug: 'le-7',
     world: 'le',
     order: 7,
     number: 7,
     theoremName: 'le_7',
     theoremTab: '≤',
-    title: nngText('处理 `or`', 'Dealing with `or`'),
-    story: nngText(
-      '`≤`的完全性是这个世界的Boss关卡了，接下来就是它了。它表明如果`a`和`b`是自然数，\n那么`a ≤ b`或`b ≤ a`。但我们根本没有讨论过“或”（`or`）。这里有一个简要说明。\n\n1. “或”的符号是`∨`，你可以用`\\or`来输入它。\n2. 如果你的 *目标* 是一个“或”命题，那么有两个策略可以取得进展：`left`和`right`。\n但除非你的知道哪边是真的，否则不要选择一个方向。\n3. 如果你在 *假设* 中有一个“或”命题`h`，那么`cases h with h1 h2`会创建两个目标，一个假设左边是真的，另一个假设右边是真的。',
-      '\nTotality of `≤` is the boss level of this world, and it\'s coming up next. It says that\nif `a` and `b` are naturals then either `a ≤ b` or `b ≤ a`.\nBut we haven\'t talked about `or` at all. Here\'s a run-through.\n\n1) The notation for "or" is `∨`. You won\'t need to type it, but you can\ntype it with `\\or`.\n\n2) If you have an "or" statement in the *goal*, then two tactics make\nprogress: `left` and `right`. But don\'t choose a direction unless your\nhypotheses guarantee that it\'s the correct one.\n\n3) If you have an "or" statement as a *hypothesis* `h`, then\n`cases h with h1 h2` will create two goals, one where you went left,\nand the other where you went right.\n',
-    ),
     goalPreview: 'x y : ℕ\nh : x = 37 ∨ y = 42\n⊢ y = 42 ∨ x = 37',
-    hints: [
-      {
-        text: nngText(
-          '我们还不知道应该选左边还是右边。因此从 `cases h with hx hy` 开始。',
-          "We don't know whether to go left or right yet. So start with `cases h with hx hy`.",
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '现在我们可以通过证明右边的声明来证明 `or` 命题，\n所以使用 `right` 策略。',
-          'Now we can prove the `or` statement by proving the statement on the right,\n  so use the `right` tactic.',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText('这一次，使用 `left` 策略。', 'This time, use the `left` tactic.'),
-        hidden: true,
-      },
-    ],
-    statement: nngText(
-      'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37',
-      'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37',
-    ),
-    starter: nngText(
-      'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37 := by\n  sorry\n',
-      'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37 := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37',
+    starterCode: 'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37 := by\n  sorry\n',
+    solutionCode:
       'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37 := by\n  cases h with hx hy\n  right\n  exact hx\n  left\n  exact hy\n',
-      'theorem le_7 (x y : ℕ) (h : x = 37 ∨ y = 42) : y = 42 ∨ x = 37 := by\n  cases h with hx hy\n  right\n  exact hx\n  left\n  exact hy\n',
-    ),
-    conclusion: nngText(
-      '准备好迎接这个世界的Boss关了吗？',
-      '\nReady for the boss level of this world?\n',
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -731,12 +666,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'right',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -746,7 +689,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -755,6 +700,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -770,83 +717,52 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_zero',
       'le_antisymm',
     ],
+    hints: [
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+      {
+        hidden: true,
+      },
+    ],
     unlocksTactics: [
       {
         id: 'left',
         code: 'left',
-        name: nngText('left', 'left'),
-        doc: nngText(
-          '## 概述\n`left` 策略将目标 `P ∨ Q` 转换为目标 `P`。当您的假设保证 `P ∨ Q` 为真的原因是由于 `P` 为真时，请使用它。',
-          '# Summary\nThe `left` tactic changes a goal of `P ∨ Q` into a goal of `P`.\nUse it when your hypotheses guarantee that the reason that `P ∨ Q`\nis true is because in fact `P` is true.',
-        ),
       },
       {
         id: 'right',
         code: 'right',
-        name: nngText('right', 'right'),
-        doc: nngText(
-          '## 概述\n`right` 策略将 `P ∨ Q` 的目标更改为 `Q` 的目标。\n当您的假设`Q` 为真是 `P ∨ Q`为真的原因时使用它。',
-          '# Summary\nThe `right` tactic changes a goal of `P ∨ Q` into a goal of `Q`.\nUse it when your hypotheses guarantee that the reason that `P ∨ Q`\nis true is because in fact `Q` is true.',
-        ),
       },
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('取左支 left', 'left'), 'left', 'tactic'),
-      nngChip(nngText('取右支 right', 'right'), 'right', 'tactic'),
+      {
+        snippet: 'left',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'right',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+  }),
+  localizeNngLevel({
     slug: 'le-8',
     world: 'le',
     order: 8,
     number: 8,
     theoremName: 'le_total',
     theoremTab: '≤',
-    title: nngText('x ≤ y 或 y ≤ x', 'x ≤ y or y ≤ x'),
-    story: nngText(
-      '我认为这是迄今为止最难的关卡。提示：如果 `a` 是一个数字，那么 `cases a with b` 会分解为 `a = 0` 和 `a = succ b` 两种情况。不要在你的假设不能保证你能证明最终目标之前选择证明左边或右边！\n\n我留下了一些隐藏的提示；如果你需要，请点击左侧“解锁下一条提示”！',
-      "\nThis is I think the toughest level yet. Tips: if `a` is a number\nthen `cases a with b` will split into cases `a = 0` and `a = succ b`.\nAnd don't go left or right until your hypotheses guarantee that\nyou can prove the resulting goal!\n\nI've left hidden hints; if you need them,\nclick “Reveal next hint” on the left.\n",
-    ),
     goalPreview: 'x y : ℕ\n⊢ x ≤ y ∨ y ≤ x',
-    hints: [
-      {
-        text: nngText('从 `induction y with d hd` 开始。', 'Start with `induction y with d hd`.'),
-        hidden: true,
-      },
-      {
-        text: nngText('尝试 `cases hd with h1 h2`。', 'Try `cases hd with h1 h2`.'),
-        hidden: true,
-      },
-      {
-        text: nngText('现在 `cases h2 with e he`。', 'Now `cases h2 with e he`.'),
-        hidden: true,
-      },
-      {
-        text: nngText(
-          '你仍然不知道该往哪边走，因此执行 `cases e with a`。',
-          "You still don't know which way to go, so do `cases e with a`.",
-        ),
-        hidden: true,
-      },
-    ],
-    statement: nngText(
-      'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x',
-      'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x',
-    ),
-    starter: nngText(
-      'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x := by\n  sorry\n',
-      'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x',
+    starterCode: 'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x := by\n  sorry\n',
+    solutionCode:
       'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x := by\n  induction y with d hd\n  right\n  exact zero_le x\n  cases hd with h1 h2\n  left\n  cases h1 with e h1\n  rw [h1]\n  use e + 1\n  rw [succ_eq_add_one, add_assoc]\n  rfl\n  cases h2 with e he\n  cases e with a\n  rw [he]\n  left\n  rw [add_zero]\n  use 1\n  exact succ_eq_add_one d\n  right\n  use a\n  rw [add_succ] at he\n  rw [succ_add]\n  exact he\n',
-      'theorem le_total (x y : ℕ) : x ≤ y ∨ y ≤ x := by\n  induction y with d hd\n  right\n  exact zero_le x\n  cases hd with h1 h2\n  left\n  cases h1 with e h1\n  rw [h1]\n  use e + 1\n  rw [succ_eq_add_one, add_assoc]\n  rfl\n  cases h2 with e he\n  cases e with a\n  rw [he]\n  left\n  rw [add_zero]\n  use 1\n  exact succ_eq_add_one d\n  right\n  use a\n  rw [add_succ] at he\n  rw [succ_add]\n  exact he\n',
-    ),
-    conclusion: nngText(
-      '太棒了！\n\n一位路过的数学家评论说，您刚刚证明了自然数集 `ℕ` 是全序的。\n\n剩下的关卡会更容易一些。',
-      "\nVery well done.\n\nA passing mathematician remarks that with you've just proved that `ℕ` is totally\nordered.\n\nThe final few levels in this world are much easier.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -865,12 +781,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'right',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -880,7 +804,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -889,6 +815,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -904,63 +832,60 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_zero',
       'le_antisymm',
     ],
+    hints: [
+      {
+        hidden: true,
+      },
+      {
+        hidden: true,
+      },
+      {
+        hidden: true,
+      },
+      {
+        hidden: true,
+      },
+    ],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_total',
-        doc: nngText(
-          '`le_total x y` 是 `x ≤ y` 或 `y ≤ x` 的证明。',
-          '`le_total x y` is a proof that `x ≤ y` or `y ≤ x`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_total (x y : ℕ) : x ≤ y ∨ y ≤ x',
     quickChips: [
-      nngChip(
-        nngText('归纳 induction y with d hd', 'induction y with d hd'),
-        'induction y with d hd',
-        'tactic',
-      ),
-      nngChip(nngText('取右支 right', 'right'), 'right', 'tactic'),
-      nngChip(nngText('精确 exact zero_le x', 'exact zero_le x'), 'exact zero_le x', 'tactic'),
-      nngChip(
-        nngText('分类讨论 cases hd with h1 h2', 'cases hd with h1 h2'),
-        'cases hd with h1 h2',
-        'tactic',
-      ),
+      {
+        snippet: 'induction y with d hd',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'right',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'exact zero_le x',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'cases hd with h1 h2',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_total (x y : ℕ) : x ≤ y ∨ y ≤ x',
+  }),
+  localizeNngLevel({
     slug: 'le-9',
     world: 'le',
     order: 9,
     number: 9,
     theoremName: 'le_of_succ_le_succ',
     theoremTab: '≤',
-    title: nngText('后继保持小于等于', 'succ x ≤ succ y → x ≤ y'),
-    story: nngText(
-      '我们已经证明 `x ≤ 0` 蕴涵 `x = 0`。\n在这个世界的最后两关将证明哪些数字是 `≤ 1` 和 `≤ 2` 的。\n这个引理对证明它们将是有帮助的。',
-      "\nWe've proved that `x ≤ 0` implies `x = 0`. The last two levels\nin this world will prove which numbers are `≤ 1` and `≤ 2`.\nThis lemma will be helpful for them.\n",
-    ),
     goalPreview: 'x y : ℕ\nhx : succ x ≤ succ y\n⊢ x ≤ y',
-    hints: [],
-    statement: nngText(
-      'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y',
-      'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y',
-    ),
-    starter: nngText(
+    statementCode: 'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y',
+    starterCode:
       'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y := by\n  sorry\n',
-      'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y := by\n  sorry\n',
-    ),
-    solution: nngText(
+    solutionCode:
       'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y := by\n  cases hx with d hd\n  use d\n  rw [succ_add] at hd\n  apply succ_inj at hd\n  exact hd\n',
-      'theorem le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y := by\n  cases hx with d hd\n  use d\n  rw [succ_add] at hd\n  apply succ_inj at hd\n  exact hd\n',
-    ),
-    conclusion: nngText(
-      '这是一个证明（不唯一）：\n```\ncases hx with d hd\nuse d\nrw [succ_add] at hd\napply succ_inj at hd\nexact hd\n```',
-      "\nHere's my proof:\n```\ncases hx with d hd\nuse d\nrw [succ_add] at hd\napply succ_inj at hd\nexact hd\n```\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -979,12 +904,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'right',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -994,7 +927,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -1003,6 +938,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -1019,67 +956,46 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_antisymm',
       'le_total',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_of_succ_le_succ',
-        doc: nngText(
-          '`le_of_succ_le_succ x y` 是如果 `succ x ≤ succ y` 那么 `x ≤ y` 的证明。',
-          '`le_of_succ_le_succ x y` is a proof that if `succ x ≤ succ y` then `x ≤ y`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y',
     quickChips: [
-      nngChip(
-        nngText('分类讨论 cases hx with d hd', 'cases hx with d hd'),
-        'cases hx with d hd',
-        'tactic',
-      ),
-      nngChip(nngText('取 use d', 'use d'), 'use d', 'tactic'),
-      nngChip(
-        nngText('重写 rw [succ_add] at hd', 'rw [succ_add] at hd'),
-        'rw [succ_add] at hd',
-        'tactic',
-      ),
-      nngChip(
-        nngText('应用 apply succ_inj at hd', 'apply succ_inj at hd'),
-        'apply succ_inj at hd',
-        'tactic',
-      ),
+      {
+        snippet: 'cases hx with d hd',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'use d',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [succ_add] at hd',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'apply succ_inj at hd',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_of_succ_le_succ (x y : ℕ) (hx : succ x ≤ succ y) : x ≤ y',
+  }),
+  localizeNngLevel({
     slug: 'le-10',
     world: 'le',
     order: 10,
     number: 10,
     theoremName: 'le_one',
     theoremTab: '≤',
-    title: nngText('x 小于等于 1', 'x ≤ 1'),
-    story: nngText(
-      '我们已经看到了 `le_zero`，这是如果 `x ≤ 0` 那么 `x = 0` 的证明。\n现在我们将证明如果 `x ≤ 1` 那么 `x = 0` 或 `x = 1`。',
-      "\nWe've seen `le_zero`, the proof that if `x ≤ 0` then `x = 0`.\nNow we'll prove that if `x ≤ 1` then `x = 0` or `x = 1`.\n",
-    ),
     goalPreview: 'x : ℕ\nhx : x ≤ 1\n⊢ x = 0 ∨ x = 1',
-    hints: [],
-    statement: nngText(
-      'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1',
-      'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1',
-    ),
-    starter: nngText(
-      'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1 := by\n  sorry\n',
-      'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1 := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1',
+    starterCode: 'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1 := by\n  sorry\n',
+    solutionCode:
       'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1 := by\n  cases x with y\n  left\n  rfl\n  rw [one_eq_succ_zero] at hx ⊢\n  apply le_of_succ_le_succ at hx\n  apply le_zero at hx\n  rw [hx]\n  right\n  rfl\n',
-      'theorem le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1 := by\n  cases x with y\n  left\n  rfl\n  rw [one_eq_succ_zero] at hx ⊢\n  apply le_of_succ_le_succ at hx\n  apply le_zero at hx\n  rw [hx]\n  right\n  rfl\n',
-    ),
-    conclusion: nngText(
-      '\n这是我的证明：\n```\ncases x with y\nleft\nrfl\nrw [one_eq_succ_zero] at hx ⊢\napply le_of_succ_le_succ at hx\napply le_zero at hx\nrw [hx]\nright\nrfl\n```\n\n`at hx ⊢` 中的 `⊢` 表示目标，因此这一行会同时\n改写 `hx` 和目标。用 `\\|-` 输入 `⊢`。\n\n如果你通过了本关，那么下一关也应该没问题！\n',
-      "\nHere's my proof:\n```\ncases x with y\nleft\nrfl\nrw [one_eq_succ_zero] at hx ⊢\napply le_of_succ_le_succ at hx\napply le_zero at hx\nrw [hx]\nright\nrfl\n```\n\nThe `⊢` in `at hx ⊢` stands for the goal, so that line rewrites\nin `hx` and in the goal at the same time. Type `⊢` with `\\|-`.\n\nIf you solved this level then you should be fine with the next level!\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -1098,12 +1014,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'right',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -1113,7 +1037,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -1122,6 +1048,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -1139,59 +1067,46 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_total',
       'le_of_succ_le_succ',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_one',
-        doc: nngText(
-          '`le_one x` 是“如果 `x ≤ 1` 那么 `x = 0` 或 `x = 1` ”的证明。',
-          '`le_one x` is a proof that if `x ≤ 1` then `x = 0` or `x = 1`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1',
     quickChips: [
-      nngChip(nngText('分类讨论 cases x with y', 'cases x with y'), 'cases x with y', 'tactic'),
-      nngChip(nngText('取左支 left', 'left'), 'left', 'tactic'),
-      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
-      nngChip(
-        nngText('重写 rw [one_eq_succ_zero] at hx ⊢', 'rw [one_eq_succ_zero] at hx ⊢'),
-        'rw [one_eq_succ_zero] at hx ⊢',
-        'tactic',
-      ),
+      {
+        snippet: 'cases x with y',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'left',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rfl',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [one_eq_succ_zero] at hx ⊢',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom le_one (x : ℕ) (hx : x ≤ 1) : x = 0 ∨ x = 1',
+  }),
+  localizeNngLevel({
     slug: 'le-11',
     world: 'le',
     order: 11,
     number: 11,
     theoremName: 'le_two',
     theoremTab: '012',
-    title: nngText('小于等于二', 'le_two'),
-    story: nngText(
-      '我们需要这个引理来证明二是质数！\n\n你需要知道 `∨` 是右结合的。这意味着 `x = 0 ∨ x = 1 ∨ x = 2` 实际上意味着 `x = 0 ∨ (x = 1 ∨ x = 2)`。这会影响 `left` 和 `right` 的工作方式。',
-      "\nWe'll need this lemma to prove that two is prime!\n\nYou'll need to know that `∨` is right associative. This means that\n`x = 0 ∨ x = 1 ∨ x = 2` actually means `x = 0 ∨ (x = 1 ∨ x = 2)`.\nThis affects how `left` and `right` work.\n",
-    ),
     goalPreview: 'x : ℕ\nhx : x ≤ 2\n⊢ x = 0 ∨ x = 1 ∨ x = 2',
-    hints: [],
-    statement: nngText(
-      'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2',
-      'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2',
-    ),
-    starter: nngText(
-      'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2 := by\n  sorry\n',
-      'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2 := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2',
+    starterCode: 'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2 := by\n  sorry\n',
+    solutionCode:
       'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2 := by\n  cases x with y\n  left\n  rfl\n  cases y with z\n  right\n  left\n  rw [one_eq_succ_zero]\n  rfl\n  rw [two_eq_succ_one, one_eq_succ_zero] at hx ⊢\n  apply le_of_succ_le_succ at hx\n  apply le_of_succ_le_succ at hx\n  apply le_zero at hx\n  rw [hx]\n  right\n  right\n  rfl\n',
-      'theorem le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2 := by\n  cases x with y\n  left\n  rfl\n  cases y with z\n  right\n  left\n  rw [one_eq_succ_zero]\n  rfl\n  rw [two_eq_succ_one, one_eq_succ_zero] at hx ⊢\n  apply le_of_succ_le_succ at hx\n  apply le_of_succ_le_succ at hx\n  apply le_zero at hx\n  rw [hx]\n  right\n  right\n  rfl\n',
-    ),
-    conclusion: nngText(
-      '很棒！\n\n发展序理论的下一步是发展 `≤` 与乘法之间相互作用的理论。\n如果你已经完成了乘法世界，那么就可以进入高级乘法世界。点击「← 返回世界地图」进入。',
-      '\nNice!\n\nThe next step in the development of order theory is to develop\nthe theory of the interplay between `≤` and multiplication.\nIf you\'ve already done Multiplication World, you\'re now ready for\nAdvanced Multiplication World. Click "← Back to World Map" to access it.\n',
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -1210,12 +1125,20 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'right',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -1225,7 +1148,9 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -1234,6 +1159,8 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -1252,23 +1179,32 @@ export const NNG_LE_LEVELS: readonly NngLevel[] = [
       'le_of_succ_le_succ',
       'le_one',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'le_two',
-        doc: nngText(
-          '`le_two x` 证明了如果 `x ≤ 2` 则 `x = 0` 或 `x = 1` 或 `x = 2`。',
-          '`le_two x` is a proof that if `x ≤ 2` then `x = 0` or `x = 1` or `x = 2`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2',
     quickChips: [
-      nngChip(nngText('分类讨论 cases x with y', 'cases x with y'), 'cases x with y', 'tactic'),
-      nngChip(nngText('取左支 left', 'left'), 'left', 'tactic'),
-      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
-      nngChip(nngText('分类讨论 cases y with z', 'cases y with z'), 'cases y with z', 'tactic'),
+      {
+        snippet: 'cases x with y',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'left',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rfl',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'cases y with z',
+        kind: 'tactic',
+      },
     ],
-  },
+    preludeTheorem: 'axiom le_two (x : ℕ) (hx : x ≤ 2) : x = 0 ∨ x = 1 ∨ x = 2',
+  }),
 ];

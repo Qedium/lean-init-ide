@@ -1,7 +1,7 @@
 /**
  * 自然数游戏（NNG4 1:1 移植版）核心类型与双语构造辅助。
  */
-import type { LocalizedText } from '../challenges/challenges';
+import type { LocalizedText } from '../i18n/core/types';
 
 export type NngWorldId =
   | 'tutorial'

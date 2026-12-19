@@ -1,37 +1,22 @@
 /**
- * NNG4 Algorithm 世界关卡数据（1:1 移植自 leanprover-community/NNG4）。
- * 故事、提示、定理陈述、解锁顺序与参考证明均取自上游 Apache-2.0 源码。
+ * NNG4 algorithm 世界关卡结构元数据：故事/提示/图鉴文案由按语种懒加载的 games-content 提供。
  */
-import { nngChip, nngText, type NngLevel } from './nng-level-types';
+import { localizeNngLevel } from './content-localize';
+import type { NngLevel } from './nng-level-types';
 
 export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
-  {
+  localizeNngLevel({
     slug: 'algorithm-1',
     world: 'algorithm',
     order: 1,
     number: 1,
     theoremName: 'add_left_comm',
     theoremTab: '+',
-    title: nngText('加法左交换律', 'add_left_comm'),
-    story: nngText(
-      '我们首先提醒您一点，手动使用交换律和结合律来重新排列变量是非常繁琐的。\n`add_left_comm` 是我们将要解释的第一个算法中的关键组件，但我们需要手动证明它。\n\n请记住，您可以使用 `rw [add_comm b c]` 之类的命令进行精确的交换律重写。并记住 `a + b + c` 表示 `(a + b) + c`。',
-      "Having to rearrange variables manually using commutativity and\nassociativity is very tedious. We start by reminding you of this. `add_left_comm`\nis a key component in the first algorithm which we'll explain, but we need\nto prove it manually.\n\nRemember that you can do precision commutativity rewriting\nwith things like `rw [add_comm b c]`. And remember that\n`a + b + c` means `(a + b) + c`.\n",
-    ),
     goalPreview: 'a b c : ℕ\n⊢ a + (b + c) = b + (a + c)',
-    hints: [],
-    statement: nngText(
-      'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c)',
-      'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c)',
-    ),
-    starter: nngText(
-      'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c) := by\n  sorry\n',
-      'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c) := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c)',
+    starterCode: 'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c) := by\n  sorry\n',
+    solutionCode:
       'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c) := by\n  rw [← add_assoc]\n  rw [add_comm a b]\n  rw [add_assoc]\n  rfl\n',
-      'theorem add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c) := by\n  rw [← add_assoc]\n  rw [add_comm a b]\n  rw [add_assoc]\n  rfl\n',
-    ),
-    conclusion: nngText('', ''),
     allowedTactics: [
       'rfl',
       'rw',
@@ -52,12 +37,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'have',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -67,7 +60,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -76,6 +71,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -105,85 +102,47 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_left_cancel',
       'mul_right_eq_self',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'add_left_comm',
-        doc: nngText(
-          '`add_left_comm a b c` 是 `a + (b + c) = b + (a + c)` 的证明。',
-          '`add_left_comm a b c` is a proof that `a + (b + c) = b + (a + c)`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c)',
     quickChips: [
-      nngChip(nngText('重写 rw [← add_assoc]', 'rw [← add_assoc]'), 'rw [← add_assoc]', 'tactic'),
-      nngChip(
-        nngText('重写 rw [add_comm a b]', 'rw [add_comm a b]'),
-        'rw [add_comm a b]',
-        'tactic',
-      ),
-      nngChip(nngText('重写 rw [add_assoc]', 'rw [add_assoc]'), 'rw [add_assoc]', 'tactic'),
-      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      {
+        snippet: 'rw [← add_assoc]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [add_comm a b]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [add_assoc]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rfl',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom add_left_comm (a b c : ℕ) : a + (b + c) = b + (a + c)',
+  }),
+  localizeNngLevel({
     slug: 'algorithm-2',
     world: 'algorithm',
     order: 2,
     number: 2,
     theoremName: 'algorithm_2',
     theoremTab: '+',
-    title: nngText('让生活更轻松', 'making life easier'),
-    story: nngText(
-      '在一些后续的世界中，我们将看到一些更棘手的关卡，比如 `(a + a + 1) + (b + b + 1) = (a + b + 1) + (a + b + 1)`。需要移动括号，还需要交换变量。\n\n在这个关卡中，`(a + b) + (c + d) = ((a + c) + d) + b`，让我们忘掉括号，只考虑变量的顺序。\n要将 `a+b+c+d` 转换成 `a+c+d+b`，我们需要交换 `b` 和 `c`，然后交换 `b` 和 `d`。但是使用 `add_left_comm` 比你想象的要简单。',
-      "\nIn some later worlds, we're going to see some much nastier levels,\nlike `(a + a + 1) + (b + b + 1) = (a + b + 1) + (a + b + 1)`.\nBrackets need to be moved around, and variables need to be swapped.\n\nIn this level, `(a + b) + (c + d) = ((a + c) + d) + b`,\nlet's forget about the brackets and just think about\nthe variable order.\nTo turn `a+b+c+d` into `a+c+d+b` we need to swap `b` and `c`,\nand then swap `b` and `d`. But this is easier than you\nthink with `add_left_comm`.\n",
-    ),
     goalPreview: 'a b c d : ℕ\n⊢ a + b + (c + d) = a + c + d + b',
-    hints: [
-      {
-        text: nngText(
-          '从 `repeat rw [add_assoc]` 开始，将所有的括号推到右边。',
-          'Start with `repeat rw [add_assoc]` to push all the brackets to the right.',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '现在使用 `rw [add_left_comm b c]` 将左侧的 `b` 和 `c` 交换。',
-          'Now use `rw [add_left_comm b c]` to switch `b` and `c` on the left\n  hand side.',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '最后用一次针对性的 `add_comm` 交换 `b` 与 `d`。',
-          'Finally use a targeted `add_comm` to switch `b` and `d`.',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText('最后用 `rw [add_comm b d]` 完成交换。', '`rw [add_comm b d]`.'),
-        hidden: true,
-      },
-    ],
-    statement: nngText(
-      'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b',
-      'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b',
-    ),
-    starter: nngText(
+    statementCode: 'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b',
+    starterCode:
       'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b := by\n  sorry\n',
-      'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b := by\n  sorry\n',
-    ),
-    solution: nngText(
+    solutionCode:
       'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b := by\n  repeat rw [add_assoc]\n  rw [add_left_comm b c]\n  rw [add_comm b d]\n  rfl\n',
-      'theorem algorithm_2 (a b c d : ℕ) : a + b + (c + d) = a + c + d + b := by\n  repeat rw [add_assoc]\n  rw [add_left_comm b c]\n  rw [add_comm b d]\n  rfl\n',
-    ),
-    conclusion: nngText(
-      '所以这就是算法：现在让我们使用机器来自动执行它。',
-      "\nSo that's the algorithm: now let's use automation to perform it\nautomatically.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -204,12 +163,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'have',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -219,7 +186,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -228,6 +197,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -258,67 +229,57 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_right_eq_self',
       'add_left_comm',
     ],
+    hints: [
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+      {
+        hidden: true,
+      },
+    ],
     unlocksTactics: [],
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(
-        nngText('重复 repeat rw [add_assoc]', 'repeat rw [add_assoc]'),
-        'repeat rw [add_assoc]',
-        'tactic',
-      ),
-      nngChip(
-        nngText('重写 rw [add_left_comm b c]', 'rw [add_left_comm b c]'),
-        'rw [add_left_comm b c]',
-        'tactic',
-      ),
-      nngChip(
-        nngText('重写 rw [add_comm b d]', 'rw [add_comm b d]'),
-        'rw [add_comm b d]',
-        'tactic',
-      ),
-      nngChip(nngText('自反性策略 rfl', 'rfl'), 'rfl', 'tactic'),
+      {
+        snippet: 'repeat rw [add_assoc]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [add_left_comm b c]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [add_comm b d]',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rfl',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+  }),
+  localizeNngLevel({
     slug: 'algorithm-3',
     world: 'algorithm',
     order: 3,
     number: 3,
     theoremName: 'algorithm_3',
     theoremTab: '+',
-    title: nngText('让生活变得简单', 'making life simple'),
-    story: nngText(
-      'Lean 的简化器 `simp` 是加强版的 `rw` 。它将用每个用户提供给它的引理\n以及所有标记为 `simp` 的引理重写目标。\n\n这个关卡不是能轻松手动解决的关卡。\n使用简化器来为解决这个问题。',
-      '\nLean\'s simplifier, `simp`, is "`rw` on steroids". It will rewrite every lemma\ntagged with `simp` and every lemma fed to it by the user, as much as it can.\n\nThis level is not a level which you want to solve by hand.\nGet the simplifier to solve it for you.\n',
-    ),
     goalPreview:
       'a b c d e f g h : ℕ\n⊢ (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h',
-    hints: [
-      {
-        text: nngText(
-          '用 `simp [add_assoc, add_left_comm, add_comm]` 在一行中证明这一关',
-          'Solve this level in one line with `simp [add_left_comm, add_comm]`',
-        ),
-        hidden: false,
-      },
-    ],
-    statement: nngText(
+    statementCode:
       'theorem algorithm_3 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h',
-      'theorem algorithm_3 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h',
-    ),
-    starter: nngText(
+    starterCode:
       'theorem algorithm_3 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  sorry\n',
-      'theorem algorithm_3 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  sorry\n',
-    ),
-    solution: nngText(
+    solutionCode:
       'theorem algorithm_3 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  simp [add_left_comm, add_comm]\n',
-      'theorem algorithm_3 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  simp [add_left_comm, add_comm]\n',
-    ),
-    conclusion: nngText(
-      '现在让我们制定自己的策略来做到这一点。',
-      "\nLet's now make our own tactic to do this.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -340,12 +301,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'simp',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -355,7 +324,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -364,6 +335,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -394,51 +367,41 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_right_eq_self',
       'add_left_comm',
     ],
+    hints: [
+      {
+        hidden: false,
+      },
+    ],
     unlocksTactics: [
       {
         id: 'simp',
         code: 'simp',
-        name: nngText('simp', 'simp'),
-        doc: nngText('## 概述', '# Overview'),
       },
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
     quickChips: [
-      nngChip(nngText('化简策略 simp', 'simp'), 'simp [add_left_comm, add_comm]', 'tactic'),
+      {
+        snippet: 'simp [add_left_comm, add_comm]',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+  }),
+  localizeNngLevel({
     slug: 'algorithm-4',
     world: 'algorithm',
     order: 4,
     number: 4,
     theoremName: 'algorithm_4',
     theoremTab: '+',
-    title: nngText('最简单的方法', 'the simplest approach'),
-    story: nngText(
-      '你可以在 Lean 中创建自己的策略。\n这里的代码\n```\nmacro "simp_add" : tactic => `(tactic|(\n  simp [add_assoc, add_left_comm, add_comm]))\n```\n被用来创建一个新的策略 `simp_add`，它会执行\n`simp [add_assoc, add_left_comm, add_comm]`。\n尝试运行 `simp_add` 来解决这个关卡！',
-      '\nYou can make your own tactics in Lean.\nThis code here\n```\nmacro "simp_add" : tactic => `(tactic|(\n  simp [add_assoc, add_left_comm, add_comm]))\n```\nwas used to create a new tactic `simp_add`, which runs\n`simp [add_assoc, add_left_comm, add_comm]`.\nTry running `simp_add` to solve this level!\n',
-    ),
     goalPreview:
       'a b c d e f g h : ℕ\n⊢ (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h',
-    hints: [],
-    statement: nngText(
+    statementCode:
       'theorem algorithm_4 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h',
-      'theorem algorithm_4 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h',
-    ),
-    starter: nngText(
+    starterCode:
       'theorem algorithm_4 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  sorry\n',
-      'theorem algorithm_4 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  sorry\n',
-    ),
-    solution: nngText(
+    solutionCode:
       'theorem algorithm_4 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  simp_add\n',
-      'theorem algorithm_4 (a b c d e f g h : ℕ) : (d + f) + (h + (a + c)) + (g + e + b) = a + b + c + d + e + f + g + h := by\n  simp_add\n',
-    ),
-    conclusion: nngText(
-      '现在让我们转向更有效的\n涉及数字问题的方法，例如证明 `20 + 20 = 40`。',
-      "\nLet's now move on to a more efficient approach to questions\ninvolving numerals, such as `20 + 20 = 40`.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -461,12 +424,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'simp_add',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -476,7 +447,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -485,6 +458,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -515,56 +490,34 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_right_eq_self',
       'add_left_comm',
     ],
+    hints: [],
     unlocksTactics: [
       {
         id: 'simp_add',
         code: 'simp_add',
-        name: nngText('simp_add', 'simp_add'),
-        doc: nngText('## 概述', '# Overview'),
       },
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('加法化简策略 simp_add', 'simp_add'), 'simp_add', 'tactic')],
-  },
-  {
+    quickChips: [
+      {
+        snippet: 'simp_add',
+        kind: 'tactic',
+      },
+    ],
+  }),
+  localizeNngLevel({
     slug: 'algorithm-5',
     world: 'algorithm',
     order: 5,
     number: 5,
     theoremName: 'algorithm_5',
     theoremTab: 'Peano',
-    title: nngText('前驱函数', 'pred'),
-    story: nngText(
-      '我们现在开始研究一个更高效进行加法计算的算法。回想一下，我们通过递归定义了加法，说明了它对 `0` 和后继者的作用。Lean 的一个公理是递归是从像自然数这样的类型定义函数的有效方式。\n\n让我们定义一个从自然数到自然数的新函数 `pred`，它试图从输入中减去 1。定义如下：\n\n```\npred 0 := 37\npred (succ n) := n\n```\n\n我们不能从 0 中减去 1，所以我们只是返回一个无用的值。除了这个定义之外，我们还创建了一个新的引理 `pred_succ`，它说 `pred (succ n) = n`。让我们使用这个引理来证明 `succ_inj`，这是皮亚诺假设为公理的定理，我们在没有证明它的情况下已经广泛使用了。',
-      "\nWe now start work on an algorithm to do addition more efficiently. Recall that\nwe defined addition by recursion, saying what it did on `0` and successors.\nIt is an axiom of Lean that recursion is a valid\nway to define functions from types such as the naturals.\n\nLet's define a new function `pred` from the naturals to the naturals, which\nattempts to subtract 1 from the input. The definition is this:\n\n```\npred 0 := 37\npred (succ n) := n\n```\n\nWe cannot subtract one from 0, so we just return a junk value. As well as this\ndefinition, we also create a new lemma `pred_succ`, which says that `pred (succ n) = n`.\nLet's use this lemma to prove `succ_inj`, the theorem which\nPeano assumed as an axiom and which we have already used extensively without justification.\n",
-    ),
     goalPreview: 'a b : ℕ\nh : succ a = succ b\n⊢ a = b',
-    hints: [
-      {
-        text: nngText(
-          '从 `rw [← pred_succ a]` 开始，然后再继续。',
-          'Start with `rw [← pred_succ a]` and take it from there.',
-        ),
-        hidden: false,
-      },
-    ],
-    statement: nngText(
-      'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b',
-      'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b',
-    ),
-    starter: nngText(
-      'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b := by\n  sorry\n',
-      'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b',
+    starterCode: 'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b := by\n  sorry\n',
+    solutionCode:
       'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b := by\n  rw [← pred_succ a]\n  rw [h]\n  rw [pred_succ]\n  rfl\n',
-      'theorem algorithm_5 (a b : ℕ) (h : succ a = succ b) : a = b := by\n  rw [← pred_succ a]\n  rw [h]\n  rw [pred_succ]\n  rfl\n',
-    ),
-    conclusion: nngText(
-      '好的！您已经证明了 `succ_inj`！\n现在让我们证明皮亚诺的另一个公理，后继数不可能是 $0$。',
-      "\nNice! You've proved `succ_inj`!\nLet's now prove Peano's other axiom, that successors can't be $0$.\n",
-    ),
     allowedTactics: [
       'rfl',
       'rw',
@@ -587,13 +540,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'simp_add',
     ],
     unlockedLemmas: [
-      'pred_succ',
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -603,7 +563,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -612,6 +574,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -641,69 +605,39 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_left_cancel',
       'mul_right_eq_self',
       'add_left_comm',
+      'pred_succ',
+    ],
+    hints: [
+      {
+        hidden: false,
+      },
     ],
     unlocksTactics: [],
     unlocksTheorems: [
       {
         name: 'pred_succ',
-        doc: nngText(
-          '`pred_succ n` 是 `pred (succ n) = n` 的证明。',
-          '`pred_succ n` is a proof of `pred (succ n) = n`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('引理 pred_succ', 'pred_succ'), 'rw [pred_succ]', 'lemma')],
-  },
-  {
+    quickChips: [
+      {
+        snippet: 'rw [pred_succ]',
+        kind: 'lemma',
+      },
+    ],
+  }),
+  localizeNngLevel({
     slug: 'algorithm-6',
     world: 'algorithm',
     order: 6,
     number: 6,
     theoremName: 'succ_ne_zero',
     theoremTab: 'Peano',
-    title: nngText('零判定', 'is_zero'),
-    story: nngText(
-      '我们这样定义一个函数 `is_zero` ：\n\n```\nis_zero 0 := True\nis_zero (succ n) := False\n```\n\n我们还创建两个引理 `is_zero_zero` 和 `is_zero_succ n`，表示 `is_zero 0 = True`\n和 `is_zero (succ n) = False`。让我们使用这些引理来证明 `succ_ne_zero`，Peano 的\n最后的公理。实际上，我们之前一直在使用 `zero_ne_succ`，但是有一个逆向的版本会很方便。\n它可以用同样的方式证明。注意：你可以\n通过使用 `zero_ne_succ` 在这里作弊，但这个世界的重点是展示\n你如何 *证明* 这样的结果。\n\n如果你能把你的目标变成`True`，那么`trivial` 策略（tactic）就能解决它。',
-      "\nWe define a function `is_zero` thus:\n\n```\nis_zero 0 := True\nis_zero (succ n) := False\n```\n\nWe also create two lemmas, `is_zero_zero` and `is_zero_succ n`, saying that `is_zero 0 = True`\nand `is_zero (succ n) = False`. Let's use these lemmas to prove `succ_ne_zero`, Peano's\nLast Axiom. Actually, we have been using `zero_ne_succ` before, but it's handy to have\nthis opposite version too, which can be proved in the same way. Note: you can\ncheat here by using `zero_ne_succ` but the point of this world is to show\nyou how to *prove* results like that.\n\nIf you can turn your goal into `True`, then the `trivial` tactic will solve it.\n",
-    ),
     goalPreview: 'a : ℕ\n⊢ succ a ≠ 0',
-    hints: [
-      {
-        text: nngText(
-          '从 `intro h` 开始（记住 `X ≠ Y` 只是 `X = Y → False` 的符号表示）。',
-          'Start with `intro h` (remembering that `X ≠ Y` is just notation\n  for `X = Y → False`).',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '我们将要把那个 `False` 变成 `True`。首先通过执行 `rw [← is_zero_succ a]` 把它变成 `is_zero (succ a)`。',
-          "We're going to change that `False` into `True`. Start by changing it into\n  `is_zero (succ a)` by executing `rw [← is_zero_succ a]`.",
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '看看你是否可以从这里开始。查看右侧可用的新引理和策略。',
-          'See if you can take it from here. Look at the new lemmas and tactic\n  available on the right.',
-        ),
-        hidden: false,
-      },
-    ],
-    statement: nngText(
-      'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0',
-      'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0',
-    ),
-    starter: nngText(
-      'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0 := by\n  sorry\n',
-      'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0 := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0',
+    starterCode: 'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0 := by\n  sorry\n',
+    solutionCode:
       'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0 := by\n  intro h\n  rw [← is_zero_succ a]\n  rw [h]\n  rw [is_zero_zero]\n  trivial\n',
-      'theorem succ_ne_zero (a : ℕ) : succ a ≠ 0 := by\n  intro h\n  rw [← is_zero_succ a]\n  rw [h]\n  rw [is_zero_zero]\n  trivial\n',
-    ),
-    conclusion: nngText('', ''),
     allowedTactics: [
       'rfl',
       'rw',
@@ -727,14 +661,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'trivial',
     ],
     unlockedLemmas: [
-      'is_zero_zero',
-      'is_zero_succ',
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -744,7 +684,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -753,6 +695,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -782,88 +726,67 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_left_cancel',
       'mul_right_eq_self',
       'add_left_comm',
+      'pred_succ',
+      'is_zero_zero',
+      'is_zero_succ',
+    ],
+    hints: [
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
     ],
     unlocksTactics: [
       {
         id: 'trivial',
         code: 'trivial',
-        name: nngText('trivial', 'trivial'),
-        doc: nngText('## 概述', '# Summary'),
       },
     ],
     unlocksTheorems: [
       {
         name: 'is_zero_zero',
-        doc: nngText(
-          '`is_zero_zero` 是 `is_zero 0 = True` 的证明。',
-          '`is_zero_zero` is a proof of `is_zero 0 = True`.',
-        ),
       },
       {
         name: 'is_zero_succ',
-        doc: nngText(
-          '`is_zero_succ a` 是 `is_zero (succ a) = False` 的证明。',
-          '`is_zero_succ a` is a proof of `is_zero (succ a) = False`.',
-        ),
       },
       {
         name: 'succ_ne_zero',
-        doc: nngText(
-          '`succ_ne_zero a` 是 `succ a ≠ 0` 的证明。',
-          '`succ_ne_zero a` is a proof of `succ a ≠ 0`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom succ_ne_zero (a : ℕ) : succ a ≠ 0',
     quickChips: [
-      nngChip(nngText('平凡证明策略 trivial', 'trivial'), 'trivial', 'tactic'),
-      nngChip(nngText('引理 is_zero_zero', 'is_zero_zero'), 'rw [is_zero_zero]', 'lemma'),
-      nngChip(nngText('引理 is_zero_succ', 'is_zero_succ'), 'rw [is_zero_succ]', 'lemma'),
+      {
+        snippet: 'trivial',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'rw [is_zero_zero]',
+        kind: 'lemma',
+      },
+      {
+        snippet: 'rw [is_zero_succ]',
+        kind: 'lemma',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom succ_ne_zero (a : ℕ) : succ a ≠ 0',
+  }),
+  localizeNngLevel({
     slug: 'algorithm-7',
     world: 'algorithm',
     order: 7,
     number: 7,
     theoremName: 'succ_ne_succ',
     theoremTab: 'Peano',
-    title: nngText('用于证明等价的算法', 'An algorithm for equality'),
-    story: nngText(
-      '我们开始开发一个算法，给定两个自然数 `a` 和 `b`，返回对“`a = b`？”的回答。\n\n这是算法。首先注意到 `a` 和 `b` 是数字，因此要么是 `0` 要么是后继者。\n\n* 如果 `a` 和 `b` 都是 `0`，返回“是”。\n* 如果一个是 `0` 而另一个是 `succ n`，返回“否”。\n* 如果 `a = succ m` 且 `b = succ n`，那么返回对“`m = n`？”的答案。\n\n现在我们的任务是*证明*这个算法总能给出正确的答案。证明 `0 = 0` 是 `rfl`。证明 `0 ≠ succ n` 的是 `zero_ne_succ n`，证明 `succ m ≠ 0` 的是 `succ_ne_zero m`。如果有假设 `h : m = n`，那么证明 `succ m = succ n` 可以使用 `rw [h]` 然后 `rfl`。这一关是证明我们要做的剩余工作之一：如果 `a ≠ b`，那么 `succ a ≠ succ b`。',
-      '\nHere we begin to\ndevelop an algorithm which, given two naturals `a` and `b`, returns the answer\nto "does `a = b`?"\n\nHere is the algorithm. First note that `a` and `b` are numbers, and hence\nare either `0` or successors.\n\n*) If `a` and `b` are both `0`, return "yes".\n\n*) If one is `0` and the other is `succ n`, return "no".\n\n*) If `a = succ m` and `b = succ n`, then return the answer to "does `m = n`?"\n\nOur job now is to *prove* that this algorithm always gives the correct answer. The proof that\n`0 = 0` is `rfl`. The proof that `0 ≠ succ n` is `zero_ne_succ n`, and the proof\nthat `succ m ≠ 0` is `succ_ne_zero m`. The proof that if `h : m = n` then\n`succ m = succ n` is `rw [h]` and then `rfl`. This level is a proof of the one\nremaining job we have to do: if `a ≠ b` then `succ a ≠ succ b`.\n',
-    ),
     goalPreview: 'm n : ℕ\nh : m ≠ n\n⊢ succ m ≠ succ n',
-    hints: [
-      {
-        text: nngText(
-          '从 `contrapose h` 开始，将目标转变为其逆否命题，即假设为 `succ m = succ m`，目标为 `m = n`。',
-          'Start with `contrapose h`, to change the goal into its\n  contrapositive, namely a hypothesis of `succ m = succ n` and a goal of `m = n`.',
-        ),
-        hidden: false,
-      },
-      {
-        text: nngText(
-          '你能处理接下来的证明吗？（注意：如果你再次尝试 `contrapose h`，它会把你带回到开始的地方！）',
-          'Can you take it from here? (note: if you try `contrapose h` again, it will\n  take you back to where you started!)',
-        ),
-        hidden: false,
-      },
-    ],
-    statement: nngText(
-      'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n',
-      'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n',
-    ),
-    starter: nngText(
-      'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n := by\n  sorry\n',
-      'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n := by\n  sorry\n',
-    ),
-    solution: nngText(
+    statementCode: 'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n',
+    starterCode: 'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n := by\n  sorry\n',
+    solutionCode:
       'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n := by\n  intro hsucc\n  apply h\n  exact succ_inj hsucc\n',
-      'theorem succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n := by\n  intro hsucc\n  apply h\n  exact succ_inj hsucc\n',
-    ),
-    conclusion: nngText('', ''),
     allowedTactics: [
       'rfl',
       'rw',
@@ -888,12 +811,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'contrapose',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -903,7 +834,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -912,6 +845,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -941,75 +876,64 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_left_cancel',
       'mul_right_eq_self',
       'add_left_comm',
+      'pred_succ',
+      'is_zero_zero',
+      'is_zero_succ',
       'succ_ne_zero',
+    ],
+    hints: [
+      {
+        hidden: false,
+      },
+      {
+        hidden: false,
+      },
     ],
     unlocksTactics: [
       {
         id: 'contrapose',
         code: 'contrapose',
-        name: nngText('contrapose', 'contrapose'),
-        doc: nngText('## 概述', '# Summary'),
         hidden: true,
       },
       {
         id: 'contrapose',
         code: 'contrapose',
-        name: nngText('contrapose', 'contrapose'),
-        doc: nngText('## 概述', '# Summary'),
         hidden: true,
       },
     ],
     unlocksTheorems: [
       {
         name: 'succ_ne_succ',
-        doc: nngText(
-          '`succ_ne_succ m n` 是 `m ≠ n → succ m ≠ succ n` 的证明。',
-          '`succ_ne_succ m n` is the proof that `m ≠ n → succ m ≠ succ n`.',
-        ),
       },
     ],
     unlocksDefinitions: [],
-    preludeTheorem: 'axiom succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n',
     quickChips: [
-      nngChip(nngText('引入 intro hsucc', 'intro hsucc'), 'intro hsucc', 'tactic'),
-      nngChip(nngText('应用 apply h', 'apply h'), 'apply h', 'tactic'),
-      nngChip(
-        nngText('精确 exact succ_inj hsucc', 'exact succ_inj hsucc'),
-        'exact succ_inj hsucc',
-        'tactic',
-      ),
+      {
+        snippet: 'intro hsucc',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'apply h',
+        kind: 'tactic',
+      },
+      {
+        snippet: 'exact succ_inj hsucc',
+        kind: 'tactic',
+      },
     ],
-  },
-  {
+    preludeTheorem: 'axiom succ_ne_succ (m n : ℕ) (h : m ≠ n) : succ m ≠ succ n',
+  }),
+  localizeNngLevel({
     slug: 'algorithm-8',
     world: 'algorithm',
     order: 8,
     number: 8,
     theoremName: 'algorithm_8',
     theoremTab: 'Peano',
-    title: nngText('判定策略', 'decide'),
-    story: nngText(
-      '实现自然数等式的算法，以及证明它是正确的，看起来像这样：\n\n```\ninstance instDecidableEq : DecidableEq ℕ\n| 0, 0 => isTrue <| by\n  show 0 = 0\n  rfl\n| succ m, 0 => isFalse <| by\n  show succ m ≠ 0\n  exact succ_ne_zero m\n| 0, succ n => isFalse <| by\n  show 0 ≠ succ n\n  exact zero_ne_succ n\n| succ m, succ n =>\n  match instDecidableEq m n with\n  | isTrue (h : m = n) => isTrue <| by\n    show succ m = succ n\n    rw [h]\n    rfl\n  | isFalse (h : m ≠ n) => isFalse <| by\n    show succ m ≠ succ n\n    exact succ_ne_succ m n h\n```\n\n这段 Lean 代码是一个用于判断两个自然数之间等式的正式验证算法。\n我已经在游戏幕后输入了它。因为这个算法已经正式验证为正确，我们可以在 Lean 证明中使用它。\n你可以用 `decide` 策略运行这个算法。',
-      "\nImplementing the algorithm for equality of naturals, and the proof that it is correct,\nlooks like this:\n\n```\ninstance instDecidableEq : DecidableEq ℕ\n| 0, 0 => isTrue <| by\n  show 0 = 0\n  rfl\n| succ m, 0 => isFalse <| by\n  show succ m ≠ 0\n  exact succ_ne_zero m\n| 0, succ n => isFalse <| by\n  show 0 ≠ succ n\n  exact zero_ne_succ n\n| succ m, succ n =>\n  match instDecidableEq m n with\n  | isTrue (h : m = n) => isTrue <| by\n    show succ m = succ n\n    rw [h]\n    rfl\n  | isFalse (h : m ≠ n) => isFalse <| by\n    show succ m ≠ succ n\n    exact succ_ne_succ m n h\n```\n\nThis Lean code is a formally verified algorithm for deciding equality\nbetween two naturals. I've typed it in already, behind the scenes.\nBecause the algorithm is formally verified to be correct, we can\nuse it in Lean proofs. You can run the algorithm with the `decide` tactic.\n",
-    ),
     goalPreview: '⊢ (20 : ℕ) + 20 = 40',
-    hints: [],
-    statement: nngText(
-      'theorem algorithm_8 : (20 : ℕ) + 20 = 40',
-      'theorem algorithm_8 : (20 : ℕ) + 20 = 40',
-    ),
-    starter: nngText(
-      'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  sorry\n',
-      'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  sorry\n',
-    ),
-    solution: nngText(
-      'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  decide\n',
-      'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  decide\n',
-    ),
-    conclusion: nngText(
-      '你可以从左侧「解锁下一条提示」或右侧「本关新解锁」中进一步了解 `decide` 策略。',
-      'You can read more about the `decide` tactic under “New This Level” on the right.',
-    ),
+    statementCode: 'theorem algorithm_8 : (20 : ℕ) + 20 = 40',
+    starterCode: 'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  sorry\n',
+    solutionCode: 'theorem algorithm_8 : (20 : ℕ) + 20 = 40 := by\n  decide\n',
     allowedTactics: [
       'rfl',
       'rw',
@@ -1035,12 +959,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'decide',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -1050,7 +982,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -1059,6 +993,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -1088,51 +1024,39 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_left_cancel',
       'mul_right_eq_self',
       'add_left_comm',
+      'pred_succ',
+      'is_zero_zero',
+      'is_zero_succ',
       'succ_ne_zero',
       'succ_ne_succ',
     ],
+    hints: [],
     unlocksTactics: [
       {
         id: 'decide',
         code: 'decide',
-        name: nngText('decide', 'decide'),
-        doc: nngText('## 概述', '# Summary'),
       },
     ],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('判定策略 decide', 'decide'), 'decide', 'tactic')],
-  },
-  {
+    quickChips: [
+      {
+        snippet: 'decide',
+        kind: 'tactic',
+      },
+    ],
+  }),
+  localizeNngLevel({
     slug: 'algorithm-9',
     world: 'algorithm',
     order: 9,
     number: 9,
     theoremName: 'algorithm_9',
     theoremTab: 'Peano',
-    title: nngText('还是`decide`', 'decide again'),
-    story: nngText(
-      '我们前面给出的 `2 + 2 ≠ 5` 证明并不令人满意，现在给出一个更好的证明。',
-      '\nWe gave a pretty unsatisfactory proof of `2 + 2 ≠ 5` earlier on; now give a nicer one.\n',
-    ),
     goalPreview: '⊢ (2 : ℕ) + 2 ≠ 5',
-    hints: [],
-    statement: nngText(
-      'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5',
-      'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5',
-    ),
-    starter: nngText(
-      'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5 := by\n  sorry\n',
-      'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5 := by\n  sorry\n',
-    ),
-    solution: nngText(
-      'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5 := by\n  decide\n',
-      'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5 := by\n  decide\n',
-    ),
-    conclusion: nngText(
-      '恭喜！您已经完成了《算法世界》。这些算法\n将对您在奇偶世界中有所帮助。',
-      "Congratulations! You've finished Algorithm World. These algorithms\nwill be helpful for you in Even-Odd World (when someone gets around to\nimplementing it).",
-    ),
+    statementCode: 'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5',
+    starterCode: 'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5 := by\n  sorry\n',
+    solutionCode: 'theorem algorithm_9 : (2 : ℕ) + 2 ≠ 5 := by\n  decide\n',
     allowedTactics: [
       'rfl',
       'rw',
@@ -1158,12 +1082,20 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'decide',
     ],
     unlockedLemmas: [
+      'one_eq_succ_zero',
+      'two_eq_succ_one',
+      'three_eq_succ_two',
+      'four_eq_succ_three',
+      'add_zero',
+      'add_succ',
       'succ_eq_add_one',
       'zero_add',
       'succ_add',
       'add_comm',
       'add_assoc',
       'add_right_comm',
+      'mul_zero',
+      'mul_succ',
       'mul_one',
       'zero_mul',
       'succ_mul',
@@ -1173,7 +1105,9 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_add',
       'add_mul',
       'mul_assoc',
+      'pow_zero',
       'zero_pow_zero',
+      'pow_succ',
       'zero_pow_succ',
       'pow_one',
       'one_pow',
@@ -1182,6 +1116,8 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_pow',
       'pow_pow',
       'add_sq',
+      'succ_inj',
+      'zero_ne_succ',
       'zero_ne_one',
       'one_ne_zero',
       'add_right_cancel',
@@ -1211,12 +1147,21 @@ export const NNG_ALGORITHM_LEVELS: readonly NngLevel[] = [
       'mul_left_cancel',
       'mul_right_eq_self',
       'add_left_comm',
+      'pred_succ',
+      'is_zero_zero',
+      'is_zero_succ',
       'succ_ne_zero',
       'succ_ne_succ',
     ],
+    hints: [],
     unlocksTactics: [],
     unlocksTheorems: [],
     unlocksDefinitions: [],
-    quickChips: [nngChip(nngText('判定策略 decide', 'decide'), 'decide', 'tactic')],
-  },
+    quickChips: [
+      {
+        snippet: 'decide',
+        kind: 'tactic',
+      },
+    ],
+  }),
 ];

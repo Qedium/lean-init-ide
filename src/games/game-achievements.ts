@@ -2,9 +2,15 @@
  * 跨游戏成就：把 NNG 九大世界、集合论与逻辑游戏的通关进度汇总为可展示徽章。
  * 纯函数模块，不依赖 DOM / localStorage，便于大厅、单关战报与单测共用。
  */
-import type { LocalizedText } from '../challenges/challenges';
+import { localizedAt } from '../i18n/content-store';
+import type { LocalizedText } from '../i18n/core/types';
+import { loadGamesContent } from '../i18n/games-content';
 import { ALL_GAME_LEVELS, GAME_REGISTRY } from './game-registry';
 import type { NngProgressData } from './nng-progress';
+
+if (typeof window === 'undefined') {
+  await Promise.all([loadGamesContent('zh'), loadGamesContent('en')]);
+}
 
 export type GameAchievementId = 'nng-all-clear' | 'stg-master' | 'logic-master' | 'all-games';
 
@@ -23,45 +29,11 @@ const levelsFor = (id: 'nng' | 'set-theory' | 'logic') =>
 const ACHIEVEMENT_DEFINITIONS: ReadonlyArray<{
   id: GameAchievementId;
   levels: readonly { readonly slug: string }[];
-  title: LocalizedText;
-  description: LocalizedText;
 }> = [
-  {
-    id: 'nng-all-clear',
-    levels: levelsFor('nng'),
-    title: { zh: '九大世界全清', en: 'All Nine Worlds Cleared' },
-    description: {
-      zh: '完整通关自然数游戏的九大世界，从 0 与 succ 一路证到算法世界。',
-      en: 'Clear all nine Natural Number Game worlds, from bare 0 and succ to the algorithm world.',
-    },
-  },
-  {
-    id: 'stg-master',
-    levels: levelsFor('set-theory'),
-    title: { zh: 'STG 大师', en: 'STG Master' },
-    description: {
-      zh: '通关集合论游戏的全部世界：集合、并交补、德摩根律与幂集。',
-      en: 'Clear every Set Theory Game world: sets, operations, De Morgan laws and powersets.',
-    },
-  },
-  {
-    id: 'logic-master',
-    levels: levelsFor('logic'),
-    title: { zh: '逻辑大师', en: 'Logic Master' },
-    description: {
-      zh: '通关逻辑游戏的全部世界：自然演绎、否定反证与量词转换。',
-      en: 'Clear every Logic Game world: natural deduction, negation and quantifiers.',
-    },
-  },
-  {
-    id: 'all-games',
-    levels: ALL_GAME_LEVELS,
-    title: { zh: '全游通关', en: 'Completionist' },
-    description: {
-      zh: '点亮自然数、集合论与逻辑游戏的全部关卡，集齐全游徽章。',
-      en: 'Light up every level across the natural number, set theory and logic games.',
-    },
-  },
+  { id: 'nng-all-clear', levels: levelsFor('nng') },
+  { id: 'stg-master', levels: levelsFor('set-theory') },
+  { id: 'logic-master', levels: levelsFor('logic') },
+  { id: 'all-games', levels: ALL_GAME_LEVELS },
 ];
 
 export const computeGameAchievements = (data: NngProgressData): readonly GameAchievement[] =>
@@ -70,8 +42,12 @@ export const computeGameAchievements = (data: NngProgressData): readonly GameAch
     const cleared = definition.levels.filter((level) => data.levels[level.slug]?.cleared).length;
     return {
       id: definition.id,
-      title: definition.title,
-      description: definition.description,
+      get title(): LocalizedText {
+        return localizedAt('achievements', definition.id, 'title');
+      },
+      get description(): LocalizedText {
+        return localizedAt('achievements', definition.id, 'description');
+      },
       cleared,
       total,
       unlocked: total > 0 && cleared >= total,

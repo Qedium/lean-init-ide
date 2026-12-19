@@ -1,7 +1,7 @@
-import type { CoreMessages } from '../types';
+import type { CoreMessages } from './types';
 import { createLocaleLoader } from './locale';
 
-export type { CoreMessages } from '../types';
+export type { CoreMessages } from './types';
 export {
   createLocaleLoader,
   detectLocale,

@@ -5,7 +5,7 @@
  * - 在行首输入战术前缀时自动提示本关允许战术（含集合论 `funext`/`propext`、逻辑允许战术等），补全 `rw` 时自动补齐 `rw []` 并把光标落入括号内；
  * - 纯函数设计，零 DOM 耦合，便于单元测试全覆盖。
  */
-import type { LocalizedText } from '../challenges/challenges';
+import type { LocalizedText } from '../i18n/core/types';
 import type { Locale } from '../i18n/core';
 import { getLemmaDoc } from './nng-lemma-docs';
 import type { GameId, GameLevelEntry, NngTacticId } from './nng-level-types';

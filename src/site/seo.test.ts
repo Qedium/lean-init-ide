@@ -118,6 +118,7 @@ describe('SEO 产物生成', () => {
       'src/i18n/core/zh.ts',
       'src/views/challenge.ts',
       'src/i18n/challenges/zh.ts',
+      'src/i18n/challenges-content/zh.ts',
       'src/challenges/challenges.ts',
     ]);
     expect(routeSourceFiles({ page: 'notFound', locale: 'zh' })).toEqual(['src/i18n/core/zh.ts']);

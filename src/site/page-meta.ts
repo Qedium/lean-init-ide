@@ -1,5 +1,6 @@
 import { challengeBySlug, CHALLENGES } from '../challenges/challenges';
 import { ALL_GAME_LEVELS, gameLevelBySlug } from '../games/game-registry';
+import { pickText } from '../i18n/locale-meta';
 import { nngMessagesFor } from '../i18n/nng';
 import {
   BRAND,
@@ -17,9 +18,11 @@ const baseTitle = (route: Route): string => {
   if (route.page === 'gameLevel') {
     const level = gameLevelBySlug(route.slug) ?? ALL_GAME_LEVELS[0]!;
     const tabs = nngMessagesFor(route.locale).multiGame.tabs;
-    return route.locale === 'zh'
-      ? `${level.title.zh} · ${tabs[level.game]}`
-      : `${level.title.en} · ${tabs[level.game]} · ${BRAND}`;
+    return pickText(
+      route.locale,
+      `${level.title[route.locale]} · ${tabs[level.game]}`,
+      `${level.title[route.locale]} · ${tabs[level.game]} · ${BRAND}`,
+    );
   }
   if (route.page === 'challenge') {
     const challenge = challengeBySlug(route.slug) ?? CHALLENGES[0]!;

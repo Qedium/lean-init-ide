@@ -1,6 +1,7 @@
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import { REPO_URL } from '../site/feedback';
 import { coreMessagesFor, type Locale } from '../i18n/core';
+import { docSuffixFor } from '../i18n/locale-meta';
 import { FIRST_LESSON_SLUG } from '../site/router';
 import { escapeHtml } from './html';
 
@@ -83,7 +84,7 @@ export const renderReference = (locale: Locale): string => {
 
   const unavailableTactics = t.mathlib.tactics.unavailable.map(mutedChip).join('');
 
-  const mathlibDocHref = `${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${locale === 'en' ? '.en' : ''}.md`;
+  const mathlibDocHref = `${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${docSuffixFor(locale)}.md`;
 
   return `
     <section class="max-w-[960px]">

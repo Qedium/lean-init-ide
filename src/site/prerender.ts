@@ -2,7 +2,8 @@ import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { LESSON_CATALOG, LOCALES, type Locale } from '../i18n';
-import { OG_IMAGE_ALT, SITE_ORIGIN, swapLocalePath, TWITTER_IMAGE_ALT } from './meta';
+import { DEFAULT_LOCALE, LOCALE_META, otherLocale } from '../i18n/locale-meta';
+import { localePathFor, OG_IMAGE_ALT, SITE_ORIGIN, TWITTER_IMAGE_ALT } from './meta';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 import { renderChallenge, renderChallenges } from '../views/challenge';
@@ -52,7 +53,7 @@ const webApplicationJsonLd = (
     applicationCategory: 'EducationalApplication',
     operatingSystem: 'Any',
     browserRequirements: 'Requires WebAssembly, Web Workers and cross-origin isolation',
-    inLanguage: route.locale === 'zh' ? 'zh-CN' : 'en',
+    inLanguage: LOCALE_META[route.locale].htmlLang,
     isAccessibleForFree: true,
     softwareVersion: '4.36.0',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -140,8 +141,8 @@ export const allStaticRoutes = (locales: readonly Locale[] = LOCALES): Route[] =
 export const outputRelPath = (route: Route): string => {
   switch (route.page) {
     case 'home':
-      // 英文首页是站点根入口，直接覆盖 dist/index.html；中文仍输出 /zh/index.html。
-      return route.locale === 'en' ? 'index.html' : `${route.locale}/index.html`;
+      // 默认语种首页是站点根入口，直接覆盖 dist/index.html；其余语种输出 /<locale>/index.html。
+      return route.locale === DEFAULT_LOCALE ? 'index.html' : `${route.locale}/index.html`;
     case 'lesson':
       return `${route.locale}/learn/${route.slug ?? FIRST_LESSON_SLUG}.html`;
     case 'playground':
@@ -172,13 +173,13 @@ export const injectPrerenderedHtml = (
   const title = pageTitle(route);
   const description = pageDescription(route);
   const canonical = `${SITE_ORIGIN}${ssgPath}`;
-  const altZh = `${SITE_ORIGIN}${route.locale === 'zh' ? ssgPath : swapLocalePath(ssgPath, route.locale)}`;
-  const altEn = `${SITE_ORIGIN}${route.locale === 'en' ? ssgPath : swapLocalePath(ssgPath, route.locale)}`;
-  const ogLocale = route.locale === 'zh' ? 'zh_CN' : 'en_US';
-  const ogLocaleAlt = route.locale === 'zh' ? 'en_US' : 'zh_CN';
+  const altZh = `${SITE_ORIGIN}${localePathFor(ssgPath, 'zh')}`;
+  const altEn = `${SITE_ORIGIN}${localePathFor(ssgPath, 'en')}`;
+  const ogLocale = LOCALE_META[route.locale].ogLocale;
+  const ogLocaleAlt = LOCALE_META[otherLocale(route.locale)].ogLocale;
   const ogImageAlt = OG_IMAGE_ALT[route.locale];
   const twitterImageAlt = TWITTER_IMAGE_ALT[route.locale];
-  const htmlLang = route.locale === 'zh' ? 'zh-CN' : 'en';
+  const htmlLang = LOCALE_META[route.locale].htmlLang;
   const bodyPage = route.page === 'playground' ? 'playground' : 'content';
   const isAppPage = route.page === 'home' || route.page === 'playground';
   // 模板已带 og:url / 分享图 alt 时走下面的替换；缺失时兜底注入，兼容精简模板。

@@ -1,7 +1,8 @@
 /**
  * 证明爬塔天梯共享类型：抽离后关卡数据、声明式规则与存储互不反向依赖。
  */
-import type { LocalizedText } from './challenges';
+import { localizedAt } from '../i18n/content-store';
+import type { LocalizedText } from '../i18n/core/types';
 
 export type TowerFloorId =
   'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9' | 'f10' | 'f11' | 'f12';
@@ -96,6 +97,65 @@ export type TowerFloor = {
   parSteps: number;
   unlocks: LocalizedText;
   unlocksCode: string;
+};
+
+/** 关卡结构元数据：不含任何双语文案，文案由按语种懒加载内容包补齐。 */
+export type TowerFloorMeta = {
+  id: TowerFloorId;
+  level: number;
+  monsterId: TowerMonsterId;
+  preambleCode?: string;
+  headerCode: string;
+  starterCode: string;
+  initialHypotheses: string[];
+  initialGoals: Array<Pick<TowerGoalNode, 'id' | 'target'>>;
+  hintCount: number;
+  deck: Array<Pick<TowerCard, 'id' | 'code' | 'kind'>>;
+  parSteps: number;
+  unlocksCode: string;
+};
+
+export const localizeTowerFloor = (meta: TowerFloorMeta): TowerFloor => {
+  const { hintCount, initialGoals, deck, ...rest } = meta;
+  const key = meta.id;
+  const text = (path: string): LocalizedText => localizedAt('towerFloors', key, path);
+  return {
+    ...rest,
+    get monsterName() {
+      return text('monsterName');
+    },
+    get title() {
+      return text('title');
+    },
+    get premise() {
+      return text('premise');
+    },
+    get initialGoals(): TowerGoalNode[] {
+      return initialGoals.map((goal, index) => ({
+        ...goal,
+        get label() {
+          return text(`initialGoals.${index}`);
+        },
+      }));
+    },
+    get hints(): LocalizedText[] {
+      return Array.from({ length: hintCount }, (_, index) => text(`hints.${index}`));
+    },
+    get deck(): TowerCard[] {
+      return deck.map((card, index) => ({
+        ...card,
+        get label() {
+          return text(`deck.${index}.label`);
+        },
+        get hint() {
+          return text(`deck.${index}.hint`);
+        },
+      }));
+    },
+    get unlocks() {
+      return text('unlocks');
+    },
+  } as TowerFloor;
 };
 
 export type TowerStepRule = {

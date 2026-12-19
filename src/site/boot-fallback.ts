@@ -2,6 +2,7 @@
  * 应用启动失败兜底卡：区分离线与站点发版后的过期 chunk，提供本地化提示与一键刷新。
  */
 import type { CoreMessages, Locale } from '../i18n/core';
+import { DEFAULT_LOCALE } from '../i18n/locale-meta';
 import { isStaleChunkError } from '../runtime/lean-recovery';
 
 export type BootFailureKind = 'offline' | 'stale-chunk' | 'unknown';
@@ -74,7 +75,7 @@ export const showBootFallback = (
 ): BootFailureKind => {
   const online = options.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine);
   const kind = classifyBootFailure(error, { online });
-  const base = FALLBACK_MESSAGES[locale] ?? FALLBACK_MESSAGES.en;
+  const base = FALLBACK_MESSAGES[locale] ?? FALLBACK_MESSAGES[DEFAULT_LOCALE];
   const messages = { ...base, ...options.messages };
   const title =
     kind === 'offline'

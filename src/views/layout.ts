@@ -1,13 +1,8 @@
 import { ghostButtonClass } from '../components/ui';
 import { REPO_URL } from '../site/feedback';
-import {
-  coreMessagesFor,
-  localeLabel,
-  otherLocale,
-  rememberLocale,
-  type Locale,
-} from '../i18n/core';
-import { swapLocalePath } from '../site/meta';
+import { coreMessagesFor, isLocale, otherLocale, rememberLocale, type Locale } from '../i18n/core';
+import { LOCALE_META, LOCALES, htmlLangFor } from '../i18n/locale-meta';
+import { localePathFor } from '../site/meta';
 import { FIRST_LESSON_SLUG, localeHomePath } from '../site/router';
 import { clearRuntimeCache } from '../runtime/runtime-cache';
 import { getAutoStart, setAutoStart } from '../site/settings';
@@ -44,8 +39,12 @@ export type LayoutUrl = {
 };
 
 /** 规范化语言切换目标，确保结果始终停留在站内相对路径并隔离畸形输入。 */
-export const resolveSwitchHref = (url: LayoutUrl, locale: Locale): string => {
-  const raw = `${swapLocalePath(url.pathname, locale)}${url.search ?? ''}${url.hash ?? ''}`;
+export const resolveSwitchHrefTo = (
+  url: LayoutUrl,
+  currentLocale: Locale,
+  targetLocale: Locale,
+): string => {
+  const raw = `${localePathFor(url.pathname, targetLocale)}${url.search ?? ''}${url.hash ?? ''}`;
   try {
     const parsed = new URL(raw, 'https://lean-init-ide.invalid');
     if (parsed.origin === 'https://lean-init-ide.invalid') {
@@ -54,8 +53,11 @@ export const resolveSwitchHref = (url: LayoutUrl, locale: Locale): string => {
   } catch {
     // 畸形路径回落到目标语言首页，避免拼出非法 href。
   }
-  return localeHomePath(otherLocale(locale));
+  return localeHomePath(targetLocale === currentLocale ? otherLocale(currentLocale) : targetLocale);
 };
+
+export const resolveSwitchHref = (url: LayoutUrl, locale: Locale): string =>
+  resolveSwitchHrefTo(url, locale, otherLocale(locale));
 
 export const renderLayout = (
   locale: Locale,
@@ -64,10 +66,16 @@ export const renderLayout = (
   url: LayoutUrl = typeof location !== 'undefined' ? location : { pathname: `/${locale}/` },
 ): string => {
   const t = coreMessagesFor(locale);
-  const other = otherLocale(locale);
   const homeHref = localeHomePath(locale);
   // 切换语言时保留查询串：练习页的 ?lesson= 不能丢，否则会退回空白编辑器。
-  const switchHref = escapeHtml(resolveSwitchHref(url, locale));
+  const otherLocales = LOCALES.filter((candidate) => candidate !== locale);
+  const switchLinks = otherLocales
+    .map((target, index) => {
+      const href = escapeHtml(resolveSwitchHrefTo(url, locale, target));
+      const idAttr = index === 0 ? ' id="lang-switch"' : '';
+      return `<a${idAttr} data-locale-switch="${target}" class="${ghostButtonClass} max-[1024px]:size-11 max-[1024px]:px-0 touch:min-h-11" href="${href}" title="${escapeHtml(LOCALE_META[target].label)}" aria-label="${escapeHtml(LOCALE_META[target].label)}"><span class="max-[1024px]:hidden">${escapeHtml(LOCALE_META[target].label)}</span><span class="hidden text-xs font-semibold max-[1024px]:inline">${escapeHtml(LOCALE_META[target].shortLabel)}</span></a>`;
+    })
+    .join('');
   const pref = getThemePreference();
   const themeLabel = `${t.theme.label} · ${t.theme[pref]}`;
 
@@ -99,7 +107,6 @@ export const renderLayout = (
     .join('');
 
   const isPlayground = active === 'playground';
-  const compactLocale = other === 'en' ? 'EN' : '中';
 
   return `
     <header class="sticky top-0 z-20 border-b border-line bg-bg/82 backdrop-blur-md max-[1024px]:relative">
@@ -115,16 +122,7 @@ export const renderLayout = (
         </a>
         <nav class="order-3 flex w-full min-w-0 flex-wrap items-center gap-1 min-[1025px]:order-2 min-[1025px]:ml-2 min-[1025px]:w-auto min-[1025px]:flex-1 min-[1025px]:flex-nowrap">${nav}</nav>
         <div class="order-2 ml-auto flex shrink-0 items-center gap-1.5 max-[400px]:gap-1 min-[1025px]:order-3 min-[1025px]:ml-0 min-[1025px]:gap-2">
-          <a
-            id="lang-switch"
-            class="${ghostButtonClass} max-[1024px]:size-11 max-[1024px]:px-0 touch:min-h-11"
-            href="${switchHref}"
-            title="${t.language.label}"
-            aria-label="${t.language.label}"
-          >
-            <span class="max-[1024px]:hidden">${localeLabel(other)}</span>
-            <span class="hidden text-xs font-semibold max-[1024px]:inline">${compactLocale}</span>
-          </a>
+          <div data-role="locale-switcher" class="flex items-center gap-1.5" aria-label="${escapeHtml(t.language.label)}">${switchLinks}</div>
           <button
             id="theme-toggle"
             class="${ghostButtonClass} max-[1024px]:size-11 max-[1024px]:px-0 touch:min-h-11"
@@ -219,8 +217,11 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
     paintThemeButton();
   });
 
-  root.querySelector<HTMLAnchorElement>('#lang-switch')?.addEventListener('click', () => {
-    rememberLocale(otherLocale(locale));
+  root.querySelectorAll<HTMLAnchorElement>('[data-locale-switch]').forEach((link) => {
+    link.addEventListener('click', () => {
+      const target = link.dataset.localeSwitch;
+      if (isLocale(target)) rememberLocale(target);
+    });
   });
 
   const settingsToggle = root.querySelector<HTMLButtonElement>('#settings-toggle');
@@ -282,6 +283,6 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
     settingsToggle?.focus();
   });
 
-  document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+  document.documentElement.lang = htmlLangFor(locale);
   paintThemeButton();
 };

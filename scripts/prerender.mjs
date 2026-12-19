@@ -29,9 +29,17 @@ const preloadsFor = (manifest, route) => {
   } else if (route.page === 'reference') {
     keys.push('src/views/reference.ts');
   } else if (route.page === 'challenges' || route.page === 'challenge') {
-    keys.push('src/views/challenge.ts', `src/i18n/challenges/${route.locale}.ts`);
+    keys.push(
+      'src/views/challenge.ts',
+      `src/i18n/challenges/${route.locale}.ts`,
+      `src/i18n/challenges-content/${route.locale}.ts`,
+    );
   } else if (route.page === 'game' || route.page === 'gameLevel') {
-    keys.push('src/views/nng.ts', `src/i18n/nng/${route.locale}.ts`);
+    keys.push(
+      'src/views/nng.ts',
+      `src/i18n/nng/${route.locale}.ts`,
+      `src/i18n/games-content/${route.locale}.ts`,
+    );
   }
 
   const files = new Set();
