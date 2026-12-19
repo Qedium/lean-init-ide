@@ -5,12 +5,21 @@
  * 校验：页面零运行时错误、无根文档横向溢出、主标题唯一性、设置及编辑器下拉浮层不越界、触控工具栏显隐、下载源与 SSG/CLS。
  */
 import { chromium } from 'playwright-core';
+import {
+  channel,
+  collectLayoutReport,
+  collectTouchReport,
+  createViewportSession,
+  executablePath,
+  findLayoutIssues,
+  findPopoverIssue,
+  findTouchIssues,
+  origin,
+  readPopoverBox,
+  waitForGateway,
+} from './lib/e2e-common.mjs';
 
-const port = Number(process.env.LEAN_GATEWAY_PORT ?? 4174);
-const origin = `http://127.0.0.1:${port}`;
-const channel =
-  process.env.LEAN_E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
-const executablePath = process.env.LEAN_E2E_EXECUTABLE || undefined;
+export { findTouchIssues };
 
 const VIEWPORTS = [
   { name: 'mobile', width: 390, height: 844, hasTouch: true },
@@ -54,172 +63,18 @@ const SSG_CHECK_PATHS = [
   '/en/privacy',
 ];
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const waitForGateway = async () => {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    try {
-      const response = await fetch(`${origin}/__health`);
-      if (response.ok) return;
-    } catch {
-      // 网关还没起来，继续等。
-    }
-    await sleep(200);
-  }
-  throw new Error(`gateway did not become ready on ${origin}`);
-};
-
 /**
  * 校验弹窗/浮层元素完整落在当前视口内部且宽度可见。
  * PR 2 修复 Playground 下拉菜单定位后，直接复用本函数断言 runtime-arch / libraries / panels。
  */
 export const assertWithinViewport = async (page, selector, label) => {
-  const box = await page.evaluate((sel) => {
-    const el = globalThis.document.querySelector(sel);
-    if (!el || el.hidden) return null;
-    const rect = el.getBoundingClientRect();
-    return {
-      left: rect.left,
-      right: rect.right,
-      top: rect.top,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-      vw: globalThis.window.innerWidth,
-      vh: globalThis.window.innerHeight,
-    };
-  }, selector);
-
-  if (!box) throw new Error(`${label} (${selector}) 未展开或不可见`);
-  if (box.width <= 100 || box.height <= 0) {
-    throw new Error(`${label} 尺寸异常: ${JSON.stringify(box)}`);
-  }
-  if (box.left < -1 || box.right > box.vw + 1) {
-    throw new Error(`${label} 水平越出视口: ${JSON.stringify(box)}`);
-  }
+  const issue = findPopoverIssue(await readPopoverBox(page, selector), `${label} (${selector})`);
+  if (issue) throw new Error(issue);
 };
-
-export const findTouchIssues = (report, label = 'page') => {
-  const issues = [];
-  for (const target of report.targets ?? []) {
-    if (target.height < 43.5) {
-      issues.push(
-        `${label} 触控目标高度不足 44px: ${target.target} height=${target.height.toFixed(1)}px`,
-      );
-    }
-    if (
-      ['input', 'select', 'textarea'].includes(target.tag) &&
-      target.fontSize > 0 &&
-      target.fontSize < 16
-    ) {
-      issues.push(
-        `${label} 输入框字号小于 16px 会触发 iOS 自动缩放: ${target.target} fontSize=${target.fontSize}px`,
-      );
-    }
-  }
-  return issues;
-};
-
-const collectTouchReport = (page) =>
-  page.evaluate(() => {
-    const doc = globalThis.document;
-    const isVisible = (el) => {
-      if (el.closest('.monaco-editor')) return false;
-      const style = globalThis.getComputedStyle(el);
-      if (Number(style.opacity) === 0) return false;
-      const rect = el.getBoundingClientRect();
-      return (
-        style.display !== 'none' &&
-        style.visibility !== 'hidden' &&
-        !el.hidden &&
-        rect.width > 0 &&
-        rect.height > 0
-      );
-    };
-    const describe = (el) => {
-      const role = el.dataset?.role ? `[data-role="${el.dataset.role}"]` : '';
-      const id = el.id ? `#${el.id}` : '';
-      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
-      return `${el.tagName.toLowerCase()}${role}${id}${text ? ` "${text}"` : ''}`;
-    };
-    const selector =
-      'button, summary, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea, a.inline-flex';
-    const targets = [...doc.querySelectorAll(selector)].filter(isVisible).map((el) => {
-      const rect = el.getBoundingClientRect();
-      const style = globalThis.getComputedStyle(el);
-      return {
-        target: describe(el),
-        tag: el.tagName.toLowerCase(),
-        height: rect.height,
-        fontSize: Number.parseFloat(style.fontSize) || 0,
-      };
-    });
-    return { targets };
-  });
 
 const assertRootLayout = async (page, label) => {
-  const layout = await page.evaluate(() => {
-    const doc = globalThis.document;
-    const h1s = [...doc.querySelectorAll('h1')];
-    const nav = doc.querySelector('header nav');
-    const vw = globalThis.window.innerWidth;
-    const toBox = (el) => {
-      const r = el.getBoundingClientRect();
-      return {
-        text: el.textContent?.trim() ?? '',
-        left: r.left,
-        right: r.right,
-        top: r.top,
-        bottom: r.bottom,
-      };
-    };
-    const navLinks = [...doc.querySelectorAll('header nav a')].map(toBox);
-    const controls = [...doc.querySelectorAll('#lang-switch, #theme-toggle, #settings-toggle')].map(
-      toBox,
-    );
-    return {
-      scrollWidth: doc.documentElement.scrollWidth,
-      innerWidth: vw,
-      h1Count: h1s.length,
-      h1Text: h1s[0]?.textContent?.trim() ?? '',
-      navScrollWidth: nav ? nav.scrollWidth : 0,
-      navClientWidth: nav ? nav.clientWidth : 0,
-      navLinks,
-      controls,
-    };
-  });
-  if (layout.scrollWidth > layout.innerWidth + 1) {
-    throw new Error(
-      `${label} 出现横向溢出: scrollWidth=${layout.scrollWidth} > innerWidth=${layout.innerWidth}`,
-    );
-  }
-  if (layout.h1Count !== 1 || !layout.h1Text) {
-    throw new Error(`${label} 主标题异常: ${JSON.stringify(layout)}`);
-  }
-  if (layout.navScrollWidth > layout.navClientWidth + 1) {
-    throw new Error(
-      `${label} 顶部导航栏出现水平裁切: navScrollWidth=${layout.navScrollWidth} > navClientWidth=${layout.navClientWidth}`,
-    );
-  }
-  for (const link of layout.navLinks) {
-    if (link.left < -1 || link.right > layout.innerWidth + 1) {
-      throw new Error(
-        `${label} 导航项 "${link.text}" 越出视口: ${JSON.stringify(link)} (vw=${layout.innerWidth})`,
-      );
-    }
-    for (const ctrl of layout.controls) {
-      const overlaps =
-        link.left < ctrl.right - 1 &&
-        link.right > ctrl.left + 1 &&
-        link.top < ctrl.bottom - 1 &&
-        link.bottom > ctrl.top + 1;
-      if (overlaps) {
-        throw new Error(
-          `${label} 导航项 "${link.text}" 与顶部控件 "${ctrl.text}" 重叠: ${JSON.stringify({ link, ctrl })}`,
-        );
-      }
-    }
-  }
+  const issues = findLayoutIssues(await collectLayoutReport(page), label);
+  if (issues.length > 0) throw new Error(issues.join('\n'));
 };
 
 const main = async () => {
@@ -230,36 +85,7 @@ const main = async () => {
 
   try {
     for (const vp of VIEWPORTS) {
-      const errors = [];
-      const context = await browser.newContext({
-        viewport: { width: vp.width, height: vp.height },
-        hasTouch: vp.hasTouch,
-        locale: 'en-US',
-        timezoneId: 'UTC',
-        extraHTTPHeaders: { 'Accept-Language': 'en-US,en;q=0.9' },
-      });
-
-      // 强制省流模式 + 禁止自动下载，确保不会在轻量 UI E2E 里触发 102MB WASM 拉取。
-      await context.addInitScript(() => {
-        try {
-          Object.defineProperty(globalThis.navigator, 'connection', {
-            configurable: true,
-            get: () => ({ saveData: true }),
-          });
-        } catch {
-          // 忽略不可重定义的浏览器实现
-        }
-      });
-
-      const page = await context.newPage();
-      if (vp.hasTouch) {
-        const cdp = await context.newCDPSession(page);
-        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      }
-      page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
-      page.on('console', (msg) => {
-        if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
-      });
+      const { context, page, errors } = await createViewportSession(browser, vp);
 
       for (const route of ROUTES) {
         await page.goto(`${origin}${route}`, { waitUntil: 'domcontentloaded' });
