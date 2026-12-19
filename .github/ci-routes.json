@@ -15,42 +15,42 @@
     "docs": {
       "tier": "leaf",
       "description": "Documentation and Markdown guides",
-      "patterns": ["docs/**", "README*.md", "*.md"]
+      "paths": ["docs/**", "README*.md", "*.md"]
     },
     "i18n": {
       "tier": "leaf",
       "description": "Internationalization strings and localized content",
-      "patterns": ["src/i18n/**"]
+      "paths": ["src/i18n/**"]
     },
     "lessons": {
       "tier": "leaf",
       "description": "Interactive Lean lessons and static lesson payloads",
-      "patterns": ["src/lessons/**", "public/lessons/**"]
+      "paths": ["src/lessons/**", "public/lessons/**"]
     },
     "games": {
       "tier": "leaf",
       "description": "Lean learning games",
-      "patterns": ["src/games/**"]
+      "paths": ["src/games/**"]
     },
     "challenges": {
       "tier": "leaf",
       "description": "Lean proof challenges",
-      "patterns": ["src/challenges/**"]
+      "paths": ["src/challenges/**"]
     },
     "views": {
       "tier": "root",
       "description": "Shared UI shell, SEO, and router views",
-      "patterns": ["src/views/**", "src/site/**", "src/styles/**"]
+      "paths": ["src/views/**", "src/site/**", "src/styles/**"]
     },
     "runtime": {
       "tier": "root",
       "description": "Lean WASM runtime, service worker, editor panel, and app entrypoint",
-      "patterns": ["src/runtime/**", "src/sw/**", "src/components/lean-panel/**", "src/main.ts"]
+      "paths": ["src/runtime/**", "src/sw/**", "src/components/lean-panel/**", "src/main.ts"]
     },
     "governance-ci": {
       "tier": "root",
       "description": "CI workflows, routing config, governance scripts, build and TS configs",
-      "patterns": [
+      "paths": [
         ".github/**",
         "scripts/**",
         "package.json",

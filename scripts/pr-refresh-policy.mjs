@@ -105,11 +105,13 @@ export const validateCiRoutes = (raw) => {
   for (const [laneId, cfg] of entries) {
     if (!laneId || !cfg || typeof cfg !== 'object') return null;
     if (cfg.tier !== 'root' && cfg.tier !== 'leaf') return null;
-    if (!Array.isArray(cfg.patterns) || cfg.patterns.length === 0) return null;
-    const patterns = cfg.patterns.map((p) => String(p ?? '').trim()).filter(Boolean);
+    const rawPatterns = Array.isArray(cfg.paths) ? cfg.paths : cfg.patterns;
+    if (!Array.isArray(rawPatterns) || rawPatterns.length === 0) return null;
+    const patterns = rawPatterns.map((p) => String(p ?? '').trim()).filter(Boolean);
     if (patterns.length === 0) return null;
     compiled[laneId] = {
       tier: cfg.tier,
+      paths: patterns,
       patterns,
       matchers: patterns.map(globToRegExp),
     };
