@@ -1,26 +1,28 @@
 /**
- * 「证明爬塔天梯 · Proof Tower」核心引擎（参考 NNG4 渐进解锁与刷怪爬塔反馈）。
- *
- * - 纯逻辑与类型定义，不访问 DOM（SSG 安全）；
- * - 每一张技能卡 1:1 对应真实可编译的 Lean 4.36 Init 战术；
- * - 0 MB 离线交互推进，同时支持用户显式触发真实 Lean 4.36 内核零错误验证。
+ * Proof Tower core facade: pure-Init AST + composable tactic-effect kernel.
+ * Zero DOM access (SSG safe), zero floor.id switches, zero regex rule tables.
  */
-import type { LocalizedText } from './challenges';
 import { isZhLocale } from '../i18n/locale-meta';
-import { towerStepRule } from './proof-tower-rules';
 import type { Locale } from '../i18n/core';
+import { emitScript } from './proof-tower-ast';
+import { isReflexLensReady, stepKernel, TOWER_RELICS } from './proof-tower-kernel';
+import { generateTowerFloor, mulberry32, solveTowerBfs } from './proof-tower-gen';
 import {
   TOWER_FLOORS,
   towerFloorById,
+  type CardAction,
+  type KernelError,
+  type KernelErrorCode,
   type TowerCard,
   type TowerFloor,
   type TowerFloorId,
   type TowerGoalNode,
+  type TowerHyp,
   type TowerMonsterId,
+  type TowerRelicId,
   type TowerState,
   type TowerTacticId,
 } from './proof-tower-floors';
-import type { TowerStepRule } from './proof-tower-types';
 import {
   TOWER_PROGRESS_KEY,
   TowerProgressStore,
@@ -29,15 +31,25 @@ import {
 
 export {
   TOWER_FLOORS,
-  towerFloorById,
   TOWER_PROGRESS_KEY,
+  TOWER_RELICS,
   TowerProgressStore,
+  generateTowerFloor,
+  isReflexLensReady,
+  mulberry32,
+  solveTowerBfs,
+  towerFloorById,
+  type CardAction,
+  type KernelError,
+  type KernelErrorCode,
   type TowerCard,
   type TowerFloor,
   type TowerFloorId,
   type TowerGoalNode,
+  type TowerHyp,
   type TowerMonsterId,
   type TowerProgressData,
+  type TowerRelicId,
   type TowerState,
   type TowerTacticId,
 };
@@ -59,152 +71,108 @@ export const formatElapsedMs = (ms: number): string => {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 };
 
-const t = (zh: string, en: string): LocalizedText => ({ zh, en });
-
-export const createInitialTowerState = (floorId: TowerFloorId): TowerState => {
-  const floor = towerFloorById(floorId);
+export const createInitialTowerState = (
+  floorId: TowerFloorId,
+  opts?: {
+    hp?: number;
+    relicId?: TowerRelicId | null;
+    relicUsed?: boolean;
+    floorOverride?: TowerFloor;
+  },
+): TowerState => {
+  const floor = opts?.floorOverride ?? towerFloorById(floorId);
+  const hp = opts?.hp ?? 3;
+  const relicId = opts?.relicId ?? null;
+  const bonusAp = relicId === 'extra_ap' && floor.parSteps >= 3 ? 1 : 0;
   return {
     floorId: floor.id,
     hypotheses: [...floor.initialHypotheses],
-    goals: floor.initialGoals.map((goal) => ({ ...goal })),
+    hyps: floor.initialHyps.map((h) => ({ ...h })),
+    goals: floor.initialGoals.map((goal) => ({
+      ...goal,
+      hyps: floor.initialHyps.map((h) => ({ ...h })),
+    })),
     played: [],
+    script: [],
+    cursor: [],
+    hp,
+    maxHp: 3,
+    ap: floor.parSteps + 1 + bonusAp,
     mistakes: 0,
     cleared: false,
+    defeated: hp <= 0,
+    relicId,
+    relicUsed: opts?.relicUsed ?? false,
+    lastError: null,
     lastEvent: null,
   };
 };
 
-const failStep = (state: TowerState, message: LocalizedText): TowerState => ({
-  ...state,
-  mistakes: state.mistakes + 1,
-  lastEvent: { ok: false, message },
-});
-
-const winStep = (
+export const applyTowerCard = (
   state: TowerState,
   cardId: TowerTacticId,
-  message: LocalizedText,
-  hypotheses = state.hypotheses,
-): TowerState => ({
-  ...state,
-  hypotheses,
-  goals: [],
-  played: [...state.played, cardId],
-  cleared: true,
-  lastEvent: { ok: true, message },
-});
-
-const advanceStep = (
-  state: TowerState,
-  cardId: TowerTacticId,
-  goals: TowerGoalNode[],
-  message: LocalizedText,
-  hypotheses = state.hypotheses,
-): TowerState => ({
-  ...state,
-  hypotheses,
-  goals,
-  played: [...state.played, cardId],
-  cleared: goals.length === 0,
-  lastEvent: { ok: true, message },
-});
-
-const GENERAL_MISMATCH = t('🛡️ 这张牌当前不适用。', '🛡️ This tactic does not apply right now.');
-
-const mismatchMessage = (rule: TowerStepRule, target: string): LocalizedText =>
-  rule.mismatchByTarget?.[target] ??
-  rule.mismatchMessage ??
-  t(
-    '🛡️ 这张牌还接不上当前目标，按提示顺序再试！',
-    '🛡️ This card does not fit the active goal yet—check the hint order!',
-  );
-
-const matchesTarget = (target: string, rule: TowerStepRule): boolean => {
-  if (rule.target === undefined) return true;
-  if (typeof rule.target === 'string') return target === rule.target;
-  rule.target.lastIndex = 0;
-  return rule.target.test(target);
-};
-
-const applyRule = (
-  state: TowerState,
-  cardId: TowerTacticId,
-  active: TowerGoalNode,
-  rule: TowerStepRule,
+  floorOverride?: TowerFloor,
 ): TowerState => {
-  const target = active.target;
-  if (rule.fail) return failStep(state, rule.message);
-  if (rule.forbidPlayed?.some((id) => state.played.includes(id))) {
-    return failStep(state, mismatchMessage(rule, target));
-  }
-  if (rule.requirePlayed?.some((id) => !state.played.includes(id))) {
-    return failStep(state, mismatchMessage(rule, target));
-  }
-  if (rule.requireHypotheses?.some((item) => !state.hypotheses.includes(item))) {
-    return failStep(state, mismatchMessage(rule, target));
-  }
-  if (!matchesTarget(target, rule)) {
-    return failStep(state, mismatchMessage(rule, target));
-  }
-
-  if (rule.rewrite) {
-    const { pattern, replacement } = rule.rewrite;
-    pattern.lastIndex = 0;
-    if (!pattern.test(target)) {
-      return failStep(state, mismatchMessage(rule, target));
-    }
-    pattern.lastIndex = 0;
-    const nextTarget = target.replace(pattern, replacement);
-    if (rule.winWhenTarget !== undefined && nextTarget === rule.winWhenTarget) {
-      return winStep(state, cardId, rule.winMessage ?? rule.message);
-    }
-    return advanceStep(
-      state,
-      cardId,
-      [{ ...active, target: nextTarget }],
-      rule.message,
-      rule.addHypotheses ? [...state.hypotheses, ...rule.addHypotheses] : state.hypotheses,
-    );
-  }
-
-  const hypotheses = rule.addHypotheses
-    ? [...state.hypotheses, ...rule.addHypotheses]
-    : state.hypotheses;
-  if (rule.win) return winStep(state, cardId, rule.winMessage ?? rule.message, hypotheses);
-  if (rule.close) {
-    const rest = state.goals.slice(1);
-    return rest.length === 0
-      ? winStep(state, cardId, rule.winMessage ?? rule.message, hypotheses)
-      : advanceStep(state, cardId, rest, rule.message, hypotheses);
-  }
-  if (rule.goals) return advanceStep(state, cardId, [...rule.goals], rule.message, hypotheses);
-  if (rule.nextTarget !== undefined) {
-    return advanceStep(
-      state,
-      cardId,
-      [{ ...active, target: rule.nextTarget }],
-      rule.message,
-      hypotheses,
-    );
-  }
-  return failStep(state, GENERAL_MISMATCH);
-};
-
-export const applyTowerCard = (state: TowerState, cardId: TowerTacticId): TowerState => {
   if (state.cleared || state.goals.length === 0) return state;
-  const active = state.goals[0]!;
-  const rule = towerStepRule(state.floorId, cardId);
-  if (!rule) return failStep(state, GENERAL_MISMATCH);
-  return applyRule(state, cardId, active, rule);
+  const floor = floorOverride ?? towerFloorById(state.floorId);
+  const card = floor.deck.find((c) => c.id === cardId);
+  if (!card) {
+    const error: KernelError = {
+      code: 'UNKNOWN_CARD',
+      message: {
+        zh: '🛡️ 这张牌当前不适用。',
+        en: '🛡️ This tactic does not apply right now.',
+      },
+    };
+    const absorbed = state.relicId === 'shield_ward' && !state.relicUsed;
+    const nextHp = absorbed ? state.hp : Math.max(0, state.hp - 1);
+    return {
+      ...state,
+      hp: nextHp,
+      defeated: nextHp === 0,
+      relicUsed: state.relicUsed || absorbed,
+      mistakes: state.mistakes + 1,
+      lastError: error,
+      lastEvent: { ok: false, message: error.message, error },
+    };
+  }
+  return stepKernel(state, floor, card.id, card.action);
 };
 
-export const undoTowerStep = (state: TowerState): TowerState => {
-  if (state.played.length === 0) return createInitialTowerState(state.floorId);
-  let next = createInitialTowerState(state.floorId);
+export const undoTowerStep = (state: TowerState, floorOverride?: TowerFloor): TowerState => {
+  const floor = floorOverride ?? towerFloorById(state.floorId);
+  const preserved = {
+    hp: state.hp,
+    relicId: state.relicId,
+    relicUsed: state.relicUsed,
+    floorOverride: floor,
+  };
+  if (state.played.length === 0) return createInitialTowerState(state.floorId, preserved);
+  let next = createInitialTowerState(state.floorId, preserved);
   for (const id of state.played.slice(0, -1)) {
-    next = applyTowerCard(next, id);
+    next = applyTowerCard(next, id, floor);
   }
-  return { ...next, mistakes: state.mistakes };
+  return {
+    ...next,
+    hp: state.hp,
+    defeated: state.defeated,
+    mistakes: state.mistakes,
+    relicUsed: state.relicUsed,
+  };
+};
+
+/** Pure 1:1 Lean 4.36 Script AST serializer with zero floor.id branches. */
+export const emitTowerLeanCode = (
+  floor: TowerFloor,
+  state: Pick<TowerState, 'script' | 'cleared'>,
+  locale: Locale,
+): string => {
+  const preamble = floor.preambleCode ? `${floor.preambleCode}\n` : '';
+  const comment = isZhLocale(locale)
+    ? `-- 证明爬塔 ${floor.level}F：${floor.monsterName.zh}`
+    : `-- Proof Tower ${floor.level}F: ${floor.monsterName.en}`;
+  const body = emitScript(state.script, state.cleared);
+  return `${preamble}${comment}\n${floor.headerCode}\n${body}\n`;
 };
 
 export const buildTowerLeanCode = (
@@ -213,60 +181,17 @@ export const buildTowerLeanCode = (
   locale: Locale,
   cleared = false,
 ): string => {
-  const preamble = floor.preambleCode ? `${floor.preambleCode}\n` : '';
-  const comment = isZhLocale(locale)
-    ? `-- 证明爬塔 ${floor.level}F：${floor.monsterName.zh}`
-    : `-- Proof Tower ${floor.level}F: ${floor.monsterName.en}`;
-
-  if (played.length === 0) {
-    return `${preamble}${comment}\n${floor.headerCode}\n  sorry\n`;
+  let state = createInitialTowerState(floor.id, { hp: 99, floorOverride: floor });
+  state = { ...state, ap: Math.max(99, played.length + 1) };
+  for (const id of played) {
+    const next = applyTowerCard(state, id, floor);
+    if (next.lastEvent?.ok) state = next;
   }
-
-  const cardById = new Map(floor.deck.map((c) => [c.id, c.code]));
-  const lines: string[] = [];
-
-  if (floor.id === 'f5' && played[0] === 'constructor') {
-    lines.push('  constructor');
-    const subMoves = played.slice(1);
-    for (const id of subMoves) {
-      const code = cardById.get(id);
-      if (code) lines.push(`  · ${code}`);
-    }
-    if (subMoves.length < 2) {
-      lines.push('  · sorry');
-      if (subMoves.length === 0) lines.push('  · sorry');
-    }
-  } else if (floor.id === 'f8' && played.includes('induction_nat')) {
-    lines.push('  induction n with');
-    const zeroCode = cardById.get('nat_zero');
-    const succCode = cardById.get('nat_succ');
-    lines.push(played.includes('nat_zero') && zeroCode ? `  ${zeroCode}` : '  | zero => sorry');
-    lines.push(
-      played.includes('nat_succ') && succCode ? `  ${succCode}` : '  | succ n ih => sorry',
-    );
-  } else if (floor.id === 'f9' && played.includes('induction_list')) {
-    lines.push('  induction xs with');
-    const nilCode = cardById.get('list_nil');
-    const consCode = cardById.get('list_cons');
-    lines.push(played.includes('list_nil') && nilCode ? `  ${nilCode}` : '  | nil => sorry');
-    lines.push(
-      played.includes('list_cons') && consCode ? `  ${consCode}` : '  | cons x xs ih => sorry',
-    );
-  } else if (floor.id === 'f10' && played.includes('by_cases_prop')) {
-    lines.push('  by_cases h : P');
-    const leftCode = cardById.get('or_left');
-    const rightCode = cardById.get('or_right');
-    lines.push(played.includes('or_left') && leftCode ? `  ${leftCode}` : '  · sorry');
-    lines.push(played.includes('or_right') && rightCode ? `  ${rightCode}` : '  · sorry');
-  } else {
-    for (const id of played) {
-      const code = cardById.get(id);
-      if (code) lines.push(`  ${code}`);
-    }
-    if (!cleared) lines.push('  sorry');
-  }
-
-  return `${preamble}${comment}\n${floor.headerCode}\n${lines.join('\n')}\n`;
+  return emitTowerLeanCode(
+    floor,
+    { script: state.script, cleared: cleared || state.cleared },
+    locale,
+  );
 };
 
 export const towerLadderRank = (
