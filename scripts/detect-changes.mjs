@@ -69,6 +69,12 @@ export const RUNTIME_EXACT = new Set([
 ]);
 const RUNTIME_PREFIXES = ['config/', 'functions/', 'public/', 'src/sw/'];
 
+/** 纯静态品牌 / SEO 图片：改动只需构建 + 多视口 UI 契约，不必触发全量课程 WASM E2E。 */
+const STATIC_PUBLIC_ASSETS = new Set(['public/favicon.svg', 'public/og-image.png']);
+
+/** 仅用于离线性能基线对比的配置，不影响应用构建与线上运行时。 */
+const NON_RUNTIME_CONFIG = new Set(['config/perf-baseline.json']);
+
 /** 明确只做离线校验 / 独立运维探活的脚本，修改它们不会影响构建或线上产物。 */
 const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/verify-docs.mjs',
@@ -95,11 +101,15 @@ const isNonDeployScript = (file) => NON_DEPLOY_SCRIPTS.has(file) || file.startsW
 /** E2E 准备流程本身变了，必须全量验证，否则可能用坏掉的编排跑出一片绿。 */
 const E2E_HARNESS = '.github/actions/e2e-prepare/action.yml';
 
-const isRuntimeFile = (file) =>
-  RUNTIME_EXACT.has(file) ||
-  file.startsWith('scripts/e2e/') ||
-  RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
-  /^src\/lean\/lsp-/.test(file);
+const isRuntimeFile = (file) => {
+  if (STATIC_PUBLIC_ASSETS.has(file) || NON_RUNTIME_CONFIG.has(file)) return false;
+  return (
+    RUNTIME_EXACT.has(file) ||
+    file.startsWith('scripts/e2e/') ||
+    RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
+    /^src\/lean\/lsp-/.test(file)
+  );
+};
 
 /** 需要启动真实 102MB Lean WASM 冒烟的非 runtime 应用文件（排除纯视图/样式/i18n）。 */
 export const SMOKE_EXACT = new Set([
@@ -146,11 +156,14 @@ const SHIPPED_EXACT = new Set([
 const UI_ONLY_SCRIPTS = new Set(['scripts/e2e-ui.mjs', 'scripts/e2e-resilience.mjs']);
 
 const isShippedFile = (file) =>
-  file.startsWith('src/') || SHIPPED_EXACT.has(file) || UI_ONLY_SCRIPTS.has(file);
+  file.startsWith('src/') ||
+  SHIPPED_EXACT.has(file) ||
+  UI_ONLY_SCRIPTS.has(file) ||
+  STATIC_PUBLIC_ASSETS.has(file);
 
 const isDeployableFile = (file) => {
   if (isDocFile(file) || file.startsWith('.github/') || TEST_FILE.test(file)) return false;
-  if (UI_ONLY_SCRIPTS.has(file)) return false;
+  if (UI_ONLY_SCRIPTS.has(file) || NON_RUNTIME_CONFIG.has(file)) return false;
   return (
     file.startsWith('src/') ||
     file.startsWith('functions/') ||
