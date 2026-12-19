@@ -8,6 +8,7 @@ import {
   isStaleChunkError,
   nextAutoRestartDelayMs,
 } from '../../runtime/lean-recovery';
+import { clearRuntimeCache } from '../../runtime/runtime-cache';
 import { reportError } from '../../site/telemetry';
 import type { LeanPanelVariant } from '../lean-markup';
 
@@ -32,6 +33,10 @@ export type CrashRecoveryOptions = {
   readonly onReloadPage?: () => void;
   /** 内存硬限/预算拦截后「释放扩展库并重启」动作。 */
   readonly onReleaseLibrariesAndRestart?: () => Promise<void>;
+  /** 告警条内一键清理运行时缓存的回调（缺省调用 clearRuntimeCache）。 */
+  readonly onClearCache?: () => Promise<void>;
+  /** 告警条内一键导出脱敏 JSON 诊断报告的回调。 */
+  readonly onExportDiagnostics?: () => void;
   /** 可选：将故障告警节点挂载到编辑器面板之外的顶层容器（例如单步模式）。 */
   readonly alertHost?: HTMLElement | null;
 };
@@ -78,8 +83,20 @@ export const createCrashRecoveryController = (
     '[data-role="crash-release-libs"]',
   );
   const crashCopyEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="crash-copy"]');
+  const crashClearCacheEl = alertRoot.querySelector<HTMLButtonElement>(
+    '[data-role="crash-clear-cache"]',
+  );
+  const crashExportDiagEl = alertRoot.querySelector<HTMLButtonElement>(
+    '[data-role="crash-export-diagnostics"]',
+  );
   const retryLoadEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="retry-load"]');
   const reloadPageEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="reload-page"]');
+  const loadClearCacheEl = alertRoot.querySelector<HTMLButtonElement>(
+    '[data-role="load-failure-clear-cache"]',
+  );
+  const loadExportDiagEl = alertRoot.querySelector<HTMLButtonElement>(
+    '[data-role="load-failure-export-diagnostics"]',
+  );
 
   let recoveryPending = false;
   let recoveryAttempt = 0;
@@ -249,6 +266,36 @@ export const createCrashRecoveryController = (
     if (options.onReloadPage) options.onReloadPage();
     else window.location.reload();
   });
+
+  const bindClearCache = (button: HTMLButtonElement | null) => {
+    button?.addEventListener('click', () => {
+      button.disabled = true;
+      const runClear = options.onClearCache ?? clearRuntimeCache;
+      void runClear()
+        .then(() => {
+          button.textContent = t.clearCacheActionDone;
+          log(t.logCacheCleared);
+        })
+        .catch(() => {
+          button.textContent = t.clearCacheActionFailed;
+        })
+        .finally(() => {
+          button.disabled = false;
+        });
+    });
+  };
+  bindClearCache(crashClearCacheEl);
+  bindClearCache(loadClearCacheEl);
+
+  const bindExportDiagnostics = (button: HTMLButtonElement | null) => {
+    if (!button || !options.onExportDiagnostics) return;
+    button.addEventListener('click', () => {
+      options.onExportDiagnostics?.();
+      button.textContent = t.exportDiagnosticsDone;
+    });
+  };
+  bindExportDiagnostics(crashExportDiagEl);
+  bindExportDiagnostics(loadExportDiagEl);
 
   return {
     isRecoveryPending: () => recoveryPending,

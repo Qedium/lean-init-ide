@@ -37,6 +37,9 @@ export type NngMessages = {
     readyBadge: string;
     slowHint: string;
     retryButton: string;
+    clearCacheButton: string;
+    exportDiagnosticsButton: string;
+    releaseLibsButton: string;
     startFailedToast: (reason: string) => string;
   };
   storyLabel: string;

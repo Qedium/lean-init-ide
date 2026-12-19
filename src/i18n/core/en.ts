@@ -256,6 +256,11 @@ end
     crashReleaseLibraries: 'Release libraries & restart',
     copyError: 'Copy error',
     copyErrorDone: 'Copied',
+    clearCacheAction: 'Clear cache',
+    clearCacheActionDone: 'Cache cleared',
+    clearCacheActionFailed: 'Clear failed',
+    exportDiagnostics: 'Export diagnostics',
+    exportDiagnosticsDone: 'Exported',
     memoryLimitTitle: 'Memory guard stopped Lean safely',
     memoryLimitDetail: (mb, limitMb) =>
       `Heap usage reached ${mb} / ${limitMb} MB. Lean stopped safely to prevent a tab crash. Narrow your imports or click "Release libraries & restart".`,

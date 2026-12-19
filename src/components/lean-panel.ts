@@ -4,6 +4,11 @@
  */
 import { createMessageConnection } from './lean-panel/jsonrpc';
 import { currentMemoryTier } from '../site/device';
+import {
+  buildDiagnosticsSnapshot,
+  downloadDiagnosticsJson,
+  recordDiagnosticLog,
+} from '../site/diagnostics-export';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { normalizePrefix } from '../lean/lean-prefix';
 import type { LspDiagnostic } from '../runtime/lean-session';
@@ -115,6 +120,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   const statementEl = host.querySelector<HTMLElement>('[data-role="goal-statement"]')!;
 
   const log = (message: string) => {
+    recordDiagnosticLog('info', message);
     logEl.textContent += `[${new Date().toLocaleTimeString()}] ${message}\n`;
     logEl.scrollTop = logEl.scrollHeight;
   };
@@ -286,6 +292,19 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onReleaseLibrariesAndRestart: async () => {
       await extensions.releaseAllExtensions();
       if (!sessionCtrl.isActive()) await sessionCtrl.start();
+    },
+    onExportDiagnostics: () => {
+      downloadDiagnosticsJson(
+        buildDiagnosticsSnapshot({
+          locale,
+          arch: extensions.getSelectedArch(),
+          memoryTier,
+          status: progressLabel,
+          activeExtensions: [...extensions.getActiveExtensions()],
+          lastError: crashRecoveryRef.current?.getLastCrashMessage() || null,
+          lastAssetFallback: swBridge.getLastAssetFallback(),
+        }),
+      );
     },
   });
   crashRecoveryRef.current = crashRecovery;

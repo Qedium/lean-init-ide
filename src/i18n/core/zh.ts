@@ -246,6 +246,11 @@ end
     crashReleaseLibraries: '释放扩展库并重启',
     copyError: '复制错误',
     copyErrorDone: '已复制',
+    clearCacheAction: '清理缓存',
+    clearCacheActionDone: '已清理',
+    clearCacheActionFailed: '清理失败',
+    exportDiagnostics: '导出诊断',
+    exportDiagnosticsDone: '已导出',
     memoryLimitTitle: '内存护栏已触发保护性停止',
     memoryLimitDetail: (mb, limitMb) =>
       `当前堆内存达到 ${mb} / ${limitMb} MB，已主动停止引擎以防标签页崩溃。建议减少宽泛 import，或点击「释放扩展库并重启」。`,

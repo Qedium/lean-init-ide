@@ -157,6 +157,9 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
         <span data-role="nng-runtime-slow-hint" class="text-[11px] text-muted">${escapeHtml(g.runtimeStatus.slowHint)}</span>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" data-role="nng-runtime-retry" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.retryButton)}</button>
+          <button type="button" data-role="nng-runtime-clear-cache" class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.clearCacheButton)}</button>
+          <button type="button" data-role="nng-runtime-export-diagnostics" class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.exportDiagnosticsButton)}</button>
+          <button type="button" data-role="nng-runtime-release-libs" hidden class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.releaseLibsButton)}</button>
         </div>
       </div>
     </section>

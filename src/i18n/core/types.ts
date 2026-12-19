@@ -243,6 +243,11 @@ export type CoreMessages = {
     crashReleaseLibraries: string;
     copyError: string;
     copyErrorDone: string;
+    clearCacheAction: string;
+    clearCacheActionDone: string;
+    clearCacheActionFailed: string;
+    exportDiagnostics: string;
+    exportDiagnosticsDone: string;
     memoryLimitTitle: string;
     memoryLimitDetail: (mb: string, limitMb: string) => string;
     memoryLimitDetailWithImport: (mb: string, limitMb: string, culprit: string) => string;

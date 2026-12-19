@@ -13,12 +13,15 @@ import {
 } from '../components/interactive-proof-shell';
 import { renderLeanMarkup } from '../components/lean-markup';
 import type { LeanPanelProgress } from '../components/lean-panel';
+import { currentMemoryTier } from '../site/device';
+import { buildDiagnosticsSnapshot, downloadDiagnosticsJson } from '../site/diagnostics-export';
 import { draftKeyFor } from '../site/draft';
 import { unlockedAchievementTitles, unlockedGameAchievements } from '../games/game-achievements';
 import { buildGamePreludeForLevel, gameLevelBySlug, gameWorldById } from '../games/game-registry';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
 import type { LspDiagnostic } from '../runtime/lean-session';
+import { clearRuntimeCache } from '../runtime/runtime-cache';
 import { gamePath } from '../games/nng-levels';
 import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../games/nng-progress';
 import { safeApplyEditorSnippet } from '../games/nng-typewriter';
@@ -65,6 +68,9 @@ export const mountGameLevel = async (
   const runtimeBarEl = byRole('nng-runtime-bar');
   const runtimeActionsEl = byRole('nng-runtime-actions');
   const retryRuntimeBtn = byRole<HTMLButtonElement>('nng-runtime-retry');
+  const clearCacheRuntimeBtn = byRole<HTMLButtonElement>('nng-runtime-clear-cache');
+  const exportDiagRuntimeBtn = byRole<HTMLButtonElement>('nng-runtime-export-diagnostics');
+  const releaseLibsRuntimeBtn = byRole<HTMLButtonElement>('nng-runtime-release-libs');
   const statusEl = byRole('nng-goal-status');
   const warningEl = byRole('nng-rule-warning');
   const victoryEl = byRole('nng-victory-card');
@@ -259,6 +265,38 @@ export const mountGameLevel = async (
     });
     armSlowStartTimer();
     void shell?.restart();
+  });
+  clearCacheRuntimeBtn?.addEventListener('click', () => {
+    clearCacheRuntimeBtn.disabled = true;
+    const tPlay = coreMessagesFor(locale).playground;
+    void clearRuntimeCache()
+      .then(() => {
+        clearCacheRuntimeBtn.textContent = tPlay.clearCacheActionDone;
+      })
+      .catch(() => {
+        clearCacheRuntimeBtn.textContent = tPlay.clearCacheActionFailed;
+      })
+      .finally(() => {
+        clearCacheRuntimeBtn.disabled = false;
+      });
+  });
+  exportDiagRuntimeBtn?.addEventListener('click', () => {
+    const tPlay = coreMessagesFor(locale).playground;
+    downloadDiagnosticsJson(
+      buildDiagnosticsSnapshot({
+        locale,
+        memoryTier: currentMemoryTier(),
+        status: runtimeLabelEl?.textContent || g.runtimeStatus.loadingBadge,
+      }),
+    );
+    exportDiagRuntimeBtn.textContent = tPlay.exportDiagnosticsDone;
+  });
+  releaseLibsRuntimeBtn?.addEventListener('click', () => {
+    const releaseBtn = root.querySelector<HTMLButtonElement>(
+      '[data-role="release-all-libraries"], [data-role="crash-release-libs"]',
+    );
+    releaseBtn?.click();
+    releaseLibsRuntimeBtn.hidden = true;
   });
   byRole<HTMLButtonElement>('nng-runtime-dismiss')?.addEventListener('click', () => {
     setNngRuntimeAck('dismissed');
