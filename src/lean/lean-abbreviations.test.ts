@@ -36,6 +36,15 @@ describe('matchAbbreviation', () => {
     expect(matchAbbreviation('\\Gamma', 7)?.symbol).toBe('Γ');
   });
 
+  it('支持黑板粗体数系缩写', () => {
+    expect(matchAbbreviation('\\N', 3)).toEqual({ startColumn: 1, symbol: 'ℕ' });
+    expect(matchAbbreviation('\\Nat', 5)).toEqual({ startColumn: 1, symbol: 'ℕ' });
+    expect(matchAbbreviation('\\Z', 3)).toEqual({ startColumn: 1, symbol: 'ℤ' });
+    expect(matchAbbreviation('\\Q', 3)).toEqual({ startColumn: 1, symbol: 'ℚ' });
+    expect(matchAbbreviation('\\R', 3)).toEqual({ startColumn: 1, symbol: 'ℝ' });
+    expect(matchAbbreviation('\\C', 3)).toEqual({ startColumn: 1, symbol: 'ℂ' });
+  });
+
   it('忽略不认识的缩写、正文中的缩写和行尾空格', () => {
     expect(matchAbbreviation('\\foo', 5)).toBeNull();
     expect(matchAbbreviation('x \\to y', 8)).toBeNull();
@@ -77,5 +86,9 @@ describe('QUICK_SYMBOLS', () => {
     for (const item of QUICK_SYMBOLS) {
       expect(LEAN_ABBREVIATIONS[item.abbr]).toBe(item.symbol);
     }
+  });
+
+  it('包含 ℕ 快捷符号', () => {
+    expect(QUICK_SYMBOLS).toContainEqual({ symbol: 'ℕ', abbr: 'N' });
   });
 });

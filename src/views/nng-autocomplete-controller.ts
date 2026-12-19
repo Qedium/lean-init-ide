@@ -88,7 +88,7 @@ export const createNngAutocompleteController = (options: NngAutocompleteControll
     const start = match.startColumn - 1;
     const tail = value.slice(endIndex);
     stepInputEl.value = `${value.slice(0, start)}${match.symbol}${tail}`;
-    const caret = start + match.symbol.length + tail.length;
+    const caret = start + match.symbol.length;
     stepInputEl.setSelectionRange(caret, caret);
     return true;
   };
@@ -101,6 +101,9 @@ export const createNngAutocompleteController = (options: NngAutocompleteControll
         expandAbbreviation(caret - 1);
       }
     }
+    refreshAutocomplete();
+  });
+  stepInputEl?.addEventListener('compositionend', () => {
     refreshAutocomplete();
   });
   stepInputEl?.addEventListener('focus', refreshAutocomplete);
