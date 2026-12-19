@@ -1,16 +1,8 @@
 /**
- * 实验性 wasm64 运行时的资产加载：经同源网关取清单里登记的资产，逐个校验字节数与
- * SHA-256，解 zstd，再编译 wasm。清单为空（尚未发布）时调用方应保持 wasm32。
- *
- * 内存与磁盘优化：
- * - OPFS 优先路径：`.pack` 分片解压校验后逐块落盘 `lean-packs-v1/wasm64-<cacheKey>`，
- *   立刻释放 JS 堆；二次启动跳过下载与解压，Worker 侧通过 `SyncAccessHandle` 懒读；
- * - 流式立即处理：不再先攒满 `payload` Map 再整份深拷贝成 SharedArrayBuffer（消除 2× 峰值）；
- * - 生命周期清理：无论成功或失败都在 `finally` 中释放 Zstd Wasm 解码器，并在 `dispose()` 时
- *   清空 `library` 与 `opfsPacks` 引用。
+ * 实验性 wasm64 运行时的资产加载：复用 wasm-asset-pipeline 完成校验、zstd 解压、
+ * CacheStorage 流式编译与 OPFS 持久化；Mathlib 按需加载与内存预算检查保持独立。
  */
 import manifestJson from '../../config/lean4-wasm64-runtime.json';
-import { sha256Hex } from './asset-loader-core';
 import {
   parsePackIndexJson,
   parseWasm64Manifest,
@@ -18,18 +10,8 @@ import {
   type Wasm64Extension,
   type Wasm64Manifest,
 } from './manifest-schema';
-import {
-  browserAssetSources,
-  type RuntimeAsset,
-  type RuntimeManifest,
-  type SourceMode,
-} from './asset-sources.mjs';
-import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
-import {
-  DEFAULT_ASSET_TIMEOUT_MS,
-  fetchVerifiedAsset as fetchVerifiedAssetWithRetry,
-} from './fetch-verified-asset';
-import { runtimeCacheName } from './runtime-cache-names';
+import type { SourceMode } from './asset-sources.mjs';
+import type { AssetLoaderPool } from './asset-loader-pool';
 import { readSourceModePreference } from '../sw/cn-mirror';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
@@ -52,8 +34,17 @@ import {
   type OpfsPackRef,
   type OpfsStorageLike,
 } from './opfs-pack-store';
+import {
+  buildAssetCandidateUrls,
+  createAssetPipeline,
+  createOptionalAssetWorkerPool,
+  openRuntimeCache,
+  runAssetQueue,
+  shareBytes,
+  type ZstdDecoder,
+} from './wasm-asset-pipeline';
 
-export type { Wasm64Asset, Wasm64Extension, Wasm64Manifest };
+export type { Wasm64Asset, Wasm64Extension, Wasm64Manifest, ZstdDecoder };
 
 export const wasm64Manifest = parseWasm64Manifest(manifestJson, 'wasm64 清单');
 
@@ -90,8 +81,6 @@ const resolveWasm64ExtensionIds = (
 export const WASM64_GLUE = 'lean-lsp-adapted.mjs';
 export const WASM64_WASM = 'lean-lsp.wasm.zst';
 export const WASM64_INDEX = 'lean-init-64.index.json';
-
-export type ZstdDecoder = { decode(bytes: Uint8Array, uncompressedSize: number): Uint8Array };
 
 export type LoadedWasm64Runtime = {
   /** 适配后的 glue（Blob URL），process worker 与 pthread 都从它加载。 */
@@ -132,18 +121,6 @@ export type LoadWasm64Options = {
   readonly sourceMode?: SourceMode | null;
 };
 
-const sha256Of = (bytes: Uint8Array): Promise<string> => sha256Hex(bytes as BufferSource);
-
-const defaultZstd = async (): Promise<ZstdDecoder> => {
-  const url = new URL('/vendor/zstddec.mjs', globalThis.location.origin).href;
-  const { ZSTDDecoder } = (await import(/* @vite-ignore */ url)) as {
-    ZSTDDecoder: new () => ZstdDecoder & { init(): Promise<void> };
-  };
-  const decoder = new ZSTDDecoder();
-  await decoder.init();
-  return decoder;
-};
-
 export const wasm64AssetUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): string =>
   asset.ranged ? `/wasm-lean4-64/${asset.name}?v=${asset.sha256}` : wasm64CdnUrl(manifest, asset);
 
@@ -160,83 +137,21 @@ export const wasm64CandidateUrls = (
   domestic = false,
 ): string[] => {
   void domestic;
-  const urls: string[] = [];
-  if (asset.ranged) urls.push(wasm64AssetUrl(manifest, asset));
-
-  const normalized: RuntimeManifest = {
-    revision: manifest.cacheKey,
-    cacheKey: manifest.cacheKey,
-    runtime: manifest.runtime,
-    bucket: '',
-    primary: manifest.primary ?? { label: 'Pages Functions (R2)', baseUrl: '/cdn/' },
-    fallback: manifest.fallback ?? { label: 'GitHub release', baseUrl: '' },
-    ...(manifest.mirror ? { mirror: manifest.mirror } : {}),
-    assets: [],
-  };
-  for (const source of browserAssetSources(normalized, asset as unknown as RuntimeAsset)) {
-    if (!urls.includes(source.url)) urls.push(source.url);
-  }
-  const cdn = wasm64CdnUrl(manifest, asset);
-  // browserAssetSources 给的 /cdn/ 不带 h 参数；按 key 替换成带哈希的版本，既去重又能让扩展包更新后失效。
-  const cdnIndex = urls.findIndex((url) => url.startsWith(`/cdn/${asset.key}`));
-  if (cdnIndex >= 0) urls[cdnIndex] = cdn;
-  else urls.push(cdn);
-  return urls;
-};
-
-const openRuntimeCache = async (cacheKey: string): Promise<Cache | null> => {
-  if (typeof caches === 'undefined') return null;
-  try {
-    return await caches.open(runtimeCacheName('wasm64', cacheKey));
-  } catch {
-    return null;
-  }
+  return buildAssetCandidateUrls<Wasm64Asset>({
+    manifest,
+    asset,
+    rangedUrl: (m, a) => wasm64AssetUrl(m as Wasm64Manifest, a),
+    cdnUrl: (m, a) => wasm64CdnUrl(m as Wasm64Manifest, a),
+  });
 };
 
 const rawWasmCacheUrl = (sha256: string): string => `/wasm-lean4-64/lean-lsp.wasm?h=${sha256}`;
-
-const compileFromRawCache = async (
-  cached: Response,
-  expectedBytes: number,
-): Promise<WebAssembly.Module | undefined> => {
-  const contentType = cached.headers.get('content-type') ?? '';
-  const contentLength = Number(cached.headers.get('content-length') ?? 0);
-  if (!contentType.includes('application/wasm') || contentLength !== expectedBytes) {
-    return undefined;
-  }
-  const fallbackResp = cached.clone();
-  if (typeof WebAssembly.compileStreaming === 'function') {
-    try {
-      return await WebAssembly.compileStreaming(cached);
-    } catch {
-      // 流式编译在模拟 Response 或非标准响应下可能拒绝，退回读取字节后校验长度再编译。
-    }
-  }
-  try {
-    const buffer = await fallbackResp.arrayBuffer();
-    if (buffer.byteLength !== expectedBytes) return undefined;
-    return await WebAssembly.compile(buffer);
-  } catch {
-    return undefined;
-  }
-};
 
 const requireAsset = (manifest: Wasm64Manifest, name: string): Wasm64Asset => {
   const asset = manifest.assets.find((candidate) => candidate.name === name);
   if (!asset) throw new Error(`wasm64 清单缺少资产 ${name}`);
   return asset;
 };
-
-const share = (bytes: Uint8Array): Uint8Array => {
-  const shared = new Uint8Array(new SharedArrayBuffer(bytes.byteLength));
-  shared.set(bytes);
-  return shared;
-};
-
-const transferableBuffer = (bytes: Uint8Array): ArrayBuffer =>
-  bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-    ? (bytes.buffer as ArrayBuffer)
-    : (bytes.slice().buffer as ArrayBuffer);
 
 export const loadWasm64Runtime = async (
   options: LoadWasm64Options = {},
@@ -275,92 +190,35 @@ export const loadWasm64Runtime = async (
   ];
 
   const fetchImpl = options.fetchImpl ?? fetch;
-  const cache = await openRuntimeCache(manifest.cacheKey);
+  const cache = await openRuntimeCache('wasm64', manifest.cacheKey);
   const opfsStore = await openOpfsPackStore(`wasm64-${manifest.cacheKey}`, options.opfsStorage);
   const namespaceLease = opfsStore
     ? await acquireOpfsNamespaceLock(opfsStore.dir, options.opfsStorage)
     : null;
   if (opfsStore) {
-    // 清理旧 cacheKey 的 wasm64 目录，避免历史版本在 OPFS 中长期占盘。
     void pruneStaleWasm64Namespaces(opfsStore.dir, options.opfsStorage).catch(() => undefined);
   }
-  let zstdPromise: Promise<ZstdDecoder> | undefined;
-  const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (options.createZstd ?? defaultZstd)());
-  // 浏览器默认把 Init 资产的 zstd 解压、SHA-256 与 OPFS 同步写入下沉到 2-Worker 池；
-  // 注入 createZstd / opfsStorage 时保留当前上下文路径，确保测试可控。
-  let workerPool: AssetLoaderPool | null = null;
-  if (
-    options.createAssetLoaderPool ||
-    (!options.createZstd && !options.opfsStorage && typeof Worker === 'function')
-  ) {
-    try {
-      workerPool = (options.createAssetLoaderPool ?? createAssetLoaderPool)();
-    } catch {
-      workerPool = null;
-    }
-  }
-
+  const workerPool = createOptionalAssetWorkerPool(options);
   const sourceMode =
     options.sourceMode !== undefined
       ? options.sourceMode
       : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
 
-  const fetchVerifiedAsset = (asset: Wasm64Asset, skipCachePut: boolean): Promise<Uint8Array> =>
-    fetchVerifiedAssetWithRetry({
-      asset,
-      candidateUrls: wasm64CandidateUrls(manifest, asset),
-      cacheUrl: wasm64CdnUrl(manifest, asset),
-      cache,
-      skipCachePut,
-      fetchImpl,
-      timeoutMs: options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS,
-      arch: 'wasm64',
-      sourceMode,
-      label: 'wasm64',
-    });
-
-  const cacheCompressedPack = async (asset: Wasm64Asset, compressed: Uint8Array): Promise<void> => {
-    if (!cache) return;
-    try {
-      await cache.put(
-        wasm64CdnUrl(manifest, asset),
-        new Response(compressed as unknown as BodyInit, {
-          headers: { 'Content-Type': 'application/octet-stream' },
-        }),
-      );
-    } catch {
-      // 配额满或隐私模式写缓存失败时保持 SharedArrayBuffer 降级运行。
-    }
-  };
-
-  const decodeCompressed = async (
-    asset: Wasm64Asset,
-    compressed: Uint8Array,
-  ): Promise<Uint8Array> => {
-    const expected = asset.uncompressedBytes;
-    const expectedHash = asset.uncompressedSha256;
-    if (expected === undefined || expectedHash === undefined) {
-      throw new Error(`wasm64 资产 ${asset.name} 缺少解压回执`);
-    }
-    const decoder = await zstd();
-    // 独立作用域：decode 返回后 compressed 立刻离开词法作用域，计算 SHA-256 时不再同时常驻。
-    const decoded = decoder.decode(compressed, expected);
-    if (decoded.byteLength !== expected || (await sha256Of(decoded)) !== expectedHash) {
-      throw new Error(`wasm64 资产 ${asset.name} 解压后校验失败`);
-    }
-    return decoded;
-  };
-
-  const decodeZstd = async (asset: Wasm64Asset, skipCachePut: boolean): Promise<Uint8Array> => {
-    const delivered = await fetchVerifiedAsset(asset, skipCachePut);
-    return decodeCompressed(asset, delivered);
-  };
-
-  const download = async (asset: Wasm64Asset, skipCachePut: boolean): Promise<Uint8Array> => {
-    options.onStage?.(asset.name);
-    if (asset.encoding !== 'zstd') return fetchVerifiedAsset(asset, skipCachePut);
-    return decodeZstd(asset, skipCachePut);
-  };
+  const pipeline = createAssetPipeline<Wasm64Asset>({
+    arch: 'wasm64',
+    label: 'wasm64',
+    cache,
+    opfsStore,
+    fetchImpl,
+    createZstd: options.createZstd,
+    workerPool,
+    timeoutMs: options.assetTimeoutMs,
+    sourceMode,
+    onStage: options.onStage,
+    candidateUrls: (asset) => wasm64CandidateUrls(manifest, asset),
+    cacheUrl: (asset) => wasm64CdnUrl(manifest, asset),
+    rawWasmCacheUrl,
+  });
 
   let wasmModule: WebAssembly.Module | undefined;
   let glueUrl: string | undefined;
@@ -369,165 +227,26 @@ export const loadWasm64Runtime = async (
 
   const processAsset = async (asset: Wasm64Asset): Promise<void> => {
     if (asset.name === WASM64_WASM) {
-      const rawHash = asset.uncompressedSha256;
-      const rawBytes = asset.uncompressedBytes;
-      const rawKey =
-        cache && rawHash !== undefined && rawBytes !== undefined
-          ? rawWasmCacheUrl(rawHash)
-          : undefined;
-      if (cache && rawKey && rawBytes !== undefined) {
-        try {
-          const cachedRaw = await cache.match(rawKey);
-          if (cachedRaw) {
-            options.onStage?.('compile');
-            const compiled = await compileFromRawCache(cachedRaw, rawBytes);
-            if (compiled) {
-              wasmModule = compiled;
-              return;
-            }
-            await cache.delete(rawKey);
-          }
-        } catch {
-          // CacheStorage 异常时回退到正常下载与编译。
-        }
-      }
-
-      const canCacheRaw = Boolean(cache && rawKey && rawBytes !== undefined);
-      let bytes: Uint8Array;
-      if (asset.encoding === 'zstd' && workerPool) {
-        if (rawBytes === undefined || rawHash === undefined) {
-          throw new Error(`wasm64 资产 ${asset.name} 缺少解压回执`);
-        }
-        options.onStage?.(asset.name);
-        const compressed = await fetchVerifiedAsset(asset, canCacheRaw);
-        const decoded = await workerPool.decode({
-          compressed: transferableBuffer(compressed),
-          expectedBytes: rawBytes,
-          expectedSha256: rawHash,
-          logicalName: asset.name,
-          opfsNamespace: null,
-        });
-        if (!decoded.raw) throw new Error(`wasm64 资产 ${asset.name} 解压结果缺失`);
-        bytes = new Uint8Array(decoded.raw);
-      } else {
-        bytes = await download(asset, canCacheRaw);
-      }
-      options.onStage?.('compile');
-      if (canCacheRaw) {
-        try {
-          await cache!.put(
-            rawKey!,
-            new Response(bytes as unknown as BodyInit, {
-              headers: {
-                'Content-Type': 'application/wasm',
-                'Content-Length': String(bytes.byteLength),
-              },
-            }),
-          );
-          if (typeof WebAssembly.compileStreaming === 'function') {
-            const stored = await cache!.match(rawKey!);
-            if (stored) {
-              try {
-                // 首次冷启即经 CacheStorage 回读走 compileStreaming，为后续热启预热 V8 代码缓存。
-                wasmModule = await WebAssembly.compileStreaming(stored);
-                return;
-              } catch {
-                // 模拟 Cache/Response 不支持流式编译时退回 WebAssembly.compile。
-              }
-            }
-          }
-        } catch {
-          // 配额满或隐私模式写缓存失败时仍正常编译启动。
-        }
-      }
-      wasmModule = await WebAssembly.compile(bytes as BufferSource);
+      wasmModule = await pipeline.processWasmAsset(asset);
       return;
     }
     if (asset.name === WASM64_GLUE) {
-      const glueText = new TextDecoder().decode(await download(asset, false));
+      const glueText = new TextDecoder().decode(await pipeline.download(asset, false));
       glueUrl = URL.createObjectURL(new Blob([glueText], { type: 'text/javascript' }));
       return;
     }
     if (asset.name.endsWith('.index.json')) {
-      library[asset.name] = share(await download(asset, false));
+      library[asset.name] = shareBytes(await pipeline.download(asset, false));
       return;
     }
     if (asset.name.endsWith('.pack.zst.bin')) {
-      const logicalName = asset.name.replace(/\.zst\.bin$/, '');
-      const hasReceipt =
-        asset.uncompressedBytes !== undefined && asset.uncompressedSha256 !== undefined;
-      if (opfsStore && hasReceipt) {
-        const hit = await opfsStore.has(
-          logicalName,
-          asset.uncompressedSha256!,
-          asset.uncompressedBytes!,
-        );
-        if (hit) {
-          options.onStage?.(asset.name);
-          opfsPacks[logicalName] = hit;
-          return;
-        }
-      }
-      if (asset.encoding === 'zstd' && workerPool && hasReceipt) {
-        options.onStage?.(asset.name);
-        const compressed = await fetchVerifiedAsset(asset, Boolean(opfsStore));
-        const retainedCompressed = opfsStore && cache ? compressed.slice() : undefined;
-        const decoded = await workerPool.decode({
-          compressed: transferableBuffer(compressed),
-          expectedBytes: asset.uncompressedBytes!,
-          expectedSha256: asset.uncompressedSha256!,
-          logicalName,
-          opfsNamespace: opfsStore?.dir ?? null,
-        });
-        if (decoded.pack) {
-          opfsPacks[logicalName] = decoded.pack;
-          return;
-        }
-        if (!decoded.raw) throw new Error(`wasm64 资产 ${asset.name} 解压结果缺失`);
-        if (retainedCompressed) await cacheCompressedPack(asset, retainedCompressed);
-        library[logicalName] = share(new Uint8Array(decoded.raw));
-        return;
-      }
-      const canPersist = Boolean(opfsStore && hasReceipt);
-      let compressed: Uint8Array | undefined;
-      let bytes: Uint8Array;
-      if (asset.encoding === 'zstd' && hasReceipt) {
-        options.onStage?.(asset.name);
-        compressed = await fetchVerifiedAsset(asset, canPersist);
-        bytes = await decodeCompressed(asset, compressed);
-      } else {
-        bytes = await download(asset, false);
-      }
-      if (opfsStore && asset.uncompressedSha256 !== undefined) {
-        try {
-          opfsPacks[logicalName] = await opfsStore.write(
-            logicalName,
-            asset.uncompressedSha256,
-            bytes,
-          );
-          return;
-        } catch {
-          // OPFS 写入失败（如磁盘配额满）自动降级回 SharedArrayBuffer，并回填压缩包到 CacheStorage。
-          if (compressed) await cacheCompressedPack(asset, compressed);
-        }
-      }
-      library[logicalName] = share(bytes);
+      await pipeline.processPackAsset(asset, asset.name.replace(/\.zst\.bin$/, ''), {
+        library,
+        opfsPacks,
+      });
       return;
     }
-    await download(asset, false);
-  };
-
-  const runQueue = async (assets: readonly Wasm64Asset[]): Promise<void> => {
-    if (assets.length === 0) return;
-    const queue = [...assets];
-    const workerCount = Math.max(1, Math.min(options.concurrency ?? 4, queue.length));
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        for (let asset = queue.shift(); asset; asset = queue.shift()) {
-          await processAsset(asset);
-        }
-      }),
-    );
+    await pipeline.download(asset, false);
   };
 
   const loadOnDemandExtension = async (extension: Wasm64Extension): Promise<void> => {
@@ -535,7 +254,7 @@ export const loadWasm64Runtime = async (
     if (!indexAsset) throw new Error(`wasm64 扩展 ${extension.id} 缺少索引资产`);
 
     const requestedImports = (options.onDemandImports ?? []).filter(isMathlibImport);
-    const indexRaw = await download(indexAsset, false);
+    const indexRaw = await pipeline.download(indexAsset, false);
     const packIndex: PackIndexLike = parsePackIndexJson(
       new TextDecoder().decode(indexRaw),
       `wasm64 扩展 ${extension.id} 索引`,
@@ -543,7 +262,7 @@ export const loadWasm64Runtime = async (
 
     let depIndex: MathlibDepIndex | null = null;
     if (extension.depIndexAsset) {
-      const depRaw = await download(extension.depIndexAsset, false);
+      const depRaw = await pipeline.download(extension.depIndexAsset, false);
       const parsed = JSON.parse(new TextDecoder().decode(depRaw)) as unknown;
       if (!isMathlibDepIndex(parsed)) {
         throw new Error(`wasm64 扩展 ${extension.id} 按需依赖索引格式非法`);
@@ -597,9 +316,7 @@ export const loadWasm64Runtime = async (
       requiredDownloadRawBytes,
       storageFreeBytes,
     });
-    if (!budget.allowed) {
-      throw new MathlibBudgetExceededError(budget);
-    }
+    if (!budget.allowed) throw new MathlibBudgetExceededError(budget);
 
     if (selectedChunkAssets.length === 0) return;
 
@@ -609,7 +326,7 @@ export const loadWasm64Runtime = async (
       ...(plan.heaviestImport ? { heaviestImport: plan.heaviestImport.module } : {}),
     });
 
-    await runQueue(selectedChunkAssets);
+    await runAssetQueue(selectedChunkAssets, processAsset, options.concurrency);
 
     // 仅挂载本次选中的分片对应的文件，避免旧 import 分片残留堆积到 MEMFS（OPFS 缓存保留）。
     const selectedLogicalNames = new Set(
@@ -619,13 +336,12 @@ export const loadWasm64Runtime = async (
     );
     const filtered = buildFilteredPackIndex(packIndex, selectedLogicalNames);
     if (filtered.chunks.length > 0) {
-      library[indexAsset.name] = share(new TextEncoder().encode(JSON.stringify(filtered)));
+      library[indexAsset.name] = shareBytes(new TextEncoder().encode(JSON.stringify(filtered)));
     }
   };
 
   try {
-    // 受限并发下载并流式落地；任何一个失败立即整体失败，并在 finally 释放 zstd Wasm 堆。
-    await runQueue(eagerAssets);
+    await runAssetQueue(eagerAssets, processAsset, options.concurrency);
     for (const extension of onDemandExtensions) {
       await loadOnDemandExtension(extension);
     }
@@ -657,8 +373,7 @@ export const loadWasm64Runtime = async (
     void namespaceLease?.release();
     throw error;
   } finally {
-    workerPool?.dispose();
-    zstdPromise = undefined;
+    pipeline.dispose();
   }
 
   const finalGlueUrl = glueUrl;

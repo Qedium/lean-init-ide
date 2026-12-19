@@ -294,4 +294,41 @@ describe('mountGameLevel 可选节点与战绩海报降级', () => {
     expect(posterBtn).not.toBeNull();
     expect(() => posterBtn?.click()).not.toThrow();
   });
+
+  it('单步模式隐藏 nng-editor-panel 时顶部状态栏仍提供清理缓存与导出诊断动作', async () => {
+    const { emitProgress } = await mountLevel('tutorial-1', { ack: null, ready: false });
+    const editorPanel = document.body.querySelector<HTMLElement>('[data-role="nng-editor-panel"]')!;
+    const actions = document.body.querySelector<HTMLElement>('[data-role="nng-runtime-actions"]')!;
+    const clearBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="nng-runtime-clear-cache"]',
+    )!;
+    const exportBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="nng-runtime-export-diagnostics"]',
+    )!;
+    expect(editorPanel.hidden).toBe(true);
+
+    emitProgress({ label: 'boom', kind: 'error', ratio: 0 });
+    expect(actions.hidden).toBe(false);
+    expect(clearBtn).not.toBeNull();
+    expect(exportBtn).not.toBeNull();
+
+    const tPlay = messagesFor('zh').playground;
+    clearBtn.click();
+    await flush();
+    expect(clearBtn.textContent).toBe(tPlay.clearCacheActionDone);
+
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:nng-diag');
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      exportBtn.click();
+      expect(exportBtn.textContent).toBe(tPlay.exportDiagnosticsDone);
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      clickSpy.mockRestore();
+    }
+  });
 });

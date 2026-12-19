@@ -102,6 +102,8 @@ export const renderAlertSlot = (t: CoreMessages['playground']) => `
       <div data-role="load-failure-actions" class="flex flex-wrap gap-2">
         <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="retry-load">${t.retryLoad}</button>
         <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast" type="button" data-role="reload-page" hidden>${t.reloadPage}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs font-[650] text-fg hover:bg-warn/20 disabled:cursor-progress disabled:opacity-55" type="button" data-role="load-failure-clear-cache">${t.clearCacheAction}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-fg" type="button" data-role="load-failure-export-diagnostics">${t.exportDiagnostics}</button>
       </div>
     </div>
     <div
@@ -115,7 +117,9 @@ export const renderAlertSlot = (t: CoreMessages['playground']) => `
       <div class="flex flex-wrap gap-2">
         <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-restart">${t.restartLean}</button>
         <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs font-[650] text-fg hover:bg-warn/20 disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-release-libs" hidden>${t.crashReleaseLibraries}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs font-[650] text-fg hover:bg-warn/20 disabled:cursor-progress disabled:opacity-55" type="button" data-role="crash-clear-cache">${t.clearCacheAction}</button>
         <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-fg" type="button" data-role="crash-copy">${t.copyError}</button>
+        <button class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-fg" type="button" data-role="crash-export-diagnostics">${t.exportDiagnostics}</button>
       </div>
     </div>
   </div>`;
