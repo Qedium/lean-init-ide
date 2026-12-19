@@ -96,7 +96,7 @@ jobs:
       - name: 主机参数
         uses: ./.github/actions/host-info
       - name: 安装 Node、pnpm 与依赖
-        uses: Qedium/.github/.github/actions/node-pnpm@263fefdbc913c422c64e7b81c1833e3d79986da2
+        uses: Qedium/.github/.github/actions/node-pnpm@a2050504327df92cb2908b0e37895d5b2ab7b47f
       # 认证失败时 wrangler 只回一句 9106，看不出是 token 值坏了还是权限不够。
       - name: 诊断部署凭据
         env:

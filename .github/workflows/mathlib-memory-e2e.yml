@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: 安装 Node、pnpm 与依赖
-        uses: Qedium/.github/.github/actions/node-pnpm@263fefdbc913c422c64e7b81c1833e3d79986da2
+        uses: Qedium/.github/.github/actions/node-pnpm@a2050504327df92cb2908b0e37895d5b2ab7b47f
 
       - name: 缓存 Lean + wasm64 Mathlib 资产
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
