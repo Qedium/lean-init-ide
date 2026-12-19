@@ -26,7 +26,7 @@ const clean = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
 /** 截断后去掉悬挂的冠词/介词，避免标题以 “the” 或 “in” 之类收尾。 */
 const TRAILING_STOPWORD =
-  /\s+(?:a|an|the|and|or|of|to|in|on|at|by|for|from|with|why|how|is|are|does|do|as|into|than|then|that|this)$/i;
+  /\s+(?:a|an|the|and|or|of|to|in|on|at|by|for|from|with|why|how|is|are|does|do|as|into|than|then|that|this|your)$/i;
 
 const truncateWords = (value: string, max: number): string => {
   const cut = value.slice(0, max);
@@ -170,7 +170,7 @@ export const coreBaseTitle = (route: Route): string => {
       lessonMessagesFor(route.locale).tocTitle
     );
   }
-  if (route.page === 'game' || route.page === 'gameLevel') {
+  if (route.page === 'game') {
     return nngMessagesFor(route.locale).seoTitle;
   }
   if (route.page === 'notFound') {

@@ -41,7 +41,10 @@ describe('page-meta', () => {
     expect(pageDescription({ page: 'challenge', locale: 'en', slug: 'unknown' })).toBeTruthy();
 
     expect(pageTitle({ page: 'game', locale: 'zh' })).toContain('自然数游戏');
-    expect(pageTitle({ page: 'game', locale: 'en' })).toContain('Natural Number Game');
+    const gameEnTitle = pageTitle({ page: 'game', locale: 'en' });
+    expect(gameEnTitle).toContain('Natural Number Game');
+    expect(gameEnTitle).toBe('Natural Number Game in Lean 4: Prove Arithmetic in Browser');
+    expect(gameEnTitle.length).toBeLessThanOrEqual(60);
     expect(pageTitle({ page: 'gameLevel', locale: 'zh', slug: 'power-10' })).toContain(
       '费马大定理',
     );
@@ -102,6 +105,9 @@ describe('page-meta', () => {
     );
     expect(enLong.length).toBeLessThanOrEqual(60);
     expect(enLong).not.toMatch(/\b(?:the|and|or|of|in)$/i);
+    const trimmedYour = fitPageTitle('en', `${'A'.repeat(50)} your extra words here`);
+    expect(trimmedYour.endsWith('your')).toBe(false);
+    expect(trimmedYour.length).toBeLessThanOrEqual(60);
     expect(
       fitPageTitle('en', 'Supercalifragilisticexpialidociousxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
         .length,

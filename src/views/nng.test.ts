@@ -73,6 +73,8 @@ describe('renderGameHub', () => {
     const level = NNG_LEVELS[0]!;
     expect(html).toContain(`1. ${level.title.zh}`);
     expect(html).toContain(`title="${level.theoremName}"`);
+    expect(html).toContain(`data-nng-level-badge="${level.slug}"`);
+    expect(html).toContain(`>#${level.order}</span>`);
   });
 
   it('游戏切换容器使用带 aria-label 的 div[role="tablist"]', () => {
@@ -182,6 +184,18 @@ describe('renderGameLevel', () => {
     const storyEl = document.body.querySelector<HTMLElement>('[data-role="nng-story"]');
     expect(storyEl?.innerHTML).toContain('<code');
     expect(storyEl?.textContent).not.toContain('`');
+  });
+
+  it('折叠运行时横幅文案指向横幅内的重新启动按钮而非不存在的右侧按钮', () => {
+    const zhPrompt = messagesFor('zh').game.runtimePrompt;
+    expect(zhPrompt.dismissedHint).not.toContain('右侧面板');
+    expect(zhPrompt.dismissedHint).toContain(zhPrompt.reopenButton);
+    for (const locale of ['zh', 'en'] as const) {
+      const html = renderGameLevel(locale, 'tutorial-1');
+      const prompt = messagesFor(locale).game.runtimePrompt;
+      expect(html).toContain(prompt.dismissedHint.replaceAll('&', '&amp;'));
+      expect(html).toContain(prompt.reopenButton.replaceAll('&', '&amp;'));
+    }
   });
 
   it('无提示关卡隐藏提示栏且不出现 0 条文案，同时保留参考解法栏', () => {

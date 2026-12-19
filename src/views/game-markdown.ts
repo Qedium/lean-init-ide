@@ -19,7 +19,7 @@ const renderMathSpans = (escapedSegment: string): string =>
   escapedSegment.replace(
     /\$([^$\n]+)\$/g,
     (_m, expr: string) =>
-      `<span class="rounded bg-panel-soft px-1 py-0.5 font-serif italic text-[0.96em] text-fg">${formatInlineLatex(
+      `<span class="whitespace-nowrap rounded bg-panel-soft px-1 py-0.5 font-serif italic text-[0.96em] text-fg">${formatInlineLatex(
         expr,
       )}</span>`,
   );

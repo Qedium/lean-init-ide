@@ -83,7 +83,7 @@ const renderWorldPanel = (
         class="inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line bg-panel-soft px-3 py-2 text-xs font-medium text-fg no-underline transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11"
       >
         <span class="truncate" title="${escapeHtml(level.theoremName)}">${idx + 1}. ${escapeHtml(level.title[locale])}</span>
-        <span data-nng-level-badge="${escapeHtml(level.slug)}" class="shrink-0 font-mono text-[11px] text-muted">·</span>
+        <span data-nng-level-badge="${escapeHtml(level.slug)}" class="shrink-0 font-mono text-[11px] text-muted">#${level.order}</span>
       </a>`,
     )
     .join('');
