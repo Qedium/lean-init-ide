@@ -38,7 +38,7 @@ export const PROTECTED_GATE_EXACT = new Set([
   'scripts/smoke.mjs',
   'scripts/sync-issue-checklist.mjs',
   'scripts/sync-perf-docs.mjs',
-  'scripts/trae-hook-guard.mjs',
+  '.github/trae-hook-guard.json',
 ]);
 
 const PROTECTED_GATE_REGEXES = [

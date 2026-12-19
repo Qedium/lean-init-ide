@@ -4,7 +4,7 @@
  * - L1 (Curriculum & Public Surface): `src/lessons/**`, `src/challenges/**`, `src/i18n/**`,
  *   `public/manifest*`, `src/views/**` -> `impact:curriculum`
  * - L2 (Runtime & TCB Security Boundary): `src/lean/**`, `src/worker/**`, `src/sw*`,
- *   `public/coi-*`, `.github/workflows/**`, `scripts/check-*`, `scripts/trae-hook-guard.mjs`,
+ *   `public/coi-*`, `.github/workflows/**`, `.github/trae-hook-guard.json`, `scripts/check-*`,
  *   `package.json`, `pnpm-lock.yaml` -> `impact:runtime` and/or `impact:tcb`
  * - L3 (Test & Code Health / Entropy): net files, net LOC, test files touched, and test
  *   assertion delta (`expect(`, `assert.`, `it(`, `test(`) with net drop warning.
@@ -28,7 +28,7 @@ const L1_CURRICULUM_PREFIXES = [
 const L2_RUNTIME_PREFIXES = ['src/lean/', 'src/worker/', 'src/sw', 'public/coi-'];
 
 const L2_TCB_PREFIXES = ['public/coi-', 'src/sw', '.github/workflows/', 'scripts/check-'];
-const L2_TCB_EXACT = new Set(['scripts/trae-hook-guard.mjs', 'package.json', 'pnpm-lock.yaml']);
+const L2_TCB_EXACT = new Set(['.github/trae-hook-guard.json', 'package.json', 'pnpm-lock.yaml']);
 
 const ASSERTION_LINE_RE = /(?:\bexpect\s*\(|\bassert\.[A-Za-z_][A-Za-z0-9_]*|\b(?:it|test)\s*\()/;
 
