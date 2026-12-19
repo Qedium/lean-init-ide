@@ -41,8 +41,9 @@ export const localeHomePath = (locale: Locale): string => metaHomePath(locale);
 export const resolveRoute = (pathname: string, fallbackLocale: Locale): RouteResolution => {
   const segments = pathname.split('/').filter(Boolean);
 
-  // 根路径是唯一英文主入口，不再按浏览器语言跳到 /zh/。
-  if (segments.length === 0) return { kind: 'route', route: { page: 'home', locale: 'en' } };
+  // 根路径是唯一默认语种主入口，不再按浏览器语言跳到其他语种前缀。
+  if (segments.length === 0)
+    return { kind: 'route', route: { page: 'home', locale: DEFAULT_LOCALE } };
 
   const first = segments[0];
 

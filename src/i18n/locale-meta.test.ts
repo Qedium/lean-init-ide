@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alternateLocales,
   DEFAULT_LOCALE,
   docSuffixFor,
   htmlLangFor,
@@ -40,6 +41,8 @@ describe('LOCALE_META 单一注册表', () => {
 
     expect(otherLocale('zh')).toBe('en');
     expect(otherLocale('en')).toBe('zh');
+    expect(alternateLocales('zh')).toEqual(['en']);
+    expect(alternateLocales('en')).toEqual(['zh']);
     expect(localeLabel('zh')).toBe(LOCALE_META.zh.label);
     expect(localeLabel('en')).toBe(LOCALE_META.en.label);
     expect(localeHomePath('en')).toBe('/');
@@ -50,6 +53,13 @@ describe('LOCALE_META 单一注册表', () => {
     expect(ogLocaleFor('en')).toBe('en_US');
     expect(docSuffixFor('zh')).toBe('');
     expect(docSuffixFor('en')).toBe('.en');
+  });
+
+  it('alternateLocales 支持 3+ / 6 语种扩展且保持顺序', () => {
+    const extended = ['zh', 'en', 'ja', 'de', 'fr', 'ko'] as const;
+    expect(alternateLocales('ja', extended)).toEqual(['zh', 'en', 'de', 'fr', 'ko']);
+    expect(alternateLocales('en', extended)).toEqual(['zh', 'ja', 'de', 'fr', 'ko']);
+    expect(alternateLocales('unknown', extended)).toEqual([...extended]);
   });
 
   it('pickLocalized / pickText 按当前语种取值并回退英文', () => {

@@ -84,6 +84,40 @@ describe('SEO 产物生成', () => {
     ]);
   });
 
+  it('sitemap 与 sitemapAlternates 动态支持 3+ / 6 语种扩展及 x-default 回退', () => {
+    const extended = ['zh', 'en', 'ja', 'de', 'fr', 'ko'] as const;
+    const alts = sitemapAlternates(
+      { page: 'lesson', locale: 'en', slug: 'what-is-lean' },
+      extended,
+      'en',
+    );
+    expect(alts).toEqual([
+      ...extended.map((locale) => ({
+        hreflang: locale,
+        href: `${SITE_ORIGIN}/${locale}/learn/what-is-lean`,
+      })),
+      { hreflang: 'x-default', href: `${SITE_ORIGIN}/en/learn/what-is-lean` },
+    ]);
+
+    const homeAlts = sitemapAlternates({ page: 'home', locale: 'en' }, extended, 'en');
+    expect(homeAlts.find((item) => item.hreflang === 'en')?.href).toBe(`${SITE_ORIGIN}/`);
+    expect(homeAlts.find((item) => item.hreflang === 'ja')?.href).toBe(`${SITE_ORIGIN}/ja/`);
+    expect(homeAlts.find((item) => item.hreflang === 'x-default')?.href).toBe(`${SITE_ORIGIN}/`);
+
+    const xml = buildSitemapXml([{ loc: `${SITE_ORIGIN}/ja/learn/what-is-lean` }], {
+      locales: extended,
+      defaultLocale: 'en',
+    });
+    for (const locale of extended) {
+      expect(xml).toContain(
+        `rel="alternate" hreflang="${locale}" href="${SITE_ORIGIN}/${locale}/learn/what-is-lean"`,
+      );
+    }
+    expect(xml).toContain(
+      `rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/en/learn/what-is-lean"`,
+    );
+  });
+
   it('缺少或非法 lastmod 时不写该标签，并转义特殊字符', () => {
     const xml = buildSitemapXml([
       { loc: `${SITE_ORIGIN}/zh/` },

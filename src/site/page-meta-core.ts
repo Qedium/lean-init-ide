@@ -2,7 +2,7 @@ import { buttonClass } from '../components/ui';
 import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { lessonMessagesFor, lessonsFor } from '../i18n/lessons';
-import { pickText } from '../i18n/locale-meta';
+import { DEFAULT_LOCALE, pickText } from '../i18n/locale-meta';
 import { nngMessagesFor } from '../i18n/nng';
 import { localeHomePath, type Route } from './router';
 
@@ -123,45 +123,42 @@ const fitEnDescription = (base: string): string => {
   return description;
 };
 
-const TITLE_FITTERS: Record<Locale, (base: string) => string> = {
+const TITLE_FITTERS: Partial<Record<Locale, (base: string) => string>> &
+  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
   zh: fitZhTitle,
   en: fitEnTitle,
 };
 
-const DESCRIPTION_FITTERS: Record<Locale, (base: string) => string> = {
+const DESCRIPTION_FITTERS: Partial<Record<Locale, (base: string) => string>> &
+  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
   zh: fitZhDescription,
   en: fitEnDescription,
 };
 
-export const fitPageTitle = (locale: Locale, base: string): string => TITLE_FITTERS[locale](base);
+export const fitPageTitle = (locale: Locale, base: string): string =>
+  (TITLE_FITTERS[locale] ?? TITLE_FITTERS[DEFAULT_LOCALE])(base);
 
 export const fitPageDescription = (locale: Locale, base: string): string =>
-  DESCRIPTION_FITTERS[locale](base);
+  (DESCRIPTION_FITTERS[locale] ?? DESCRIPTION_FITTERS[DEFAULT_LOCALE])(base);
 
 type StaticCorePage = Exclude<Route['page'], 'lesson'>;
 
-const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
+const CORE_BASE_TITLES: Partial<Record<Locale, Partial<Record<StaticCorePage, () => string>>>> = {
   zh: {
     home: () => '在浏览器里在线运行 Lean 4 定理证明器：内置 Init、Std 与 Batteries',
-    game: () => nngMessagesFor('zh').seoTitle,
     playground: () => 'Lean 4 在线 Playground：浏览器内的实时定理证明编辑器',
     reference: () => 'Lean 4 策略与符号速查表：证明常用命令一览',
     privacy: () => '隐私说明：Lean 4 在线环境收集哪些匿名数据',
     challenges: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
     challenge: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
-    gameLevel: () => nngMessagesFor('zh').seoTitle,
-    notFound: () => coreMessagesFor('zh').notFound.title,
   },
   en: {
     home: () => 'Lean Init IDE · Run Lean 4 in your browser',
-    game: () => nngMessagesFor('en').seoTitle,
     playground: () => 'Lean 4 Playground · WebAssembly in your browser',
     reference: () => `Lean 4 tactics and symbols reference · ${BRAND}`,
     privacy: () => `Privacy notice · ${BRAND}`,
     challenges: () => `Lean 4 math challenges for beginners · ${BRAND}`,
     challenge: () => `Lean 4 math challenges for beginners · ${BRAND}`,
-    gameLevel: () => nngMessagesFor('en').seoTitle,
-    notFound: () => coreMessagesFor('en').notFound.title,
   },
 };
 
@@ -173,8 +170,16 @@ export const coreBaseTitle = (route: Route): string => {
       lessonMessagesFor(route.locale).tocTitle
     );
   }
+  if (route.page === 'game' || route.page === 'gameLevel') {
+    return nngMessagesFor(route.locale).seoTitle;
+  }
+  if (route.page === 'notFound') {
+    return coreMessagesFor(route.locale).notFound.title;
+  }
   return (
-    CORE_BASE_TITLES[route.locale][route.page]?.() ?? coreMessagesFor(route.locale).notFound.title
+    CORE_BASE_TITLES[route.locale]?.[route.page]?.() ??
+    CORE_BASE_TITLES[DEFAULT_LOCALE]?.[route.page]?.() ??
+    coreMessagesFor(route.locale).notFound.title
   );
 };
 

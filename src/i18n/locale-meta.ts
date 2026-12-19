@@ -57,6 +57,12 @@ export const isLocale = (value: string | null | undefined): value is Locale =>
 export const otherLocale = (locale: Locale): Locale =>
   LOCALES.find((candidate) => candidate !== locale) ?? locale;
 
+/** 返回除当前语种外的全部已注册语种，供 `og:locale:alternate` 等多语种标签复用。 */
+export const alternateLocales = <L extends string = Locale>(
+  locale: L,
+  locales: readonly L[] = LOCALES as unknown as readonly L[],
+): L[] => locales.filter((candidate) => candidate !== locale);
+
 export const localeLabel = (locale: Locale): string => LOCALE_META[locale].label;
 
 export const localeHomePath = (locale: Locale): string => LOCALE_META[locale].homePath;
