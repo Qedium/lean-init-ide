@@ -20,6 +20,16 @@ describe('课程 E2E 分片', () => {
     expect(selectShard(items, 9, 12)).toEqual([]);
     expect(selectShard(items, 1, 1)).toEqual(items);
   });
+
+  it('4 分片对 27 节课程均匀分布且无遗漏重复', () => {
+    const lessons = Array.from({ length: 27 }, (_, index) => index);
+    const shards = [1, 2, 3, 4].map((shard) => selectShard(lessons, shard, 4));
+    const merged = shards.flat();
+    expect(merged).toHaveLength(lessons.length);
+    expect(new Set(merged).size).toBe(lessons.length);
+    const counts = shards.map((bucket) => bucket.length);
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+  });
 });
 
 describe('增量课程筛选', () => {

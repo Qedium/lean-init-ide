@@ -261,9 +261,9 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # 运行时改动才跑全量课程；分两片并行压墙钟。
+  # 运行时改动才跑全量课程；分四片并行压墙钟（关键路径压到 <2m）。
   e2e-lessons-full:
-    name: 浏览器端到端（全量课程 ${{ matrix.shard }}/2）
+    name: 浏览器端到端（全量课程 ${{ matrix.shard }}/4）
     needs: [changes, build]
     if: needs.changes.outputs.full_lessons == 'true'
     runs-on: ubuntu-latest
@@ -272,7 +272,7 @@ jobs:
       fail-fast: false
       # 分片数要同时改 matrix 长度与下面的 LEAN_E2E_SHARDS。
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -286,13 +286,13 @@ jobs:
           extensions: '1'
           # 带扩展的资产单独缓存，避免每次从 GitHub / 魔搭重下约 75 MB。
           assets-cache-key: lean-assets-${{ hashFiles('config/lean4-runtime.json') }}-extensions
-      - name: 全量运行课程代码块（分片 ${{ matrix.shard }}/2）
+      - name: 全量运行课程代码块（分片 ${{ matrix.shard }}/4）
         env:
           LEAN_E2E_CHANNEL: chrome
           # 工程课会同时加载 Init + Std + Batteries，三路并行把 runner 内存打爆；
-          # 保持单路，用两个独立 runner 分片并行，稳定且墙钟时间减半。
+          # 保持单路，用四个独立 runner 分片并行，稳定且显著压缩墙钟时间。
           LEAN_E2E_WORKERS: 1
-          LEAN_E2E_SHARDS: 2
+          LEAN_E2E_SHARDS: 4
           LEAN_E2E_SHARD: ${{ matrix.shard }}
         run: node scripts/e2e-lessons.mjs
       - name: 失败时保留网关日志

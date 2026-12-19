@@ -119,6 +119,8 @@ describe('CI 变更分类', () => {
       'src/i18n/en.ts',
       'src/i18n/lessons-en.ts',
       'scripts/generate-seo.mjs',
+      'public/favicon.svg',
+      'public/og-image.png',
     ]) {
       const result = flags([filePath]);
       expect(result.build, filePath).toBe(true);
@@ -126,6 +128,28 @@ describe('CI 变更分类', () => {
       expect(result.smoke, filePath).toBe(false);
       expect(result.fullLessons, filePath).toBe(false);
       expect(result.deps, filePath).toBe(false);
+      expect(result.deployable, filePath).toBe(true);
+    }
+  });
+
+  it('纯性能基线配置改动不触发运行时 E2E 或部署，其它 config/ 与 public/ 仍 fail-closed', () => {
+    const perf = flags(['config/perf-baseline.json']);
+    expect(perf.runtime).toBe(false);
+    expect(perf.smoke).toBe(false);
+    expect(perf.fullLessons).toBe(false);
+    expect(perf.build).toBe(false);
+    expect(perf.deployable).toBe(false);
+
+    for (const filePath of [
+      'config/lean4-wasm64-runtime.json',
+      'public/_redirects',
+      'public/_routes.json',
+      'public/unknown-runtime.bin',
+    ]) {
+      const result = flags([filePath]);
+      expect(result.runtime, filePath).toBe(true);
+      expect(result.smoke, filePath).toBe(true);
+      expect(result.fullLessons, filePath).toBe(true);
       expect(result.deployable, filePath).toBe(true);
     }
   });
