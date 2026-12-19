@@ -1,10 +1,11 @@
 name: CI · 门禁升级自动刷新在途 PR
-run-name: CI Refresh Open PRs · ${{ github.sha }}
+run-name: CI Refresh Open PRs · ${{ github.event_name }} · ${{ github.sha }}
 
 on:
   push:
     branches: [main]
     paths:
+      - '.github/ci-routes.json'
       - '.github/workflows/ci.yml'
       - '.github/workflows/codeql.yml'
       - '.github/workflows/pr-governance.yml'
@@ -18,6 +19,10 @@ on:
       - 'vitest.config.ts'
       - 'src/curriculum-invariants.test.ts'
       - 'src/architecture-invariants.test.ts'
+  pull_request:
+    types: [ready_for_review, unlabeled]
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -29,7 +34,7 @@ concurrency:
 
 jobs:
   refresh-open-prs:
-    name: 同步并重跑受影响的在途 PR
+    name: Domino v2 并发调度并刷新在途 PR
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -39,79 +44,103 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: 按 PR 分类选择性刷新尚未包含新版门禁的在途 PR
+      - name: 运行 Domino v2 调度并刷新选中批次的在途 PR
         env:
           GH_TOKEN: ${{ secrets.CI_BOT_TOKEN || github.token }}
           USING_BOT_TOKEN: ${{ secrets.CI_BOT_TOKEN != '' }}
           REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           TARGET_SHA: ${{ github.sha }}
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          prs_json=$(gh pr list \
+          git fetch --no-tags origin main:refs/remotes/origin/main >/dev/null 2>&1 || true
+
+          if [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ]; then
+            gate_base="$BEFORE_SHA"
+            target_sha="$TARGET_SHA"
+          else
+            # 非 push 事件（schedule / pull_request / workflow_dispatch）回退到 origin/main，执行纯 Domino v2 调度。
+            gate_base=""
+            target_sha="$(git rev-parse origin/main)"
+          fi
+
+          prs_json="$(gh pr list \
             --repo "$REPO" \
             --state open \
             --base main \
             --limit 100 \
-            --json number,headRefName,headRefOid,isCrossRepository,isDraft,mergeable)
+            --json number,headRefName,headRefOid,baseRefName,isCrossRepository,isDraft,mergeable,mergeStateStatus,statusCheckRollup,files)"
 
-          mapfile -t stale_prs < <(printf '%s' "$prs_json" | node -e "
+          enriched_file="$(mktemp)"
+          trap 'rm -f "$enriched_file"' EXIT
+
+          TARGET_SHA_RESOLVED="$target_sha" PRS_JSON="$prs_json" node -e "
+            const { execFileSync } = require('node:child_process');
             const fs = require('node:fs');
-            const prs = JSON.parse(fs.readFileSync(0, 'utf8'));
-            for (const pr of prs) {
-              if (pr.isCrossRepository) continue;
-              console.log([pr.number, pr.headRefName, pr.headRefOid, Boolean(pr.isDraft), pr.mergeable || 'UNKNOWN'].join('\t'));
+            const targetSha = process.env.TARGET_SHA_RESOLVED;
+            const prs = JSON.parse(process.env.PRS_JSON || '[]');
+            const enriched = prs.map((pr) => {
+              let isBehind = String(pr.mergeStateStatus || '').toUpperCase() === 'BEHIND';
+              if (!pr.isCrossRepository && pr.headRefName) {
+                try {
+                  execFileSync(
+                    'git',
+                    ['fetch', '--no-tags', 'origin', '+refs/heads/' + pr.headRefName + ':refs/remotes/origin/' + pr.headRefName],
+                    { stdio: 'ignore' },
+                  );
+                  if (pr.headRefOid) {
+                    execFileSync('git', ['merge-base', '--is-ancestor', targetSha, pr.headRefOid], { stdio: 'ignore' });
+                    isBehind = false;
+                  }
+                } catch {
+                  isBehind = true;
+                }
+              }
+              return { ...pr, isBehind };
+            });
+            fs.writeFileSync('$enriched_file', JSON.stringify(enriched));
+          "
+
+          batch_args=(
+            --select-batch
+            --input "$enriched_file"
+            --routes .github/ci-routes.json
+            --max-leaf-batch 3
+          )
+          if [ -n "$gate_base" ]; then
+            batch_args+=(--gate-base "$gate_base" --gate-head "$target_sha")
+          fi
+
+          schedule_json="$(node scripts/pr-refresh-policy.mjs "${batch_args[@]}")"
+          printf 'Domino v2 schedule: %s\n' "$schedule_json"
+
+          mapfile -t selected_prs < <(printf '%s' "$schedule_json" | node -e "
+            const fs = require('node:fs');
+            const s = JSON.parse(fs.readFileSync(0, 'utf8'));
+            if (s.paused || !Array.isArray(s.selected)) process.exit(0);
+            for (const pr of s.selected) {
+              console.log([pr.number, pr.headRefName, pr.headRefOid, pr.tier, (pr.lanes || []).join(',')].join('\t'));
             }
           ")
 
-          if [ "${#stale_prs[@]}" -eq 0 ]; then
-            echo "没有同仓在途 PR 需要刷新。"
+          if [ "${#selected_prs[@]}" -eq 0 ]; then
+            echo "本轮无需要刷新的 PR（paused 或无健康候选）。"
             exit 0
           fi
 
-          for row in "${stale_prs[@]}"; do
-            IFS=$'\t' read -r pr_num head_ref head_oid is_draft mergeable <<< "$row"
-            git fetch --no-tags origin "+refs/heads/${head_ref}:refs/remotes/origin/${head_ref}" >/dev/null 2>&1 || true
-            if git merge-base --is-ancestor "$TARGET_SHA" "$head_oid" 2>/dev/null; then
-              echo "PR #$pr_num ($head_ref) 已包含 $TARGET_SHA，跳过。"
-              continue
-            fi
-
-            draft_flag="false"
-            if [ "$is_draft" = "true" ]; then
-              draft_flag="true"
-            fi
-            decision=$(node scripts/pr-refresh-policy.mjs \
-              --should-refresh \
-              --gate-base "$BEFORE_SHA" \
-              --gate-head "$TARGET_SHA" \
-              --pr-head "$head_oid" \
-              --base-ref "$TARGET_SHA" \
-              --draft "$draft_flag" \
-              --mergeable "$mergeable")
-
-            IFS=$'\t' read -r should_refresh pr_category pr_reason matched_scopes < <(
-              printf '%s' "$decision" | node -e "
-                const fs = require('node:fs');
-                const d = JSON.parse(fs.readFileSync(0, 'utf8'));
-                console.log([d.shouldRefresh ? 'true' : 'false', d.category, d.reason, (d.matchedScopes || []).join(',')].join('\t'));
-              "
-            )
-
-            if [ "$should_refresh" != "true" ]; then
-              echo "跳过 PR #$pr_num ($head_ref) [分类=$pr_category, 原因=$pr_reason]。"
-              continue
-            fi
-
-            marker="gate-refresh:${TARGET_SHA:0:7}"
-            existing_comments=$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[].body' 2>/dev/null || true)
+          for row in "${selected_prs[@]}"; do
+            IFS=$'\t' read -r pr_num head_ref head_oid pr_tier pr_lanes <<< "$row"
+            marker="gate-refresh:${target_sha:0:7}"
+            existing_comments="$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[].body' 2>/dev/null || true)"
 
             if [ "$USING_BOT_TOKEN" = "true" ]; then
-              echo "PR #$pr_num ($head_ref) [分类=$pr_category, 命中=${matched_scopes:-all}]：使用 CI_BOT_TOKEN 合入最新 main..."
-              if out=$(gh api -X PUT "repos/$REPO/pulls/$pr_num/update-branch" \
-                -f expected_head_sha="$head_oid" 2>&1); then
+              echo "PR #$pr_num ($head_ref) [tier=$pr_tier, lanes=${pr_lanes:-none}]：使用 CI_BOT_TOKEN 合入最新 main..."
+              if out="$(gh api -X PUT "repos/$REPO/pulls/$pr_num/update-branch" \
+                -f expected_head_sha="$head_oid" 2>&1)"; then
                 echo "PR #$pr_num 分支已更新（CI_BOT_TOKEN 将自动触发新版 CI）。"
                 continue
               fi
@@ -119,14 +148,14 @@ jobs:
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（\`${pr_category}\`）的 CI/CD 门禁（\`${matched_scopes:-all}\`）已升级（\`${TARGET_SHA:0:7}\`），自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
+                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）的 Domino v2 刷新（\`${target_sha:0:7}\`）自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
               fi
             else
-              echo "PR #$pr_num ($head_ref) [分类=$pr_category, 命中=${matched_scopes:-all}]：未配置 CI_BOT_TOKEN，发送去重评论提醒..."
+              echo "PR #$pr_num ($head_ref) [tier=$pr_tier, lanes=${pr_lanes:-none}]：未配置 CI_BOT_TOKEN，发送去重评论提醒..."
               if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
                 gh pr comment "$pr_num" \
                   --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（\`${pr_category}\`）的 CI/CD 门禁（\`${matched_scopes:-all}\`）已升级（\`${TARGET_SHA:0:7}\`）。为避免默认 \`GITHUB_TOKEN\` 推送的机器人合并提交触发 GitHub 审批拦截，请在 PR 页面点击 **Update branch** 或本地执行 \`git fetch origin && git merge origin/main && git push\`。"
+                  --body "<!-- $marker -->⚠️ \`main\` 已更新至 \`${target_sha:0:7}\`（Domino v2：tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）。为避免默认 \`GITHUB_TOKEN\` 推送的机器人合并提交触发 GitHub 审批拦截，请在 PR 页面点击 **Update branch** 或本地执行 \`git fetch origin && git merge origin/main && git push\`。"
               fi
             fi
           done
