@@ -4,6 +4,7 @@ import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { LESSON_CATALOG, lessonsFor, messagesFor } from '../i18n';
 import {
   allStaticRoutes,
+  buildAlternateHeadTags,
   injectPrerenderedHtml,
   inlineStylesheet,
   outputRelPath,
@@ -227,5 +228,50 @@ describe('SSG 预渲染', () => {
     expect(inlined).toContain('<style>body{content:"$&";color:red}<\\/style></style>');
 
     expect(inlineStylesheet(BASE_TEMPLATE, '/assets/missing.css', 'a{}')).toBe(BASE_TEMPLATE);
+  });
+
+  it('buildAlternateHeadTags 支持 3+ / 6 语种输出全部 hreflang 与 og:locale:alternate', () => {
+    const extended = ['zh', 'en', 'ja', 'de', 'fr', 'ko'] as const;
+    const ogLocaleMap = {
+      zh: 'zh_CN',
+      en: 'en_US',
+      ja: 'ja_JP',
+      de: 'de_DE',
+      fr: 'fr_FR',
+      ko: 'ko_KR',
+    };
+    const tags = buildAlternateHeadTags({ locale: 'ja' }, '/ja/learn/what-is-lean', {
+      locales: extended,
+      defaultLocale: 'en',
+      ogLocaleMap,
+    });
+    for (const locale of extended) {
+      expect(tags).toContain(
+        `<link rel="alternate" hreflang="${locale}" href="https://criticalthinking.de5.net/${locale}/learn/what-is-lean" />`,
+      );
+    }
+    expect(tags).toContain(
+      '<link rel="alternate" hreflang="x-default" href="https://criticalthinking.de5.net/en/learn/what-is-lean" />',
+    );
+    expect(tags).toContain('<meta property="og:locale" content="ja_JP" />');
+    for (const alt of ['zh_CN', 'en_US', 'de_DE', 'fr_FR', 'ko_KR']) {
+      expect(tags).toContain(`<meta property="og:locale:alternate" content="${alt}" />`);
+    }
+    expect(tags.filter((tag) => tag.includes('property="og:locale:alternate"'))).toHaveLength(5);
+
+    const homeTags = buildAlternateHeadTags({ locale: 'en' }, '/', {
+      locales: extended,
+      defaultLocale: 'en',
+      ogLocaleMap,
+    });
+    expect(homeTags).toContain(
+      '<link rel="alternate" hreflang="en" href="https://criticalthinking.de5.net/" />',
+    );
+    expect(homeTags).toContain(
+      '<link rel="alternate" hreflang="x-default" href="https://criticalthinking.de5.net/" />',
+    );
+    expect(homeTags).toContain(
+      '<link rel="alternate" hreflang="ja" href="https://criticalthinking.de5.net/ja/" />',
+    );
   });
 });

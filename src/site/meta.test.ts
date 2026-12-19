@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyPageMeta, swapLocalePath } from './meta';
+import {
+  applyPageMeta,
+  localePathFor,
+  ogImageAltFor,
+  swapLocalePath,
+  twitterImageAltFor,
+} from './meta';
 
 describe('swapLocalePath', () => {
   it('互换语言前缀并保留其余路径，英文首页固定回根路径', () => {
@@ -7,6 +13,20 @@ describe('swapLocalePath', () => {
     expect(swapLocalePath('/en/privacy', 'en')).toBe('/zh/privacy');
     expect(swapLocalePath('/zh/', 'zh')).toBe('/');
     expect(swapLocalePath('/', 'en')).toBe('/zh/');
+  });
+
+  it('localePathFor 支持 3+ / 6 语种前缀替换且默认语种首页保持根路径', () => {
+    const locales = ['zh', 'en', 'ja', 'de', 'fr', 'ko'] as const;
+    expect(localePathFor('/ja/learn/simp', 'de', { locales, defaultLocale: 'en' })).toBe(
+      '/de/learn/simp',
+    );
+    expect(localePathFor('/ja/', 'en', { locales, defaultLocale: 'en' })).toBe('/');
+    expect(localePathFor('/', 'ko', { locales, defaultLocale: 'en' })).toBe('/ko/');
+    expect(localePathFor('/fr/playground', 'ja', { locales, defaultLocale: 'en' })).toBe(
+      '/ja/playground',
+    );
+    expect(ogImageAltFor('ja')).toBe(ogImageAltFor('en'));
+    expect(twitterImageAltFor('de')).toBe(twitterImageAltFor('en'));
   });
 });
 
@@ -109,5 +129,53 @@ describe('applyPageMeta', () => {
       document.head.querySelector<HTMLLinkElement>('link[rel="alternate"][hreflang="x-default"]')
         ?.href,
     ).toBe('https://criticalthinking.de5.net/en/game');
+  });
+
+  it('多语种（6 语种）模式下生成全部 hreflang 与 N-1 个 og:locale:alternate 且幂等', () => {
+    const locales = ['zh', 'en', 'ja', 'de', 'fr', 'ko'] as const;
+    const ogLocaleMap = {
+      zh: 'zh_CN',
+      en: 'en_US',
+      ja: 'ja_JP',
+      de: 'de_DE',
+      fr: 'fr_FR',
+      ko: 'ko_KR',
+    };
+    document.head.innerHTML = '';
+    const options = {
+      locale: 'ja',
+      pathname: '/ja/learn/simp',
+      title: 'simp で証明を完了する',
+      locales,
+      defaultLocale: 'en',
+      ogLocaleMap,
+      htmlLang: 'ja',
+    };
+    applyPageMeta(document, options);
+    applyPageMeta(document, options);
+
+    expect(document.documentElement.lang).toBe('ja');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:locale"]')?.content,
+    ).toBe('ja_JP');
+    const altOg = Array.from(
+      document.head.querySelectorAll<HTMLMetaElement>('meta[property="og:locale:alternate"]'),
+      (el) => el.content,
+    );
+    expect(altOg).toEqual(['zh_CN', 'en_US', 'de_DE', 'fr_FR', 'ko_KR']);
+
+    for (const locale of locales) {
+      expect(
+        document.head.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${locale}"]`)
+          ?.href,
+      ).toBe(`https://criticalthinking.de5.net/${locale}/learn/simp`);
+    }
+    expect(
+      document.head.querySelector<HTMLLinkElement>('link[rel="alternate"][hreflang="x-default"]')
+        ?.href,
+    ).toBe('https://criticalthinking.de5.net/en/learn/simp');
+    expect(
+      document.head.querySelector<HTMLMetaElement>('meta[property="og:image:alt"]')?.content,
+    ).toContain('browser-native Lean 4.36.0 IDE');
   });
 });

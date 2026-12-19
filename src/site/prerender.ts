@@ -2,8 +2,8 @@ import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { LESSON_CATALOG, LOCALES, type Locale } from '../i18n';
-import { DEFAULT_LOCALE, LOCALE_META, otherLocale } from '../i18n/locale-meta';
-import { localePathFor, OG_IMAGE_ALT, SITE_ORIGIN, TWITTER_IMAGE_ALT } from './meta';
+import { alternateLocales, DEFAULT_LOCALE, isLocale, LOCALE_META } from '../i18n/locale-meta';
+import { localePathFor, ogImageAltFor, SITE_ORIGIN, twitterImageAltFor } from './meta';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 import { renderChallenge, renderChallenges } from '../views/challenge';
@@ -20,7 +20,9 @@ export { pageDescription, pageTitle, renderNotFound };
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const JSON_LD_FEATURES: Record<Locale, readonly string[]> = {
+const JSON_LD_FEATURES: Readonly<
+  Partial<Record<Locale, readonly string[]>> & { en: readonly string[] }
+> = {
   en: [
     'Browser-native Lean 4.36.0 IDE',
     'Real Lean language server in a Web Worker',
@@ -60,7 +62,7 @@ const webApplicationJsonLd = (
     author: { '@type': 'Organization', name: 'Qedium', url: 'https://github.com/Qedium' },
     publisher: { '@type': 'Organization', name: 'Qedium', url: 'https://github.com/Qedium' },
     sameAs: ['https://github.com/Qedium', REPO_URL],
-    featureList: JSON_LD_FEATURES[route.locale],
+    featureList: JSON_LD_FEATURES[route.locale] ?? JSON_LD_FEATURES[DEFAULT_LOCALE],
   }).replaceAll('<', '\\u003c');
 
 /** 将主样式表内联为 <style>，消除首屏渲染阻塞请求。 */
@@ -164,21 +166,57 @@ export const outputRelPath = (route: Route): string => {
   }
 };
 
+export type AlternateHeadTagOptions = {
+  locales?: readonly string[];
+  defaultLocale?: string;
+  ogLocaleMap?: Readonly<Record<string, string>>;
+};
+
+const resolveOgLocale = (locale: string, ogLocaleMap?: Readonly<Record<string, string>>): string =>
+  ogLocaleMap?.[locale] ?? (isLocale(locale) ? LOCALE_META[locale].ogLocale : locale);
+
+/** 生成 `<link rel="alternate" hreflang="...">`、`x-default` 以及全部 `og:locale:alternate` 标签。 */
+export const buildAlternateHeadTags = (
+  route: { locale: string },
+  ssgPath: string,
+  options: AlternateHeadTagOptions = {},
+): string[] => {
+  const locales = options.locales ?? LOCALES;
+  const defaultLocale = options.defaultLocale ?? DEFAULT_LOCALE;
+  const pathOptions = { locales, defaultLocale };
+
+  const hreflangTags = locales.map((locale) => {
+    const href = `${SITE_ORIGIN}${locale === route.locale ? ssgPath : localePathFor(ssgPath, locale, pathOptions)}`;
+    return `<link rel="alternate" hreflang="${escapeHtml(locale)}" href="${escapeHtml(href)}" />`;
+  });
+  const xDefaultHref = `${SITE_ORIGIN}${route.locale === defaultLocale ? ssgPath : localePathFor(ssgPath, defaultLocale, pathOptions)}`;
+  const ogLocale = resolveOgLocale(route.locale, options.ogLocaleMap);
+  const ogAltTags = alternateLocales(route.locale, locales).map(
+    (altLocale) =>
+      `<meta property="og:locale:alternate" content="${escapeHtml(resolveOgLocale(altLocale, options.ogLocaleMap))}" />`,
+  );
+
+  return [
+    ...hreflangTags,
+    // x-default 指向默认语种版本；默认语种（英文）首页就是根路径 `/`。
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(xDefaultHref)}" />`,
+    `<meta property="og:locale" content="${escapeHtml(ogLocale)}" />`,
+    ...ogAltTags,
+  ];
+};
+
 export const injectPrerenderedHtml = (
   templateHtml: string,
   route: Route,
   preloads: readonly string[] = [],
+  alternateOptions: AlternateHeadTagOptions = {},
 ): string => {
   const ssgPath = canonicalRoutePath(route);
   const title = pageTitle(route);
   const description = pageDescription(route);
   const canonical = `${SITE_ORIGIN}${ssgPath}`;
-  const altZh = `${SITE_ORIGIN}${localePathFor(ssgPath, 'zh')}`;
-  const altEn = `${SITE_ORIGIN}${localePathFor(ssgPath, 'en')}`;
-  const ogLocale = LOCALE_META[route.locale].ogLocale;
-  const ogLocaleAlt = LOCALE_META[otherLocale(route.locale)].ogLocale;
-  const ogImageAlt = OG_IMAGE_ALT[route.locale];
-  const twitterImageAlt = TWITTER_IMAGE_ALT[route.locale];
+  const ogImageAlt = ogImageAltFor(route.locale);
+  const twitterImageAlt = twitterImageAltFor(route.locale);
   const htmlLang = LOCALE_META[route.locale].htmlLang;
   const bodyPage = route.page === 'playground' ? 'playground' : 'content';
   const isAppPage = route.page === 'home' || route.page === 'playground';
@@ -210,12 +248,7 @@ export const injectPrerenderedHtml = (
     ),
     `<meta name="lean-ssg" content="${escapeHtml(ssgPath)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
-    `<link rel="alternate" hreflang="zh" href="${escapeHtml(altZh)}" />`,
-    `<link rel="alternate" hreflang="en" href="${escapeHtml(altEn)}" />`,
-    // x-default 指向英文版本：英文首页就是根路径 `/`。
-    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(altEn)}" />`,
-    `<meta property="og:locale" content="${ogLocale}" />`,
-    `<meta property="og:locale:alternate" content="${ogLocaleAlt}" />`,
+    ...buildAlternateHeadTags(route, ssgPath, alternateOptions),
     ...(hasOgUrl ? [] : [`<meta property="og:url" content="${escapeHtml(canonical)}" />`]),
     ...(hasOgImageAlt
       ? []

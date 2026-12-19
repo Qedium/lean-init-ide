@@ -106,7 +106,7 @@ try {
   const entries = routes.map((route) => ({
     loc: `${ssr.SITE_ORIGIN}${ssr.canonicalRoutePath(route)}`,
     lastmod: lastModifiedFor(route, ssr.routeSourceFiles),
-    alternates: ssr.sitemapAlternates(route),
+    alternates: ssr.sitemapAlternates(route, locales),
   }));
 
   await mkdir(dist, { recursive: true });
@@ -117,15 +117,17 @@ try {
   const llmsPath = resolve(dist, 'llms.txt');
   const aiCatalogPath = resolve(wellKnownDir, 'ai-catalog.json');
   await Promise.all([
-    writeFile(sitemapPath, ssr.buildSitemapXml(entries), 'utf8'),
+    writeFile(sitemapPath, ssr.buildSitemapXml(entries, { locales }), 'utf8'),
     writeFile(robotsPath, ssr.buildRobotsTxt(), 'utf8'),
-    writeFile(llmsPath, ssr.buildLlmsTxt(), 'utf8'),
+    writeFile(llmsPath, ssr.buildLlmsTxt(ssr.SITE_ORIGIN, locales), 'utf8'),
     writeFile(aiCatalogPath, ssr.buildAiCatalogJson(), 'utf8'),
   ]);
 
   // 构建日志里带上数量，便于发现课程数据源与产物不一致。
   const lessons = routes.filter((route) => route.page === 'lesson').length;
-  console.log(`SEO 生成完成：${entries.length} 条 URL（含 ${lessons} 节中英文课程）`);
+  console.log(
+    `SEO 生成完成：${entries.length} 条 URL（覆盖 ${locales.length} 种语种：${locales.join(', ')}，含 ${lessons} 个课程页面）`,
+  );
   console.log(`  - ${sitemapPath}`);
   console.log(`  - ${robotsPath}`);
   console.log(`  - ${llmsPath}`);

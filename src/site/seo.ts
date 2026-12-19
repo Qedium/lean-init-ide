@@ -8,8 +8,8 @@ import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
 import { lessonsFor, messagesFor } from '../i18n';
-import { LOCALES } from '../i18n/locale-meta';
-import { localePathFor, SITE_ORIGIN } from './meta';
+import { DEFAULT_LOCALE, LOCALE_META, LOCALES, type Locale } from '../i18n/locale-meta';
+import { localePathFor, localePrefixPattern, SITE_ORIGIN } from './meta';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 
 export type SitemapAlternate = {
@@ -22,8 +22,13 @@ export type SitemapEntry = {
   loc: string;
   /** YYYY-MM-DD；缺省时不写 <lastmod>，避免伪造修改时间。 */
   lastmod?: string;
-  /** 中英文与 x-default 的 alternate 链接；缺省时按 loc 路径自动推导。 */
+  /** 全部已注册语种与 x-default 的 alternate 链接；缺省时按 loc 路径自动推导。 */
   alternates?: readonly SitemapAlternate[];
+};
+
+export type SitemapOptions = {
+  locales?: readonly string[];
+  defaultLocale?: string;
 };
 
 /** robots.txt 里不抓取的路径：运行时二进制分片与指标接收端没有索引价值。 */
@@ -39,31 +44,38 @@ export const escapeXml = (value: string): string =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 
-const LOCALE_PREFIX = new RegExp(`^/(?:${LOCALES.join('|')})(?=/|$)`);
-
-const sitemapAlternatesForLoc = (loc: string): SitemapAlternate[] => {
+const sitemapAlternatesForLoc = (
+  loc: string,
+  locales: readonly string[] = LOCALES,
+  defaultLocale: string = DEFAULT_LOCALE,
+): SitemapAlternate[] => {
   try {
     const url = new URL(loc);
     const pathname = url.pathname;
+    const pathOptions = { locales, defaultLocale };
+    const prefix = localePrefixPattern(locales);
     if (pathname === '/') {
       return [
-        ...LOCALES.map((locale) => ({
+        ...locales.map((locale) => ({
           hreflang: locale,
-          href: `${url.origin}${localePathFor(pathname, locale)}`,
+          href: `${url.origin}${localePathFor(pathname, locale, pathOptions)}`,
         })),
-        { hreflang: 'x-default', href: `${url.origin}${localePathFor(pathname, 'en')}` },
+        {
+          hreflang: 'x-default',
+          href: `${url.origin}${localePathFor(pathname, defaultLocale, pathOptions)}`,
+        },
       ];
     }
-    if (!LOCALE_PREFIX.test(pathname)) return [];
-    const rest = pathname.replace(LOCALE_PREFIX, '') || '/';
+    if (!prefix.test(pathname)) return [];
+    const rest = pathname.replace(prefix, '') || '/';
     return [
-      ...LOCALES.map((locale) => ({
+      ...locales.map((locale) => ({
         hreflang: locale,
-        href: `${url.origin}${localePathFor(`/${locale}${rest === '/' ? '' : rest}`, locale)}`,
+        href: `${url.origin}${localePathFor(`/${locale}${rest === '/' ? '' : rest}`, locale, pathOptions)}`,
       })),
       {
         hreflang: 'x-default',
-        href: `${url.origin}${localePathFor(`/en${rest === '/' ? '' : rest}`, 'en')}`,
+        href: `${url.origin}${localePathFor(`/${defaultLocale}${rest === '/' ? '' : rest}`, defaultLocale, pathOptions)}`,
       },
     ];
   } catch {
@@ -71,12 +83,17 @@ const sitemapAlternatesForLoc = (loc: string): SitemapAlternate[] => {
   }
 };
 
-export const buildSitemapXml = (entries: readonly SitemapEntry[]): string => {
+export const buildSitemapXml = (
+  entries: readonly SitemapEntry[],
+  options: SitemapOptions = {},
+): string => {
+  const locales = options.locales ?? LOCALES;
+  const defaultLocale = options.defaultLocale ?? DEFAULT_LOCALE;
   const urls = entries.map(({ loc, lastmod, alternates }) => {
     const lines = [`    <loc>${escapeXml(loc)}</loc>`];
     // 只接受完整日期，避免把构建时间戳或空串写进 sitemap。
     if (lastmod && LAST_MOD_PATTERN.test(lastmod)) lines.push(`    <lastmod>${lastmod}</lastmod>`);
-    for (const alternate of alternates ?? sitemapAlternatesForLoc(loc)) {
+    for (const alternate of alternates ?? sitemapAlternatesForLoc(loc, locales, defaultLocale)) {
       lines.push(
         `    <xhtml:link xmlns:xhtml="http://www.w3.org/1999/xhtml" rel="alternate" hreflang="${escapeXml(alternate.hreflang)}" href="${escapeXml(alternate.href)}" />`,
       );
@@ -104,24 +121,92 @@ export const buildRobotsTxt = (origin: string = SITE_ORIGIN): string =>
     '',
   ].join('\n');
 
+type LlmsSectionHeadings = {
+  core: string;
+  lessons: string;
+  challenges: string;
+  games: string;
+};
+
+const LLMS_HEADINGS: Partial<Record<Locale, LlmsSectionHeadings>> = {
+  en: {
+    core: 'Core Pages (English)',
+    lessons: 'Lessons (English)',
+    challenges: 'Math Challenges (English)',
+    games: 'Interactive Proof Games (English)',
+  },
+  zh: {
+    core: '核心页面 (中文)',
+    lessons: '课程列表 (中文)',
+    challenges: '趣味数学挑战 (中文)',
+    games: '交互式证明游戏关卡 (中文)',
+  },
+};
+
+const llmsHeadingsFor = (locale: Locale): LlmsSectionHeadings => {
+  const preset = LLMS_HEADINGS[locale];
+  if (preset) return preset;
+  const label = LOCALE_META[locale].label;
+  return {
+    core: `Core Pages (${label})`,
+    lessons: `Lessons (${label})`,
+    challenges: `Math Challenges (${label})`,
+    games: `Interactive Proof Games (${label})`,
+  };
+};
+
 /** 生成符合 llmstxt.org 规范的站点摘要与结构化导航索引。 */
-export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
-  const en = messagesFor('en');
-  const zh = messagesFor('zh');
-  const lessonLines = (locale: 'en' | 'zh') =>
+export const buildLlmsTxt = (
+  origin: string = SITE_ORIGIN,
+  locales: readonly Locale[] = LOCALES,
+): string => {
+  const orderedLocales = [
+    ...(locales.includes(DEFAULT_LOCALE) ? [DEFAULT_LOCALE] : []),
+    ...locales.filter((locale) => locale !== DEFAULT_LOCALE),
+  ];
+
+  const coreLines = (locale: Locale) => {
+    const t = messagesFor(locale);
+    const homeHref = `${origin}${LOCALE_META[locale].homePath}`;
+    return [
+      `- [${t.nav.home}](${homeHref}): ${t.home.title}`,
+      `- [${t.nav.game}](${origin}/${locale}/game): ${t.game.lead}`,
+      `- [${t.nav.lesson}](${origin}/${locale}/learn/${FIRST_LESSON_SLUG}): ${t.home.courseBody}`,
+      `- [${t.nav.challenges}](${origin}/${locale}/challenges): ${t.challenges.lead}`,
+      `- [${t.nav.playground}](${origin}/${locale}/playground): ${t.playground.hint}`,
+      `- [${t.nav.reference}](${origin}/${locale}/reference): ${t.reference.lead}`,
+      `- [${t.privacy.title}](${origin}/${locale}/privacy): ${t.privacy.intro}`,
+    ];
+  };
+
+  const lessonLines = (locale: Locale) =>
     lessonsFor(locale).map(
       (lesson) => `- [${lesson.title}](${origin}/${locale}/learn/${lesson.slug}): ${lesson.lead}`,
     );
-  const challengeLines = (locale: 'en' | 'zh') =>
+  const challengeLines = (locale: Locale) =>
     CHALLENGES.map(
       (challenge) =>
         `- [${challenge.title[locale]}](${origin}/${locale}/challenges/${challenge.slug}): ${challenge.summary[locale]}`,
     );
-  const gameLines = (locale: 'en' | 'zh') =>
+  const gameLines = (locale: Locale) =>
     ALL_GAME_LEVELS.map(
       (level) =>
         `- [${level.title[locale]}](${origin}/${locale}/game/${level.slug}): ${level.story[locale]}`,
     );
+
+  const sections: string[] = [];
+  for (const locale of orderedLocales) {
+    sections.push(`## ${llmsHeadingsFor(locale).core}`, '', ...coreLines(locale), '');
+  }
+  for (const locale of orderedLocales) {
+    sections.push(`## ${llmsHeadingsFor(locale).lessons}`, '', ...lessonLines(locale), '');
+  }
+  for (const locale of orderedLocales) {
+    sections.push(`## ${llmsHeadingsFor(locale).challenges}`, '', ...challengeLines(locale), '');
+  }
+  for (const locale of orderedLocales) {
+    sections.push(`## ${llmsHeadingsFor(locale).games}`, '', ...gameLines(locale), '');
+  }
 
   return [
     '# Lean Init IDE',
@@ -134,50 +219,7 @@ export const buildLlmsTxt = (origin: string = SITE_ORIGIN): string => {
     `- [lean-init-ide](${REPO_URL}): source code for the site at ${origin}.`,
     '- [lean4-wasm](https://github.com/Qedium/lean4-wasm): Lean 4.36.0 WebAssembly runtime soft fork.',
     '',
-    '## Core Pages (English)',
-    '',
-    `- [${en.nav.home}](${origin}/): ${en.home.title}`,
-    `- [${en.nav.game}](${origin}/en/game): ${en.game.lead}`,
-    `- [${en.nav.lesson}](${origin}/en/learn/${FIRST_LESSON_SLUG}): ${en.home.courseBody}`,
-    `- [${en.nav.challenges}](${origin}/en/challenges): ${en.challenges.lead}`,
-    `- [${en.nav.playground}](${origin}/en/playground): ${en.playground.hint}`,
-    `- [${en.nav.reference}](${origin}/en/reference): ${en.reference.lead}`,
-    `- [${en.privacy.title}](${origin}/en/privacy): ${en.privacy.intro}`,
-    '',
-    '## 核心页面 (中文)',
-    '',
-    `- [${zh.nav.home}](${origin}/zh/): ${zh.home.title}`,
-    `- [${zh.nav.game}](${origin}/zh/game): ${zh.game.lead}`,
-    `- [${zh.nav.lesson}](${origin}/zh/learn/${FIRST_LESSON_SLUG}): ${zh.home.courseBody}`,
-    `- [${zh.nav.challenges}](${origin}/zh/challenges): ${zh.challenges.lead}`,
-    `- [${zh.nav.playground}](${origin}/zh/playground): ${zh.playground.hint}`,
-    `- [${zh.nav.reference}](${origin}/zh/reference): ${zh.reference.lead}`,
-    `- [${zh.privacy.title}](${origin}/zh/privacy): ${zh.privacy.intro}`,
-    '',
-    '## Lessons (English)',
-    '',
-    ...lessonLines('en'),
-    '',
-    '## 课程列表 (中文)',
-    '',
-    ...lessonLines('zh'),
-    '',
-    '## Math Challenges (English)',
-    '',
-    ...challengeLines('en'),
-    '',
-    '## 趣味数学挑战 (中文)',
-    '',
-    ...challengeLines('zh'),
-    '',
-    '## Interactive Proof Games (English)',
-    '',
-    ...gameLines('en'),
-    '',
-    '## 交互式证明游戏关卡 (中文)',
-    '',
-    ...gameLines('zh'),
-    '',
+    ...sections,
   ].join('\n');
 };
 
@@ -213,18 +255,23 @@ const VIEW_SOURCE: Record<Route['page'], string | null> = {
   notFound: null,
 };
 
-/** 生成单条路由的 zh / en / x-default alternate 链接，与预渲染 hreflang 保持同源。 */
-export const sitemapAlternates = (route: Route): SitemapAlternate[] => {
+/** 生成单条路由的全部已注册语种与 x-default alternate 链接，与预渲染 hreflang 保持同源。 */
+export const sitemapAlternates = (
+  route: Route,
+  locales: readonly string[] = LOCALES,
+  defaultLocale: string = DEFAULT_LOCALE,
+): SitemapAlternate[] => {
   const pathname = canonicalRoutePath(route);
-  const byLocale = LOCALES.map((locale) => ({
+  const pathOptions = { locales, defaultLocale };
+  const byLocale = locales.map((locale) => ({
     hreflang: locale,
-    href: `${SITE_ORIGIN}${locale === route.locale ? pathname : localePathFor(pathname, locale)}`,
+    href: `${SITE_ORIGIN}${locale === route.locale ? pathname : localePathFor(pathname, locale, pathOptions)}`,
   }));
   return [
     ...byLocale,
     {
       hreflang: 'x-default',
-      href: `${SITE_ORIGIN}${localePathFor(pathname, 'en')}`,
+      href: `${SITE_ORIGIN}${localePathFor(pathname, defaultLocale, pathOptions)}`,
     },
   ];
 };
