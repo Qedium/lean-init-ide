@@ -49,6 +49,10 @@ export type LeanPanelOptions = {
   onReset?: () => void;
   requiredExtensions?: RuntimeExtensionId[];
   hiddenPrefix?: string;
+  /** 可选：将故障告警节点挂载到编辑器面板之外的顶层容器（例如单步模式）。 */
+  alertHost?: HTMLElement | null;
+  /** 为 true 时不在编辑器面板内部重复渲染 alert-slot。 */
+  omitAlertSlot?: boolean;
 };
 
 export type LeanPanel = {
@@ -85,6 +89,8 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onReset,
     requiredExtensions = [],
     hiddenPrefix,
+    alertHost = null,
+    omitAlertSlot = false,
   } = options;
   const hiddenLineOffset = normalizePrefix(hiddenPrefix).lineCount;
 
@@ -94,7 +100,10 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     !lessonSlug &&
     host.querySelector<HTMLElement>('[data-ssr-markup]')?.dataset.ssrMarkup === variant;
   if (!hasPrerendered) {
-    host.innerHTML = renderLeanMarkup(locale, variant, t, lessonSlug, { hideShare });
+    host.innerHTML = renderLeanMarkup(locale, variant, t, lessonSlug, {
+      hideShare,
+      omitAlertSlot,
+    });
   }
 
   const statusEl = host.querySelector<HTMLElement>('[data-role="status"]')!;
@@ -209,6 +218,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onQuickFixLibrary: extensions.enableFromQuickFix,
     getLastAssetFallback: swBridge.getLastAssetFallback,
     onDiagnostics,
+    alertHost,
   });
 
   const crashRecoveryRef: { current?: CrashRecoveryController } = {};
@@ -261,6 +271,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
 
   const crashRecovery = createCrashRecoveryController({
     host,
+    alertHost,
     t,
     variant,
     getCode: editorBindings.getCode,

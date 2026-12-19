@@ -11,8 +11,15 @@ const ASSET_ERROR_RE =
 const STALE_CHUNK_ERROR_RE =
   /failed to fetch dynamically imported module|importing a module script failed|loading (?:css )?chunk\b/i;
 
-/** 判断错误是否由站点刚发版导致旧 JS/CSS 分片失效引起。 */
-export const isStaleChunkError = (message: string): boolean => STALE_CHUNK_ERROR_RE.test(message);
+const RUNTIME_VERSION_MISMATCH_RE = /runtime asset version mismatch|http\s*409\b/i;
+
+/** 判断错误是否由 SW/旧标签页版本失配（HTTP 409）引起，需刷新页面升级。 */
+export const isRuntimeVersionMismatchError = (message: string): boolean =>
+  RUNTIME_VERSION_MISMATCH_RE.test(message);
+
+/** 判断错误是否由站点刚发版导致旧 JS/CSS 分片或运行时资产版本失效引起。 */
+export const isStaleChunkError = (message: string): boolean =>
+  STALE_CHUNK_ERROR_RE.test(message) || isRuntimeVersionMismatchError(message);
 
 const STACK_OVERFLOW_RE =
   /maximum call stack|call stack size exceeded|stack overflow|runtimeerror:\s*unreachable/i;

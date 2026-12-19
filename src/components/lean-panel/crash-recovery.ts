@@ -32,6 +32,8 @@ export type CrashRecoveryOptions = {
   readonly onReloadPage?: () => void;
   /** 内存硬限/预算拦截后「释放扩展库并重启」动作。 */
   readonly onReleaseLibrariesAndRestart?: () => Promise<void>;
+  /** 可选：将故障告警节点挂载到编辑器面板之外的顶层容器（例如单步模式）。 */
+  readonly alertHost?: HTMLElement | null;
 };
 
 export type CrashRecoveryController = {
@@ -54,6 +56,7 @@ export const createCrashRecoveryController = (
 ): CrashRecoveryController => {
   const {
     host,
+    alertHost,
     t,
     variant,
     getCode,
@@ -66,16 +69,17 @@ export const createCrashRecoveryController = (
     hideLoadFailure,
   } = options;
 
-  const crashEl = host.querySelector<HTMLElement>('[data-role="crash"]');
-  const crashTitleEl = host.querySelector<HTMLElement>('[data-role="crash-title"]');
-  const crashDetailEl = host.querySelector<HTMLElement>('[data-role="crash-detail"]');
-  const crashRestartEl = host.querySelector<HTMLButtonElement>('[data-role="crash-restart"]');
-  const crashReleaseLibsEl = host.querySelector<HTMLButtonElement>(
+  const alertRoot = alertHost ?? host;
+  const crashEl = alertRoot.querySelector<HTMLElement>('[data-role="crash"]');
+  const crashTitleEl = alertRoot.querySelector<HTMLElement>('[data-role="crash-title"]');
+  const crashDetailEl = alertRoot.querySelector<HTMLElement>('[data-role="crash-detail"]');
+  const crashRestartEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="crash-restart"]');
+  const crashReleaseLibsEl = alertRoot.querySelector<HTMLButtonElement>(
     '[data-role="crash-release-libs"]',
   );
-  const crashCopyEl = host.querySelector<HTMLButtonElement>('[data-role="crash-copy"]');
-  const retryLoadEl = host.querySelector<HTMLButtonElement>('[data-role="retry-load"]');
-  const reloadPageEl = host.querySelector<HTMLButtonElement>('[data-role="reload-page"]');
+  const crashCopyEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="crash-copy"]');
+  const retryLoadEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="retry-load"]');
+  const reloadPageEl = alertRoot.querySelector<HTMLButtonElement>('[data-role="reload-page"]');
 
   let recoveryPending = false;
   let recoveryAttempt = 0;

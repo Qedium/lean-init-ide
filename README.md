@@ -25,7 +25,6 @@ Every proof is checked by the real Lean 4.36.0 compiler running locally on your 
 - **27 bilingual lessons**: three progressive tracks from first-time intuition to formal math and software verification, synced with live compiler diagnostics.
 - **Interactive Proof Games (`/en/game`)**: play the **Natural Number Game (NNG4, 79 levels)**, **Set Theory Game (24 levels)**, and **Logic Game (18 levels)** with plain-language goal explanations, tactic/lemma reference cards, and a step timeline.
 - **11 Math Challenges (`/en/challenges`)**: four themed zones (Free Arena, Truth Court, Contract Hunt, and Open Conjecture Showcase for exploring formal statements of famous open problems) with one-click starter cards and shareable puzzle links.
-- **Axiomatic reals for calculus lessons**: analysis lessons bundle [`lean/AxiomaticReal.lean`](lean/AxiomaticReal.lean), an `Init`-only axiomatic complete ordered field `ℝ` (`sSup`, absolute value, ε-δ templates) so `wasm32` can teach analysis without downloading Mathlib chunks. _Note_: this teaching module declares custom `axiom`s (visible in `#print axioms` and not interchangeable with Mathlib's constructed `Real`; see [module guide](docs/AXIOMATIC-REAL.en.md) and planned zero-axiom replacement [#192](https://github.com/Qedium/lean-init-ide/issues/192)).
 
 | Learning path | Who it is for | Lessons |
 | --- | --- | --- |
@@ -104,7 +103,7 @@ Every proof is checked by the real Lean 4.36.0 compiler running locally on your 
 
 ## Proven boundary vs. planned roadmap
 
-- **Production default (GA)**: Lean 4.36.0 `wasm32` local Web Worker LSP, `Init` + on-demand `Std`/`Batteries`, 27 bilingual lessons, 3 Proof Games (79 + 24 + 18 levels), 11 Challenges, and `AxiomaticReal`.
+- **Production default (GA)**: Lean 4.36.0 `wasm32` local Web Worker LSP, `Init` + on-demand `Std`/`Batteries`, 27 bilingual lessons, 3 Proof Games (79 + 24 + 18 levels), and 11 Challenges.
 - **Experimental**: Lean 4.36.0 `wasm64` with on-demand full Mathlib 4 (10,035 modules) chunk loading, guarded by memory budgets and closure limits.
 - **Planned roadmap (not yet shipped)**: pure-`Init` zero-axiom real construction ([#192](https://github.com/Qedium/lean-init-ide/issues/192)), `wasm32` lightweight teaching tactic pack ([#191](https://github.com/Qedium/lean-init-ide/issues/191)), multi-locale SSG (`ja`/`de`/`fr`/`ko`, [#127](https://github.com/Qedium/lean-init-ide/issues/127)), and broader milestones tracked exclusively in [Public Roadmap & TODO (#74)](https://github.com/Qedium/lean-init-ide/discussions/74).
 

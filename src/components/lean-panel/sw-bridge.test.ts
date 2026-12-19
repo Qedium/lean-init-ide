@@ -361,4 +361,87 @@ describe('createSwBridge', () => {
     expect(document.body.querySelector('[data-role="sw-update-banner"]')).toBeNull();
     bridge.dispose();
   });
+
+  it('controllerchange 未到达时 4 秒定时器不再无条件重刷页面，而是恢复按钮并提示', async () => {
+    vi.useFakeTimers();
+    try {
+      const waitingWorker = { state: 'installed', postMessage: vi.fn(), addEventListener: vi.fn() };
+      const registration = {
+        waiting: waitingWorker,
+        installing: null,
+        active: { state: 'activated' },
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      };
+      const sw = {
+        controller: { state: 'activated' },
+        register: vi.fn(async () => registration),
+        ready: Promise.resolve(registration),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      };
+      const reloadPage = vi.fn();
+      const logs: string[] = [];
+      const bridge = createSwBridge({
+        t: zh.playground,
+        locale: 'zh',
+        getSelectedArch: () => 'wasm32',
+        log: (m) => logs.push(m),
+        setStatus: () => {},
+        setProgress: () => {},
+        reloadPage,
+        serviceWorker: sw as never,
+      });
+      await flush();
+
+      const reloadBtn = document.body.querySelector<HTMLButtonElement>(
+        '[data-role="sw-update-reload"]',
+      )!;
+      reloadBtn.click();
+      expect(waitingWorker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(reloadBtn.disabled).toBe(true);
+
+      vi.advanceTimersByTime(4500);
+      expect(reloadPage).not.toHaveBeenCalled();
+      expect(reloadBtn.disabled).toBe(false);
+      expect(logs.some((m) => m.includes('手动刷新'))).toBe(true);
+
+      bridge.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('收到 SW lean-runtime-version-mismatch 消息时展示刷新升级告警并允许直接刷新', async () => {
+    const sw = createFakeSw();
+    const reloadPage = vi.fn();
+    const bridge = createSwBridge({
+      t: en.playground,
+      locale: 'en',
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      reloadPage,
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    sw.emit({
+      type: 'lean-runtime-version-mismatch',
+      arch: 'wasm32',
+      name: 'chunk.bin',
+      message: 'Runtime asset version mismatch; reload to upgrade.',
+    });
+
+    const banner = document.body.querySelector<HTMLElement>('[data-role="sw-update-banner"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(banner?.textContent).toContain('Runtime version updated');
+
+    banner?.querySelector<HTMLButtonElement>('[data-role="sw-update-reload"]')?.click();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+
+    bridge.dispose();
+  });
 });

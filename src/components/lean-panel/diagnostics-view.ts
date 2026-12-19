@@ -64,6 +64,8 @@ export type DiagnosticsViewOptions = {
   readonly onDiagnostics?: (diagnostics: LspDiagnostic[]) => void;
   readonly trackEvent?: typeof track;
   readonly perfNow?: () => number;
+  /** 可选：将加载失败告警节点挂载到编辑器面板之外的顶层容器（例如单步模式）。 */
+  readonly alertHost?: HTMLElement | null;
 };
 
 const makeEl = <K extends keyof HTMLElementTagNameMap>(
@@ -83,10 +85,12 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const perfNow = options.perfNow ?? (() => performance.now());
   const byRole = <T extends HTMLElement>(role: string) =>
     options.host.querySelector<T>(`[data-role="${role}"]`);
+  const byAlertRole = <T extends HTMLElement>(role: string) =>
+    (options.alertHost ?? options.host).querySelector<T>(`[data-role="${role}"]`);
   const diagnosticsEl = byRole<HTMLUListElement>('diagnostics')!;
   const diagCountEl = byRole<HTMLElement>('count')!;
   const runOkEl = byRole<HTMLElement>('run-ok');
-  const loadFailureEl = byRole<HTMLElement>('load-failure');
+  const loadFailureEl = byAlertRole<HTMLElement>('load-failure');
   const passedEl = byRole<HTMLElement>('passed');
   const exerciseStarter = isExerciseStarter(starterCode);
 
@@ -186,12 +190,12 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   };
 
   const showLoadFailure = (message: string, compatibility = false) => {
-    const titleEl = byRole<HTMLElement>('load-failure-title');
-    const detailEl = byRole<HTMLElement>('load-failure-detail');
-    const errorEl = byRole<HTMLElement>('load-failure-error');
-    const actionsEl = byRole<HTMLElement>('load-failure-actions');
-    const retryEl = byRole<HTMLButtonElement>('retry-load');
-    const reloadEl = byRole<HTMLButtonElement>('reload-page');
+    const titleEl = byAlertRole<HTMLElement>('load-failure-title');
+    const detailEl = byAlertRole<HTMLElement>('load-failure-detail');
+    const errorEl = byAlertRole<HTMLElement>('load-failure-error');
+    const actionsEl = byAlertRole<HTMLElement>('load-failure-actions');
+    const retryEl = byAlertRole<HTMLButtonElement>('retry-load');
+    const reloadEl = byAlertRole<HTMLButtonElement>('reload-page');
     if (!loadFailureEl || !titleEl || !detailEl || !errorEl) return;
     const staleChunk = !compatibility && isStaleChunkError(message);
     const assetRelated = !compatibility && !staleChunk && isAssetRelatedError(message);

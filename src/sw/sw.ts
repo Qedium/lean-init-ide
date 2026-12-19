@@ -154,7 +154,14 @@ sw.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       await pruneRuntimeCachesSafely(false);
-      await sw.clients.claim();
+      // 仅在尚无受控窗口时主动 claim，避免覆盖其他仍停留在旧清单的标签页。
+      const controlledClients = await sw.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: false,
+      });
+      if (controlledClients.length === 0) {
+        await sw.clients.claim();
+      }
     })(),
   );
 });
@@ -198,10 +205,26 @@ sw.addEventListener('fetch', (event) => {
   const asset = rangeAssets.get(name);
   if (!asset) return;
 
-  // 旧标签页可能带着旧 `?v=<sha256>` 请求新 SW：拒绝返回新字节，避免 SHA-256 校验失败。
+  // 旧标签页可能带着旧 `?v=<sha256>` 请求新 SW：拒绝返回新字节，并通知该标签页引导刷新升级。
   if (!matchesRuntimeAssetVersion(url, asset.sha256)) {
+    const mismatchMessage = 'Runtime asset version mismatch; reload to upgrade.';
+    if (event.clientId) {
+      event.waitUntil(
+        sw.clients
+          .get(event.clientId)
+          .then((client) => {
+            client?.postMessage({
+              type: 'lean-runtime-version-mismatch',
+              arch: is64 ? 'wasm64' : 'wasm32',
+              name,
+              message: mismatchMessage,
+            });
+          })
+          .catch(() => {}),
+      );
+    }
     event.respondWith(
-      new Response('Runtime asset version mismatch; reload to upgrade.', {
+      new Response(mismatchMessage, {
         status: 409,
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',

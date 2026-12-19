@@ -319,6 +319,8 @@ export const mountGameLevel = async (
 
   let panelBound = false;
 
+  const alertSlotEl = byRole('nng-alert-slot');
+
   shell = createInteractiveProofShell({
     host: editorHost,
     locale,
@@ -330,6 +332,8 @@ export const mountGameLevel = async (
       draftKey: draftKeyFor(`nng-${level.slug}`),
       hiddenPrefix: buildGamePreludeForLevel(level.slug),
       hideShare: true,
+      omitAlertSlot: true,
+      alertHost: alertSlotEl,
       onProgress: (progress) => syncRuntimeProgress(progress),
       onGoal: (text) => {
         latestGoalText = text;
@@ -353,13 +357,11 @@ export const mountGameLevel = async (
         'compact',
         coreMessagesFor(locale).playground,
         undefined,
-        { hideShare: true },
+        { hideShare: true, omitAlertSlot: true },
       );
       void mountPanel();
     },
   });
-
-  const alertSlotEl = byRole('nng-alert-slot');
   const adoptAlertNodes = () => {
     if (!alertSlotEl || !editorHost) return;
     for (const role of ['load-failure', 'crash']) {

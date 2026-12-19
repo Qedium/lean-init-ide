@@ -179,7 +179,7 @@ export const createInteractiveProofShell = (
           panelPromise = null;
           if (options.onLoadRetry) {
             showEditorLoadFailure(
-              host,
+              options.panelOptions.alertHost ?? host,
               options.failureMessages ?? coreMessagesFor(locale).playground,
               options.onLoadRetry,
             );

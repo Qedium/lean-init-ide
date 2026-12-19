@@ -25,7 +25,6 @@
 - **27 节双语课程**：覆盖零基础入门、严格数学证明与工程验证三条渐进路径，代码运行时的实时 `⊢` 状态与报错直接同步回演练面板。
 - **交互式证明游戏（`/zh/game`）**：开箱即玩的 **自然数游戏（NNG4，79 关）**、**集合论游戏（24 关）** 与 **逻辑游戏（18 关）**，内置中文 Goal 翻译、策略/定理速查卡与步骤时间轴回退。
 - **11 道趣味数学挑战（`/zh/challenges`）**：包含自由竞技场、真假审判庭、契约漏洞猎人与经典未解猜想赏析区（用于直观体验著名猜想的形式化陈述），支持一键替换 `sorry` 与独立分享链接。
-- **分析课公理化实数模块**：微积分分析课内置仅依赖 `Init` 的 [`lean/AxiomaticReal.lean`](lean/AxiomaticReal.lean)（完备有序域 `ℝ`、`sSup`、绝对值与 ε-δ 模板），让 `wasm32` 无需拉取 Mathlib 即可开讲分析课。*注意*：该教学模块通过自定义 `axiom` 声明实数公理（`#print axioms` 可见，且与 Mathlib 构造型 `Real` 不互通；详见[模块说明](docs/AXIOMATIC-REAL.md)及规划中的零公理构造 [#192](https://github.com/Qedium/lean-init-ide/issues/192)）。
 
 | 学习路径 | 适合谁 | 节数 |
 | --- | --- | --- |
@@ -104,7 +103,7 @@
 
 ## 当前已证明边界与规划路线
 
-- **生产默认（GA）**：Lean 4.36.0 `wasm32` 浏览器本地 LSP、`Init` + 按需 `Std`/`Batteries`、27 节双语课、3 款证明游戏（79 + 24 + 18 关）、11 道挑战与 `AxiomaticReal`。
+- **生产默认（GA）**：Lean 4.36.0 `wasm32` 浏览器本地 LSP、`Init` + 按需 `Std`/`Batteries`、27 节双语课、3 款证明游戏（79 + 24 + 18 关）与 11 道挑战。
 - **实验性能力**：Lean 4.36.0 `wasm64` 与全量 Mathlib 4（10,035 模块）按 `import` 闭包分片加载，受内存预算与闭包守卫约束。
 - **规划中（未上线）**：纯 `Init` 零公理实数构造（[#192](https://github.com/Qedium/lean-init-ide/issues/192)）、`wasm32` 低内存教学特化战术轻包（[#191](https://github.com/Qedium/lean-init-ide/issues/191)）、多语种按需 SSG（`ja`/`de`/`fr`/`ko`，[#127](https://github.com/Qedium/lean-init-ide/issues/127)），以及总路线图唯一入口 [路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)。
 

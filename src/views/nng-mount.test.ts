@@ -39,6 +39,21 @@ describe('mountGameLevel', () => {
       expect(editorPanel.querySelector('[data-role="load-failure"]')).toBeNull();
       expect(editorPanel.querySelector('[data-role="crash"]')).toBeNull();
     });
+
+    it('静态渲染模板直接把 alert-slot 放在顶层 nng-alert-slot，避免单步模式隐藏', () => {
+      document.body.innerHTML = renderGameLevel('zh', 'tutorial-1');
+      const slot = document.body.querySelector<HTMLElement>('[data-role="nng-alert-slot"]')!;
+      const editorPanel = document.body.querySelector<HTMLElement>(
+        '[data-role="nng-editor-panel"]',
+      )!;
+      expect(editorPanel.hidden).toBe(true);
+      expect(slot.querySelector('[data-role="alert-slot"]')).not.toBeNull();
+      expect(slot.querySelector('[data-role="load-failure"]')).not.toBeNull();
+      expect(slot.querySelector('[data-role="crash"]')).not.toBeNull();
+      expect(editorPanel.querySelector('[data-role="alert-slot"]')).toBeNull();
+      expect(editorPanel.querySelector('[data-role="load-failure"]')).toBeNull();
+      expect(editorPanel.querySelector('[data-role="crash"]')).toBeNull();
+    });
   });
 
   describe('运行时首启门禁与加载状态', () => {

@@ -6,6 +6,7 @@ import {
   decideCrashRecovery,
   isAssetRelatedError,
   isOutOfMemoryError,
+  isRuntimeVersionMismatchError,
   isStaleChunkError,
   isStackOverflowError,
   nextAutoRestartDelayMs,
@@ -44,7 +45,14 @@ describe('isAssetRelatedError', () => {
       ),
     ).toBe(true);
     expect(isStaleChunkError('ChunkLoadError: Loading chunk 42 failed.')).toBe(true);
+    expect(
+      isRuntimeVersionMismatchError(
+        '/wasm-lean4/chunk.bin?v=old: HTTP 409 (Runtime asset version mismatch; reload to upgrade.)',
+      ),
+    ).toBe(true);
+    expect(isStaleChunkError('HTTP 409')).toBe(true);
     expect(isStaleChunkError('SHA-256 mismatch')).toBe(false);
+    expect(isRuntimeVersionMismatchError('SHA-256 mismatch')).toBe(false);
   });
 });
 
