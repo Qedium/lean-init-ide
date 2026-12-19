@@ -5,14 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   classifyCiRollup,
+  DEFAULT_CONFIG_PATH,
+  evaluateHumanGateHandoff,
   evaluatePreToolUse,
   evaluateStopHook,
+  FALLBACK_ENGINE_PATH,
   fetchGithubTrackerViaApi,
   formatPreToolUseOutput,
   formatSessionStartOutput,
   formatStopOutput,
   getTraeScheduleWindow,
+  GUARD_CONFIG,
+  isProtectedGatePath,
   parseGithubRepoFromRemote,
+  resolveEnginePath,
   SESSION_START_CONTEXT,
 } from './trae-hook-guard.mjs';
 
@@ -42,7 +48,7 @@ describe('Trae 无人值守监工 Hook（SessionStart / PreToolUse / Stop）', (
   });
 
   it('SessionStart 输出符合官方 hookSpecificOutput.additionalContext 协议并注入双语规则', () => {
-    const out = formatSessionStartOutput();
+    const out = formatSessionStartOutput(SESSION_START_CONTEXT);
     expect(out).toEqual({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
@@ -371,5 +377,66 @@ describe('Trae 无人值守监工 Hook（SessionStart / PreToolUse / Stop）', (
     ).toBe('allow');
 
     expect(evaluateStopHook('').decision).toBe('allow');
+  });
+});
+
+describe('统一配置驱动启动器与 humanGateLabels 非阻塞交接', () => {
+  it('`.github/trae-hook-guard.json` 已加载且包含完整 humanGateLabels 与本地门禁配置', () => {
+    expect(existsSync(DEFAULT_CONFIG_PATH)).toBe(true);
+    expect(existsSync(FALLBACK_ENGINE_PATH)).toBe(true);
+    expect(GUARD_CONFIG.repo).toBe('lean-init-ide');
+    expect(GUARD_CONFIG.allowTestFiles).toBe(true);
+    expect(GUARD_CONFIG.humanGateLabels).toEqual([
+      'review:deep',
+      'impact:tcb',
+      'human:architecture',
+      'needs-human-review',
+    ]);
+    expect(GUARD_CONFIG.localGates.length).toBe(4);
+    expect(isProtectedGatePath('scripts/trae-hook-guard.mjs', GUARD_CONFIG)).toBe(true);
+    expect(isProtectedGatePath('scripts/check-agent-guard.test.mjs', GUARD_CONFIG)).toBe(true);
+    expect(isProtectedGatePath('scripts/e2e/helper.test.mjs', GUARD_CONFIG)).toBe(false);
+  });
+
+  it('resolveEnginePath 按 QEDIUM_CONTROL_PLANE_DIR → 兄弟 .github → 本地副本顺序解析', () => {
+    expect(resolveEnginePath({}, '/nonexistent/repo')).toBe(FALLBACK_ENGINE_PATH);
+    expect(
+      resolveEnginePath({ QEDIUM_CONTROL_PLANE_DIR: '/nonexistent/cp' }, '/nonexistent/repo'),
+    ).toBe(FALLBACK_ENGINE_PATH);
+    expect(existsSync(resolveEnginePath())).toBe(true);
+  });
+
+  it('evaluateHumanGateHandoff 与 evaluateStopHook 对人工审批门禁标签执行非阻塞槽位交接', () => {
+    const noHandoff = evaluateHumanGateHandoff(['review:fast'], {
+      config: GUARD_CONFIG,
+      source: 'PR #300',
+    });
+    expect(noHandoff.handoff).toBe(false);
+
+    const handoff = evaluateHumanGateHandoff(['review:deep', 'IMPACT:TCB'], {
+      config: GUARD_CONFIG,
+      source: 'PR #301',
+    });
+    expect(handoff.handoff).toBe(true);
+    expect(handoff.matchedLabels).toEqual(['review:deep', 'impact:tcb']);
+    expect(handoff.nextAction).toBe('release_slot_and_claim_next');
+    expect(handoff.message).toContain('agent:ready');
+
+    process.env.TRAE_HOOK_NOW = '2026-12-01T23:00:00+08:00';
+    const stopRes = evaluateStopHook('## 进度\n- [ ] Waiting on human review\n', {
+      config: GUARD_CONFIG,
+      trackerKind: 'pr',
+      source: 'PR #301',
+      prState: 'OPEN',
+      isDraft: false,
+      labels: ['needs-human-review'],
+      gitState: { dirty: false, unpushed: false },
+      gateResult: { ok: true },
+      ciState: { ok: true, prState: 'OPEN', isDraft: false },
+    });
+    expect(stopRes.decision).toBe('allow');
+    expect(stopRes.handoff).toBe(true);
+    expect(stopRes.matchedLabels).toEqual(['needs-human-review']);
+    expect(stopRes.reason).toContain('非阻塞交接');
   });
 });
