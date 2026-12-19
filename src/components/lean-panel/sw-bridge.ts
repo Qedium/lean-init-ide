@@ -44,16 +44,23 @@ export type SwBridgeOptions = {
   readonly perfNow?: () => number;
 };
 
-const SW_UPDATE_MESSAGES: Record<Locale, { message: string; action: string; dismiss: string }> = {
+const SW_UPDATE_MESSAGES: Record<
+  Locale,
+  { message: string; mismatchMessage: string; action: string; dismiss: string; timeoutHint: string }
+> = {
   zh: {
     message: '发现新版本',
+    mismatchMessage: '检测到运行时版本已更新，请刷新页面以继续',
     action: '点击刷新升级',
     dismiss: '稍后',
+    timeoutHint: '新版本仍在激活中，请稍后手动刷新页面。',
   },
   en: {
     message: 'A new version is available',
+    mismatchMessage: 'Runtime version updated; reload to continue',
     action: 'Reload to upgrade',
     dismiss: 'Later',
+    timeoutHint: 'New version is still activating; please reload the page manually.',
   },
 };
 
@@ -66,6 +73,7 @@ export type SwBridge = {
 };
 
 const MIB = 1048576;
+const CONTROLLER_CHANGE_WAIT_MS = 4000;
 
 export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
   const {
@@ -89,10 +97,16 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
   let lastAssetFallback: AssetFallbackInfo | null = null;
   const assetTelemetry = { started: false, completed: false, startedAt: 0 };
   const locale = options.locale ?? 'zh';
+  let activeRegistration: ServiceWorkerRegistration | null = null;
   let updateBannerEl: HTMLElement | null = null;
   let reloadRequested = false;
   let reloadTimer: number | undefined;
   let cleanupRegistration: (() => void) | null = null;
+
+  const triggerReload = () => {
+    if (options.reloadPage) options.reloadPage();
+    else window.location.reload();
+  };
 
   const removeUpdateBanner = () => {
     updateBannerEl?.remove();
@@ -106,46 +120,67 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
       window.clearTimeout(reloadTimer);
       reloadTimer = undefined;
     }
-    if (options.reloadPage) options.reloadPage();
-    else window.location.reload();
+    triggerReload();
   };
 
-  const requestUpgrade = (worker: ServiceWorker) => {
+  const requestUpgrade = (worker: ServiceWorker | null, actionBtn?: HTMLButtonElement) => {
     if (reloadRequested) return;
+    if (!worker) {
+      triggerReload();
+      return;
+    }
     reloadRequested = true;
+    if (actionBtn) actionBtn.disabled = true;
     try {
       worker.postMessage({ type: 'SKIP_WAITING' });
     } catch {
-      // 极端环境下 postMessage 失败时仍由兜底定时器触发刷新。
+      // 极端环境下 postMessage 失败时直接刷新以尝试恢复。
+      reloadRequested = false;
+      triggerReload();
+      return;
     }
     sw?.addEventListener('controllerchange', onControllerChange as EventListener);
     reloadTimer = window.setTimeout(() => {
       reloadTimer = undefined;
       if (!reloadRequested) return;
+      // 不在 controllerchange 尚未到达时无条件重刷，避免旧控制器下陷入刷新循环。
       reloadRequested = false;
-      if (options.reloadPage) options.reloadPage();
-      else window.location.reload();
-    }, 4000);
+      if (actionBtn) actionBtn.disabled = false;
+      log((SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh).timeoutHint);
+    }, CONTROLLER_CHANGE_WAIT_MS);
   };
 
-  const showUpdateBanner = (worker: ServiceWorker | null) => {
-    if (!worker || updateBannerEl || typeof document === 'undefined') return;
+  const showUpdateBanner = (
+    worker: ServiceWorker | null,
+    bannerOptions?: { versionMismatch?: boolean },
+  ) => {
+    if (typeof document === 'undefined') return;
+    if (!worker && !bannerOptions?.versionMismatch) return;
+    if (updateBannerEl) {
+      if (bannerOptions?.versionMismatch) {
+        const labels = SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh;
+        const textEl = updateBannerEl.querySelector<HTMLElement>('[data-role="sw-update-text"]');
+        if (textEl) textEl.textContent = labels.mismatchMessage;
+      }
+      return;
+    }
     const labels = SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh;
     const banner = document.createElement('div');
     banner.dataset.role = 'sw-update-banner';
-    banner.setAttribute('role', 'status');
-    banner.setAttribute('aria-live', 'polite');
+    banner.setAttribute('role', bannerOptions?.versionMismatch ? 'alert' : 'status');
+    banner.setAttribute('aria-live', bannerOptions?.versionMismatch ? 'assertive' : 'polite');
     banner.className =
       'fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-accent/45 bg-panel px-4 py-2.5 text-xs text-fg shadow-[var(--shadow)] max-[520px]:w-[calc(100vw-24px)] max-[520px]:justify-between';
     const text = document.createElement('span');
-    text.textContent = labels.message;
+    text.dataset.role = 'sw-update-text';
+    text.textContent = bannerOptions?.versionMismatch ? labels.mismatchMessage : labels.message;
     const action = document.createElement('button');
     action.type = 'button';
     action.dataset.role = 'sw-update-reload';
     action.className =
-      'cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast';
+      'cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:opacity-55';
     action.textContent = labels.action;
-    action.addEventListener('click', () => requestUpgrade(worker));
+    action.addEventListener('click', () => requestUpgrade(worker, action));
     const dismiss = document.createElement('button');
     dismiss.type = 'button';
     dismiss.dataset.role = 'sw-update-dismiss';
@@ -161,6 +196,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
 
   const watchRegistration = (registration: ServiceWorkerRegistration | null | undefined) => {
     if (!registration || typeof registration.addEventListener !== 'function') return;
+    activeRegistration = registration;
     const onUpdateFound = () => {
       const installing = registration.installing;
       if (!installing) return;
@@ -201,6 +237,12 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     const arch = getSelectedArch();
     // 同源多标签页可能同时使用不同架构；只看当前面板架构的进度与回退。
     if (data?.arch && data.arch !== arch) return;
+    if (data?.type === 'lean-runtime-version-mismatch') {
+      const detail = data.message ?? 'Runtime asset version mismatch; reload to upgrade.';
+      log(detail);
+      showUpdateBanner(activeRegistration?.waiting ?? null, { versionMismatch: true });
+      return;
+    }
     if (data?.type === 'lean-asset-fallback' && data.name) {
       lastAssetFallback = { name: data.name, message: data.message ?? 'unknown error' };
       log(t.statusChunkFallback(data.name, lastAssetFallback.message));

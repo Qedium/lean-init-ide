@@ -88,7 +88,7 @@ export const showEditorLoadFailure = (
  * 故障告警顶层插槽：不嵌套在任何可折叠面板里，避免 compact 限高或隐藏 Diagnostics
  * 时把加载失败/崩溃恢复操作一并截断。
  */
-const renderAlertSlot = (t: CoreMessages['playground']) => `
+export const renderAlertSlot = (t: CoreMessages['playground']) => `
   <div data-role="alert-slot" class="shrink-0">
     <div
       data-role="load-failure"
@@ -271,6 +271,8 @@ export type LeanMarkupOptions = {
   heading?: boolean;
   /** 挑战详情页顶部已有独立分享入口，隐藏编辑器工具栏重复的分享按钮。 */
   hideShare?: boolean;
+  /** 为 true 时跳过内部 alert-slot，交由页面顶层告警容器承载（例如单步模式）。 */
+  omitAlertSlot?: boolean;
 };
 
 export const renderLeanMarkup = (
@@ -411,7 +413,7 @@ export const renderLeanMarkup = (
             : `<div class="flex flex-wrap items-center justify-end gap-2 border-b border-line gutter-x py-2">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>`
         }
         <div class="h-[3px] bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
-        ${renderAlertSlot(t)}
+        ${options.omitAlertSlot ? '' : renderAlertSlot(t)}
         <div class="flex flex-wrap items-center gap-2 border-b border-line gutter-x py-2">
           ${
             lessonSlug
@@ -454,7 +456,7 @@ export const renderLeanMarkup = (
         <div class="flex shrink-0 items-center gap-2">${status}${panelsMenu(true)}${start}</div>
       </div>
       <div class="h-[3px] shrink-0 bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
-      ${renderAlertSlot(t)}
+      ${options.omitAlertSlot ? '' : renderAlertSlot(t)}
       ${renderWorkspace(t, true)}
       <div class="shrink-0 px-3.5 pb-3 pt-1.5 text-right text-xs">
         <a class="inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 items-center text-muted no-underline hover:text-accent" href="/${locale}/playground">${t.openFull}</a>

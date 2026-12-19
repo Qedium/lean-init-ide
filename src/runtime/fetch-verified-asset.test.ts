@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCnMirrorSessionState } from '../sw/cn-mirror';
-import { fetchVerifiedAsset } from './fetch-verified-asset';
+import { fetchVerifiedAsset, RuntimeVersionMismatchError } from './fetch-verified-asset';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -123,6 +123,37 @@ describe('fetchVerifiedAsset', () => {
       label: 'wasm32',
     }).catch((err: Error) => err);
     expect((error as Error).message).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+
+  it('同源 HTTP 409 版本失配立即抛出 RuntimeVersionMismatchError，不重试也不回退到其他源', async () => {
+    const payload = new TextEncoder().encode('versioned-asset');
+    const asset = makeAsset(payload);
+    const sleep = vi.fn(async () => {});
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response('Runtime asset version mismatch; reload to upgrade.', { status: 409 }),
+      )
+      .mockResolvedValueOnce(new Response(payload, { status: 200 }));
+
+    const error = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/wasm-lean4/chunk.bin?v=old', '/cdn/wasm-lean4/chunk.bin?r=v1'],
+      cacheUrl: '/wasm-lean4/chunk.bin?v=old',
+      fetchImpl,
+      sleep,
+      label: 'wasm32',
+    }).catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(RuntimeVersionMismatchError);
+    expect((error as RuntimeVersionMismatchError).status).toBe(409);
+    expect((error as Error).message).toContain('HTTP 409');
+    expect((error as Error).message).toContain(
+      'Runtime asset version mismatch; reload to upgrade.',
+    );
+    expect((error as Error).message).not.toMatch(/[\u4e00-\u9fff]/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
   });
 
   it('SHA-256 校验失败、长度不符或 SPA text/html 回退均拒绝且不重试', async () => {

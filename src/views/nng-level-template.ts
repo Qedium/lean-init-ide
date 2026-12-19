@@ -1,7 +1,7 @@
 /**
  * 自然数与多游戏单关 NNG4 三栏交互舞台纯 HTML 渲染模板。
  */
-import { renderLeanMarkup } from '../components/lean-markup';
+import { renderAlertSlot, renderLeanMarkup } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass } from '../components/ui';
 import {
   gameAnchorId,
@@ -100,7 +100,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       </div>
     </div>
 
-    <div data-role="nng-alert-slot" class="mb-3"></div>
+    <div data-role="nng-alert-slot" class="mb-3">${renderAlertSlot(tPlay)}</div>
 
     <section class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h1 class="m-0 text-[clamp(20px,2.6vw,28px)] leading-tight tracking-[-0.02em]">${escapeHtml(level.title[locale])}</h1>
@@ -277,7 +277,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
         <div data-role="nng-editor-panel" hidden class="flex flex-col gap-2">
           <p class="m-0 text-xs font-bold text-muted">${escapeHtml(g.editorHeading)}</p>
           <div data-role="nng-editor-host">
-            ${renderLeanMarkup(locale, 'compact', tPlay, undefined, { hideShare: true })}
+            ${renderLeanMarkup(locale, 'compact', tPlay, undefined, { hideShare: true, omitAlertSlot: true })}
           </div>
         </div>
 

@@ -56,6 +56,18 @@ const defaultSleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
+export const RUNTIME_VERSION_MISMATCH_MESSAGE =
+  'Runtime asset version mismatch; reload to upgrade.';
+
+export class RuntimeVersionMismatchError extends Error {
+  readonly status = 409;
+
+  constructor(detail: string) {
+    super(detail);
+    this.name = 'RuntimeVersionMismatchError';
+  }
+}
+
 const isRetryableStatus = (status: number): boolean =>
   status === 408 || status === 429 || status >= 500;
 
@@ -196,6 +208,11 @@ export const fetchVerifiedAsset = async (
         });
         armStall();
         if (!response.ok) {
+          if (sameOrigin && response.status === 409) {
+            throw new RuntimeVersionMismatchError(
+              `${url}: HTTP 409 (${RUNTIME_VERSION_MISMATCH_MESSAGE})`,
+            );
+          }
           errors.push(`${url}: HTTP ${response.status}`);
           shouldRetry = isRetryableStatus(response.status) && attempt < maxAttempts;
           if (!shouldRetry) break;
@@ -231,6 +248,9 @@ export const fetchVerifiedAsset = async (
           return delivered;
         }
       } catch (error) {
+        if (error instanceof RuntimeVersionMismatchError) {
+          throw error;
+        }
         if (stalled) {
           errors.push(`${url}: stalled for ${stallTimeoutMs}ms`);
           shouldRetry = attempt < maxAttempts;
