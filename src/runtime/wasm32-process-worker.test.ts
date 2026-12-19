@@ -404,7 +404,7 @@ describe('wasm32-process-worker 进程启动与管道', () => {
     expect(failures(exited.posted)).toEqual([]);
   });
 
-  it('instantiateWasm 拒绝、locateFile 抛错与全局 error/unhandledrejection 都转成 failure', async () => {
+  it('instantiateWasm 拒绝、locateFile 抛错与全局 error/unhandledrejection 都转成 failure 且只上报一次', async () => {
     vi.spyOn(WebAssembly, 'instantiate').mockRejectedValue(new Error('wasm instantiate boom'));
     const glueSource = `
       export default async function createLean(opts) {
@@ -423,42 +423,49 @@ describe('wasm32-process-worker 进程启动与管道', () => {
         };
       }
     `;
-    const { posted, listeners, fakeSelf, glueUrl } = await loadWorker(glueSource);
-
-    const errorPrevent = vi.fn();
-    listeners.get('error')?.({
-      preventDefault: errorPrevent,
-      error: new Error('worker crash'),
-      message: 'worker crash',
-    });
-    expect(errorPrevent).toHaveBeenCalled();
-
-    // 没有 error 对象时退回 event.message；message 为空时使用内置兜底文案。
-    listeners.get('error')?.({ preventDefault: vi.fn(), message: 'plain worker failure' });
-    listeners.get('error')?.({ preventDefault: vi.fn(), message: '' });
-
-    const rejectionPrevent = vi.fn();
-    listeners.get('unhandledrejection')?.({
-      preventDefault: rejectionPrevent,
-      reason: 'unhandled boom',
-    });
-    expect(rejectionPrevent).toHaveBeenCalled();
-    listeners.get('unhandledrejection')?.({ preventDefault: vi.fn() });
-
+    const { posted, fakeSelf, glueUrl } = await loadWorker(glueSource);
     fakeSelf.onmessage?.({ data: startMessage(glueUrl) } as MessageEvent);
     await vi.waitFor(() =>
       expect(failures(posted).some((text) => text.includes('wasm instantiate boom'))).toBe(true),
     );
 
-    const all = failures(posted);
-    expect(all.some((text) => text.includes('plain worker failure'))).toBe(true);
-    expect(all).toContain('Lean wasm32 worker failed.');
-    expect(all.some((text) => text.includes('unhandled boom'))).toBe(true);
-    expect(all).toContain('Lean wasm32 worker unhandled rejection.');
     expect(postedValues(posted, 'stderr')).toContain(
       'Unexpected unverified Lean file: unverified.data\n',
     );
     expect(postedValues(posted, 'exit')).toEqual([0]);
+    expect(failures(posted)).toHaveLength(1);
+
+    const fallback = await loadWorker(glueSource);
+    const errorPrevent = vi.fn();
+    fallback.listeners.get('error')?.({
+      preventDefault: errorPrevent,
+      error: new Error('worker crash'),
+      message: 'worker crash',
+    });
+    expect(errorPrevent).toHaveBeenCalled();
+    fallback.listeners.get('error')?.({ preventDefault: vi.fn(), message: 'plain worker failure' });
+    const rejectionPrevent = vi.fn();
+    fallback.listeners.get('unhandledrejection')?.({
+      preventDefault: rejectionPrevent,
+      reason: 'unhandled boom',
+    });
+    expect(rejectionPrevent).toHaveBeenCalled();
+    fallback.listeners.get('messageerror')?.({});
+    expect(failures(fallback.posted)).toEqual([expect.stringContaining('worker crash')]);
+
+    const messageFailure = await loadWorker(glueSource);
+    messageFailure.listeners.get('messageerror')?.({});
+    expect(failures(messageFailure.posted)).toEqual([
+      'Lean wasm32 worker message deserialization failed.',
+    ]);
+
+    const plainFailure = await loadWorker(glueSource);
+    plainFailure.listeners.get('error')?.({ preventDefault: vi.fn(), message: '' });
+    expect(failures(plainFailure.posted)).toEqual(['Lean wasm32 worker failed.']);
+
+    const rejected = await loadWorker(glueSource);
+    rejected.listeners.get('unhandledrejection')?.({ preventDefault: vi.fn() });
+    expect(failures(rejected.posted)).toEqual(['Lean wasm32 worker unhandled rejection.']);
   });
 });
 

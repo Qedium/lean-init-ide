@@ -59,6 +59,7 @@ CI 跑下列命令，任一失败即阻断合并（本地仅作按需参考）�
 | `pnpm run verify:docs` | Docs-as-Code 不变量：断链、幽灵命令/路径、工作流/版本/课时数同步、双语文档配对与门禁脚本登记 |
 | `pnpm run verify:nng-lean` | 用真实 Lean 4.36.0 逐关校验自然数游戏（NNG4）关卡 `starter` 与 `solution` |
 | `pnpm run verify:games-lean` | 用真实 Lean 4.36.0 逐关校验集合论与逻辑游戏关卡 `starter` 与 `solution` |
+| `pnpm run verify:tower-lean` | 用真实 Lean 4.36.0 校验 12 层证明爬塔的 `starter` 与通关参考代码（24 个定理片段） |
 | `pnpm run check:anti-tamper` | CI 防篡改门禁：拦截未经 `allow-gate-edit` 授权修改工作流、校验脚本与 `AGENTS.md` |
 | `pnpm run check:agent-guard` | 外部 `@` 提及零信任分诊与 PR 凭据/越权泄露守卫 |
 | `pnpm run check:pr-body` | PR 模板防摆设校验（强制顶置中文折叠块、非空摘要与验证复选框） |

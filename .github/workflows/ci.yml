@@ -365,7 +365,11 @@ jobs:
   verify-nng-lean:
     name: NNG 全量关卡真 Lean 编译门禁
     needs: [changes]
-    if: needs.changes.outputs.nng == 'true'
+    if: >-
+      needs.changes.outputs.nng == 'true' ||
+      needs.changes.outputs.content == 'true' ||
+      needs.changes.outputs.app == 'true' ||
+      needs.changes.outputs.full_lessons == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -400,3 +404,7 @@ jobs:
         env:
           LEAN_BIN: /tmp/lean-4.36.0/bin/lean
         run: pnpm run verify:games-lean
+      - name: 运行 12 层证明爬塔真 Lean 编译门禁
+        env:
+          LEAN_BIN: /tmp/lean-4.36.0/bin/lean
+        run: pnpm run verify:tower-lean

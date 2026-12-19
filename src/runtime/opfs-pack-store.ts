@@ -127,7 +127,7 @@ const resolveLockManager = (storage?: OpfsStorageLike): OpfsLockManagerLike | un
  *
  * 活跃标签页在运行时生命周期内持有共享锁；其它标签页启动清理旧命名空间时尝试获取
  * 独占锁（`ifAvailable`），拿不到即跳过删除，避免删掉正在被 Worker 读取的分片。
- * 不支持 `navigator.locks` 的环境返回 `null`，调用方按原有行为降级。
+ * 不支持 `navigator.locks` 的环境返回 `null`，清理流程保守跳过以免误删活跃目录。
  */
 export const acquireOpfsNamespaceLock = async (
   namespace: string,
@@ -187,7 +187,8 @@ const tryWithExclusiveNamespaceLock = async <T>(
   fallback: T,
 ): Promise<T> => {
   const locks = resolveLockManager(storage);
-  if (!locks) return task();
+  // 缺少 Web Locks 时无法判断是否有其它活跃标签页正在读取旧目录，保守跳过清理。
+  if (!locks) return fallback;
   let result = fallback;
   try {
     await locks.request(
