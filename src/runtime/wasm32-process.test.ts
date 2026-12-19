@@ -21,6 +21,7 @@ class FakeProcessWorker {
   readonly posted: unknown[] = [];
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
   terminated = false;
 
   constructor() {
@@ -416,5 +417,12 @@ describe('createWasm32ProcessFactory', () => {
     const count = second.failures.length;
     second.host.onerror?.({ error: crash, message: '', preventDefault: vi.fn() } as never);
     expect(second.failures).toHaveLength(count);
+
+    const deserialization = createHarness();
+    deserialization.host.onmessageerror?.({} as MessageEvent);
+    expect(deserialization.failures).toEqual([
+      'Lean wasm32 process worker message deserialization failed.',
+    ]);
+    expect(deserialization.host.terminated).toBe(true);
   });
 });

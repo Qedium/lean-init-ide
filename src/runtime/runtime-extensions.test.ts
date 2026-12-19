@@ -401,6 +401,16 @@ describe('loadExtensionPacks', () => {
     const opfs = createMockOpfs({
       namespaces: ['ext-wasm32', 'ext-wasm32-old', 'wasm64-current'],
     });
+    opfs.storage.locks = {
+      request: async (name, options, callback) => {
+        const mode = options.mode ?? 'exclusive';
+        if (mode === 'exclusive' && options.ifAvailable) {
+          await callback({ name, mode });
+          return;
+        }
+        await callback({ name, mode });
+      },
+    };
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('lean-std.index.json')) {
