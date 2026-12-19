@@ -247,18 +247,23 @@ describe('renderGameLevel', () => {
     expect(symbolBtn.getAttribute('aria-label')).toContain('⊢');
   });
 
-  it('单步策略输入框具备防截断最小宽度、中栏最小列宽与精简双语 placeholder', () => {
+  it('单步策略输入框具备防截断最小宽度、下拉向下展开、中栏最小列宽与精简双语 placeholder', () => {
     for (const locale of ['zh', 'en'] as const) {
       document.body.innerHTML = renderGameLevel(locale, 'tutorial-1');
       const grid = document.body.querySelector<HTMLElement>('[data-role="nng-stage-grid"]')!;
       const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
       const wrapper = input.parentElement!;
+      const autocomplete = document.body.querySelector<HTMLElement>(
+        '[data-role="nng-step-autocomplete"]',
+      )!;
       const expected = messagesFor(locale).game.stepPlaceholder;
 
       expect(grid.className).toContain('minmax(360px,1fr)');
       expect(grid.className).toContain('minmax(420px,1fr)');
       expect(wrapper.className).toContain('min-w-[min(100%,18rem)]');
       expect(wrapper.className).not.toContain('min-w-0');
+      expect(autocomplete.className).toContain('top-full');
+      expect(autocomplete.className).not.toContain('bottom-full');
       expect(input.placeholder).toBe(expected);
       expect(expected).toContain('rw [add_zero]');
       expect(expected.length).toBeLessThanOrEqual(36);

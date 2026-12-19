@@ -61,6 +61,8 @@ export const nngEn: NngMessages = {
   modeEditor: '⌨️ Free Editor Mode',
   modeHint:
     'Step-by-step mode validates every move in real Lean 4 before committing—mashing or wrong moves safely roll back.',
+  modeHintEditor:
+    'Free edit mode lets you edit the full Lean proof directly and run checks manually—changes apply straight to the editor, so watch syntax and goals carefully.',
   liveGoalTitle: 'Active Target (Live Goal)',
   subgoalCounter: (current, total) => `Subgoal ${current} of ${total}`,
   pendingSubgoalsTitle: (count) => `Pending subgoals (${count} remaining)`,

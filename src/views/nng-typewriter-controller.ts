@@ -84,6 +84,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   const stepSubmitBtn = byRole<HTMLButtonElement>('nng-step-submit');
   const stepFeedbackEl = byRole('nng-step-feedback');
   const goalModeBtn = byRole<HTMLButtonElement>('nng-goal-mode');
+  const modeHintEl = byRole('nng-mode-hint');
 
   let activeMode: 'typewriter' | 'editor' = 'typewriter';
   let goalMode: GoalDisplayMode = readGoalDisplayMode();
@@ -202,6 +203,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     const isTw = mode === 'typewriter';
     if (typewriterPanelEl) typewriterPanelEl.hidden = !isTw;
     if (editorPanelEl) editorPanelEl.hidden = isTw;
+    if (modeHintEl) modeHintEl.textContent = isTw ? g.modeHint : g.modeHintEditor;
     if (modeTypewriterBtn) {
       modeTypewriterBtn.setAttribute('aria-pressed', String(isTw));
       modeTypewriterBtn.className = `${isTw ? buttonClass : ghostButtonClass} min-h-9 px-3 py-1.5 text-xs`;

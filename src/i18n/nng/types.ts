@@ -56,6 +56,7 @@ export type NngMessages = {
   modeTypewriter: string;
   modeEditor: string;
   modeHint: string;
+  modeHintEditor: string;
   liveGoalTitle: string;
   subgoalCounter: (current: number, total: number) => string;
   pendingSubgoalsTitle: (count: number) => string;

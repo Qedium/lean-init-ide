@@ -234,7 +234,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
           </div>
         </div>
-        <p class="mt-0 mb-2 text-[13.5px] leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
+        <p data-role="nng-mode-hint" class="mt-0 mb-2 text-[13.5px] leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
 
         <div data-role="nng-typewriter-panel" class="flex flex-col gap-2.5">
           <div
@@ -252,7 +252,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
                 data-role="nng-step-autocomplete"
                 role="listbox"
                 hidden
-                class="absolute right-0 bottom-full left-0 z-20 m-0 mb-1.5 flex max-h-60 list-none flex-col gap-0.5 overflow-y-auto rounded-xl border border-accent/55 bg-panel p-1.5 shadow-lg"
+                class="absolute right-0 top-full left-0 z-20 m-0 mt-1.5 flex max-h-60 list-none flex-col gap-0.5 overflow-y-auto rounded-xl border border-accent/55 bg-panel p-1.5 shadow-lg"
               ></ul>
               <input
                 type="text"

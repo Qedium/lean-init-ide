@@ -60,6 +60,8 @@ export const nngZh: NngMessages = {
   modeTypewriter: '🛡️ 单步护航模式（推荐小白）',
   modeEditor: '⌨️ 自由编辑模式',
   modeHint: '单步模式每步先由真 Lean 内核验证再落盘，连点或点错不会弄坏已有证明。',
+  modeHintEditor:
+    '自由编辑模式：直接修改完整 Lean 证明并手动运行校验，改动会立即写入编辑器，请留意语法与目标状态。',
   liveGoalTitle: '当前待证目标（Live Goal）',
   subgoalCounter: (current, total) => `当前子目标 ${current} / ${total}`,
   pendingSubgoalsTitle: (count) => `待证子目标（还有 ${count} 个）`,
