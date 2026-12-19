@@ -8,29 +8,9 @@
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-
-const port = Number(process.env.LEAN_GATEWAY_PORT ?? 4174);
-const origin = `http://127.0.0.1:${port}`;
-const channel =
-  process.env.LEAN_E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
-const executablePath = process.env.LEAN_E2E_EXECUTABLE || undefined;
+import { channel, executablePath, origin, sleep, waitForGateway } from './lib/e2e-common.mjs';
 
 const TIMELINE_KEY = 'lean-init-ide:nng-timeline:v1:tutorial-1';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const waitForGateway = async () => {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    try {
-      const response = await fetch(`${origin}/__health`);
-      if (response.ok) return;
-    } catch {
-      // 网关还没起来，继续等。
-    }
-    await sleep(200);
-  }
-  throw new Error(`gateway did not become ready on ${origin}`);
-};
 
 export const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
