@@ -1122,6 +1122,97 @@ describe('createExtensionController', () => {
     controller.dispose();
   });
 
+  it('运行时架构 radiogroup 支持方向键循环切换焦点与选择，并跳过禁用项与忽略 IME', () => {
+    const host = buildArchHost();
+    document.body.append(host);
+    const onArchChanged = vi.fn();
+    const closeMenus = vi.fn();
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus,
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      onArchChanged,
+      hasExtensionOnArch: () => true,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+    const btn32 = host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!;
+    const btn64 = host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!;
+
+    btn32.focus();
+    btn32.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+    expect(controller.getSelectedArch()).toBe('wasm64');
+    expect(document.activeElement).toBe(btn64);
+    expect(btn64.getAttribute('aria-checked')).toBe('true');
+    expect(btn32.getAttribute('aria-checked')).toBe('false');
+    expect(onArchChanged).toHaveBeenLastCalledWith('wasm64');
+    expect(closeMenus).toHaveBeenCalled();
+
+    btn64.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+    );
+    expect(controller.getSelectedArch()).toBe('wasm32');
+    expect(document.activeElement).toBe(btn32);
+
+    btn32.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    expect(controller.getSelectedArch()).toBe('wasm64');
+    expect(document.activeElement).toBe(btn64);
+
+    btn64.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
+    expect(controller.getSelectedArch()).toBe('wasm32');
+    expect(document.activeElement).toBe(btn32);
+
+    btn32.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(controller.getSelectedArch()).toBe('wasm32');
+    expect(document.activeElement).toBe(btn32);
+    controller.dispose();
+    host.remove();
+
+    const blockedHost = buildArchHost();
+    document.body.append(blockedHost);
+    const blocked = createExtensionController({
+      host: blockedHost,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => false,
+      isWasm64Published: () => false,
+    });
+    const only32 = blockedHost.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!;
+    const only64 = blockedHost.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!;
+    expect(only64.disabled).toBe(true);
+    only32.focus();
+    only32.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+    expect(blocked.getSelectedArch()).toBe('wasm32');
+    expect(document.activeElement).toBe(only32);
+    blocked.dispose();
+    blockedHost.remove();
+  });
+
   it('restoreSavedExtensions 在架构切换后丢弃旧架构加载结果', async () => {
     localStorage.setItem('lean:default-extensions', JSON.stringify(['std']));
     const host = document.createElement('div');

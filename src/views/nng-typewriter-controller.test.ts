@@ -189,6 +189,45 @@ describe('CJK IME 守卫、Unicode 缩写与 ARIA 1.2 Combobox', () => {
     expect(input.value).toBe('∀');
   });
 
+  it('行中展开缩写后光标停在符号之后而非行尾', () => {
+    mountController('addition-4');
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+
+    input.value = '\\to rest';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(input.value).toBe('→ rest');
+    expect(input.selectionStart).toBe(1);
+    expect(input.selectionEnd).toBe(1);
+
+    input.value = 'exact \\N here';
+    input.setSelectionRange(8, 8);
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+    );
+    expect(input.value).toBe('exact ℕ here');
+    expect(input.selectionStart).toBe(7);
+    expect(input.selectionEnd).toBe(7);
+  });
+
+  it('compositionend 后刷新自动补全候选', () => {
+    mountController('addition-4');
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const list = q<HTMLUListElement>('[data-role="nng-step-autocomplete"]');
+
+    input.value = 'rw [add';
+    input.setSelectionRange(7, 7);
+    const composingInput = new Event('input', { bubbles: true }) as InputEvent;
+    Object.defineProperty(composingInput, 'isComposing', { value: true });
+    input.dispatchEvent(composingInput);
+    expect(list.hidden).toBe(true);
+
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    expect(list.hidden).toBe(false);
+    expect(list.textContent).toContain('add_comm');
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('ARIA 1.2 Combobox 同步唯一 option id 与 aria-activedescendant，关闭时移除', () => {
     mountController('addition-4');
     const input = q<HTMLInputElement>('[data-role="nng-step-input"]');

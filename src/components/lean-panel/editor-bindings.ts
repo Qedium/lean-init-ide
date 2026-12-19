@@ -133,7 +133,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
 
   const acceptSuggestionWithEnter = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || composing || isImeEvent(event)) return;
-    const widget = document.querySelector<HTMLElement>('.suggest-widget.visible');
+    const widget = host.querySelector<HTMLElement>('.suggest-widget.visible');
     if (!widget?.querySelector('.monaco-list-row.focused')) return;
     event.preventDefault();
     event.stopPropagation();

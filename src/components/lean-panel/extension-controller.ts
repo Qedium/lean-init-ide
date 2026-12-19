@@ -411,37 +411,60 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     void drainExtensionSelections();
   };
 
+  const selectRuntimeArch = (button: HTMLButtonElement) => {
+    const nextArch = button.dataset.runtimeArch as LeanRuntimeArch;
+    const blockedReason = nextArch === 'wasm64' ? wasm64Note() : '';
+    if (blockedReason) {
+      log(blockedReason);
+      syncRuntimeArchUi();
+      return;
+    }
+    if (nextArch === selectedArch) return;
+
+    // 切换架构后必须先清空旧架构的 pack 与「已加载」UI 假状态；
+    // 对新架构依然支持的保留扩展（如 wasm64 <-> wasm32 的 std），重新下载/OPFS 恢复并重启会话。
+    const retained = resolveForArch(activeExtensions, nextArch);
+    archEpoch += 1;
+    selectedArch = nextArch;
+    setRuntimeArch(nextArch);
+    clearPackCache();
+    pendingSelection = null;
+    activeExtensions.clear();
+    desiredExtensions = new Set(retained);
+    options.onArchChanged?.(nextArch);
+    syncRuntimeArchUi();
+    log(t.logRuntimeArchSelected(nextArch === 'wasm64' ? t.runtimeWasm64 : t.runtimeWasm32));
+    if (nextArch === 'wasm64') log(t.runtimeWasm64AssetNote);
+    closeMenus();
+    if (retained.length > 0) {
+      enqueueExtensionSelection(new Set(retained));
+    } else if (isSessionActive()) {
+      void restartSession();
+    }
+  };
+
   for (const button of runtimeArchButtons) {
-    button.addEventListener('click', () => {
-      const nextArch = button.dataset.runtimeArch as LeanRuntimeArch;
-      const blockedReason = nextArch === 'wasm64' ? wasm64Note() : '';
-      if (blockedReason) {
-        log(blockedReason);
-        syncRuntimeArchUi();
+    button.addEventListener('click', () => selectRuntimeArch(button));
+    button.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
+      if (
+        event.key !== 'ArrowUp' &&
+        event.key !== 'ArrowDown' &&
+        event.key !== 'ArrowLeft' &&
+        event.key !== 'ArrowRight'
+      ) {
         return;
       }
-      if (nextArch === selectedArch) return;
-
-      // 切换架构后必须先清空旧架构的 pack 与「已加载」UI 假状态；
-      // 对新架构依然支持的保留扩展（如 wasm64 <-> wasm32 的 std），重新下载/OPFS 恢复并重启会话。
-      const retained = resolveForArch(activeExtensions, nextArch);
-      archEpoch += 1;
-      selectedArch = nextArch;
-      setRuntimeArch(nextArch);
-      clearPackCache();
-      pendingSelection = null;
-      activeExtensions.clear();
-      desiredExtensions = new Set(retained);
-      options.onArchChanged?.(nextArch);
-      syncRuntimeArchUi();
-      log(t.logRuntimeArchSelected(nextArch === 'wasm64' ? t.runtimeWasm64 : t.runtimeWasm32));
-      if (nextArch === 'wasm64') log(t.runtimeWasm64AssetNote);
-      closeMenus();
-      if (retained.length > 0) {
-        enqueueExtensionSelection(new Set(retained));
-      } else if (isSessionActive()) {
-        void restartSession();
-      }
+      const enabledButtons = runtimeArchButtons.filter((item) => !item.disabled);
+      if (enabledButtons.length === 0) return;
+      event.preventDefault();
+      const currentIndex = enabledButtons.indexOf(button);
+      const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+      const baseIndex = currentIndex < 0 ? 0 : currentIndex;
+      const nextButton =
+        enabledButtons[(baseIndex + step + enabledButtons.length) % enabledButtons.length]!;
+      nextButton.focus();
+      selectRuntimeArch(nextButton);
     });
   }
   syncRuntimeArchUi();

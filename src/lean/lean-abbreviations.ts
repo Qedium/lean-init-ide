@@ -48,6 +48,13 @@ export const LEAN_ABBREVIATIONS: Readonly<Record<string, string>> = {
   cap: '∩',
   empty: '∅',
   emptyset: '∅',
+  // 数系（黑板粗体）
+  N: 'ℕ',
+  Nat: 'ℕ',
+  Z: 'ℤ',
+  Q: 'ℚ',
+  R: 'ℝ',
+  C: 'ℂ',
   // 括号与分隔
   langle: '⟨',
   rangle: '⟩',
@@ -176,6 +183,7 @@ export const QUICK_SYMBOLS: ReadonlyArray<{ readonly symbol: string; readonly ab
   { symbol: '≤', abbr: 'le' },
   { symbol: '≥', abbr: 'ge' },
   { symbol: '≠', abbr: 'ne' },
+  { symbol: 'ℕ', abbr: 'N' },
   { symbol: '⟨', abbr: 'langle' },
   { symbol: '⟩', abbr: 'rangle' },
   { symbol: 'λ', abbr: 'lam' },
