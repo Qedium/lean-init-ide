@@ -19,7 +19,7 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
     expect(isProtectedGatePath('scripts/check-agent-guard.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/check-agent-guard.test.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/check-pr-scope.mjs')).toBe(true);
-    expect(isProtectedGatePath('scripts/trae-hook-guard.mjs')).toBe(true);
+    expect(isProtectedGatePath('.github/trae-hook-guard.json')).toBe(true);
     expect(isProtectedGatePath('scripts/e2e-nng.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/e2e-ui.mjs')).toBe(true);
     expect(isProtectedGatePath('scripts/e2e/helpers.mjs')).toBe(true);
