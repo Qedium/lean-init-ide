@@ -11,6 +11,7 @@ import {
 import type { CoreMessages } from '../../i18n/core';
 import { wasm64Available } from '../../runtime/lean-wasm64-available';
 import { isMathlibExtensionId } from '../../runtime/mathlib-on-demand';
+import { releaseAttachedOpfsNamespaceLease } from '../../runtime/opfs-pack-store';
 import {
   extensionById,
   loadExtensionPacks,
@@ -291,13 +292,20 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     for (const key of [...extensionPackCache.keys()]) {
       if (!key.startsWith(prefix)) continue;
       const id = key.slice(prefix.length) as RuntimeExtensionId;
-      if (!keep.has(id)) extensionPackCache.delete(key);
+      if (!keep.has(id)) {
+        const packs = extensionPackCache.get(key);
+        if (packs) void releaseAttachedOpfsNamespaceLease(packs);
+        extensionPackCache.delete(key);
+      }
     }
   };
 
   /** 清空主线程持有的扩展包缓存并重置加载标志，供退出/退后台/硬限时立即释放内存。 */
   const clearPackCache = () => {
     archEpoch += 1;
+    for (const packs of extensionPackCache.values()) {
+      void releaseAttachedOpfsNamespaceLease(packs);
+    }
     extensionPackCache.clear();
     extensionPacks = {};
     restorePromise = null;

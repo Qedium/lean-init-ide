@@ -1,13 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OPFS_PACK_ROOT,
+  acquireOpfsNamespaceLock,
+  attachOpfsNamespaceLease,
   clearOpfsPackRoot,
   isOpfsPackRef,
   openOpfsPackStore,
   opfsPackFileName,
+  pruneStaleNamespaces,
   pruneStaleWasm64Namespaces,
+  releaseAttachedOpfsNamespaceLease,
+  takeAttachedOpfsNamespaceLease,
   type OpfsDirectoryHandle,
   type OpfsFileHandle,
+  type OpfsLockLike,
+  type OpfsLockManagerLike,
   type OpfsStorageLike,
   type OpfsWritable,
 } from './opfs-pack-store';
@@ -107,6 +114,54 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
     getDirectory: async () => rootDir,
   };
   return { storage, dirs, removedRoots, removedNamespaces };
+};
+
+/** 最小 Web Locks 替身：支持 shared/exclusive 竞争与 ifAvailable。 */
+const createFakeLocks = (): OpfsLockManagerLike & { heldNames: () => string[] } => {
+  const shared = new Map<string, number>();
+  const exclusive = new Set<string>();
+  const waiters: Array<() => void> = [];
+  const canAcquire = (name: string, mode: 'shared' | 'exclusive'): boolean =>
+    mode === 'shared'
+      ? !exclusive.has(name)
+      : !exclusive.has(name) && (shared.get(name) ?? 0) === 0;
+  const notify = () => {
+    for (const waiter of waiters.splice(0)) waiter();
+  };
+  const wait = () => new Promise<void>((resolve) => waiters.push(resolve));
+
+  return {
+    heldNames: () => [...exclusive, ...shared.keys()],
+    async request(name, options, callback) {
+      const mode = options.mode ?? 'exclusive';
+      while (!canAcquire(name, mode)) {
+        if (options.ifAvailable) {
+          await callback(null);
+          return undefined;
+        }
+        await wait();
+      }
+      if (mode === 'shared') {
+        shared.set(name, (shared.get(name) ?? 0) + 1);
+      } else {
+        exclusive.add(name);
+      }
+      const lock: OpfsLockLike = { name, mode };
+      try {
+        await callback(lock);
+      } finally {
+        if (mode === 'shared') {
+          const count = (shared.get(name) ?? 1) - 1;
+          if (count <= 0) shared.delete(name);
+          else shared.set(name, count);
+        } else {
+          exclusive.delete(name);
+        }
+        notify();
+      }
+      return undefined;
+    },
+  };
 };
 
 /** 构造只关心命名空间目录行为的 OPFS 存储，其余层级固定为空实现。 */
@@ -597,6 +652,70 @@ describe('openOpfsPackStore', () => {
     );
     await expect(rejectingStore!.prune(new Set())).resolves.toBeUndefined();
     expect(rejectingRemove).toHaveBeenCalledWith('orphan.pack.bin');
+  });
+});
+
+describe('cross-tab OPFS namespace locks', () => {
+  it('活跃标签页持有共享锁时跳过清理该命名空间，释放后恢复回收', async () => {
+    const locks = createFakeLocks();
+    const { storage, dirs } = createFakeOpfs();
+    dirs.set('wasm32-old', new Map());
+    dirs.set('wasm32-current', new Map());
+    const storageWithLocks: OpfsStorageLike = { ...storage, locks };
+
+    const lease = await acquireOpfsNamespaceLock('wasm32-old', storageWithLocks);
+    expect(lease).not.toBeNull();
+    expect(locks.heldNames()).toContain('lean-opfs-namespace:wasm32-old');
+
+    await pruneStaleNamespaces('wasm32-', 'wasm32-current', storageWithLocks);
+    expect(dirs.has('wasm32-old')).toBe(true);
+
+    await lease!.release();
+    expect(locks.heldNames()).not.toContain('lean-opfs-namespace:wasm32-old');
+    await pruneStaleNamespaces('wasm32-', 'wasm32-current', storageWithLocks);
+    expect(dirs.has('wasm32-old')).toBe(false);
+    expect(dirs.has('wasm32-current')).toBe(true);
+  });
+
+  it('两个活跃标签页可同时持有共享锁，清理只跳过被锁命名空间', async () => {
+    const locks = createFakeLocks();
+    const { storage, dirs } = createFakeOpfs();
+    dirs.set('wasm64-a', new Map());
+    dirs.set('wasm64-b', new Map());
+    dirs.set('wasm64-current', new Map());
+    const storageWithLocks: OpfsStorageLike = { ...storage, locks };
+
+    const [leaseA, leaseB] = await Promise.all([
+      acquireOpfsNamespaceLock('wasm64-a', storageWithLocks),
+      acquireOpfsNamespaceLock('wasm64-b', storageWithLocks),
+    ]);
+    expect(leaseA && leaseB).toBeTruthy();
+
+    await pruneStaleNamespaces('wasm64-', 'wasm64-current', storageWithLocks);
+    expect([...dirs.keys()]).toEqual(['wasm64-a', 'wasm64-b', 'wasm64-current']);
+
+    await leaseA!.release();
+    await pruneStaleNamespaces('wasm64-', 'wasm64-current', storageWithLocks);
+    expect(dirs.has('wasm64-a')).toBe(false);
+    expect(dirs.has('wasm64-b')).toBe(true);
+    await leaseB!.release();
+  });
+
+  it('无 navigator.locks 时降级为直接清理，租约绑定可转移与释放', async () => {
+    const { storage, dirs } = createFakeOpfs();
+    dirs.set('wasm64-old', new Map());
+    await pruneStaleNamespaces('wasm64-', 'wasm64-current', storage);
+    expect(dirs.has('wasm64-old')).toBe(false);
+
+    const locks = createFakeLocks();
+    const lease = await acquireOpfsNamespaceLock('ns-transfer', { ...storage, locks });
+    const holder = {};
+    attachOpfsNamespaceLease(holder, lease);
+    expect(takeAttachedOpfsNamespaceLease(holder)).toBe(lease);
+    expect(takeAttachedOpfsNamespaceLease(holder)).toBeNull();
+    attachOpfsNamespaceLease(holder, lease);
+    await releaseAttachedOpfsNamespaceLease(holder);
+    expect(locks.heldNames()).not.toContain('lean-opfs-namespace:ns-transfer');
   });
 });
 

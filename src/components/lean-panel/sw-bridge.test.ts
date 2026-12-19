@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { en } from '../../i18n/en';
 import { zh } from '../../i18n/zh';
 import { createSwBridge } from './sw-bridge';
 
@@ -216,5 +217,148 @@ describe('createSwBridge', () => {
       expect.objectContaining({ ok: false, message: 'offline string' }),
     );
     stringFail.dispose();
+  });
+
+  it('发现 waiting 新版本时展示横幅，点击刷新发送 SKIP_WAITING 并在 controllerchange 后刷新', async () => {
+    const t = zh.playground;
+    const swListeners = new Map<string, Set<(event: Event) => void>>();
+    const regListeners = new Map<string, Set<() => void>>();
+    const workerListeners = new Map<string, Set<() => void>>();
+    const waitingWorker = {
+      state: 'installed',
+      postMessage: vi.fn(),
+      addEventListener: (type: string, listener: () => void) => {
+        if (!workerListeners.has(type)) workerListeners.set(type, new Set());
+        workerListeners.get(type)!.add(listener);
+      },
+      emit: (type: string) => {
+        for (const listener of workerListeners.get(type) ?? []) listener();
+      },
+    };
+    const registration = {
+      waiting: waitingWorker,
+      installing: null,
+      active: { state: 'activated' },
+      addEventListener: (type: string, listener: () => void) => {
+        if (!regListeners.has(type)) regListeners.set(type, new Set());
+        regListeners.get(type)!.add(listener);
+      },
+      removeEventListener: (type: string, listener: () => void) => {
+        regListeners.get(type)?.delete(listener);
+      },
+      emit: (type: string) => {
+        for (const listener of regListeners.get(type) ?? []) listener();
+      },
+    };
+    const sw = {
+      controller: { state: 'activated' },
+      register: vi.fn(async () => registration),
+      ready: Promise.resolve(registration),
+      addEventListener: (type: string, listener: (event: Event) => void) => {
+        if (!swListeners.has(type)) swListeners.set(type, new Set());
+        swListeners.get(type)!.add(listener);
+      },
+      removeEventListener: (type: string, listener: (event: Event) => void) => {
+        swListeners.get(type)?.delete(listener);
+      },
+      emit: (type: string) => {
+        for (const listener of swListeners.get(type) ?? []) listener(new Event(type));
+      },
+    };
+    const reloadPage = vi.fn();
+
+    const bridge = createSwBridge({
+      t,
+      locale: 'zh',
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      reloadPage,
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    const banner = document.body.querySelector<HTMLElement>('[data-role="sw-update-banner"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('发现新版本');
+    const reloadBtn = banner?.querySelector<HTMLButtonElement>('[data-role="sw-update-reload"]');
+    expect(reloadBtn?.textContent).toBe('点击刷新升级');
+
+    reloadBtn?.click();
+    expect(waitingWorker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(reloadPage).not.toHaveBeenCalled();
+    sw.emit('controllerchange');
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+
+    bridge.dispose();
+    expect(document.body.querySelector('[data-role="sw-update-banner"]')).toBeNull();
+  });
+
+  it('updatefound 后 installing 进入 installed 时展示英文更新横幅，可关闭', async () => {
+    const t = en.playground;
+    const swListeners = new Map<string, Set<(event: Event) => void>>();
+    const regListeners = new Map<string, Set<() => void>>();
+    const workerListeners = new Map<string, Set<() => void>>();
+    const installingWorker = {
+      state: 'installing',
+      postMessage: vi.fn(),
+      addEventListener: (type: string, listener: () => void) => {
+        if (!workerListeners.has(type)) workerListeners.set(type, new Set());
+        workerListeners.get(type)!.add(listener);
+      },
+      emit: (type: string) => {
+        for (const listener of workerListeners.get(type) ?? []) listener();
+      },
+    };
+    const registration = {
+      waiting: null as typeof installingWorker | null,
+      installing: installingWorker as typeof installingWorker | null,
+      active: { state: 'activated' },
+      addEventListener: (type: string, listener: () => void) => {
+        if (!regListeners.has(type)) regListeners.set(type, new Set());
+        regListeners.get(type)!.add(listener);
+      },
+      removeEventListener: () => {},
+      emit: (type: string) => {
+        for (const listener of regListeners.get(type) ?? []) listener();
+      },
+    };
+    const sw = {
+      controller: { state: 'activated' },
+      register: vi.fn(async () => registration),
+      ready: Promise.resolve(registration),
+      addEventListener: (type: string, listener: (event: Event) => void) => {
+        if (!swListeners.has(type)) swListeners.set(type, new Set());
+        swListeners.get(type)!.add(listener);
+      },
+      removeEventListener: () => {},
+    };
+    const bridge = createSwBridge({
+      t,
+      locale: 'en',
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      serviceWorker: sw as never,
+    });
+    await flush();
+    expect(document.body.querySelector('[data-role="sw-update-banner"]')).toBeNull();
+
+    registration.emit('updatefound');
+    installingWorker.state = 'installed';
+    registration.waiting = installingWorker;
+    installingWorker.emit('statechange');
+    await flush();
+
+    const banner = document.body.querySelector<HTMLElement>('[data-role="sw-update-banner"]');
+    expect(banner?.textContent).toContain('A new version is available');
+    expect(banner?.querySelector('[data-role="sw-update-reload"]')?.textContent).toBe(
+      'Reload to upgrade',
+    );
+    banner?.querySelector<HTMLButtonElement>('[data-role="sw-update-dismiss"]')?.click();
+    expect(document.body.querySelector('[data-role="sw-update-banner"]')).toBeNull();
+    bridge.dispose();
   });
 });

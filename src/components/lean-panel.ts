@@ -177,6 +177,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
 
   const swBridge = createSwBridge({
     t,
+    locale,
     getSelectedArch: extensions.getSelectedArch,
     log,
     setStatus: (text) => statusCoordinator.setCoreDownloadStatus(text),
