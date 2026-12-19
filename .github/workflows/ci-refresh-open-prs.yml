@@ -27,6 +27,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
+  actions: write
 
 concurrency:
   group: ci-refresh-open-prs
@@ -35,6 +37,7 @@ concurrency:
 jobs:
   refresh-open-prs:
     name: Domino v2 并发调度并刷新在途 PR
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -73,7 +76,7 @@ jobs:
             --state open \
             --base main \
             --limit 100 \
-            --json number,headRefName,headRefOid,baseRefName,isCrossRepository,isDraft,mergeable,mergeStateStatus,statusCheckRollup,files)"
+            --json number,headRefName,headRefOid,baseRefName,isCrossRepository,isDraft,mergeable,mergeStateStatus,statusCheckRollup,files,labels,body)"
 
           enriched_file="$(mktemp)"
           trap 'rm -f "$enriched_file"' EXIT
