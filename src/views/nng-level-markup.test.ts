@@ -283,9 +283,14 @@ describe('renderGoalCard / renderProofTimeline / renderAutocompleteList', () => 
     expect(html).not.toContain('<button');
     expect(html).toContain('rw [h]');
     expect(html).not.toContain('`');
+    expect(html).not.toContain('truncate');
+    expect(html).toContain('min-w-0 flex-1 break-words');
     const activeFirst = renderAutocompleteList(items, 0, g);
     expect(activeFirst).toContain('策略用法');
     expect(activeFirst).toContain('rw');
+    expect(activeFirst).toMatch(
+      /class="shrink-0 whitespace-nowrap font-mono text-xs font-bold">rw<\/span>/,
+    );
     expect(activeFirst).toMatch(/id="nng-step-autocomplete-option-0"[\s\S]*?aria-selected="true"/);
   });
 });

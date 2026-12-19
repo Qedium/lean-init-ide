@@ -405,17 +405,17 @@ export const renderAutocompleteList = (
         role="option"
         data-nng-ac-index="${idx}"
         aria-selected="${active ? 'true' : 'false'}"
-        class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
+        class="flex w-full cursor-pointer items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
           active ? 'bg-accent text-bg' : 'text-fg hover:bg-accent-soft'
         }"
       >
-        <span class="flex min-w-0 items-center gap-1.5">
+        <span class="flex shrink-0 items-center gap-1.5">
           <span class="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold ${
             active ? 'bg-bg/20 text-bg' : 'border border-line bg-panel-soft text-muted'
           }">${escapeHtml(badge)}</span>
-          <span class="truncate font-mono text-xs font-bold">${escapeHtml(item.label)}</span>
+          <span class="shrink-0 whitespace-nowrap font-mono text-xs font-bold">${escapeHtml(item.label)}</span>
         </span>
-        <span class="truncate font-mono text-[11px] ${
+        <span class="min-w-0 flex-1 break-words text-right font-mono text-[11px] leading-snug ${
           active ? 'text-bg/85' : 'text-muted'
         }">${escapeHtml(item.detail.replace(/`([^`\n]+)`/g, '$1'))}</span>
       </li>`;

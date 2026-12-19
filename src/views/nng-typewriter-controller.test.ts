@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameLevelBySlug } from '../games/game-registry';
 import { setNngRuntimeAck } from '../games/nng-progress';
+import { nngMessagesFor } from '../i18n/nng';
 import { assembleProofFromSteps, extractTheoremHeader } from '../games/nng-typewriter';
 import type { InteractiveProofShell } from '../components/interactive-proof-shell';
 import { createNngTypewriterController } from './nng-typewriter-controller';
@@ -98,14 +99,27 @@ describe('提示抽屉 / 参考解法 / 显示模式与布局切换', () => {
     goalBtn.click();
     expect(localStorage.getItem('lean-nng-goal-mode')).toBe('plain');
 
+    const g = nngMessagesFor('zh');
+    const modeHint = q<HTMLElement>('[data-role="nng-mode-hint"]');
+    expect(modeHint.textContent).toBe(g.modeHint);
+
     q<HTMLButtonElement>('[data-role="nng-mode-editor"]').click();
     expect(controller.getActiveMode()).toBe('editor');
     expect(q<HTMLElement>('[data-role="nng-typewriter-panel"]').hidden).toBe(true);
     expect(q<HTMLElement>('[data-role="nng-editor-panel"]').hidden).toBe(false);
+    expect(modeHint.textContent).toBe(g.modeHintEditor);
     q<HTMLButtonElement>('[data-role="nng-mode-typewriter"]').click();
     expect(controller.getActiveMode()).toBe('typewriter');
     expect(q<HTMLElement>('[data-role="nng-editor-panel"]').hidden).toBe(true);
+    expect(modeHint.textContent).toBe(g.modeHint);
     expect(controller.isBusy()).toBe(false);
+
+    mountController('tutorial-2', 'zh', {
+      beforeCreate: () => {
+        q('[data-role="nng-mode-hint"]').remove();
+      },
+    });
+    expect(() => q<HTMLButtonElement>('[data-role="nng-mode-editor"]').click()).not.toThrow();
   });
 
   it('缺少参考解法节点时点击开关直接忽略，不抛错误', () => {
