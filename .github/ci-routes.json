@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "defaults": {
+    "fallbackTier": "root",
+    "maxLeafBatch": 3
+  },
+  "exemptions": {
+    "crossRepoPinSync": {
+      "branch": "chore/sync-cross-repo-pins",
+      "base": "main",
+      "exemptLabels": ["review:deep", "impact:tcb"]
+    }
+  },
+  "lanes": {
+    "docs": {
+      "tier": "leaf",
+      "description": "Documentation and Markdown guides",
+      "patterns": ["docs/**", "README*.md", "*.md"]
+    },
+    "i18n": {
+      "tier": "leaf",
+      "description": "Internationalization strings and localized content",
+      "patterns": ["src/i18n/**"]
+    },
+    "lessons": {
+      "tier": "leaf",
+      "description": "Interactive Lean lessons and static lesson payloads",
+      "patterns": ["src/lessons/**", "public/lessons/**"]
+    },
+    "games": {
+      "tier": "leaf",
+      "description": "Lean learning games",
+      "patterns": ["src/games/**"]
+    },
+    "challenges": {
+      "tier": "leaf",
+      "description": "Lean proof challenges",
+      "patterns": ["src/challenges/**"]
+    },
+    "views": {
+      "tier": "root",
+      "description": "Shared UI shell, SEO, and router views",
+      "patterns": ["src/views/**", "src/site/**", "src/styles/**"]
+    },
+    "runtime": {
+      "tier": "root",
+      "description": "Lean WASM runtime, service worker, editor panel, and app entrypoint",
+      "patterns": ["src/runtime/**", "src/sw/**", "src/components/lean-panel/**", "src/main.ts"]
+    },
+    "governance-ci": {
+      "tier": "root",
+      "description": "CI workflows, routing config, governance scripts, build and TS configs",
+      "patterns": [
+        ".github/**",
+        "scripts/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vite.config.*",
+        "tsconfig*.json"
+      ]
+    }
+  }
+}
