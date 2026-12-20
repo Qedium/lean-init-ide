@@ -39,7 +39,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - name: 安装 Node 与 pnpm
-        uses: Qedium/.github/.github/actions/node-pnpm@3e3b395d4ddc8f605d7715986326362fb1dca33b
+        uses: Qedium/.github/.github/actions/node-pnpm@b6bd4cf06e69eca9564d0a3012078234cbfd3c56
         with:
           install: 'false'
           cache-dependency-path: |
