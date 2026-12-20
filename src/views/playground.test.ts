@@ -72,9 +72,14 @@ describe('playground 页面', () => {
     expect(notice.dataset.lessonSlug).toBe('math-parity');
     expect(notice.textContent).toContain(messagesFor('en').playground.lessonNoticeTitle);
     expect(notice.textContent).toContain('even_plus_odd');
-    expect(notice.querySelector('details summary')?.textContent).toBe(
-      messagesFor('en').playground.lessonNoticeHint,
+    const hintSummaries = [...notice.querySelectorAll('details summary')].map(
+      (el) => el.textContent,
     );
+    expect(hintSummaries).toEqual([
+      messagesFor('en').playground.lessonNoticeHintStep(1, 3),
+      messagesFor('en').playground.lessonNoticeHintStep(2, 3),
+      messagesFor('en').playground.lessonNoticeHintStep(3, 3),
+    ]);
   });
 
   it('带 ?lesson=first-proof（中文）时展示练习说明，无参数时不展示课时横幅', async () => {
