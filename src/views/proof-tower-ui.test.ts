@@ -486,4 +486,56 @@ describe('证明爬塔天梯视图', () => {
     document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+
+  it('修复实机 UX 缺陷：内联 SVG 撤销/重开图标、护盾徽章、44px 触控高度与水平溢出防护', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      document.body.innerHTML = renderProofTower(locale);
+      const root = document.body.querySelector<HTMLElement>('[data-role="proof-tower"]')!;
+      expect(root.classList.contains('overflow-x-hidden')).toBe(true);
+      expect(root.classList.contains('min-w-0')).toBe(true);
+
+      const goal = root.querySelector<HTMLElement>('[data-role="tower-goal"]')!;
+      expect(goal.classList.contains('min-w-0')).toBe(true);
+      expect(goal.classList.contains('break-words')).toBe(true);
+
+      const floorBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tower-floor]'));
+      expect(floorBtns).toHaveLength(TOWER_FLOORS.length);
+      for (const btn of floorBtns) {
+        expect(btn.classList.contains('min-h-11')).toBe(true);
+        expect(btn.classList.contains('min-h-9')).toBe(false);
+      }
+
+      const undoBtn = root.querySelector<HTMLButtonElement>('[data-role="tower-undo"]')!;
+      const resetBtn = root.querySelector<HTMLButtonElement>('[data-role="tower-reset"]')!;
+      for (const btn of [undoBtn, resetBtn]) {
+        expect(btn.classList.contains('min-h-11')).toBe(true);
+        expect(btn.classList.contains('min-h-9')).toBe(false);
+        expect(btn.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+        expect(btn.textContent).not.toMatch(/[↩↺]/);
+      }
+
+      const shieldBadge = root.querySelector<HTMLElement>('[data-role="tower-shield-badge"]')!;
+      expect(shieldBadge.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(shieldBadge.textContent?.trim()).toBe(locale === 'zh' ? '护盾 1' : 'Shields 1');
+    }
+
+    // 挂载后验证护盾徽章随子目标拆分与通关实时更新
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    const shieldBadge = document.body.querySelector<HTMLElement>(
+      '[data-role="tower-shield-badge"]',
+    )!;
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f5"]')!.click();
+    expect(shieldBadge.textContent?.trim()).toBe('护盾 1');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="constructor"]')!.click();
+    expect(shieldBadge.textContent?.trim()).toBe('护盾 2');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="exact_hq"]')!.click();
+    expect(shieldBadge.textContent?.trim()).toBe('护盾 1');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="exact_hp"]')!.click();
+    expect(shieldBadge.textContent?.trim()).toBe('护盾 0');
+
+    const goal = document.body.querySelector<HTMLElement>('[data-role="tower-goal"]')!;
+    expect(goal.classList.contains('min-w-0')).toBe(true);
+    expect(goal.classList.contains('break-words')).toBe(true);
+  });
 });
