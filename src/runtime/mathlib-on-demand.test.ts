@@ -604,6 +604,7 @@ describe('wasm32 on-demand protocol & peak-memory guardrails', () => {
     expect(isLightweightOnDemandExtensionId('aesop')).toBe(true);
     expect(isLightweightOnDemandExtensionId('plausible')).toBe(true);
     expect(isLightweightOnDemandExtensionId('teaching-tactics')).toBe(true);
+    expect(isLightweightOnDemandExtensionId('init-real')).toBe(true);
     expect(isLightweightOnDemandExtensionId('mathlib')).toBe(false);
 
     expect(ON_DEMAND_BUDGET_LIMITS.wasm32.low.maxPeakMemoryBytes).toBe(800 * MIB);
