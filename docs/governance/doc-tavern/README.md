@@ -1,22 +1,22 @@
-# Qedium Doc Tavern (v4) — `lean-init-ide` Local Pointer & Mini-Roundtable Plugin
+# Qedium Doc Tavern v5.0 — `lean-init-ide` Local Pointer
 
-**Read this when**: auditing `lean-init-ide` documentation, bilingual curriculum, NNG4 gameplay flow, browser UX/resilience, $0/month hosting performance, or web security boundaries.
+**Read this when**: auditing `lean-init-ide` documentation, bilingual curriculum, NNG4 / Proof Tower gameplay flow, browser UX/resilience, $0/month hosting performance, or web security boundaries.
 
-**Single source of truth**: the organization-wide Doc Tavern v4 master suite (`SOP.md`, `RUBRIC.md`, and the 12 base personas) lives in [Qedium/.github/governance/doc-tavern](https://github.com/Qedium/.github/tree/main/governance/doc-tavern); the 4-repository domain plugin matrix lives in [DOMAIN_PLUGINS.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md). Local runtime and curriculum manifests live in [lean4-runtime.json](../../../config/lean4-runtime.json), [lean4-wasm64-runtime.json](../../../config/lean4-wasm64-runtime.json), and [lesson-catalog.ts](../../../src/i18n/lesson-catalog.ts). Public read-only review archives live in [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆).
+**Single source of truth**: the organization-wide **Doc Tavern v5.0** pointer (universal core `00`–`12`) lives in [Qedium/.github/governance/doc-tavern/README.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md); Qedium's domain expert pack (`D1`–`D6`) lives in [`.github/tavern-experts.md`](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md). Local runtime and curriculum manifests live in [lean4-runtime.json](../../../config/lean4-runtime.json), [lean4-wasm64-runtime.json](../../../config/lean4-wasm64-runtime.json), and [lesson-catalog.ts](../../../src/i18n/lesson-catalog.ts). Public read-only review archives live in [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆).
 
-**Maintenance boundary**: this directory intentionally stays a thin pointer—do not re-duplicate the org-level `SOP.md`, `RUBRIC.md`, or `personas/` files here. Deterministic PR gates (`pnpm run verify:docs`, `pnpm run verify:manifest`, `pnpm run format:check`) enforce mechanical truth on every PR, while Doc Tavern runs on demand (Dynamic Routing by default; Full-House only when explicitly triggered by the repository owner).
+**Maintenance boundary**: this directory intentionally stays a thin pointer—do not re-duplicate persona prompts here. Deterministic PR gates (`pnpm run verify:docs`, `pnpm run verify:manifest`, `pnpm run format:check`) enforce mechanical truth on every PR, while Doc Tavern runs on demand (Dynamic Routing by default; Full-House only when explicitly triggered by the repository owner).
 
 ## Canonical Org-Level Control Plane
 
-- **Master Suite (SOP, Rubric, 12 Base Personas)**: [Qedium/.github/tree/main/governance/doc-tavern](https://github.com/Qedium/.github/tree/main/governance/doc-tavern)
-- **4-Repo Domain Plugin Table**: [Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md)
+- **Org Pointer (Universal Core `00`–`12`)**: [Qedium/.github/governance/doc-tavern/README.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md)
+- **Domain Expert Pack (`D1`–`D6`)**: [Qedium/.github/.github/tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md)
 - **Public Read-Only Archive**: [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆)
 
-## `lean-init-ide` Local Mini-Roundtable Plugin
+## `lean-init-ide` Relevant Domain Experts
 
-| Plugin Role | Paired Org Base Roles | Primary Audit Surface |
+| Expert | Paired Core Roles | Primary Audit Surface |
 | --- | --- | --- |
-| **Pedagogy & NNG Interactive Curriculum Designer** | `00` Dispatch Router + `07` Fact-Checker + `09` Browser UX & Resilience Critic / `10` Zero-Cost Performance & Hosting Benchmark Critic | **27** bilingual lessons (`src/i18n/`), NNG4 intuition gradient (`src/games/`), interactive challenge pacing (`src/challenges/`), and CN mirror / Service Worker fallback UX (`src/sw/`, `functions/cdn/`). |
+| **`D1`–`D3`, `D4` (pedagogy folded from `E2`), `D6` (promoted from `E1`)** | `00` Dispatch Router + `07` Fact-Checker + `09`/`10` | **27** bilingual lessons (`src/i18n/`), NNG4 & Proof Tower intuition/balance (`src/games/`, `src/challenges/`), Monaco IME/a11y/SEO, and `$0/mo` hosting, SW & CN mirror resilience (`src/sw/`, `functions/cdn/`). |
 
 ### Local Focus Rules
 

@@ -23,7 +23,7 @@ Other entry points:
 - Project introduction and **27** bilingual lessons: [English README](../README.md) / [简体中文 README](../README.zh-CN.md)
 - Contribution workflow (local setup, gate tiers, branch and commit conventions): [CONTRIBUTING](../CONTRIBUTING.en.md)
 - AI collaboration map and technical constraints: [AGENTS](../AGENTS.md) (Chinese)
-- Org-level Doc Tavern v4 control plane & local mini-roundtable plugin (master suite in [Qedium/.github/governance/doc-tavern](https://github.com/Qedium/.github/tree/main/governance/doc-tavern), 4-repo plugin table in [DOMAIN_PLUGINS.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md)): [Local Thin Pointer & Pedagogy/NNG4 Plugin Summary](governance/doc-tavern/README.md) (public read-only archives in [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆))
+- Org-level Doc Tavern v5.0 pointer ([Qedium/.github/governance/doc-tavern/README.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md), domain expert pack [tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md) `D1`–`D6`): [Local Thin Pointer](governance/doc-tavern/README.md) (public read-only archives in [Doc Tavern（文档酒馆）](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆))
 - Runtime toolchain repository (wasm32 / wasm64 builds and asset publishing): [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)
 
 ## Current runtime
