@@ -40,6 +40,7 @@
     "verify:tower-lean": "node scripts/verify-tower-lean.mjs",
     "verify:lessons-lean": "node scripts/verify-lessons-lean.mjs",
     "verify:challenges-lean": "node scripts/verify-challenges-lean.mjs",
+    "verify:teach-tactics-lean": "node scripts/verify-teach-tactics-lean.mjs",
     "check:anti-tamper": "node scripts/check-anti-tamper.mjs",
     "check:agent-guard": "node scripts/check-agent-guard.mjs",
     "check:pr-body": "node scripts/check-pr-body.mjs",

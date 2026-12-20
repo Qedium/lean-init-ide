@@ -62,6 +62,7 @@ CI 跑下列命令，任一失败即阻断合并（本地仅作按需参考）�
 | `pnpm run verify:tower-lean` | 用真实 Lean 4.36.0 校验 12 层证明爬塔的 `starter` 与通关参考代码（24 个定理片段） |
 | `pnpm run verify:lessons-lean` | 用真实 Lean 4.36.0 逐课校验 27 节双语教程的全部代码片段、练习与参考解 |
 | `pnpm run verify:challenges-lean` | 用真实 Lean 4.36.0 校验 11 道经典证明挑战的起步代码与参考解 |
+| `pnpm run verify:teach-tactics-lean` | 用真实 Lean 4.36.0 编译并审计纯 `Init` 教学轻量包 `lean/TeachTactics/`（零自定义公理、零警告、`.olean` < 10 MiB） |
 | `pnpm run check:anti-tamper` | CI 防篡改门禁：拦截未经 `allow-gate-edit` 授权修改工作流、校验脚本与 `AGENTS.md` |
 | `pnpm run check:agent-guard` | 外部 `@` 提及零信任分诊与 PR 凭据/越权泄露守卫 |
 | `pnpm run check:pr-body` | PR 模板防摆设校验（强制顶置中文折叠块、非空摘要与验证复选框） |
