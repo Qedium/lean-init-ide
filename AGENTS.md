@@ -31,7 +31,7 @@
 2. **课程/挑战/游戏**（`src/i18n/`、`src/challenges/`、`src/games/`）：先读 [src/i18n/AGENTS.md](src/i18n/AGENTS.md)；入门课与挑战仅用 `Init`，双语 1:1 对齐。
 3. **边缘/SW/运行时**（`src/sw/`、`src/runtime/`、`functions/`）：先读 [ARCHITECTURE](docs/ARCHITECTURE.md)；SW 分片固定 `cache: 'no-store'`；单测跑 `functions/` 与 `src/sw/`。
 4. **脚本/门禁/E2E**（`scripts/`、`.github/workflows/`）：先读 [scripts/AGENTS.md](scripts/AGENTS.md) 与 [CI](docs/CI.md)；新增 `verify:*`/`check:*` 双语登记，禁硬编码生产域名。
-5. **文档与社区**（`docs/`、`README.md`）：`docs/<NAME>.md` 与 `.en.md` 成对互链并登记至 `docs/README.md`；路线图见 [Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74)；组织级 Doc Tavern v4 审查主套件见 [Qedium/.github/governance/doc-tavern](https://github.com/Qedium/.github/tree/main/governance/doc-tavern)，本仓薄指针与教学/NNG4 迷你圆桌插件摘要见 [docs/governance/doc-tavern/README.md](docs/governance/doc-tavern/README.md)。
+5. **文档与社区**（`docs/`、`README.md`）：`docs/<NAME>.md` 与 `.en.md` 成对互链并登记至 `docs/README.md`；路线图见 [Discussion #74](https://github.com/Qedium/lean-init-ide/discussions/74)；组织级 Doc Tavern v5.0 指针见 [Qedium/.github/governance/doc-tavern](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md)，领域专家包见 [tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md)（`D1`–`D6`），本仓薄指针见 [docs/governance/doc-tavern/README.md](docs/governance/doc-tavern/README.md)。
 
 ## 4. 验证等价性铁律
 
