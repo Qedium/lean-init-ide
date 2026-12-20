@@ -1,3 +1,4 @@
+import { LOCALE_CONTENT_REGISTRY, type LocaleContentModule } from '../locale-content';
 import {
   DEFAULT_LOCALE,
   isLocale as isRegisteredLocale,
@@ -10,8 +11,12 @@ export { isLocale, LOCALES, localeLabel, otherLocale, type Locale } from '../loc
 
 const STORAGE_KEY = 'lean:locale';
 
+export type LocaleLoader<T> = () => Promise<T>;
+
+export type LocaleLoaderMap<T> = Partial<Record<Locale, LocaleLoader<T>>>;
+
 export const createLocaleLoader = <T>(
-  loaders: Record<Locale, () => Promise<T>>,
+  loaders: LocaleLoaderMap<T>,
   missingError: (locale: Locale) => string,
 ) => {
   const store: Partial<Record<Locale, T>> = {};
@@ -24,7 +29,10 @@ export const createLocaleLoader = <T>(
     const pending = inflight[locale];
     if (pending) return pending;
 
-    const promise = loaders[locale]()
+    const loader = loaders[locale];
+    if (!loader) return Promise.reject(new Error(missingError(locale)));
+
+    const promise = loader()
       .then((data) => {
         store[locale] = data;
         return data;
@@ -43,12 +51,18 @@ export const createLocaleLoader = <T>(
     return data;
   };
 
-  const prime = (locale: Locale, data: T): void => {
-    store[locale] = data;
-  };
-
-  return { load, get, prime };
+  return { load, get };
 };
+
+export type LocaleContentDomain = keyof LocaleContentModule;
+
+/** 从中央语种内容注册表派生某域的完整懒加载映射，避免各域重复写死语种列表。 */
+export const localeLoaderFor = <D extends LocaleContentDomain>(
+  domain: D,
+): Record<Locale, LocaleContentModule[D]> =>
+  Object.fromEntries(
+    LOCALES.map((locale) => [locale, LOCALE_CONTENT_REGISTRY[locale][domain]]),
+  ) as Record<Locale, LocaleContentModule[D]>;
 
 /** 读取用户手动选择过的语言；没有手动选择时返回 null。 */
 export const readLocalePreference = (): Locale | null => {

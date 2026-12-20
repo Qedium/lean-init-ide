@@ -2,7 +2,6 @@ import { buttonClass } from '../components/ui';
 import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { lessonMessagesFor, lessonsFor } from '../i18n/lessons';
-import { DEFAULT_LOCALE, pickText } from '../i18n/locale-meta';
 import { nngMessagesFor } from '../i18n/nng';
 import { localeHomePath, type Route } from './router';
 
@@ -123,27 +122,24 @@ const fitEnDescription = (base: string): string => {
   return description;
 };
 
-const TITLE_FITTERS: Partial<Record<Locale, (base: string) => string>> &
-  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
+const TITLE_FITTERS: Record<Locale, (base: string) => string> = {
   zh: fitZhTitle,
   en: fitEnTitle,
 };
 
-const DESCRIPTION_FITTERS: Partial<Record<Locale, (base: string) => string>> &
-  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
+const DESCRIPTION_FITTERS: Record<Locale, (base: string) => string> = {
   zh: fitZhDescription,
   en: fitEnDescription,
 };
 
-export const fitPageTitle = (locale: Locale, base: string): string =>
-  (TITLE_FITTERS[locale] ?? TITLE_FITTERS[DEFAULT_LOCALE])(base);
+export const fitPageTitle = (locale: Locale, base: string): string => TITLE_FITTERS[locale](base);
 
 export const fitPageDescription = (locale: Locale, base: string): string =>
-  (DESCRIPTION_FITTERS[locale] ?? DESCRIPTION_FITTERS[DEFAULT_LOCALE])(base);
+  DESCRIPTION_FITTERS[locale](base);
 
-type StaticCorePage = Exclude<Route['page'], 'lesson'>;
+type StaticCorePage = Exclude<Route['page'], 'lesson' | 'game' | 'gameLevel' | 'notFound'>;
 
-const CORE_BASE_TITLES: Partial<Record<Locale, Partial<Record<StaticCorePage, () => string>>>> = {
+const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
   zh: {
     home: () => '在浏览器里在线运行 Lean 4 定理证明器：内置 Init、Std 与 Batteries',
     playground: () => 'Lean 4 在线 Playground：浏览器内的实时定理证明编辑器',
@@ -162,6 +158,15 @@ const CORE_BASE_TITLES: Partial<Record<Locale, Partial<Record<StaticCorePage, ()
   },
 };
 
+/** 游戏关卡页标题的语种策略：默认语种附带品牌后缀，其余语种交给标题适配器补全。 */
+const GAME_LEVEL_TITLE_TEMPLATES: Record<Locale, (base: string) => string> = {
+  zh: (base) => base,
+  en: (base) => `${base} · ${BRAND}`,
+};
+
+export const gameLevelBaseTitle = (locale: Locale, title: string, tab: string): string =>
+  GAME_LEVEL_TITLE_TEMPLATES[locale](`${title} · ${tab}`);
+
 export const coreBaseTitle = (route: Route): string => {
   if (route.page === 'lesson') {
     const lessons = lessonsFor(route.locale);
@@ -170,17 +175,13 @@ export const coreBaseTitle = (route: Route): string => {
       lessonMessagesFor(route.locale).tocTitle
     );
   }
-  if (route.page === 'game') {
+  if (route.page === 'game' || route.page === 'gameLevel') {
     return nngMessagesFor(route.locale).seoTitle;
   }
   if (route.page === 'notFound') {
     return coreMessagesFor(route.locale).notFound.title;
   }
-  return (
-    CORE_BASE_TITLES[route.locale]?.[route.page]?.() ??
-    CORE_BASE_TITLES[DEFAULT_LOCALE]?.[route.page]?.() ??
-    coreMessagesFor(route.locale).notFound.title
-  );
+  return CORE_BASE_TITLES[route.locale][route.page]();
 };
 
 export const coreBaseDescription = (route: Route): string => {
@@ -238,11 +239,7 @@ export const resolvePageMeta = async (
     const { ALL_GAME_LEVELS, gameLevelBySlug } = await import('../games/game-registry');
     const level = gameLevelBySlug(route.slug) ?? ALL_GAME_LEVELS[0]!;
     const tabs = nngMessagesFor(route.locale).multiGame.tabs;
-    const rawTitle = pickText(
-      route.locale,
-      `${level.title[route.locale]} · ${tabs[level.game]}`,
-      `${level.title[route.locale]} · ${tabs[level.game]} · ${BRAND}`,
-    );
+    const rawTitle = gameLevelBaseTitle(route.locale, level.title[route.locale], tabs[level.game]);
     return {
       title: fitPageTitle(route.locale, rawTitle),
       description: fitPageDescription(route.locale, level.story[route.locale]),

@@ -27,6 +27,16 @@ export const challengesEn: ChallengesMessages = {
     queuedGoalLabel: 'Queued Shield',
     shieldsLeft: (count) =>
       count === 0 ? '0 shields left' : `${count} subgoal${count === 1 ? '' : 's'} left`,
+    shieldBadge: (count) => `Shields ${count}`,
+    ladderRanks: {
+      apprentice: '🌱 Apprentice',
+      bronze: '🥉 Bronze Tactician',
+      silver: '🥈 Silver Knight',
+      gold: '🥇 Gold Lord',
+      master: '👑 Formal Master',
+    },
+    unknownCard: '🛡️ This tactic does not apply right now.',
+    codeComment: (level, monster) => `-- Proof Tower ${level}F: ${monster}`,
     stepProgress: (remainingSteps) =>
       `1 goal · ${remainingSteps} step${remainingSteps === 1 ? '' : 's'} left`,
     playedLabel: 'Assembled Lean proof steps:',
@@ -95,6 +105,33 @@ export const challengesEn: ChallengesMessages = {
     exported: 'Progress backup exported (JSON)',
     imported: 'Progress imported and refreshed',
     importFailed: 'Import failed: invalid JSON backup',
+  },
+  playground: {
+    verdictHeader:
+      '-- Truth Court (Playground): "try to prove it" is active below; if you judge it false, delete that theorem and uncomment the counterexample in /- ... -/.',
+    falseBranchLabel: 'False branch (remove /- and -/ to activate):',
+  },
+  poster: {
+    eyebrow: 'LEAN 4.36 · PROOF ARCADE CARD',
+    stamps: {
+      classic: 'Q.E.D. VERIFIED',
+      verdict: 'VERDICT SEALED',
+      bugfix: 'PATCH VERIFIED',
+      bounty: 'BOUNTY CLAIMED',
+    },
+    metrics: {
+      styleLabel: 'PROOF STYLE',
+      defaultStyle: 'Custom Proof',
+      shortestLabel: 'SHORTEST CODE',
+      shortestValue: (count) => `${count} chars`,
+      timeLabel: 'CLEAR TIME',
+      tiersLabel: 'BOUNTY TIERS',
+      rankLabel: 'ARCADE RANK',
+      defaultRank: (rank) => `Rank ${rank}`,
+    },
+    challenger: (name) => `Challenger: ${name}`,
+    challengerAnonymous: 'Challenger: Anonymous Prover',
+    footerSeal: 'Verified locally by the Lean 4.36.0 WebAssembly kernel · 0 errors',
   },
   editorTitle: 'Proof practice',
   intro: {

@@ -5,7 +5,7 @@
  * - 纯函数设计，零 DOM/编辑器耦合，便于单测覆盖。
  */
 import type { DiagnosticLike } from '../lean/exercise';
-import { isZhLocale } from '../i18n/locale-meta';
+import { nngMessagesFor } from '../i18n/nng';
 import { maskLeanNonCode } from '../lean/lean-lexer';
 import type { Locale } from '../i18n/core';
 import type { NngLevel, NngTacticId } from './nng-levels';
@@ -292,47 +292,27 @@ export const explainNngStepError = (
     diagnostics.find((d) => (d.severity ?? 1) === 1)?.message ??
     '';
   const msg = firstError.trim();
+  const t = nngMessagesFor(locale).stepError;
 
   if (
     /tactic\s+[`'"]?rewrite[`'"]?\s+failed|did not find (?:an )?(?:instance|occurrence) of the pattern/i.test(
       msg,
     )
   ) {
-    return isZhLocale(locale)
-      ? `策略「${candidate}」未在当前目标里找到可替换的模式；可以试试点上方切换「← 反向」方向，或换一条右侧定理。`
-      : `“${candidate}” did not match any term in the current goal. Try flipping Forward/Reverse ← or picking another theorem.`;
+    return t.rwNoMatch(candidate);
   }
   if (/tactic\s+[`'"]?rfl[`'"]?\s+failed|not definitionally equal|the left-hand side/i.test(msg)) {
     const canRw = !allowedTactics || allowedTactics.includes('rw');
-    if (isZhLocale(locale)) {
-      return canRw
-        ? '等号两边化简后还不够一模一样，暂时不能用 `rfl` 直接收尾；请先用 `rw` 化简。'
-        : '当前目标还不符合 `rfl` 的两边完全一致要求，请检查式子结构后再试。';
-    }
-    return canRw
-      ? 'Both sides are not equal yet—keep rewriting with `rw` before closing with `rfl`.'
-      : 'Both sides are not definitionally equal yet for `rfl`.';
+    return canRw ? t.rflNeedRw : t.rflNotDefEq;
   }
-  if (/no goals to be solved/i.test(msg)) {
-    return isZhLocale(locale)
-      ? '当前目标已经被前面几步证完了，不需要再补这一招！'
-      : 'No remaining goals—the previous step already closed everything!';
-  }
-  if (/unknown identifier|unknown constant/i.test(msg)) {
-    return isZhLocale(locale)
-      ? `找不到标识符或引理名：建议直接点击右侧「本关可用引理」卡片，避免拼写或大小写误差。`
-      : 'Unknown identifier or lemma—try clicking a lemma card in the Inventory panel to avoid typos.';
-  }
+  if (/no goals to be solved/i.test(msg)) return t.noGoals;
+  if (/unknown identifier|unknown constant/i.test(msg)) return t.unknownIdentifier;
   if (/expected token|unexpected token|unexpected end of input/i.test(msg)) {
-    return isZhLocale(locale)
-      ? `语法不完整（检查方括号 \`[...]\` 是否闭合或缩进是否对齐）：「${candidate}」未执行。`
-      : `Incomplete tactic syntax near “${candidate}” (check brackets or indentation); step not applied.`;
+    return t.incompleteSyntax(candidate);
   }
 
   const singleLine = msg.split(/\r?\n/)[0] ?? '';
-  return isZhLocale(locale)
-    ? `这一步未能成立${singleLine ? `：${singleLine}` : ''}（已安全撤回，不影响前面步骤）。`
-    : `Step did not apply${singleLine ? `: ${singleLine}` : ''} (safely rolled back).`;
+  return t.generic(singleLine);
 };
 
 const hasForbiddenOrLocked = (

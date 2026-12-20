@@ -1,5 +1,65 @@
+/** Goal 面板「小白直觉模式」自然语言模板。 */
+export type GoalPlainMessages = {
+  caseBase: string;
+  caseStep: string;
+  caseLeft: string;
+  caseRight: string;
+  caseCurrent: (name: string) => string;
+  objectNatural: (vars: string) => string;
+  objectSet: (vars: string) => string;
+  objectProp: (vars: string) => string;
+  objectType: (vars: string) => string;
+  objectOther: (vars: string, typeExpr: string) => string;
+  setUnion: (lhs: string, rhs: string) => string;
+  setIntersection: (lhs: string, rhs: string) => string;
+  setComplement: (base: string) => string;
+  setEmpty: string;
+  setMembership: (value: string, set: string) => string;
+  setSubset: (lhs: string, rhs: string) => string;
+  setEqual: (left: string, right: string) => string;
+  knownUniversal: (names: string, expr: string) => string;
+  knownExistential: (names: string, expr: string) => string;
+  knownEquivalence: (names: string, expr: string) => string;
+  knownRule: (names: string, lhs: string, rhs: string) => string;
+  knownDisjunction: (names: string, expr: string) => string;
+  knownConjunction: (names: string, expr: string) => string;
+  knownInequality: (names: string, expr: string) => string;
+  knownOrder: (names: string, expr: string) => string;
+  knownNegation: (names: string, expr: string) => string;
+  knownSetRelation: (names: string, relation: string) => string;
+  knownEquality: (names: string, expr: string) => string;
+  knownAssumption: (names: string, expr: string) => string;
+  targetContradiction: string;
+  targetTrue: string;
+  targetForall: (expr: string) => string;
+  targetExists: (expr: string) => string;
+  targetIff: (expr: string) => string;
+  targetImplies: (lhs: string, rhs: string) => string;
+  targetOr: (expr: string) => string;
+  targetAnd: (expr: string) => string;
+  targetNotEqual: (lhs: string, rhs: string) => string;
+  targetLe: (lhs: string, rhs: string) => string;
+  targetNegation: (negated: string) => string;
+  targetSetRelation: (relation: string) => string;
+  targetEquality: (lhs: string, rhs: string) => string;
+  targetGeneric: (expr: string) => string;
+};
+
+/** Typewriter 单步报错翻译模板。 */
+export type NngStepErrorMessages = {
+  rwNoMatch: (candidate: string) => string;
+  rflNeedRw: string;
+  rflNotDefEq: string;
+  noGoals: string;
+  unknownIdentifier: string;
+  incompleteSyntax: (candidate: string) => string;
+  generic: (detail: string) => string;
+};
+
 /** 自然数游戏与多游戏玩法词典类型。 */
 export type NngMessages = {
+  goalPlain: GoalPlainMessages;
+  stepError: NngStepErrorMessages;
   eyebrow: string;
   title: string;
   lead: string;

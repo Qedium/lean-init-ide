@@ -111,7 +111,7 @@ const SHIELD_ICON_SVG =
 const stripLeadingGlyph = (label: string): string => label.replace(/^[↩↺]\s*/, '');
 
 const formatShieldBadgeText = (locale: Locale, count: number): string =>
-  locale === 'zh' ? `护盾 ${count}` : `Shields ${count}`;
+  challengesMessagesFor(locale).tower.shieldBadge(count);
 
 const FLOOR_PILL_BASE =
   'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold transition';
