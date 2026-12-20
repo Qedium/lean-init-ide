@@ -158,7 +158,12 @@ const ARTIFACT_SUFFIXES = [
 ] as const;
 
 const MATHLIB_EXTENSION_IDS = new Set(['mathlib', 'mathlib-core-tactics', 'mathlib-full']);
-const LIGHTWEIGHT_ON_DEMAND_EXTENSION_IDS = new Set(['aesop', 'plausible', 'teaching-tactics']);
+const LIGHTWEIGHT_ON_DEMAND_EXTENSION_IDS = new Set([
+  'aesop',
+  'plausible',
+  'teaching-tactics',
+  'init-real',
+]);
 
 export const isMathlibExtensionId = (id: string): boolean => MATHLIB_EXTENSION_IDS.has(id);
 

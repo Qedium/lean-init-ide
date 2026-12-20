@@ -15,7 +15,8 @@ export type RuntimeExtensionId =
   | 'mathlib-full'
   | 'aesop'
   | 'plausible'
-  | 'teaching-tactics';
+  | 'teaching-tactics'
+  | 'init-real';
 
 const RUNTIME_EXTENSION_IDS: readonly RuntimeExtensionId[] = [
   'std',
@@ -26,6 +27,7 @@ const RUNTIME_EXTENSION_IDS: readonly RuntimeExtensionId[] = [
   'aesop',
   'plausible',
   'teaching-tactics',
+  'init-real',
 ];
 
 export const isRuntimeExtensionId = (value: string): value is RuntimeExtensionId =>
