@@ -35,7 +35,6 @@ export const challengesZh: ChallengesMessages = {
       master: '👑 形式化大师',
     },
     unknownCard: '🛡️ 这张牌当前不适用。',
-    codeComment: (level, monster) => `-- 证明爬塔 ${level}F：${monster}`,
     stepProgress: (remainingSteps) => `目标 1 个 · 还差 ${remainingSteps} 步`,
     playedLabel: '已拼出的 Lean 证明步：',
     undoButton: '↩ 撤销一步',

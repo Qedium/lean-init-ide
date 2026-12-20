@@ -159,6 +159,12 @@ export const undoTowerStep = (state: TowerState, floorOverride?: TowerFloor): To
   };
 };
 
+/** Lean 证明脚本头部注释的语种策略表：纯序列化器不依赖懒加载 UI 词典。 */
+const TOWER_CODE_COMMENT: Readonly<Record<Locale, (level: number, monster: string) => string>> = {
+  zh: (level, monster) => `-- 证明爬塔 ${level}F：${monster}`,
+  en: (level, monster) => `-- Proof Tower ${level}F: ${monster}`,
+};
+
 /** Pure 1:1 Lean 4.36 Script AST serializer with zero floor.id branches. */
 export const emitTowerLeanCode = (
   floor: TowerFloor,
@@ -166,10 +172,7 @@ export const emitTowerLeanCode = (
   locale: Locale,
 ): string => {
   const preamble = floor.preambleCode ? `${floor.preambleCode}\n` : '';
-  const comment = challengesMessagesFor(locale).tower.codeComment(
-    floor.level,
-    floor.monsterName[locale],
-  );
+  const comment = TOWER_CODE_COMMENT[locale](floor.level, floor.monsterName[locale]);
   const body = emitScript(state.script, state.cleared);
   return `${preamble}${comment}\n${floor.headerCode}\n${body}\n`;
 };

@@ -35,7 +35,6 @@ export type ChallengesMessages = {
       master: string;
     };
     unknownCard: string;
-    codeComment: (level: number, monster: string) => string;
     /** 单目标关卡的剩余步数提示，避免“破半盾但目标数仍是 1”的割裂。 */
     stepProgress: (remainingSteps: number) => string;
     playedLabel: string;

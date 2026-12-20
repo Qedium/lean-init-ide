@@ -36,7 +36,6 @@ export const challengesEn: ChallengesMessages = {
       master: '👑 Formal Master',
     },
     unknownCard: '🛡️ This tactic does not apply right now.',
-    codeComment: (level, monster) => `-- Proof Tower ${level}F: ${monster}`,
     stepProgress: (remainingSteps) =>
       `1 goal · ${remainingSteps} step${remainingSteps === 1 ? '' : 's'} left`,
     playedLabel: 'Assembled Lean proof steps:',
