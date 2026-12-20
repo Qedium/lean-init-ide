@@ -76,6 +76,11 @@ export const runtimeExtensions: RuntimeExtension[] = [
 export const runtimeExtensionsFor = (arch: RuntimeArch): RuntimeExtension[] =>
   runtimeExtensions.filter((extension) => extension.arch === arch);
 
+export const onDemandExtensionsFor = (arch: RuntimeArch): RuntimeExtension[] =>
+  runtimeExtensions.filter(
+    (extension) => extension.arch === arch && extension.mode === 'on-demand',
+  );
+
 export const extensionById = (id: RuntimeExtensionId, arch: RuntimeArch = 'wasm32') =>
   runtimeExtensions.find((extension) => extension.id === id && extension.arch === arch) ??
   runtimeExtensions.find((extension) => extension.id === id);
@@ -291,6 +296,8 @@ export type LoadExtensionOptions = {
   readonly retainInMemory?: boolean;
   /** 诊断强制源模式；缺省读取 `?source=` 写入 CacheStorage 的偏好。 */
   readonly sourceMode?: SourceMode | null;
+  /** 可选清单覆写（测试或动态下发的 wasm32/wasm64 on-demand 扩展清单）。 */
+  readonly manifest?: RuntimeExtensionsManifest;
 };
 
 /**
@@ -305,9 +312,15 @@ export const loadExtensionPacks = async (
   arch: RuntimeArch = 'wasm32',
   options?: LoadExtensionOptions,
 ): Promise<ExtensionPacks> => {
-  const manifest = arch === 'wasm64' ? wasm64Manifest : wasm32Manifest;
+  const manifest = options?.manifest ?? (arch === 'wasm64' ? wasm64Manifest : wasm32Manifest);
   const selected = [...ids]
-    .map((id) => extensionById(id, arch))
+    .map((id): RuntimeExtension | undefined => {
+      if (options?.manifest) {
+        const matched = options.manifest.extensions?.find((extension) => extension.id === id);
+        return matched ? { ...matched, arch } : undefined;
+      }
+      return extensionById(id, arch);
+    })
     .filter(
       (extension): extension is RuntimeExtension =>
         extension !== undefined && extension.arch === arch,
@@ -400,12 +413,13 @@ export const loadExtensionPacks = async (
         return parsePackIndexJson(new TextDecoder().decode(indexBytes), `${extension.id} 索引`);
       })();
 
-      // on-demand 扩展（如全量 Mathlib）：勾选时只预热轻量索引，不预下载数百 MB~1.5 GB 分片；
-      // 真实分片将在 wasm64 运行时启动时按用户 import 依赖闭包按需下载并缓存到 OPFS。
+      // on-demand 扩展（如 wasm32 的 Aesop/Plausible/教学 tactic 包与 wasm64 的全量 Mathlib）：
+      // 勾选时只预热轻量索引与依赖图，不预下载分片；
+      // 真实分片将在运行时启动时按用户 import 依赖闭包裁剪下载并缓存到 OPFS 懒挂载。
       if (extension.mode === 'on-demand') {
         if (extension.depIndexAsset) {
           const depAsset = extension.depIndexAsset;
-          await fetchAsset(
+          const depBytes = await fetchAsset(
             depAsset,
             manifest,
             (chunkLoaded) =>
@@ -415,6 +429,7 @@ export const loadExtensionPacks = async (
           );
           inFlightBytes.delete(depAsset.name);
           loaded += depAsset.bytes;
+          packs[depAsset.name] = toSharedBuffer(depBytes);
           emitProgress(total === 0 ? 0 : (loaded + currentInFlight()) / total, extension.label);
         }
         continue;

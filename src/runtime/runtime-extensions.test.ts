@@ -601,4 +601,82 @@ describe('loadExtensionPacks', () => {
     const hop2Call = seen.find((entry) => entry.url === hop2);
     expect(hop2Call).toEqual({ url: hop2, mode: 'cors', credentials: 'omit' });
   });
+
+  it('wasm32 on-demand 扩展只预热 index 与 depIndex 并保留 depIndex 缓冲，不下载任何分片', async () => {
+    const depIndexBytes = enc({
+      schema: 1,
+      modules: { Aesop: { chunk: 'chunk-0', imports: [], bytes: 1024, depth: 0 } },
+      chunks: [{ id: 'chunk-0', modules: ['Aesop'], bytes: 1024, dependsOn: [] }],
+    });
+    const idxBytes = enc({
+      chunks: [{ path: 'aesop-00.pack.zst', offset: 0, uncompressedBytes: rawSmall.byteLength }],
+      files: [{ path: 'Aesop.olean', offset: 0, bytes: rawSmall.byteLength }],
+    });
+    const requested: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      requested.push(url);
+      if (url.includes('aesop.index.json')) return new Response(new Uint8Array(idxBytes));
+      if (url.includes('aesop-ondemand-index.json'))
+        return new Response(new Uint8Array(depIndexBytes));
+      return new Response('unexpected', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const customManifest = {
+      revision: 'w32-od',
+      cacheKey: 'w32-od',
+      runtime: 'Lean wasm32',
+      bucket: '',
+      primary: { label: 'R2', baseUrl: '/cdn/' },
+      fallback: { label: 'GH', baseUrl: '' },
+      assets: [],
+      extensions: [
+        {
+          id: 'aesop' as const,
+          label: 'Aesop',
+          mode: 'on-demand' as const,
+          requires: [],
+          depIndexAsset: {
+            name: 'aesop-ondemand-index.json',
+            key: 'wasm-lean4/aesop-ondemand-index.json',
+            bytes: depIndexBytes.byteLength,
+            sha256: await sha256(depIndexBytes),
+            contentType: 'application/json',
+          },
+          assets: [
+            {
+              name: 'aesop.index.json',
+              key: 'wasm-lean4/aesop.index.json',
+              bytes: idxBytes.byteLength,
+              sha256: await sha256(idxBytes),
+              contentType: 'application/json',
+            },
+            {
+              name: 'aesop-00.pack.zst.bin',
+              key: 'wasm-lean4/aesop-00.pack.zst.bin',
+              bytes: compSmall.byteLength,
+              sha256: await sha256(compSmall),
+              contentType: 'application/octet-stream',
+              encoding: 'zstd',
+              uncompressedBytes: rawSmall.byteLength,
+              uncompressedSha256: await sha256(rawSmall),
+            },
+          ],
+        },
+      ],
+    };
+
+    const packs = await loadExtensionPacks(['aesop'], undefined, 'wasm32', {
+      manifest: customManifest,
+      fetchImpl,
+      opfsStorage: createMockOpfs().storage,
+      createDecoder: async () => ({ init: async () => {}, decode: () => rawSmall }),
+    });
+
+    expect(Object.keys(packs).sort()).toEqual(['aesop-ondemand-index.json', 'aesop.index.json']);
+    expect(requested.some((url) => url.includes('aesop-00.pack'))).toBe(false);
+    expect(
+      JSON.parse(new TextDecoder().decode(packs['aesop-ondemand-index.json'] as ArrayBuffer)),
+    ).toMatchObject({ schema: 1 });
+  });
 });

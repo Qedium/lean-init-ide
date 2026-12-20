@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  WASM32_DESKTOP_MAX_MEMORY_BYTES,
+  WASM32_INITIAL_MEMORY_BYTES,
   WASM32_INITIAL_PAGES,
   WASM32_MAX_PAGES,
+  WASM32_MOBILE_MAX_MEMORY_BYTES,
+  WASM32_MOBILE_PEAK_BUDGET_BYTES,
   allocateSharedWasm32Memory,
+  wasm32MemoryBudgetForTier,
 } from './wasm32-memory';
 
 const MIB = 1024 * 1024;
@@ -83,5 +88,21 @@ describe('allocateSharedWasm32Memory', () => {
     );
     expect(clampedLow.maxMemoryBytes).toBe(256 * MIB);
     expect(calls.map((c) => c.maximum)).toEqual([65536, 4096]);
+  });
+});
+
+describe('wasm32MemoryBudgetForTier', () => {
+  it('enforces 1 GiB / <= 800 MiB peak budget on low mobile tier and 4 GiB on standard desktop', () => {
+    expect(WASM32_INITIAL_MEMORY_BYTES).toBe(256 * MIB);
+    expect(wasm32MemoryBudgetForTier('low')).toEqual({
+      maxMemoryBytes: WASM32_MOBILE_MAX_MEMORY_BYTES,
+      peakBudgetBytes: WASM32_MOBILE_PEAK_BUDGET_BYTES,
+    });
+    expect(WASM32_MOBILE_MAX_MEMORY_BYTES).toBe(1024 * MIB);
+    expect(WASM32_MOBILE_PEAK_BUDGET_BYTES).toBe(800 * MIB);
+    expect(wasm32MemoryBudgetForTier('standard')).toEqual({
+      maxMemoryBytes: WASM32_DESKTOP_MAX_MEMORY_BYTES,
+      peakBudgetBytes: 4096 * MIB,
+    });
   });
 });

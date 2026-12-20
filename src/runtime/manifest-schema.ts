@@ -8,7 +8,14 @@ import type { RuntimeAsset, RuntimeManifest } from './asset-sources.mjs';
 export type RuntimeArch = 'wasm32' | 'wasm64';
 
 export type RuntimeExtensionId =
-  'std' | 'batteries' | 'mathlib' | 'mathlib-core-tactics' | 'mathlib-full';
+  | 'std'
+  | 'batteries'
+  | 'mathlib'
+  | 'mathlib-core-tactics'
+  | 'mathlib-full'
+  | 'aesop'
+  | 'plausible'
+  | 'teaching-tactics';
 
 const RUNTIME_EXTENSION_IDS: readonly RuntimeExtensionId[] = [
   'std',
@@ -16,6 +23,9 @@ const RUNTIME_EXTENSION_IDS: readonly RuntimeExtensionId[] = [
   'mathlib',
   'mathlib-core-tactics',
   'mathlib-full',
+  'aesop',
+  'plausible',
+  'teaching-tactics',
 ];
 
 export const isRuntimeExtensionId = (value: string): value is RuntimeExtensionId =>
@@ -34,6 +44,15 @@ export type Wasm32Asset = {
   readonly uncompressedSha256?: string;
 };
 
+export type Wasm32Extension = {
+  readonly id: string;
+  readonly label: string;
+  readonly mode?: 'eager' | 'on-demand';
+  readonly requires?: readonly string[];
+  readonly depIndexAsset?: Wasm32Asset;
+  readonly assets: readonly Wasm32Asset[];
+};
+
 export type Wasm32Manifest = {
   readonly revision?: string;
   readonly cacheKey: string;
@@ -43,6 +62,7 @@ export type Wasm32Manifest = {
   readonly fallback?: { readonly label: string; readonly baseUrl: string };
   readonly mirror?: { readonly label: string; readonly baseUrl: string; readonly prefix?: string };
   readonly assets: readonly Wasm32Asset[];
+  readonly extensions?: readonly Wasm32Extension[];
 };
 
 export type Wasm64Asset = {
@@ -356,6 +376,40 @@ export const parseWasm32Manifest = (raw: unknown, label = 'wasm32 清单'): Wasm
     };
   };
   const base = parseRuntimeManifest(raw, label);
+  const assets = parseAssetArray(raw.assets, label, parseWasm32Asset);
+  let extensions: Wasm32Extension[] | undefined;
+  if (raw.extensions !== undefined) {
+    if (!Array.isArray(raw.extensions)) return fail(label, 'extensions 必须为数组');
+    extensions = raw.extensions.map((item, index): Wasm32Extension => {
+      const itemLabel = `${label}.extensions[${index}]`;
+      if (!isRecord(item)) return fail(itemLabel, '扩展必须为对象');
+      const id = requireString(item, 'id', itemLabel);
+      const labelText = requireString(item, 'label', itemLabel);
+      const mode = optionalString(item, 'mode', itemLabel);
+      if (mode !== undefined && mode !== 'eager' && mode !== 'on-demand') {
+        return fail(itemLabel, `mode 非法: ${mode}`);
+      }
+      const rawRequires = item.requires ?? [];
+      if (!Array.isArray(rawRequires)) return fail(itemLabel, 'requires 必须为数组');
+      const requires = rawRequires.map((dep, depIndex) => {
+        if (typeof dep !== 'string') return fail(itemLabel, `requires[${depIndex}] 必须为字符串`);
+        return dep;
+      });
+      const depIndexAsset =
+        item.depIndexAsset === undefined
+          ? undefined
+          : parseWasm32Asset(item.depIndexAsset, `${itemLabel}.depIndexAsset`);
+      const extensionAssets = parseAssetArray(item.assets, itemLabel, parseWasm32Asset);
+      return {
+        id,
+        label: labelText,
+        ...(mode !== undefined ? { mode } : {}),
+        requires,
+        ...(depIndexAsset ? { depIndexAsset } : {}),
+        assets: extensionAssets,
+      };
+    });
+  }
   return {
     ...(typeof raw.revision === 'string' ? { revision: raw.revision } : {}),
     cacheKey: base.cacheKey,
@@ -364,7 +418,8 @@ export const parseWasm32Manifest = (raw: unknown, label = 'wasm32 清单'): Wasm
     ...(raw.primary !== undefined ? { primary: base.primary } : {}),
     ...(raw.fallback !== undefined ? { fallback: base.fallback } : {}),
     ...(base.mirror ? { mirror: base.mirror } : {}),
-    assets: parseAssetArray(raw.assets, label, parseWasm32Asset),
+    assets,
+    ...(extensions ? { extensions } : {}),
   };
 };
 
