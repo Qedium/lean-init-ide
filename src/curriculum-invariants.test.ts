@@ -81,6 +81,13 @@ describe('curriculum & route invariants', () => {
             isExerciseStarter(lesson.exercise.starter),
             `${locale}:${lesson.slug}:starter`,
           ).toBe(true);
+          expect(lesson.exercise.hints, `${locale}:${lesson.slug}:hints`).toHaveLength(3);
+          for (const hintStep of lesson.exercise.hints ?? []) {
+            expect(hintStep.trim().length, `${locale}:${lesson.slug}:hintStep`).toBeGreaterThan(0);
+            if (locale === 'en') {
+              expect(hintStep, `${locale}:${lesson.slug}:hintStep-cjk`).not.toMatch(CJK_RE);
+            }
+          }
         }
       }
     }
