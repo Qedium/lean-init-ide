@@ -66,6 +66,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Change the `#eval` expression to something you like, then replace the `sorry` in `six_seven` with `rfl` and watch the Goal panel go from `⊢ 6 * 7 = 42` to no goals.',
       hint: '`#eval` shows a value and `#check` shows a type; `six_seven` closes with `rfl`. Change 6 to 5 and Lean reports an error immediately; change it back and it passes.',
+      hints: [
+        'Strategy: `#eval` and `#check` are query commands; the only proof obligation to close is `six_seven`.',
+        'Key tactic: both sides of `6 * 7 = 42` reduce directly by computation, so `rfl` closes the goal.',
+        'Full proof: replace `sorry` in `six_seven` with `rfl`.',
+      ],
       cta: 'Try it in the editor',
       starter: '#eval 6 * 7\n#check Nat.mul\n\ntheorem six_seven : 6 * 7 = 42 := by\n  sorry\n',
     },
@@ -129,6 +134,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `nat_add_zero` (adding `0` on the right) and `return_given` (turning in an existing assumption) to practice `rfl` and `exact`.',
       hint: 'In `nat_add_zero`, both sides simplify to the same term, so use `rfl`; in `return_given`, you already have `hq : Q`, so finish with `exact hq`.',
+      hints: [
+        'Strategy: the two theorems demonstrate the two simplest proof moves: definitional equality and returning a hypothesis.',
+        'Key tactic: use `rfl` for `nat_add_zero` (`a + 0` reduces to `a`), and `exact hq` for `return_given`.',
+        'Full proof: fill `rfl` in `nat_add_zero`, and `exact hq` in `return_given`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'theorem nat_add_zero (a : Nat) : a + 0 = a := by\n  sorry\n\ntheorem return_given (Q : Prop) (hq : Q) : Q := by\n  sorry\n',
@@ -201,6 +211,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `chain`: `(P → Q) → (Q → R) → P → R`, the arrow-only version of `trans_imp`.',
       hint: 'Use `intro h1 h2 hp` to pull all three premises into scope, then follow `apply h2`, `apply h1`, `exact hp` (or compactly `exact h2 (h1 hp)`).',
+      hints: [
+        'Strategy: pull all implication premises into the context, then push evidence forward through the chain to `R`.',
+        'Key tactic: run `intro h1 h2 hp`, then work backward with `apply h2`, `apply h1`, and `exact hp`.',
+        'Full proof: `intro h1 h2 hp`, followed by `apply h2`, `apply h1`, `exact hp` (or `exact h2 (h1 hp)`).',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem chain (P Q R : Prop) : (P → Q) → (Q → R) → P → R := by\n  sorry\n',
     },
@@ -222,7 +237,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'code',
-        code: 'theorem and_self (P Q : Prop) (hp : P) (hq : Q) : P ∧ Q := ⟨hp, hq⟩',
+        code: 'theorem and_pair_demo (P Q : Prop) (hp : P) (hq : Q) : P ∧ Q := ⟨hp, hq⟩',
       },
       {
         kind: 'p',
@@ -230,7 +245,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'code',
-        code: 'theorem and_comm (P Q : Prop) : P ∧ Q → Q ∧ P := by\n  intro h\n  exact ⟨h.2, h.1⟩',
+        code: 'theorem and_comm_demo (P Q : Prop) : P ∧ Q → Q ∧ P := by\n  intro h\n  exact ⟨h.2, h.1⟩',
       },
       {
         kind: 'p',
@@ -242,7 +257,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'code',
-        code: 'theorem or_comm (P Q : Prop) : P ∨ Q → Q ∨ P := by\n  intro h\n  cases h with\n  | inl hp => exact Or.inr hp\n  | inr hq => exact Or.inl hq',
+        code: 'theorem or_comm_demo (P Q : Prop) : P ∨ Q → Q ∨ P := by\n  intro h\n  cases h with\n  | inl hp => exact Or.inr hp\n  | inr hq => exact Or.inl hq',
       },
       {
         kind: 'p',
@@ -254,7 +269,7 @@ export const lessonsEn: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `Or.inr hp` to `Or.inl hp` in `or_comm` and read the type error: `hp` is evidence for P, not Q.',
+        text: 'Run it once, then change `Or.inr hp` to `Or.inl hp` in `or_comm_demo` and read the type error: `hp` is evidence for P, not Q.',
         tone: 'warn',
       },
       {
@@ -271,6 +286,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `or_comm_ex`: `(P ∨ Q) → (Q ∨ P)`, filling in both branches.',
       hint: 'Start with `intro h`, then `cases h with` to split into `inl` and `inr`; in each branch, use `Or.inl` or `Or.inr` to move the evidence to the other side.',
+      hints: [
+        'Strategy: split the disjunction hypothesis `P ∨ Q` into its two cases and repack each piece on the opposite side.',
+        'Key tactic: `intro h`, then `cases h with` yielding `inl hp` and `inr hq`, answered by `Or.inr` and `Or.inl`.',
+        'Full proof: `intro h` then `cases h with`, `| inl hp => exact Or.inr hp`, `| inr hq => exact Or.inl hq`.',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem or_comm_ex (P Q : Prop) : P ∨ Q → Q ∨ P := by\n  sorry\n',
     },
@@ -341,6 +361,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove both `add_zero` and `zero_add`: one follows directly from the definition, the other needs induction on `a`.',
       hint: 'Keep the two branches of `induction a with`; the `zero` branch is usually one `simp` or `rfl`, and the `succ` branch must use `ih`.',
+      hints: [
+        'Strategy: `add_zero` holds by definition; `zero_add` adds on the left, so induct on `a`.',
+        'Key tactic: `add_zero` uses `rfl`; `zero_add` uses `induction a with` with `rfl` for `zero` and `simp [Nat.add_succ, ih]` for `succ`.',
+        'Full proof: `add_zero` takes `rfl`; `zero_add` takes `induction a with`, `  | zero => rfl`, `  | succ n ih => simp [Nat.add_succ, ih]`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'theorem add_zero (a : Nat) : a + 0 = a := by\n  sorry\n\ntheorem zero_add (a : Nat) : 0 + a = a := by\n  sorry\n',
@@ -405,6 +430,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Use `rw` to prove `eq_swap`: `b = a` from `h : a = b`, then try rewriting the associativity equality backwards once.',
       hint: '`rw [h]` replaces `a` with `b` in the goal; if nothing moves, check that the left side of the equality matches the expression in the goal exactly.',
+      hints: [
+        'Strategy: use the equality hypothesis `h : a = b` to align both sides of `b = a`.',
+        'Key tactic: `rw [h]` replaces `a` with `b` in the goal, turning it into `b = b`.',
+        'Full proof: `rw [h]` (or equivalently `exact h.symm`).',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem eq_swap (a b : Nat) (h : a = b) : b = a := by\n  sorry\n',
     },
@@ -468,6 +498,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `add_zero_twice` with both `simp` and `simp only`, and compare how controllable the two versions feel.',
       hint: '`simp` picks rules automatically; `simp only [Nat.add_zero]` allows just that one. A misspelled lemma name produces an “unknown identifier” error.',
+      hints: [
+        'Strategy: both `+ 0` terms cancel using the additive identity lemma.',
+        'Key tactic: use `simp` or restrict to `simp only [Nat.add_zero]` to keep the proof minimal.',
+        'Full proof: replace `sorry` with `simp only [Nat.add_zero]`.',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem add_zero_twice (a : Nat) : a + 0 + 0 = a := by\n  sorry\n',
     },
@@ -535,6 +570,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `exists_six`: `∃ n : Nat, n + n = 6`, then prove `forall_three`: `(∀ n, P n) → P 3`.',
       hint: 'For the existential, pick the witness first (3 works) and then prove the equality. For the universal, `intro` the parameter or call the hypothesis as in `forall_apply`.',
+      hints: [
+        'Strategy: for `∃`, provide a concrete witness and prove the equation; for `∀`, apply the hypothesis to `3`.',
+        'Key tactic: `exists_six` uses `exact ⟨3, rfl⟩`; `forall_three` uses `exact h 3`.',
+        'Full proof: fill `exact ⟨3, rfl⟩` in `exists_six`, and `exact h 3` in `forall_three`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'theorem exists_six : ∃ n : Nat, n + n = 6 := by\n  sorry\n\ntheorem forall_three (P : Nat → Prop) (h : ∀ n, P n) : P 3 := by\n  sorry\n',
@@ -602,6 +642,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `scale_one`: `p.scale 1 = p`, then add a `z` field to `Point` and see how many arguments the constructor needs.',
       hint: '`p.scale 1` unfolds to `⟨p.x * 1, p.y * 1⟩`; simplify each field. After adding `z`, the `⟨...⟩` constructor needs one more component.',
+      hints: [
+        'Strategy: unpack the structure `p` into its fields so `p.scale 1` simplifies field by field.',
+        'Key tactic: `cases p` followed by `simp [Point.scale]` simplifies `x * 1` and `y * 1`.',
+        'Full proof: `cases p; simp [Point.scale]`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'structure Point where\n  x : Nat\n  y : Nat\n\ndef Point.scale (p : Point) (k : Nat) : Point :=\n  ⟨p.x * k, p.y * k⟩\n\ntheorem scale_one (p : Point) : p.scale 1 = p := by\n  sorry\n',
@@ -677,6 +722,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Write “even + even is even” in plain English first, then translate it sentence by sentence into Lean tactics; prove `even_eight` first, then `even_sum`.',
       hint: '`rcases` both definitions, provide the new witness `x + y`, then finish with `rw` and `grind`.',
+      hints: [
+        'Strategy: destructure both `Even` hypotheses to extract their witnesses, then supply their sum as the new witness.',
+        'Key tactic: `even_eight` takes `⟨4, rfl⟩`; `even_sum` uses `rcases ha with ⟨x, hx⟩` and `rcases hb with ⟨y, hy⟩`.',
+        'Full proof: `even_eight` is `exact ⟨4, rfl⟩`; `even_sum` is `rcases ha with ⟨x, hx⟩; rcases hb with ⟨y, hy⟩; exact ⟨x + y, by rw [hx, hy]; grind⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def Even (n : Nat) : Prop := ∃ k, n = 2 * k\n\ntheorem even_eight : Even 8 := by\n  sorry\n\ntheorem even_sum (a b : Nat) (ha : Even a) (hb : Even b) : Even (a + b) := by\n  sorry\n',
@@ -742,6 +792,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `dvd_mul_right`: if `a ∣ b`, then `a ∣ b * c`.',
       hint: '`rcases h with ⟨k, rfl⟩`, hand over the new witness `k * c`, and finish with `rw [Nat.mul_assoc]` (or `grind`).',
+      hints: [
+        'Strategy: unpack `a ∣ b` into `∃ k, b = a * k`, multiply both sides by `c`, and regroup.',
+        'Key tactic: `rcases h with ⟨k, rfl⟩`, then supply witness `k * c` and rewrite with `Nat.mul_assoc`.',
+        'Full proof: `rcases h with ⟨k, rfl⟩; exact ⟨k * c, by rw [Nat.mul_assoc]⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem dvd_mul_right (a b c : Nat) (h : a ∣ b) : a ∣ b * c := by\n  sorry\n',
     },
@@ -816,6 +871,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `even_plus_odd`: “even + odd is odd”.',
       hint: '`rcases` both definitions; the witness should be the two `k`s added together.',
+      hints: [
+        'Strategy: destructure `Even a` (`2 * x`) and `Odd b` (`2 * y + 1`), then combine their witnesses into `x + y`.',
+        'Key tactic: `rcases ha with ⟨x, hx⟩` and `rcases hb with ⟨y, hy⟩`, then close the arithmetic with `grind`.',
+        'Full proof: `rcases ha with ⟨x, hx⟩; rcases hb with ⟨y, hy⟩; exact ⟨x + y, by rw [hx, hy]; grind⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def Even (n : Nat) : Prop := ∃ k, n = 2 * k\ndef Odd (n : Nat) : Prop := ∃ k, n = 2 * k + 1\n\ntheorem even_plus_odd (a b : Nat) (ha : Even a) (hb : Odd b) : Odd (a + b) := by\n  sorry\n',
@@ -883,6 +943,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `gcd_swap`: `IsGcd a b d → IsGcd b a d`, i.e. the spec still holds after swapping the two numbers.',
       hint: '`rcases hd` into three parts and rebuild with `constructor`; when you swap the arguments of `∣`, the lemma applications must swap too.',
+      hints: [
+        'Strategy: `IsGcd` is a three-part conjunction; simply swap the first two conjuncts and flip the two divisor arguments.',
+        'Key tactic: `rcases hd with ⟨hda, hdb, hmax⟩`, then repack with `hdb`, `hda`, and `fun e heb hea => hmax e hea heb`.',
+        'Full proof: `rcases hd with ⟨hda, hdb, hmax⟩; exact ⟨hdb, hda, fun e heb hea => hmax e hea heb⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def IsGcd (a b d : Nat) : Prop :=\n  d ∣ a ∧ d ∣ b ∧ ∀ e, e ∣ a → e ∣ b → e ∣ d\n\ntheorem gcd_swap (a b d : Nat) (hd : IsGcd a b d) : IsGcd b a d := by\n  sorry\n',
@@ -956,6 +1021,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `not_prime_six`: 6 is not prime.',
       hint: 'Follow `not_prime_four`: assume `Prime 6`, find divisor 2 or 3, then use `grind` to show it is neither 1 nor 6.',
+      hints: [
+        'Strategy: assume `Prime 6` for contradiction and feed the proper divisor `2` into its universal condition.',
+        'Key tactic: `intro ⟨_, h⟩`, then evaluate `h 2 ⟨3, rfl⟩` and derive the contradiction.',
+        'Full proof: `intro ⟨_, h⟩; have := h 2 ⟨3, rfl⟩; grind`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def Prime (n : Nat) : Prop := 2 ≤ n ∧ ∀ d, d ∣ n → d = 1 ∨ d = n\n\ntheorem not_prime_six : ¬ Prime 6 := by\n  sorry\n',
@@ -1023,6 +1093,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `subset_self` (`A ⊆ A`) and `subset_union_left` (`A ⊆ A ∪ B`).',
       hint: 'Unfold `Subset` and `intro x hx`, then `exact hx`, or use `Or.inl hx` to enter the left side of the union.',
+      hints: [
+        'Strategy: unfold `Subset` by introducing an element `x` and its membership `hx`, then pass it through or wrap it in `Or.inl`.',
+        'Key tactic: `subset_self` uses `intro x hx; exact hx`; `subset_union_left` uses `intro x hx; exact Or.inl hx`.',
+        'Full proof: `subset_self` is `intro x hx; exact hx`; `subset_union_left` is `intro x hx; exact Or.inl hx`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def Set (α : Type) := α → Prop\n\ndef Subset {α : Type} (A B : Set α) : Prop := ∀ x, A x → B x\n\ndef SetUnion {α : Type} (A B : Set α) : Set α := fun x => A x ∨ B x\n\ntheorem subset_self {α : Type} (A : Set α) : Subset A A := by\n  sorry\n\ntheorem subset_union_left {α : Type} (A B : Set α) : Subset A (SetUnion A B) := by\n  sorry\n',
@@ -1090,6 +1165,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `surjective_comp`: the composition of two surjective functions is surjective.',
       hint: 'Start with `intro c`, unpack preimages with `rcases hg c with ⟨b, hb⟩` and `rcases hf b with ⟨a, ha⟩`, and finish with `exact ⟨a, by rw [ha, hb]⟩`.',
+      hints: [
+        'Strategy: to prove `g ∘ f` is surjective, take any target `c` and pull it back through `g` and then `f`.',
+        'Key tactic: `intro c`, then `rcases hg c with ⟨b, hb⟩` and `rcases hf b with ⟨a, ha⟩`.',
+        'Full proof: `intro c; rcases hg c with ⟨b, hb⟩; rcases hf b with ⟨a, ha⟩; exact ⟨a, by rw [ha, hb]⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def Surjective {α β : Type} (f : α → β) : Prop := ∀ b, ∃ a, f a = b\n\ntheorem surjective_comp {α β γ : Type} (f : α → β) (g : β → γ)\n    (hf : Surjective f) (hg : Surjective g) : Surjective (fun x => g (f x)) := by\n  sorry\n',
@@ -1149,6 +1229,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `mod_two_equiv`: “congruent modulo 2” is reflexive, symmetric and transitive.',
       hint: 'Define `ModTwo x y` as `x % 2 = y % 2`; use `rfl`, `h.symm` and `h1.trans h2` for the three properties.',
+      hints: [
+        'Strategy: `ModTwo` is equality modulo 2, so it inherits reflexivity, symmetry, and transitivity directly from `=`.',
+        'Key tactic: construct `IsEquivalence` using `rfl`, `h.symm`, and `h1.trans h2`.',
+        'Full proof: `exact ⟨fun _ => rfl, fun h => h.symm, fun h1 h2 => h1.trans h2⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'structure IsEquivalence {α : Type} (r : α → α → Prop) : Prop where\n  refl : ∀ x, r x x\n  symm : ∀ {x y}, r x y → r y x\n  trans : ∀ {x y z}, r x y → r y z → r x z\n\ndef ModTwo (x y : Nat) : Prop := x % 2 = y % 2\n\ntheorem mod_two_equiv : IsEquivalence ModTwo := by\n  sorry\n',
@@ -1208,6 +1293,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Use strong induction to prove `coin_2_3`: every integer `n + 2 ≥ 2` can be paid using 2-cent and 3-cent coins (`∃ a b, n + 2 = 2 * a + 3 * b`).',
       hint: 'Use `induction n using Nat.strongRecOn with | ind n ih => match n with`: `0 => exact ⟨1, 0, rfl⟩`, `1 => exact ⟨0, 1, rfl⟩`, and for `k + 2` borrow `ih k (by grind)` and add one more 2-cent coin (`⟨a + 1, b, by grind⟩`).',
+      hints: [
+        'Strategy: each inductive step reaches back two places, so apply strong induction via `Nat.strongRecOn`.',
+        'Key tactic: base cases `0 => ⟨1, 0, rfl⟩` and `1 => ⟨0, 1, rfl⟩`; step `k + 2` calls `ih k (by grind)` and increments `a`.',
+        'Full proof: `induction n using Nat.strongRecOn with | ind n ih => match n with | 0 => exact ⟨1, 0, rfl⟩ | 1 => exact ⟨0, 1, rfl⟩ | k + 2 => rcases ih k (by grind) with ⟨a, b, hab⟩; exact ⟨a + 1, b, by grind⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem coin_2_3 (n : Nat) : ∃ a b : Nat, n + 2 = 2 * a + 3 * b := by\n  sorry\n',
     },
@@ -1274,6 +1364,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'The lesson already proves `Sorted (sort xs)` and `mem_insertNat`; complete the second half of the spec by proving `mem_sort`, showing `sort` preserves list membership.',
       hint: 'Induct on `xs`: the `nil` branch simplifies with `simp [sort]`, and the `cons` branch rewrites `sort (y :: ys)` using `mem_insertNat` and the induction hypothesis `ih`.',
+      hints: [
+        'Strategy: induct on the list `xs` and reuse the provided `mem_insertNat` lemma on the `cons` branch.',
+        'Key tactic: `nil` closes with `simp [sort]`; `cons` simplifies using `mem_insertNat` and `ih`.',
+        'Full proof: `induction xs with | nil => simp [sort] | cons y ys ih => simp [sort, mem_insertNat, ih]`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def insertNat (x : Nat) : List Nat → List Nat\n  | [] => [x]\n  | y :: ys => if x ≤ y then x :: y :: ys else y :: insertNat x ys\n\ndef sort : List Nat → List Nat\n  | [] => []\n  | x :: xs => insertNat x (sort xs)\n\ntheorem mem_insertNat (x y : Nat) (xs : List Nat) :\n    y ∈ insertNat x xs ↔ y = x ∨ y ∈ xs := by\n  induction xs with\n  | nil =>\n    unfold insertNat\n    simp\n  | cons z zs ih =>\n    unfold insertNat\n    by_cases h : x ≤ z\n    · simp [h]\n    · simp [h, ih, or_left_comm]\n\ntheorem mem_sort (x : Nat) (xs : List Nat) : x ∈ sort xs ↔ x ∈ xs := by\n  sorry\n',
@@ -1333,6 +1428,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Using the already proved `sum_append`, prove `sum_swap`: `sum (xs ++ ys) = sum ys + sum xs`.',
       hint: 'First `rw [sum_append]`, then swap the two terms on the right with `Nat.add_comm`. `sum_append` is already proved above, so do not reprove it.',
+      hints: [
+        'Strategy: `sum_append` is already proved above; you only need to commute the addition on the right-hand side.',
+        'Key tactic: rewrite with `sum_append`, then apply `Nat.add_comm`.',
+        'Full proof: `rw [sum_append, Nat.add_comm]`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'def sum : List Nat → Nat\n  | [] => 0\n  | x :: xs => x + sum xs\n\ntheorem sum_append (xs ys : List Nat) : sum (xs ++ ys) = sum xs + sum ys := by\n  induction xs with\n  | nil => simp [sum]\n  | cons x xs ih =>\n    simp [sum, ih]\n    grind\n\ntheorem sum_swap (xs ys : List Nat) : sum (xs ++ ys) = sum ys + sum xs := by\n  sorry\n',
@@ -1389,6 +1489,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Use `#print axioms` on `my_em`: keep `sorry` first to see `sorryAx`, then replace it with a real proof.',
       hint: '`my_em` is the law of excluded middle; replace `sorry` with `Classical.em P`, then run `#print axioms my_em` to see the axiom list.',
+      hints: [
+        'Strategy: the law of excluded middle `P ∨ ¬ P` requires the classical axiom rather than pure constructive tactics.',
+        'Key tactic: apply `Classical.em P` directly.',
+        'Full proof: `exact Classical.em P` (then inspect the `#print axioms my_em` output).',
+      ],
       cta: 'Try it in the editor',
       starter: 'theorem my_em (P : Prop) : P ∨ ¬ P := by\n  sorry\n\n#print axioms my_em\n',
     },
@@ -1447,6 +1552,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `even_four`, then use `#check` to compare `List.mem_append` and `Nat.gcd_dvd_left` with their local Mathlib names.',
       hint: 'The witness for `even_four` is 2; `#check` only looks up names and creates no goal.',
+      hints: [
+        'Strategy: prove the existential statement `∃ k, 4 = 2 * k` by handing over witness `k = 2`.',
+        'Key tactic: use the anonymous constructor `⟨2, rfl⟩`.',
+        'Full proof: `exact ⟨2, rfl⟩`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'theorem even_four : ∃ k, 4 = 2 * k := by\n  sorry\n\n#check List.mem_append\n#check Nat.gcd_dvd_left\n',
@@ -1531,6 +1641,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `k ∈ m.insert k v`, then prove `(m.insert k v)[k]? = some v`.',
       hint: 'Use `simp [HashMap.mem_insert]` for membership and plain `simp` for the lookup. The two theorems do not say the same thing.',
+      hints: [
+        'Strategy: the first theorem proves key membership (`∈`) and the second proves lookup (`[k]?`); use the matching `HashMap` lemma.',
+        'Key tactic: `mem_after_insert` uses `simp [HashMap.mem_insert]`; `lookup_after_insert` closes with `simp`.',
+        'Full proof: fill `simp [HashMap.mem_insert]` in `mem_after_insert`, and `simp` in `lookup_after_insert`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'import Std.Data.HashMap\n\nopen Std\n\ntheorem mem_after_insert (m : HashMap Nat Nat) (k v : Nat) :\n    k ∈ m.insert k v := by\n  sorry\n\ntheorem lookup_after_insert (m : HashMap Nat Nat) (k v : Nat) :\n    (m.insert k v)[k]? = some v := by\n  sorry\n',
@@ -1600,6 +1715,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Prove `no_overflow`: 32-bit addition does not wrap when `a.toNat + b.toNat < 2^32`.',
       hint: '`rw [UInt32.toNat_add, Nat.mod_eq_of_lt h]`; first check that the direction of `h` matches what `Nat.mod_eq_of_lt` expects.',
+      hints: [
+        'Strategy: `UInt32` addition wraps modulo `2^32`; hypothesis `h` says the sum stays strictly below that modulus.',
+        'Key tactic: rewrite with `UInt32.toNat_add` and then `Nat.mod_eq_of_lt h`.',
+        'Full proof: `rw [UInt32.toNat_add, Nat.mod_eq_of_lt h]`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'theorem no_overflow (a b : UInt32) (h : a.toNat + b.toNat < 2^32) :\n    (a + b).toNat = a.toNat + b.toNat := by\n  sorry\n',
@@ -1668,6 +1788,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'The lesson proves `tree_lookup_after_insert`; now prove deletion removes a key cleanly: `tree_erase_self`.',
       hint: 'Plain `simp` applies `TreeMap.getElem?_erase_self` and reduces both sides to `none = none`.',
+      hints: [
+        'Strategy: erasing key `k` from a `TreeMap` guarantees that looking up `k` returns `none`.',
+        'Key tactic: `simp` applies `TreeMap.getElem?_erase_self` automatically.',
+        'Full proof: `simp`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'import Std.Data.TreeMap\n\nopen Std\n\ntheorem tree_erase_self (t : TreeMap Nat Nat compare) (k : Nat) :\n    (t.erase k)[k]? = none := by\n  sorry\n',
@@ -1817,6 +1942,11 @@ export const lessonsEn: LessonPage[] = [
       title: 'Exercise',
       body: 'Alongside `total_conserved`, a ledger must also leave unrelated accounts untouched: prove `balance_other_after_transfer`.',
       hint: 'Unfold `transfer`, `balance` and `HashMap.getD_insert`, using `hs.symm` and `hd.symm` to rule out `src` and `dst`: `simp [transfer, balance, HashMap.getD_insert, hs.symm, hd.symm]`.',
+      hints: [
+        'Strategy: since `other` differs from both `src` and `dst`, neither `insert` touches its balance.',
+        'Key tactic: unfold `transfer` and `balance` and simplify with `HashMap.getD_insert`, `hs.symm`, and `hd.symm`.',
+        'Full proof: `simp [transfer, balance, HashMap.getD_insert, hs.symm, hd.symm]`.',
+      ],
       cta: 'Try it in the editor',
       starter:
         'import Std.Data.HashMap\n\nopen Std\n\nabbrev Ledger := HashMap Nat Nat\n\ndef balance (m : Ledger) (k : Nat) : Nat := m.getD k 0\n\ndef transfer (m : Ledger) (src dst amt : Nat) : Ledger :=\n  (m.insert src (balance m src - amt)).insert dst (balance m dst + amt)\n\ntheorem balance_other_after_transfer (m : Ledger) (src dst other amt : Nat)\n    (hs : other ≠ src) (hd : other ≠ dst) :\n    balance (transfer m src dst amt) other = balance m other := by\n  sorry\n',

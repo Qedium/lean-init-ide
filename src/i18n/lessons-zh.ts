@@ -66,6 +66,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '把 `#eval` 的算式换成你喜欢的；再把 `six_seven` 里的 `sorry` 换成 `rfl`，看 Goal 面板如何从 `⊢ 6 * 7 = 42` 变成没有目标。',
       hint: '`#eval` 看值，`#check` 看类型；`six_seven` 用 `rfl` 就能关闭。把 6 改成 5，Lean 会立刻报错，改回来又通过。',
+      hints: [
+        '思路方向：`#eval` 和 `#check` 只是查询命令，真正需要补全的只有 `six_seven` 的等式证明。',
+        '关键战术：等号两边 `6 * 7` 和 `42` 都是具体自然数计算，交给 `rfl` 让内核直接归约核对即可。',
+        '完整写法：把 `six_seven` 中的 `sorry` 替换为 `rfl`。',
+      ],
       cta: '在编辑器中动手',
       starter: '#eval 6 * 7\n#check Nat.mul\n\ntheorem six_seven : 6 * 7 = 42 := by\n  sorry\n',
     },
@@ -129,6 +134,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `nat_add_zero`（任意自然数加 `0`）和 `return_given`（直接交出已知条件），体会 `rfl` 与 `exact` 的分工。',
       hint: '`nat_add_zero` 等号两边按定义化简相等，填 `rfl`；`return_given` 已有前提 `hq : Q`，填 `exact hq` 即可。',
+      hints: [
+        '思路方向：两道定理各考一种最基本的关闭方式——「计算相等」与「直接交出现成前提」。',
+        '关键战术：`nat_add_zero` 用 `rfl`（`a + 0` 按定义等于 `a`）；`return_given` 用 `exact hq` 把上下文里的 `hq` 原样交出去。',
+        '完整写法：`nat_add_zero` 填 `rfl`，`return_given` 填 `exact hq`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'theorem nat_add_zero (a : Nat) : a + 0 = a := by\n  sorry\n\ntheorem return_given (Q : Prop) (hq : Q) : Q := by\n  sorry\n',
@@ -201,6 +211,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `chain`：`(P → Q) → (Q → R) → P → R`，也就是箭头版的三段串联推理。',
       hint: '先用 `intro h1 h2 hp` 把三条条件一次收进上下文；接着照正文顺序 `apply h2`、`apply h1`、`exact hp`（也可以直接写 `exact h2 (h1 hp)`）。',
+      hints: [
+        '思路方向：目标是一串箭头 `→`，先逐个把前提收进上下文，再沿着蕴含链把证据送到 `R`。',
+        '关键战术：用 `intro h1 h2 hp` 引入三条前提，再按倒推顺序 `apply h2`、`apply h1`、`exact hp`。',
+        '完整写法：`intro h1 h2 hp`，换行依次写 `apply h2`、`apply h1`、`exact hp`（或一行 `exact h2 (h1 hp)`）。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem chain (P Q R : Prop) : (P → Q) → (Q → R) → P → R := by\n  sorry\n',
     },
@@ -222,7 +237,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'code',
-        code: 'theorem and_self (P Q : Prop) (hp : P) (hq : Q) : P ∧ Q := ⟨hp, hq⟩',
+        code: 'theorem and_pair_demo (P Q : Prop) (hp : P) (hq : Q) : P ∧ Q := ⟨hp, hq⟩',
       },
       {
         kind: 'p',
@@ -230,7 +245,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'code',
-        code: 'theorem and_comm (P Q : Prop) : P ∧ Q → Q ∧ P := by\n  intro h\n  exact ⟨h.2, h.1⟩',
+        code: 'theorem and_comm_demo (P Q : Prop) : P ∧ Q → Q ∧ P := by\n  intro h\n  exact ⟨h.2, h.1⟩',
       },
       {
         kind: 'p',
@@ -242,7 +257,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'code',
-        code: 'theorem or_comm (P Q : Prop) : P ∨ Q → Q ∨ P := by\n  intro h\n  cases h with\n  | inl hp => exact Or.inr hp\n  | inr hq => exact Or.inl hq',
+        code: 'theorem or_comm_demo (P Q : Prop) : P ∨ Q → Q ∨ P := by\n  intro h\n  cases h with\n  | inl hp => exact Or.inr hp\n  | inr hq => exact Or.inl hq',
       },
       {
         kind: 'p',
@@ -254,7 +269,7 @@ export const lessonsZh: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `or_comm` 里的 `Or.inr hp` 改成 `Or.inl hp`，看 Lean 报的类型错误——`hp` 是 `P` 的证据，不是 `Q` 的。',
+        text: '动手跑一次：把 `or_comm_demo` 里的 `Or.inr hp` 改成 `Or.inl hp`，看 Lean 报的类型错误——`hp` 是 `P` 的证据，不是 `Q` 的。',
         tone: 'warn',
       },
       {
@@ -271,6 +286,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `or_comm_ex`：`(P ∨ Q) → (Q ∨ P)`，把两个分支都写完整。',
       hint: '先 `intro h`，再 `cases h with` 分成 `inl` 和 `inr` 两支；每支只需要用 `Or.inl` 或 `Or.inr` 把证据换到另一边。',
+      hints: [
+        '思路方向：前提是析取 `P ∨ Q`，要分两种情况各自构造出 `Q ∨ P` 的相反侧证据。',
+        '关键战术：先 `intro h`，再用 `cases h with` 分出 `inl hp` 和 `inr hq` 两支，分别使用 `Or.inr` 与 `Or.inl`。',
+        '完整写法：`intro h` 换行 `cases h with`，两支分别写 `| inl hp => exact Or.inr hp` 与 `| inr hq => exact Or.inl hq`。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem or_comm_ex (P Q : Prop) : P ∨ Q → Q ∨ P := by\n  sorry\n',
     },
@@ -341,6 +361,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `add_zero` 和 `zero_add`：一个能直接由定义得出，另一个需要对 `a` 做归纳。',
       hint: '保持 `induction a with` 两个分支；`zero` 分支通常一行 `simp` 或 `rfl`，`succ` 分支记得用上 `ih`。',
+      hints: [
+        '思路方向：`add_zero` 可直接归约；`zero_add` 需要在第二个位置做加法，必须对 `a` 做结构归纳。',
+        '关键战术：`add_zero` 用 `rfl`；`zero_add` 用 `induction a with`，基例 `zero` 用 `rfl`，归纳步 `succ n ih` 用 `rw [Nat.add_succ, ih]` 或 `simp [ih]`。',
+        '完整写法：`add_zero` 填 `rfl`；`zero_add` 填 `induction a with`、`  | zero => rfl`、`  | succ n ih => simp [Nat.add_succ, ih]`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'theorem add_zero (a : Nat) : a + 0 = a := by\n  sorry\n\ntheorem zero_add (a : Nat) : 0 + a = a := by\n  sorry\n',
@@ -402,6 +427,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '用 `rw` 证明 `eq_swap`：`b = a`（已知 `h : a = b`），再试着把结合律的等式反向改写一次。',
       hint: '`rw [h]` 会把目标里的 `a` 换成 `b`；如果目标没动，检查等式左右是不是和目标里的表达式完全一致。',
+      hints: [
+        '思路方向：手里有等式 `h : a = b`，想把目标 `b = a` 的两边对齐，需要改写其中一个位置。',
+        '关键战术：用 `rw [h]` 把目标里的 `a` 替换成 `b`，目标就变成 `b = b`。',
+        '完整写法：`rw [h]`（此时目标自动闭合；或直接写 `exact h.symm`）。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem eq_swap (a b : Nat) (h : a = b) : b = a := by\n  sorry\n',
     },
@@ -462,6 +492,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '分别用 `simp` 和 `simp only` 证明 `add_zero_twice`，比较两种写法的可控性。',
       hint: '`simp` 会自动选规则；`simp only [Nat.add_zero]` 只允许这一条。引理名写错时，Lean 会直接报「unknown identifier」。',
+      hints: [
+        '思路方向：目标里的两个 `+ 0` 都能用同一条加法单位元引理消除。',
+        '关键战术：用 `simp` 自动简化，或显式限定 `simp only [Nat.add_zero]` 保持证明可控。',
+        '完整写法：把 `sorry` 替换为 `simp only [Nat.add_zero]`。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem add_zero_twice (a : Nat) : a + 0 + 0 = a := by\n  sorry\n',
     },
@@ -529,6 +564,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `exists_six`：`∃ n : Nat, n + n = 6`，再证明 `forall_three`：`(∀ n, P n) → P 3`。',
       hint: '存在命题先想 witness（这里 3 就行），再证等式；全称命题用 `intro` 接参数，或者像 `forall_apply` 那样直接调用。',
+      hints: [
+        '思路方向：存在量词 `∃` 需要先交出一个具体数值再验算；全称量词 `∀` 可以直接代入参数 `3`。',
+        '关键战术：`exists_six` 用 `exact ⟨3, rfl⟩`（或 `refine ⟨3, ?_⟩`）；`forall_three` 用 `exact h 3`。',
+        '完整写法：`exists_six` 填 `exact ⟨3, rfl⟩`，`forall_three` 填 `exact h 3`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'theorem exists_six : ∃ n : Nat, n + n = 6 := by\n  sorry\n\ntheorem forall_three (P : Nat → Prop) (h : ∀ n, P n) : P 3 := by\n  sorry\n',
@@ -596,6 +636,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `scale_one`：`p.scale 1 = p`，再给 `Point` 加一个 `z` 字段，观察构造子需要几个参数。',
       hint: '`p.scale 1` 展开后是 `⟨p.x * 1, p.y * 1⟩`；分别化简两个字段即可。加 `z` 字段后，`⟨...⟩` 要多填一个分量。',
+      hints: [
+        '思路方向：把 `p.scale 1` 展开成结构体字面量后，与 `p` 逐字段比较相等。',
+        '关键战术：用 `cases p with | mk x y =>` 拆开结构体，再用 `simp [Point.scale]` 化简 `x * 1` 和 `y * 1`。',
+        '完整写法：`cases p; simp [Point.scale]`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'structure Point where\n  x : Nat\n  y : Nat\n\ndef Point.scale (p : Point) (k : Nat) : Point :=\n  ⟨p.x * k, p.y * k⟩\n\ntheorem scale_one (p : Point) : p.scale 1 = p := by\n  sorry\n',
@@ -671,6 +716,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '把「偶数 + 偶数还是偶数」用中文写一遍，再逐句翻译成 Lean 策略；先证 `even_eight`，再证 `even_sum`。',
       hint: '先 `rcases` 拆两个定义，再给出新的 witness `x + y`，最后用 `rw` 和 `grind` 收尾。',
+      hints: [
+        '思路方向：先把 `Even` 拆成存在见证者的等式，再构造新的见证者把两个偶数合并。',
+        '关键战术：`even_eight` 给 `⟨4, rfl⟩`；`even_sum` 用 `rcases ha with ⟨x, hx⟩` 和 `rcases hb with ⟨y, hy⟩`，交出 `x + y`。',
+        '完整写法：`even_eight` 填 `exact ⟨4, rfl⟩`；`even_sum` 填 `rcases ha with ⟨x, hx⟩; rcases hb with ⟨y, hy⟩; exact ⟨x + y, by rw [hx, hy]; grind⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def Even (n : Nat) : Prop := ∃ k, n = 2 * k\n\ntheorem even_eight : Even 8 := by\n  sorry\n\ntheorem even_sum (a b : Nat) (ha : Even a) (hb : Even b) : Even (a + b) := by\n  sorry\n',
@@ -733,6 +783,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `dvd_mul_right`：「如果 `a ∣ b`，那么 `a ∣ b * c`」。',
       hint: '`rcases h with ⟨k, rfl⟩`，然后交出新见证者 `k * c`，用 `rw [Nat.mul_assoc]`（或 `grind`）收尾。',
+      hints: [
+        '思路方向：整除 `a ∣ b` 本质上是 `∃ k, b = a * k`，拿到 `k` 后两边同乘 `c` 即可。',
+        '关键战术：用 `rcases h with ⟨k, rfl⟩` 把 `b` 替换为 `a * k`，再交出见证者 `k * c` 并应用乘法结合律。',
+        '完整写法：`rcases h with ⟨k, rfl⟩; exact ⟨k * c, by rw [Nat.mul_assoc]⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem dvd_mul_right (a b c : Nat) (h : a ∣ b) : a ∣ b * c := by\n  sorry\n',
     },
@@ -804,6 +859,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `even_plus_odd`：「偶数 + 奇数 = 奇数」。',
       hint: '分别 `rcases` 偶数和奇数定义，交出的 witness 应该是两个 `k` 相加。',
+      hints: [
+        '思路方向：分别拆开 `Even a` 和 `Odd b` 得到 `2 * x` 与 `2 * y + 1`，相加后提出公因子 `2`。',
+        '关键战术：用 `rcases ha with ⟨x, hx⟩`、`rcases hb with ⟨y, hy⟩`，构造新见证者 `x + y`。',
+        '完整写法：`rcases ha with ⟨x, hx⟩; rcases hb with ⟨y, hy⟩; exact ⟨x + y, by rw [hx, hy]; grind⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def Even (n : Nat) : Prop := ∃ k, n = 2 * k\ndef Odd (n : Nat) : Prop := ∃ k, n = 2 * k + 1\n\ntheorem even_plus_odd (a b : Nat) (ha : Even a) (hb : Odd b) : Odd (a + b) := by\n  sorry\n',
@@ -871,6 +931,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `gcd_swap`：`IsGcd a b d → IsGcd b a d`，也就是公约数规格对调两个数后仍然成立。',
       hint: '`rcases hd` 拆成三部分，重新 `constructor`；注意交换 `∣` 的两个参数顺序后，引理的用法也要跟着换。',
+      hints: [
+        '思路方向：`IsGcd` 是三条性质的合取，只需要把前两条 `d ∣ a` 和 `d ∣ b` 的顺序调换即可。',
+        '关键战术：用 `rcases hd with ⟨hda, hdb, hmax⟩` 拆开，再按新顺序组装 `⟨hdb, hda, fun e heb hea => hmax e hea heb⟩`。',
+        '完整写法：`rcases hd with ⟨hda, hdb, hmax⟩; exact ⟨hdb, hda, fun e heb hea => hmax e hea heb⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def IsGcd (a b d : Nat) : Prop :=\n  d ∣ a ∧ d ∣ b ∧ ∀ e, e ∣ a → e ∣ b → e ∣ d\n\ntheorem gcd_swap (a b d : Nat) (hd : IsGcd a b d) : IsGcd b a d := by\n  sorry\n',
@@ -941,6 +1006,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `not_prime_six`：6 不是素数。',
       hint: '用 `not_prime_four` 的套路：假设 `Prime 6`，找到因子 2 或 3，再用 `grind` 推出它既不是 1 也不是 6。',
+      hints: [
+        '思路方向：用反证法假设 `Prime 6`，把 `d = 2` 代入素数定义中的全称条件得出矛盾。',
+        '关键战术：先 `intro ⟨_, h⟩`，再对 `2 ∣ 6` 调用 `h 2 (by decide)`（或 `⟨3, rfl⟩`）。',
+        '完整写法：`intro ⟨_, h⟩; have := h 2 ⟨3, rfl⟩; grind`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def Prime (n : Nat) : Prop := 2 ≤ n ∧ ∀ d, d ∣ n → d = 1 ∨ d = n\n\ntheorem not_prime_six : ¬ Prime 6 := by\n  sorry\n',
@@ -1008,6 +1078,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `subset_self`（`A ⊆ A`）和 `subset_union_left`（`A ⊆ A ∪ B`）。',
       hint: '`Subset` 展开后先 `intro x hx`，然后直接 `exact hx`，或者用 `Or.inl hx` 进入并集的左边。',
+      hints: [
+        '思路方向：把 `Subset` 展开成 `∀ x, A x → B x` 后，两道题都只需要把元素所属关系直接传递或包进左分支。',
+        '关键战术：`subset_self` 用 `intro x hx; exact hx`；`subset_union_left` 用 `intro x hx; exact Or.inl hx`。',
+        '完整写法：`subset_self` 填 `intro x hx; exact hx`；`subset_union_left` 填 `intro x hx; exact Or.inl hx`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def Set (α : Type) := α → Prop\n\ndef Subset {α : Type} (A B : Set α) : Prop := ∀ x, A x → B x\n\ndef SetUnion {α : Type} (A B : Set α) : Set α := fun x => A x ∨ B x\n\ntheorem subset_self {α : Type} (A : Set α) : Subset A A := by\n  sorry\n\ntheorem subset_union_left {α : Type} (A B : Set α) : Subset A (SetUnion A B) := by\n  sorry\n',
@@ -1069,6 +1144,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `surjective_comp`：两个满射函数的复合仍然是满射函数。',
       hint: '先 `intro c`；依次用 `rcases hg c with ⟨b, hb⟩` 和 `rcases hf b with ⟨a, ha⟩` 找出原像，再用 `exact ⟨a, by rw [ha, hb]⟩` 收尾。',
+      hints: [
+        '思路方向：要证明复合函数 `g ∘ f` 满射，对任意目标元素 `c` 依次通过 `g` 和 `f` 逆推原像。',
+        '关键战术：先 `intro c`，再用 `rcases hg c with ⟨b, hb⟩` 和 `rcases hf b with ⟨a, ha⟩` 找原像。',
+        '完整写法：`intro c; rcases hg c with ⟨b, hb⟩; rcases hf b with ⟨a, ha⟩; exact ⟨a, by rw [ha, hb]⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def Surjective {α β : Type} (f : α → β) : Prop := ∀ b, ∃ a, f a = b\n\ntheorem surjective_comp {α β γ : Type} (f : α → β) (g : β → γ)\n    (hf : Surjective f) (hg : Surjective g) : Surjective (fun x => g (f x)) := by\n  sorry\n',
@@ -1122,6 +1202,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `mod_two_equiv`：「模 2 同余」满足自反、对称、传递。',
       hint: '把 `ModTwo x y` 定义成 `x % 2 = y % 2`；三条性质分别用 `rfl`、`h.symm`、`h1.trans h2`。',
+      hints: [
+        '思路方向：`ModTwo` 定义为取模相等，只需逐条满足自反、对称、传递三条公理。',
+        '关键战术：用 `constructor`（或匿名构造器 `⟨...⟩`），三条分别对应 `rfl`、`h.symm`、`h1.trans h2`。',
+        '完整写法：`exact ⟨fun _ => rfl, fun h => h.symm, fun h1 h2 => h1.trans h2⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'structure IsEquivalence {α : Type} (r : α → α → Prop) : Prop where\n  refl : ∀ x, r x x\n  symm : ∀ {x y}, r x y → r y x\n  trans : ∀ {x y z}, r x y → r y z → r x z\n\ndef ModTwo (x y : Nat) : Prop := x % 2 = y % 2\n\ntheorem mod_two_equiv : IsEquivalence ModTwo := by\n  sorry\n',
@@ -1178,6 +1263,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '用强归纳证明 `coin_2_3`：任何大于等于 2 的整数 `n + 2` 都能用 2 元和 3 元硬币凑出来（`∃ a b, n + 2 = 2 * a + 3 * b`）。',
       hint: '套用 `induction n using Nat.strongRecOn with | ind n ih => match n with`：`0 => exact ⟨1, 0, rfl⟩`，`1 => exact ⟨0, 1, rfl⟩`，`k + 2 =>` 借用更小一步的 `ih k (by grind)`，再多加一枚 2 元硬币（`⟨a + 1, b, by grind⟩`）。',
+      hints: [
+        '思路方向：普通归纳只能回退一步，这里需要一次回退两步，因此对 `n` 使用强归纳 `Nat.strongRecOn`。',
+        '关键战术：基例 `n = 0` 取 `(1, 0)`，`n = 1` 取 `(0, 1)`；`n = k + 2` 时调用 `ih k (by grind)` 再把 `a` 加 1。',
+        '完整写法：`induction n using Nat.strongRecOn with | ind n ih => match n with | 0 => exact ⟨1, 0, rfl⟩ | 1 => exact ⟨0, 1, rfl⟩ | k + 2 => rcases ih k (by grind) with ⟨a, b, hab⟩; exact ⟨a + 1, b, by grind⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem coin_2_3 (n : Nat) : ∃ a b : Nat, n + 2 = 2 * a + 3 * b := by\n  sorry\n',
     },
@@ -1244,6 +1334,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '正文已经证出了 `Sorted (sort xs)` 和 `mem_insertNat`；轮到你补完规格的另一半——证明 `mem_sort`：排序前后列表里的元素集合完全一致。',
       hint: '对 `xs` 做列表归纳：`nil` 分支用 `simp [sort]`；`cons` 分支把 `sort (y :: ys)` 展开后用上现成的 `mem_insertNat` 和归纳假设 `ih`。',
+      hints: [
+        '思路方向：对输入列表 `xs` 做结构归纳，借助已经证明好的 `mem_insertNat` 把插入操作化简为成员关系。',
+        '关键战术：`nil` 分支用 `simp [sort]`；`cons y ys ih` 分支展开 `sort` 后用 `rw [mem_insertNat, ih]` 收尾。',
+        '完整写法：`induction xs with | nil => simp [sort] | cons y ys ih => simp [sort, mem_insertNat, ih]`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def insertNat (x : Nat) : List Nat → List Nat\n  | [] => [x]\n  | y :: ys => if x ≤ y then x :: y :: ys else y :: insertNat x ys\n\ndef sort : List Nat → List Nat\n  | [] => []\n  | x :: xs => insertNat x (sort xs)\n\ntheorem mem_insertNat (x y : Nat) (xs : List Nat) :\n    y ∈ insertNat x xs ↔ y = x ∨ y ∈ xs := by\n  induction xs with\n  | nil =>\n    unfold insertNat\n    simp\n  | cons z zs ih =>\n    unfold insertNat\n    by_cases h : x ≤ z\n    · simp [h]\n    · simp [h, ih, or_left_comm]\n\ntheorem mem_sort (x : Nat) (xs : List Nat) : x ∈ sort xs ↔ x ∈ xs := by\n  sorry\n',
@@ -1297,6 +1392,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '利用已经证明的 `sum_append`，证明 `sum_swap`：`sum (xs ++ ys) = sum ys + sum xs`。',
       hint: '先 `rw [sum_append]`，再用 `Nat.add_comm` 交换右边两项；`sum_append` 已经在上方证好，不用重证。',
+      hints: [
+        '思路方向：题面已经给出了 `sum_append`，只需要把等式右边两项交换位置即可。',
+        '关键战术：先 `rw [sum_append]`，再用 `Nat.add_comm` 交换 `sum xs` 与 `sum ys`。',
+        '完整写法：`rw [sum_append, Nat.add_comm]`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'def sum : List Nat → Nat\n  | [] => 0\n  | x :: xs => x + sum xs\n\ntheorem sum_append (xs ys : List Nat) : sum (xs ++ ys) = sum xs + sum ys := by\n  induction xs with\n  | nil => simp [sum]\n  | cons x xs ih =>\n    simp [sum, ih]\n    grind\n\ntheorem sum_swap (xs ys : List Nat) : sum (xs ++ ys) = sum ys + sum xs := by\n  sorry\n',
@@ -1353,6 +1453,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '用 `#print axioms` 检查 `my_em`：先保留 `sorry` 看它依赖 `sorryAx`，再把它换成真正的证明。',
       hint: '`my_em` 就是排中律；把 `sorry` 换成 `Classical.em P`，再跑 `#print axioms my_em` 看公理清单。',
+      hints: [
+        '思路方向：排中律 `P ∨ ¬ P` 不能在纯构造性核心里直接推导，需要引入经典公理。',
+        '关键战术：直接使用 Lean 核心库提供的 `Classical.em P`。',
+        '完整写法：`exact Classical.em P`（然后查看下方 `#print axioms my_em` 的输出）。',
+      ],
       cta: '在编辑器中动手',
       starter: 'theorem my_em (P : Prop) : P ∨ ¬ P := by\n  sorry\n\n#print axioms my_em\n',
     },
@@ -1411,6 +1516,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `even_four`，再用 `#check` 对比 `List.mem_append` 与 `Nat.gcd_dvd_left` 在本地 Mathlib 里的对应名字。',
       hint: '`even_four` 的 witness 取 2；`#check` 只查名字，不会产生证明目标。',
+      hints: [
+        '思路方向：把 `4 = 2 * k` 写成存在命题，交出见证者 `k = 2` 即可闭合。',
+        '关键战术：用 `exact ⟨2, rfl⟩` 同时提供见证者和等式证明。',
+        '完整写法：`exact ⟨2, rfl⟩`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'theorem even_four : ∃ k, 4 = 2 * k := by\n  sorry\n\n#check List.mem_append\n#check Nat.gcd_dvd_left\n',
@@ -1495,6 +1605,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `k ∈ m.insert k v`，然后试着证明插入后 `(m.insert k v)[k]? = some v`。',
       hint: '成员关系用 `simp [HashMap.mem_insert]`；查找结果用 `simp` 就能关闭。注意两条定理说的不是同一件事。',
+      hints: [
+        '思路方向：第一条定理关心键是否存在（`∈`），第二条关心查找返回值（`[k]?`），分别调用对应的插入引理。',
+        '关键战术：`mem_after_insert` 用 `simp [HashMap.mem_insert]`；`lookup_after_insert` 直接 `simp`。',
+        '完整写法：`mem_after_insert` 填 `simp [HashMap.mem_insert]`，`lookup_after_insert` 填 `simp`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'import Std.Data.HashMap\n\nopen Std\n\ntheorem mem_after_insert (m : HashMap Nat Nat) (k v : Nat) :\n    k ∈ m.insert k v := by\n  sorry\n\ntheorem lookup_after_insert (m : HashMap Nat Nat) (k v : Nat) :\n    (m.insert k v)[k]? = some v := by\n  sorry\n',
@@ -1564,6 +1679,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '证明 `no_overflow`：32 位加法在 `a.toNat + b.toNat < 2^32` 时不会回绕。',
       hint: '`rw [UInt32.toNat_add, Nat.mod_eq_of_lt h]`；先确认 `h` 的方向和 `Nat.mod_eq_of_lt` 需要的条件一致。',
+      hints: [
+        '思路方向：`UInt32` 加法会对 `2^32` 取模，条件 `h` 正好保证取模不改变结果。',
+        '关键战术：先用 `UInt32.toNat_add` 把加法转为自然数加法取模，再用 `Nat.mod_eq_of_lt h` 去掉取模。',
+        '完整写法：`rw [UInt32.toNat_add, Nat.mod_eq_of_lt h]`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'theorem no_overflow (a b : UInt32) (h : a.toNat + b.toNat < 2^32) :\n    (a + b).toNat = a.toNat + b.toNat := by\n  sorry\n',
@@ -1632,6 +1752,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '正文已证插入后查找的定理 `tree_lookup_after_insert`；练习请你证明删除自己的 key 后查不到：`tree_erase_self`。',
       hint: '直接 `simp` 就会自动调用 `TreeMap.getElem?_erase_self` 化简成 `none = none`。',
+      hints: [
+        '思路方向：从 `TreeMap` 删除键 `k` 后再查询同一个键 `k`，结果必然为 `none`。',
+        '关键战术：`simp` 会自动命中 `TreeMap.getElem?_erase_self` 引理。',
+        '完整写法：`simp`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'import Std.Data.TreeMap\n\nopen Std\n\ntheorem tree_erase_self (t : TreeMap Nat Nat compare) (k : Nat) :\n    (t.erase k)[k]? = none := by\n  sorry\n',
@@ -1781,6 +1906,11 @@ export const lessonsZh: LessonPage[] = [
       title: '练习',
       body: '除了 `total_conserved`，账本还有一个等价关键不变量：转账不能改写第三方账户。请证明 `balance_other_after_transfer`。',
       hint: '展开 `transfer`、`balance` 与 `HashMap.getD_insert`，用 `hs.symm` 和 `hd.symm` 排除掉 `src` 与 `dst` 即可：`simp [transfer, balance, HashMap.getD_insert, hs.symm, hd.symm]`。',
+      hints: [
+        '思路方向：账户 `other` 既不是转出方 `src` 也不是转入方 `dst`，连续两次 `insert` 都不会覆盖它的余额。',
+        '关键战术：展开 `transfer` 与 `balance`，借助 `HashMap.getD_insert` 以及不等前提 `hs.symm`、`hd.symm` 简化。',
+        '完整写法：`simp [transfer, balance, HashMap.getD_insert, hs.symm, hd.symm]`。',
+      ],
       cta: '在编辑器中动手',
       starter:
         'import Std.Data.HashMap\n\nopen Std\n\nabbrev Ledger := HashMap Nat Nat\n\ndef balance (m : Ledger) (k : Nat) : Nat := m.getD k 0\n\ndef transfer (m : Ledger) (src dst amt : Nat) : Ledger :=\n  (m.insert src (balance m src - amt)).insert dst (balance m dst + amt)\n\ntheorem balance_other_after_transfer (m : Ledger) (src dst other amt : Nat)\n    (hs : other ≠ src) (hd : other ≠ dst) :\n    balance (transfer m src dst amt) other = balance m other := by\n  sorry\n',
