@@ -176,12 +176,14 @@ describe('wasm32/wasm64 manifest parsers', () => {
         { id: 'aesop', label: 'Aesop', mode: 'on-demand', assets: [] },
         { id: 'plausible', label: 'Plausible', mode: 'on-demand', assets: [] },
         { id: 'teaching-tactics', label: 'Teaching Tactics', mode: 'on-demand', assets: [] },
+        { id: 'init-real', label: 'Init Real', mode: 'on-demand', assets: [] },
       ],
     });
     expect(runtimeExt.extensions?.map((ext) => ext.id)).toEqual([
       'aesop',
       'plausible',
       'teaching-tactics',
+      'init-real',
     ]);
   });
 
