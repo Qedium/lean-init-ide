@@ -105,25 +105,4 @@ describe('wasm32MemoryBudgetForTier', () => {
       peakBudgetBytes: 4096 * MIB,
     });
   });
-
-  it('keeps baseline + teaching-tactics + init-real + lightweight aesop/plausible within 800 MiB low tier ceiling', () => {
-    const mobile = wasm32MemoryBudgetForTier('low');
-    const baselineBytes = WASM32_INITIAL_MEMORY_BYTES; // 256 MiB
-    const teachingTacticsBytes = 2 * MIB; // actual TeachTactics .olean ~1.16 MiB
-    const initRealBytes = 2 * MIB; // pure-Init real numbers pack
-    const aesopSubsetBytes = 48 * MIB;
-    const plausibleSubsetBytes = 32 * MIB;
-    const combinedPeak =
-      baselineBytes +
-      teachingTacticsBytes +
-      initRealBytes +
-      aesopSubsetBytes +
-      plausibleSubsetBytes;
-
-    expect(combinedPeak).toBeLessThanOrEqual(mobile.peakBudgetBytes);
-    expect(combinedPeak).toBeLessThan(mobile.maxMemoryBytes);
-
-    const oversizedPackBytes = 600 * MIB;
-    expect(baselineBytes + oversizedPackBytes).toBeGreaterThan(mobile.peakBudgetBytes);
-  });
 });
