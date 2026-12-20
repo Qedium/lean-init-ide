@@ -6,12 +6,14 @@ import {
   WASM32_INDEX,
   WASM32_WASM,
   loadWasm32Runtime,
+  resolveWasm32ExtensionIds,
   wasm32AssetUrl,
   wasm32CandidateUrls,
   wasm32CdnUrl,
   type Wasm32Asset,
   type Wasm32Manifest,
 } from './lean-wasm32-runtime';
+import { OnDemandBudgetExceededError } from './mathlib-on-demand';
 import {
   opfsPackFileName,
   type OpfsDirectoryHandle,
@@ -567,5 +569,301 @@ describe('loadWasm32Runtime', () => {
 
     expect(runtime.wasmModule).toBeInstanceOf(WebAssembly.Module);
     runtime.dispose();
+  });
+});
+
+describe('loadWasm32Runtime — schema-1 on-demand extensions & memory guardrails', () => {
+  const MIB = 1024 * 1024;
+  const enc = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value));
+  const chunk0Raw = new TextEncoder().encode('AESOP-CHUNK-0');
+  const chunk1Raw = new TextEncoder().encode('AESOP-CHUNK-1');
+  const chunk0Zst = new Uint8Array([0x28, 0xb5, ...chunk0Raw]);
+  const chunk1Zst = new Uint8Array([0x28, 0xb5, ...chunk1Raw]);
+
+  const makeOnDemandManifest = (
+    cacheKey: string,
+    overrides?: { chunk0UncompressedBytes?: number },
+  ) => {
+    const depIndex = enc({
+      schema: 1,
+      modules: {
+        'Aesop.Base': {
+          chunk: 'chunk-0',
+          imports: [],
+          bytes: overrides?.chunk0UncompressedBytes ?? chunk0Raw.byteLength,
+          depth: 0,
+        },
+        'Aesop.Main': {
+          chunk: 'chunk-0',
+          imports: ['Aesop.Base'],
+          bytes: chunk0Raw.byteLength,
+          depth: 1,
+        },
+        'Aesop.Extra': {
+          chunk: 'chunk-1',
+          imports: [],
+          bytes: chunk1Raw.byteLength,
+          depth: 0,
+        },
+      },
+      chunks: [
+        {
+          id: 'chunk-0',
+          modules: ['Aesop.Base', 'Aesop.Main'],
+          bytes: chunk0Raw.byteLength,
+          dependsOn: [],
+        },
+        { id: 'chunk-1', modules: ['Aesop.Extra'], bytes: chunk1Raw.byteLength, dependsOn: [] },
+      ],
+    });
+    const packIdx = enc({
+      chunks: [
+        {
+          path: 'aesop-00.pack.zst',
+          offset: 0,
+          uncompressedBytes: chunk0Raw.byteLength,
+          uncompressedSha256: sha256(chunk0Raw),
+        },
+        {
+          path: 'aesop-01.pack.zst',
+          offset: chunk0Raw.byteLength,
+          uncompressedBytes: chunk1Raw.byteLength,
+          uncompressedSha256: sha256(chunk1Raw),
+        },
+      ],
+      files: [
+        { path: 'Aesop/Base.olean', offset: 0, bytes: 4 },
+        { path: 'Aesop/Main.olean', offset: 4, bytes: chunk0Raw.byteLength - 4 },
+        { path: 'Aesop/Extra.olean', offset: chunk0Raw.byteLength, bytes: chunk1Raw.byteLength },
+      ],
+    });
+
+    const manifest: Wasm32Manifest = {
+      ...makeManifest(zstdAssets(), cacheKey),
+      extensions: [
+        {
+          id: 'aesop',
+          label: 'Aesop',
+          mode: 'on-demand',
+          requires: [],
+          depIndexAsset: makeAsset('aesop-ondemand-index.json', depIndex),
+          assets: [
+            makeAsset('aesop.index.json', packIdx),
+            makeAsset('aesop-00.pack.zst.bin', chunk0Zst, {
+              encoding: 'zstd',
+              uncompressedBytes: chunk0Raw.byteLength,
+              uncompressedSha256: sha256(chunk0Raw),
+            }),
+            makeAsset('aesop-01.pack.zst.bin', chunk1Zst, {
+              encoding: 'zstd',
+              uncompressedBytes: chunk1Raw.byteLength,
+              uncompressedSha256: sha256(chunk1Raw),
+            }),
+          ],
+        },
+      ],
+    };
+    return { manifest, depIndex, packIdx };
+  };
+
+  const makeOpfsFixture = (seed?: Record<string, Uint8Array>) => {
+    const dirs = new Map<string, Map<string, Uint8Array>>();
+    const makeDir = (name: string): OpfsDirectoryHandle => {
+      if (!dirs.has(name)) dirs.set(name, new Map());
+      const files = dirs.get(name)!;
+      return {
+        getDirectoryHandle: async (sub) => makeDir(`${name}/${sub}`),
+        getFileHandle: async (fileName, opts) => {
+          if (!files.has(fileName)) {
+            if (!opts?.create) throw new DOMException('missing', 'NotFoundError');
+            files.set(fileName, new Uint8Array());
+          }
+          const handle: OpfsFileHandle = {
+            getFile: async () => new File([files.get(fileName)! as BlobPart], fileName),
+            createWritable: async () => {
+              let data = new Uint8Array();
+              return {
+                write: async (chunk) => {
+                  data =
+                    chunk instanceof Uint8Array
+                      ? new Uint8Array(chunk)
+                      : new Uint8Array(chunk as ArrayBuffer);
+                },
+                close: async () => {
+                  files.set(fileName, data);
+                },
+                abort: async () => {},
+              };
+            },
+          };
+          return handle;
+        },
+        removeEntry: async (entryName) => {
+          files.delete(entryName);
+        },
+        keys: async function* () {
+          yield* files.keys();
+        },
+      };
+    };
+    if (seed) {
+      for (const [dirName, content] of Object.entries(seed)) {
+        const idx = dirName.lastIndexOf('/');
+        const parent = dirName.slice(0, idx);
+        const file = dirName.slice(idx + 1);
+        if (!dirs.has(parent)) dirs.set(parent, new Map());
+        dirs.get(parent)!.set(file, content);
+      }
+    }
+    const storage: OpfsStorageLike = {
+      getDirectory: async () => makeDir('root'),
+    };
+    return { storage, dirs };
+  };
+
+  it('resolves transitive wasm32 extension requires in dependency order', () => {
+    const manifest: Wasm32Manifest = {
+      ...makeManifest(zstdAssets(), 'zres'),
+      extensions: [
+        { id: 'std', label: 'Std', requires: [], assets: [] },
+        { id: 'aesop', label: 'Aesop', mode: 'on-demand', requires: ['std'], assets: [] },
+      ],
+    };
+    expect(resolveWasm32ExtensionIds(['aesop'], manifest)).toEqual(['std', 'aesop']);
+  });
+
+  it('downloads only closure chunks, trims PackIndex, reuses prewarmed indexes, and mounts via OPFS', async () => {
+    const {
+      manifest,
+      depIndex: depBytes,
+      packIdx: idxBytes,
+    } = makeOnDemandManifest('zondemand-trim');
+    const ext = manifest.extensions![0]!;
+
+    const map: Record<string, Uint8Array> = {
+      ...payloads(),
+      'aesop-00.pack.zst.bin': chunk0Zst,
+      'aesop-01.pack.zst.bin': chunk1Zst,
+      'aesop.index.json': idxBytes,
+      'aesop-ondemand-index.json': depBytes,
+    };
+    const { fetchImpl, calls } = fetchBySuffix(map);
+    const opfs = makeOpfsFixture();
+    const plans: Array<{ extensionId: string; modules: number; chunks: number }> = [];
+    const customZstd = async () => ({
+      init: async () => {},
+      decode: (input: Uint8Array) => {
+        if (input.byteLength === chunk0Zst.byteLength) return chunk0Raw;
+        if (input.byteLength === chunk1Zst.byteLength) return chunk1Raw;
+        return input.slice(2);
+      },
+    });
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      extensions: [ext.id],
+      extensionPacks: {
+        'aesop.index.json': idxBytes.buffer as ArrayBuffer,
+        'aesop-ondemand-index.json': depBytes.buffer as ArrayBuffer,
+      },
+      onDemandImports: ['Aesop.Main'],
+      memoryTier: 'standard',
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      createZstd: customZstd,
+      onDemandPlan: (p) => plans.push(p),
+    });
+
+    // Only chunk-0 was downloaded; chunk-1 and prewarmed indexes were skipped.
+    expect(calls.some((url) => url.includes('aesop-00.pack.zst.bin'))).toBe(true);
+    expect(calls.some((url) => url.includes('aesop-01.pack.zst.bin'))).toBe(false);
+    expect(calls.some((url) => url.includes('aesop.index.json'))).toBe(false);
+    expect(calls.some((url) => url.includes('aesop-ondemand-index.json'))).toBe(false);
+
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toMatchObject({ extensionId: 'aesop', modules: 2, chunks: 1 });
+    expect(runtime.opfsPacks?.['aesop-00.pack']).toBeDefined();
+
+    const trimmedIndex = JSON.parse(
+      new TextDecoder().decode(runtime.library['aesop.index.json']),
+    ) as {
+      chunks: Array<{ path: string }>;
+      files: Array<{ path: string }>;
+    };
+    expect(trimmedIndex.chunks.map((c) => c.path)).toEqual(['aesop-00.pack.zst']);
+    expect(trimmedIndex.files.map((f) => f.path)).toEqual(['Aesop/Base.olean', 'Aesop/Main.olean']);
+    runtime.dispose();
+  });
+
+  it('reuses OPFS-cached on-demand chunk without downloading it again', async () => {
+    const { manifest, depIndex, packIdx } = makeOnDemandManifest('zondemand-reuse');
+    const cachedFileName = opfsPackFileName('aesop-00.pack', sha256(chunk0Raw));
+    const opfs = makeOpfsFixture({
+      [`root/lean-packs-v1/wasm32-zondemand-reuse/${cachedFileName}`]: chunk0Raw,
+    });
+    const map: Record<string, Uint8Array> = {
+      ...payloads(),
+      'aesop-00.pack.zst.bin': chunk0Zst,
+      'aesop-01.pack.zst.bin': chunk1Zst,
+      'aesop.index.json': packIdx,
+      'aesop-ondemand-index.json': depIndex,
+    };
+    const { fetchImpl, calls } = fetchBySuffix(map);
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      extensions: ['aesop'],
+      onDemandImports: ['Aesop.Base'],
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      createZstd,
+    });
+
+    expect(calls.some((url) => url.includes('aesop-00.pack.zst.bin'))).toBe(false);
+    expect(runtime.opfsPacks?.['aesop-00.pack']).toMatchObject({
+      __opfsPack: true,
+      fileName: cachedFileName,
+      bytes: chunk0Raw.byteLength,
+    });
+    runtime.dispose();
+  });
+
+  it('rejects low 1 GiB mobile tier before downloading chunks when peak exceeds 800 MiB', async () => {
+    const { manifest, depIndex, packIdx } = makeOnDemandManifest('zondemand-low-oom', {
+      chunk0UncompressedBytes: 280 * MIB,
+    });
+    const ext = manifest.extensions![0]!;
+    const { fetchImpl, calls } = fetchBySuffix({
+      ...payloads(),
+      'aesop.index.json': packIdx,
+      'aesop-ondemand-index.json': depIndex,
+      'aesop-00.pack.zst.bin': chunk0Zst,
+    });
+
+    let caught: unknown;
+    try {
+      await loadWasm32Runtime({
+        manifest,
+        extensions: [ext.id],
+        onDemandImports: ['Aesop.Base'],
+        memoryTier: 'low',
+        baselineMemoryBytes: 560 * MIB, // 560 + 280 = 840 MiB > 800 MiB
+        fetchImpl,
+        createZstd,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(OnDemandBudgetExceededError);
+    expect((caught as OnDemandBudgetExceededError).decision).toMatchObject({
+      allowed: false,
+      reason: 'peak-memory-exceeded',
+      arch: 'wasm32',
+      tier: 'low',
+      maxPeakMemoryBytes: 800 * MIB,
+      estimatedPeakMemoryBytes: 840 * MIB,
+    });
+    expect(calls.some((url) => url.includes('aesop-00.pack.zst.bin'))).toBe(false);
   });
 });

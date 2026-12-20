@@ -136,6 +136,55 @@ describe('wasm32/wasm64 manifest parsers', () => {
     ).toThrow(/wasm32 encoding 非法/);
   });
 
+  it('解析 wasm32 on-demand 扩展与轻量 tactic 包 id，并拒绝非法 mode', () => {
+    const parsed = parseWasm32Manifest({
+      cacheKey: 'w32',
+      runtime: 'Lean wasm32',
+      assets: [],
+      extensions: [
+        {
+          id: 'aesop',
+          label: 'Aesop',
+          mode: 'on-demand',
+          requires: ['std'],
+          depIndexAsset: asset({ name: 'aesop-ondemand-index.json' }),
+          assets: [asset({ name: 'aesop.index.json' })],
+        },
+      ],
+    });
+    expect(parsed.extensions?.[0]).toMatchObject({
+      id: 'aesop',
+      mode: 'on-demand',
+      requires: ['std'],
+    });
+    expect(parsed.extensions?.[0]?.depIndexAsset?.name).toBe('aesop-ondemand-index.json');
+
+    expect(() =>
+      parseWasm32Manifest({
+        cacheKey: 'w32',
+        runtime: 'Lean',
+        assets: [],
+        extensions: [{ id: 'plausible', label: 'Plausible', mode: 'lazy', assets: [] }],
+      }),
+    ).toThrow(/mode 非法/);
+
+    const runtimeExt = parseRuntimeExtensionsManifest({
+      cacheKey: 'w32',
+      runtime: 'Lean',
+      assets: [],
+      extensions: [
+        { id: 'aesop', label: 'Aesop', mode: 'on-demand', assets: [] },
+        { id: 'plausible', label: 'Plausible', mode: 'on-demand', assets: [] },
+        { id: 'teaching-tactics', label: 'Teaching Tactics', mode: 'on-demand', assets: [] },
+      ],
+    });
+    expect(runtimeExt.extensions?.map((ext) => ext.id)).toEqual([
+      'aesop',
+      'plausible',
+      'teaching-tactics',
+    ]);
+  });
+
   it('解析 wasm64 清单与扩展依赖并拒绝非法结构', () => {
     const parsed = parseWasm64Manifest({
       cacheKey: 'w64',
