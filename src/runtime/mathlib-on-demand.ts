@@ -9,6 +9,8 @@
  *    `PackIndex`，让 `wasm64-process-worker.ts` 零改动完成 OPFS 0 字节懒挂载。
  */
 import type { MemoryTier } from '../site/device';
+import type { RuntimeArch } from './manifest-schema';
+import { WASM32_DESKTOP_PEAK_BUDGET_BYTES, WASM32_MOBILE_PEAK_BUDGET_BYTES } from './wasm32-memory';
 
 const MIB = 1024 * 1024;
 
@@ -67,15 +69,24 @@ export type PackIndexLike = {
 };
 
 export type MathlibBudgetReason =
-  'ok' | 'umbrella-import' | 'too-many-modules' | 'raw-bytes-exceeded' | 'insufficient-storage';
+  | 'ok'
+  | 'umbrella-import'
+  | 'too-many-modules'
+  | 'raw-bytes-exceeded'
+  | 'peak-memory-exceeded'
+  | 'insufficient-storage';
 
 export type MathlibBudgetDecision = {
   readonly allowed: boolean;
   readonly reason: MathlibBudgetReason;
+  readonly arch?: RuntimeArch;
+  readonly tier?: MemoryTier;
   readonly moduleCount: number;
   readonly maxModules: number;
   readonly estimatedBytes: number;
   readonly maxBytes: number;
+  readonly estimatedPeakMemoryBytes?: number;
+  readonly maxPeakMemoryBytes?: number;
   readonly umbrellaImports?: readonly string[];
   readonly heaviestImport?: MathlibHeavyImport;
   readonly requiredStorageBytes?: number;
@@ -89,16 +100,15 @@ export type MathlibOnDemandProgress = {
   readonly modules: number;
 };
 
-export const MATHLIB_BUDGET_LIMITS: Readonly<
-  Record<
-    MemoryTier,
-    {
-      readonly maxModules: number;
-      readonly maxRawBytes: number;
-      readonly storageHeadroomBytes: number;
-    }
-  >
-> = {
+export type OnDemandBudgetLimits = {
+  readonly maxModules: number;
+  readonly maxRawBytes: number;
+  readonly storageHeadroomBytes: number;
+  /** 可选线性内存峰值上限（运行时基线 + 按需分片未压缩字节数）。 */
+  readonly maxPeakMemoryBytes?: number;
+};
+
+export const MATHLIB_BUDGET_LIMITS: Readonly<Record<MemoryTier, OnDemandBudgetLimits>> = {
   low: {
     maxModules: 1200,
     maxRawBytes: 300 * MIB,
@@ -110,6 +120,31 @@ export const MATHLIB_BUDGET_LIMITS: Readonly<
     storageHeadroomBytes: 150 * MIB,
   },
 };
+
+export const ON_DEMAND_BUDGET_LIMITS: Readonly<
+  Record<RuntimeArch, Readonly<Record<MemoryTier, OnDemandBudgetLimits>>>
+> = {
+  wasm64: MATHLIB_BUDGET_LIMITS,
+  wasm32: {
+    low: {
+      maxModules: 1200,
+      maxRawBytes: 300 * MIB,
+      storageHeadroomBytes: 150 * MIB,
+      maxPeakMemoryBytes: WASM32_MOBILE_PEAK_BUDGET_BYTES,
+    },
+    standard: {
+      maxModules: 3500,
+      maxRawBytes: 1200 * MIB,
+      storageHeadroomBytes: 150 * MIB,
+      maxPeakMemoryBytes: WASM32_DESKTOP_PEAK_BUDGET_BYTES,
+    },
+  },
+};
+
+export const getOnDemandBudgetLimits = (
+  tier: MemoryTier,
+  arch: RuntimeArch = 'wasm64',
+): OnDemandBudgetLimits => ON_DEMAND_BUDGET_LIMITS[arch][tier];
 
 const MATHLIB_PREFIXES = ['Mathlib', 'Aesop', 'Qq', 'ProofWidgets', 'Plausible'] as const;
 const UMBRELLA_IMPORTS = new Set(['Mathlib', 'Mathlib.Tactic']);
@@ -123,11 +158,17 @@ const ARTIFACT_SUFFIXES = [
 ] as const;
 
 const MATHLIB_EXTENSION_IDS = new Set(['mathlib', 'mathlib-core-tactics', 'mathlib-full']);
+const LIGHTWEIGHT_ON_DEMAND_EXTENSION_IDS = new Set(['aesop', 'plausible', 'teaching-tactics']);
 
 export const isMathlibExtensionId = (id: string): boolean => MATHLIB_EXTENSION_IDS.has(id);
 
+export const isLightweightOnDemandExtensionId = (id: string): boolean =>
+  LIGHTWEIGHT_ON_DEMAND_EXTENSION_IDS.has(id);
+
 export const isMathlibImport = (moduleName: string): boolean =>
   MATHLIB_PREFIXES.some((prefix) => moduleName === prefix || moduleName.startsWith(`${prefix}.`));
+
+export const isOnDemandPackImport = isMathlibImport;
 
 export const isUmbrellaMathlibImport = (moduleName: string): boolean =>
   UMBRELLA_IMPORTS.has(moduleName);
@@ -153,6 +194,8 @@ const formatBudgetErrorFallback = (decision: MathlibBudgetDecision): string => {
       return `Mathlib import closure (${decision.moduleCount} modules) exceeds browser safety limit (${decision.maxModules} modules).`;
     case 'raw-bytes-exceeded':
       return `Mathlib import closure (~${Math.round(decision.estimatedBytes / MIB)} MiB) exceeds browser memory budget (${Math.round(decision.maxBytes / MIB)} MiB).`;
+    case 'peak-memory-exceeded':
+      return `Estimated peak memory (~${Math.round((decision.estimatedPeakMemoryBytes ?? 0) / MIB)} MiB) exceeds ${decision.arch ?? 'wasm32'} ${decision.tier ?? 'low'} safety budget (${Math.round((decision.maxPeakMemoryBytes ?? 0) / MIB)} MiB).`;
     case 'insufficient-storage':
       return `Insufficient browser storage for Mathlib chunks (need ~${Math.round((decision.requiredStorageBytes ?? 0) / MIB)} MiB, free ~${Math.round((decision.availableStorageBytes ?? 0) / MIB)} MiB).`;
     default:
@@ -408,6 +451,11 @@ export type EvaluateMathlibBudgetInput = {
   readonly imports: readonly string[];
   readonly plan: MathlibModulePlan;
   readonly tier: MemoryTier;
+  readonly arch?: RuntimeArch;
+  /** 运行时常驻内存基线（例如 wasm32 初始堆 256 MiB）；用于峰值内存门卫。 */
+  readonly baselineMemoryBytes?: number;
+  /** 宿主实际获批的内存峰值上限覆写（例如降级到 1 GiB / 2 GiB 时收紧预算）。 */
+  readonly maxPeakMemoryBytes?: number;
   readonly requiredDownloadRawBytes?: number;
   readonly storageFreeBytes?: number | null;
 };
@@ -415,18 +463,22 @@ export type EvaluateMathlibBudgetInput = {
 /**
  * 按需加载前内存与磁盘配额门卫：
  * 1. 拦截 `import Mathlib` / `import Mathlib.Tactic` 伞形导入；
- * 2. 拦截超出当前设备档位模块数 / 字节数上限的超大依赖闭包；
- * 3. 在已知浏览器剩余存储空间时，预留安全余量以防 OPFS 写爆标签页。
+ * 2. 拦截超出当前架构/设备档位模块数 / 字节数上限的超大依赖闭包；
+ * 3. 在启用峰值上限（如 wasm32 `low` 1 GiB 移动端 <= 800 MiB、桌面端 <= 4 GiB）时拦截潜在 OOM；
+ * 4. 在已知浏览器剩余存储空间时，预留安全余量以防 OPFS 写爆标签页。
  */
 export const evaluateMathlibMemoryBudget = (
   input: EvaluateMathlibBudgetInput,
 ): MathlibBudgetDecision => {
-  const limits = MATHLIB_BUDGET_LIMITS[input.tier];
+  const arch: RuntimeArch = input.arch ?? 'wasm64';
+  const limits = getOnDemandBudgetLimits(input.tier, arch);
   const umbrellaImports = input.imports.filter(isUmbrellaMathlibImport);
   if (umbrellaImports.length > 0) {
     return {
       allowed: false,
       reason: 'umbrella-import',
+      arch,
+      tier: input.tier,
       moduleCount: input.plan.modules.length,
       maxModules: limits.maxModules,
       estimatedBytes: input.plan.estimatedBytes,
@@ -440,6 +492,8 @@ export const evaluateMathlibMemoryBudget = (
     return {
       allowed: false,
       reason: 'too-many-modules',
+      arch,
+      tier: input.tier,
       moduleCount: input.plan.modules.length,
       maxModules: limits.maxModules,
       estimatedBytes: input.plan.estimatedBytes,
@@ -452,10 +506,37 @@ export const evaluateMathlibMemoryBudget = (
     return {
       allowed: false,
       reason: 'raw-bytes-exceeded',
+      arch,
+      tier: input.tier,
       moduleCount: input.plan.modules.length,
       maxModules: limits.maxModules,
       estimatedBytes: input.plan.estimatedBytes,
       maxBytes: limits.maxRawBytes,
+      ...(heaviest ? { heaviestImport: heaviest } : {}),
+    };
+  }
+
+  const maxPeakMemoryBytes = input.maxPeakMemoryBytes ?? limits.maxPeakMemoryBytes;
+  const estimatedPeakMemoryBytes =
+    maxPeakMemoryBytes !== undefined
+      ? (input.baselineMemoryBytes ?? 0) + input.plan.estimatedBytes
+      : undefined;
+  if (
+    maxPeakMemoryBytes !== undefined &&
+    estimatedPeakMemoryBytes !== undefined &&
+    estimatedPeakMemoryBytes > maxPeakMemoryBytes
+  ) {
+    return {
+      allowed: false,
+      reason: 'peak-memory-exceeded',
+      arch,
+      tier: input.tier,
+      moduleCount: input.plan.modules.length,
+      maxModules: limits.maxModules,
+      estimatedBytes: input.plan.estimatedBytes,
+      maxBytes: limits.maxRawBytes,
+      estimatedPeakMemoryBytes,
+      maxPeakMemoryBytes,
       ...(heaviest ? { heaviestImport: heaviest } : {}),
     };
   }
@@ -471,10 +552,14 @@ export const evaluateMathlibMemoryBudget = (
       return {
         allowed: false,
         reason: 'insufficient-storage',
+        arch,
+        tier: input.tier,
         moduleCount: input.plan.modules.length,
         maxModules: limits.maxModules,
         estimatedBytes: input.plan.estimatedBytes,
         maxBytes: limits.maxRawBytes,
+        ...(estimatedPeakMemoryBytes !== undefined ? { estimatedPeakMemoryBytes } : {}),
+        ...(maxPeakMemoryBytes !== undefined ? { maxPeakMemoryBytes } : {}),
         requiredStorageBytes,
         availableStorageBytes: input.storageFreeBytes,
       };
@@ -484,10 +569,14 @@ export const evaluateMathlibMemoryBudget = (
   return {
     allowed: true,
     reason: 'ok',
+    arch,
+    tier: input.tier,
     moduleCount: input.plan.modules.length,
     maxModules: limits.maxModules,
     estimatedBytes: input.plan.estimatedBytes,
     maxBytes: limits.maxRawBytes,
+    ...(estimatedPeakMemoryBytes !== undefined ? { estimatedPeakMemoryBytes } : {}),
+    ...(maxPeakMemoryBytes !== undefined ? { maxPeakMemoryBytes } : {}),
   };
 };
 
@@ -584,3 +673,12 @@ export const createMathlibOnDemandLoader = <TChunkData = Uint8Array>(
     stats,
   };
 };
+
+// Generalized schema = 1 aliases shared by wasm32 and wasm64 on-demand packs
+// (Mathlib, Aesop, Plausible, teaching tactic packs).
+export const isDepIndexSchemaV1 = isMathlibDepIndex;
+export const planOnDemandModules = planMathlibModules;
+export const evaluateOnDemandMemoryBudget = evaluateMathlibMemoryBudget;
+export const createOnDemandLoader = createMathlibOnDemandLoader;
+export const OnDemandBudgetExceededError = MathlibBudgetExceededError;
+export type OnDemandBudgetExceededError = MathlibBudgetExceededError;

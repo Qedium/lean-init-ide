@@ -3,13 +3,18 @@ import {
   buildFilteredPackIndex,
   createMathlibOnDemandLoader,
   evaluateMathlibMemoryBudget,
+  evaluateOnDemandMemoryBudget,
   findHeaviestMathlibImport,
+  getOnDemandBudgetLimits,
+  isLightweightOnDemandExtensionId,
   isMathlibDepIndex,
   isMathlibExtensionId,
   isMathlibImport,
   isUmbrellaMathlibImport,
   MATHLIB_BUDGET_LIMITS,
   MathlibBudgetExceededError,
+  ON_DEMAND_BUDGET_LIMITS,
+  OnDemandBudgetExceededError,
   moduleArtifactPaths,
   normalizePackLogicalName,
   parseLeanImports,
@@ -589,5 +594,90 @@ describe('createMathlibOnDemandLoader', () => {
     const retry = await loader.ensure(['Mathlib.Init']);
     expect(retry.loadedChunks).toEqual(['chunk-0']);
     expect(fetchChunk).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('wasm32 on-demand protocol & peak-memory guardrails', () => {
+  const MIB = 1024 * 1024;
+
+  it('exposes arch-aware limits with <= 800 MiB peak on wasm32 low and <= 4 GiB on standard', () => {
+    expect(isLightweightOnDemandExtensionId('aesop')).toBe(true);
+    expect(isLightweightOnDemandExtensionId('plausible')).toBe(true);
+    expect(isLightweightOnDemandExtensionId('teaching-tactics')).toBe(true);
+    expect(isLightweightOnDemandExtensionId('mathlib')).toBe(false);
+
+    expect(ON_DEMAND_BUDGET_LIMITS.wasm32.low.maxPeakMemoryBytes).toBe(800 * MIB);
+    expect(ON_DEMAND_BUDGET_LIMITS.wasm32.standard.maxPeakMemoryBytes).toBe(4096 * MIB);
+    expect(getOnDemandBudgetLimits('low', 'wasm32').maxPeakMemoryBytes).toBe(800 * MIB);
+    expect(getOnDemandBudgetLimits('low', 'wasm64').maxPeakMemoryBytes).toBeUndefined();
+  });
+
+  it('rejects wasm32 low 1 GiB tier when baseline + closure exceeds 800 MiB peak budget', () => {
+    const decision = evaluateOnDemandMemoryBudget({
+      arch: 'wasm32',
+      tier: 'low',
+      imports: ['Aesop.Main'],
+      plan: {
+        modules: ['Aesop.Main', 'Aesop.Tree'],
+        chunkIds: ['chunk-0'],
+        missing: [],
+        estimatedBytes: 260 * MIB,
+        heaviestImport: { module: 'Aesop.Main', modules: 2, estimatedBytes: 260 * MIB },
+      },
+      baselineMemoryBytes: 560 * MIB, // 560 + 260 = 820 MiB > 800 MiB
+    });
+
+    expect(decision.allowed).toBe(false);
+    expect(decision.reason).toBe('peak-memory-exceeded');
+    expect(decision.arch).toBe('wasm32');
+    expect(decision.tier).toBe('low');
+    expect(decision.estimatedPeakMemoryBytes).toBe(820 * MIB);
+    expect(decision.maxPeakMemoryBytes).toBe(800 * MIB);
+    expect(decision.heaviestImport?.module).toBe('Aesop.Main');
+
+    const error = new OnDemandBudgetExceededError(decision);
+    expect(error.message).toMatch(/820 MiB/);
+    expect(error.message).toMatch(/800 MiB/);
+    expect(error.message).toMatch(/wasm32 low/);
+  });
+
+  it('allows lightweight Aesop/Plausible closure on wasm32 low tier within 800 MiB peak budget', () => {
+    const decision = evaluateOnDemandMemoryBudget({
+      arch: 'wasm32',
+      tier: 'low',
+      imports: ['Aesop', 'Plausible'],
+      plan: {
+        modules: ['Aesop', 'Plausible'],
+        chunkIds: ['chunk-0'],
+        missing: [],
+        estimatedBytes: 40 * MIB,
+      },
+      baselineMemoryBytes: 256 * MIB, // 256 + 40 = 296 MiB <= 800 MiB
+    });
+
+    expect(decision.allowed).toBe(true);
+    expect(decision.reason).toBe('ok');
+    expect(decision.estimatedPeakMemoryBytes).toBe(296 * MIB);
+    expect(decision.maxPeakMemoryBytes).toBe(800 * MIB);
+  });
+
+  it('respects host-downgraded maxMemoryBytes override on wasm32 standard tier', () => {
+    const decision = evaluateOnDemandMemoryBudget({
+      arch: 'wasm32',
+      tier: 'standard',
+      imports: ['Mathlib.Tactic.Ring'],
+      plan: {
+        modules: ['Mathlib.Tactic.Ring'],
+        chunkIds: ['chunk-0'],
+        missing: [],
+        estimatedBytes: 300 * MIB,
+      },
+      baselineMemoryBytes: 512 * MIB,
+      maxPeakMemoryBytes: 768 * MIB,
+    });
+
+    expect(decision.allowed).toBe(false);
+    expect(decision.reason).toBe('peak-memory-exceeded');
+    expect(decision.maxPeakMemoryBytes).toBe(768 * MIB);
   });
 });

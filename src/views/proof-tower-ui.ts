@@ -101,8 +101,23 @@ const renderMonsterSvg = (
   return `<svg viewBox="0 0 64 64" class="size-14 shrink-0 ${color}" data-goal-kind="${goalKind}" aria-hidden="true">${crown}${body}${badge}</svg>`;
 };
 
+const UNDO_ICON_SVG =
+  '<svg viewBox="0 0 24 24" class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const RESET_ICON_SVG =
+  '<svg viewBox="0 0 24 24" class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+const SHIELD_ICON_SVG =
+  '<svg viewBox="0 0 24 24" class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+
+const stripLeadingGlyph = (label: string): string => label.replace(/^[↩↺]\s*/, '');
+
+const formatShieldBadgeText = (locale: Locale, count: number): string =>
+  locale === 'zh' ? `护盾 ${count}` : `Shields ${count}`;
+
 const FLOOR_PILL_BASE =
-  'inline-flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold transition';
+  'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold transition';
+
+const TOWER_ACTION_BTN =
+  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs text-muted transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-40';
 
 const formatTowerGoalProgress = (
   tw: ChallengesMessages['tower'],
@@ -188,17 +203,18 @@ export const renderProofTower = (locale: Locale): string => {
   return `
     <section
       data-role="proof-tower"
-      class="mt-5 rounded-2xl border border-accent/45 bg-panel p-[clamp(14px,2.4vw,24px)] shadow-[var(--shadow)]"
+      class="mt-5 min-w-0 overflow-x-hidden rounded-2xl border border-accent/45 bg-panel p-[clamp(14px,2.4vw,24px)] shadow-[var(--shadow)]"
     >
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-        <div>
+        <div class="min-w-0">
           <p class="m-0 text-[11px] font-bold uppercase tracking-[0.12em] text-accent">${escapeHtml(tw.eyebrow)}</p>
-          <h2 class="m-0 mt-1 text-[clamp(19px,2.5vw,24px)] font-bold text-fg">${escapeHtml(tw.title)}</h2>
-          <p class="m-0 mt-1 text-xs text-muted">${escapeHtml(tw.subtitle)}</p>
+          <h2 class="m-0 mt-1 break-words text-[clamp(19px,2.5vw,24px)] font-bold text-fg">${escapeHtml(tw.title)}</h2>
+          <p class="m-0 mt-1 break-words text-xs text-muted">${escapeHtml(tw.subtitle)}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span data-role="tower-hp" class="rounded-full border border-err/40 bg-err/10 px-2.5 py-1 font-mono text-xs font-bold text-err" aria-label="Integrity HP">♥♥♥ 3/3</span>
           <span data-role="tower-ap" class="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-xs font-bold text-accent">AP ${firstFloor.parSteps + 1}</span>
+          <span data-role="tower-shield-badge" class="inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2.5 py-1 font-mono text-xs font-bold text-warn" aria-label="${escapeHtml(formatShieldBadgeText(locale, firstFloor.initialGoals.length))}">${SHIELD_ICON_SVG}<span>${escapeHtml(formatShieldBadgeText(locale, firstFloor.initialGoals.length))}</span></span>
           <span data-role="tower-relic" class="rounded-full border border-ok/35 bg-ok/10 px-2.5 py-1 text-[11px] font-bold text-ok" title="${escapeHtml(defaultRelic.effect[locale])}">${escapeHtml(defaultRelic.name[locale])}</span>
           <span data-role="tower-rank" class="rounded-full border border-warn/40 bg-warn/10 px-3 py-1 text-xs font-bold text-warn">${escapeHtml(`${tw.rankPrefix} · ${initialRank.tier}`)}</span>
           <span data-role="tower-combo" class="rounded-full border border-line bg-panel-soft px-2.5 py-1 font-mono text-xs text-muted">${escapeHtml(tw.comboLabel(0))}</span>
@@ -210,14 +226,14 @@ export const renderProofTower = (locale: Locale): string => {
         ${renderFloorPills(locale, firstFloor.id)}
       </nav>
 
-      <div data-role="tower-arena" class="relative mt-4 overflow-hidden rounded-2xl border border-line bg-panel-soft p-4">
+      <div data-role="tower-arena" class="relative mt-4 min-w-0 overflow-hidden rounded-2xl border border-line bg-panel-soft p-4">
         <p data-role="tower-all-cleared-banner" class="m-0 mb-3 rounded-xl border border-ok/45 bg-ok/10 px-3 py-2 text-xs font-bold text-ok" hidden></p>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div data-role="tower-monster-icon">${renderMonsterSvg(firstFloor.monsterId, firstGoalKind, 1, false)}</div>
-            <div>
-              <h3 data-role="tower-floor-title" class="m-0 text-[16px] font-bold text-fg">${escapeHtml(firstFloor.title[locale])}</h3>
-              <p data-role="tower-premise" class="m-0 mt-1 max-w-[640px] text-xs leading-relaxed text-muted">${escapeHtml(firstFloor.premise[locale])}</p>
+          <div class="flex min-w-0 items-center gap-3">
+            <div data-role="tower-monster-icon" class="shrink-0">${renderMonsterSvg(firstFloor.monsterId, firstGoalKind, 1, false)}</div>
+            <div class="min-w-0">
+              <h3 data-role="tower-floor-title" class="m-0 break-words text-[16px] font-bold text-fg">${escapeHtml(firstFloor.title[locale])}</h3>
+              <p data-role="tower-premise" class="m-0 mt-1 max-w-[640px] break-words text-xs leading-relaxed text-muted">${escapeHtml(firstFloor.premise[locale])}</p>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -232,9 +248,9 @@ export const renderProofTower = (locale: Locale): string => {
           <p data-role="tower-inspect" class="m-0 mt-1.5 rounded-lg border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-muted" hidden></p>
         </div>
 
-        <div class="mt-3 rounded-xl border border-accent/40 bg-panel p-3.5">
+        <div class="mt-3 min-w-0 rounded-xl border border-accent/40 bg-panel p-3.5">
           <p class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(tw.activeGoalLabel)}</p>
-          <p data-role="tower-goal" class="m-0 mt-1 font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-fg">⊢ ${escapeHtml(firstFloor.initialGoals[0]!.target)}</p>
+          <p data-role="tower-goal" class="m-0 mt-1 min-w-0 break-words font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-fg">⊢ ${escapeHtml(firstFloor.initialGoals[0]!.target)}</p>
           <div data-role="tower-queued-goals" class="mt-2 flex flex-wrap gap-2" hidden></div>
         </div>
 
@@ -273,8 +289,8 @@ export const renderProofTower = (locale: Locale): string => {
           <span data-role="tower-played" class="font-mono text-fg">—</span>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="${toolbarButtonClass}" data-role="tower-undo" disabled>${escapeHtml(tw.undoButton)}</button>
-          <button type="button" class="${toolbarButtonClass}" data-role="tower-reset">${escapeHtml(tw.resetButton)}</button>
+          <button type="button" class="${TOWER_ACTION_BTN}" data-role="tower-undo" disabled>${UNDO_ICON_SVG}<span>${escapeHtml(stripLeadingGlyph(tw.undoButton))}</span></button>
+          <button type="button" class="${TOWER_ACTION_BTN}" data-role="tower-reset">${RESET_ICON_SVG}<span>${escapeHtml(stripLeadingGlyph(tw.resetButton))}</span></button>
         </div>
       </div>
 
@@ -323,6 +339,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const floorBtns = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-tower-floor]'));
   const hpEl = host.querySelector<HTMLElement>('[data-role="tower-hp"]');
   const apEl = host.querySelector<HTMLElement>('[data-role="tower-ap"]');
+  const shieldBadgeEl = host.querySelector<HTMLElement>('[data-role="tower-shield-badge"]');
   const relicEl = host.querySelector<HTMLElement>('[data-role="tower-relic"]');
   const rankEl = host.querySelector<HTMLElement>('[data-role="tower-rank"]');
   const comboEl = host.querySelector<HTMLElement>('[data-role="tower-combo"]');
@@ -397,6 +414,16 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       hpEl.textContent = `${filled}${empty} ${state.hp}/${state.maxHp}`;
     }
     if (apEl) apEl.textContent = `AP ${state.ap}`;
+    if (shieldBadgeEl) {
+      const shieldCount = state.cleared ? 0 : state.goals.length;
+      const shieldText = formatShieldBadgeText(locale, shieldCount);
+      shieldBadgeEl.setAttribute('aria-label', shieldText);
+      shieldBadgeEl.innerHTML = `${SHIELD_ICON_SVG}<span>${escapeHtml(shieldText)}</span>`;
+      shieldBadgeEl.className =
+        shieldCount === 0
+          ? 'inline-flex items-center gap-1 rounded-full border border-ok/45 bg-ok/10 px-2.5 py-1 font-mono text-xs font-bold text-ok'
+          : 'inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2.5 py-1 font-mono text-xs font-bold text-warn';
+    }
     if (relicEl && state.relicId) {
       const relic = TOWER_RELICS.find((r) => r.id === state.relicId);
       if (relic) {
@@ -487,8 +514,8 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         ? '✓ Q.E.D. (no goals)'
         : `⊢ ${state.goals[0]?.target ?? ''}`;
       goalEl.className = state.cleared
-        ? 'm-0 mt-1 font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-ok'
-        : 'm-0 mt-1 font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-fg';
+        ? 'm-0 mt-1 min-w-0 break-words font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-ok'
+        : 'm-0 mt-1 min-w-0 break-words font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-fg';
     }
 
     if (queuedEl) {
@@ -497,7 +524,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       queuedEl.innerHTML = rest
         .map(
           (g) =>
-            `<span class="rounded-md border border-warn/35 bg-warn/10 px-2 py-0.5 font-mono text-xs text-warn">${escapeHtml(tw.queuedGoalLabel)}: ⊢ ${escapeHtml(g.target)}</span>`,
+            `<span class="max-w-full break-words rounded-md border border-warn/35 bg-warn/10 px-2 py-0.5 font-mono text-xs text-warn">${escapeHtml(tw.queuedGoalLabel)}: ⊢ ${escapeHtml(g.target)}</span>`,
         )
         .join('');
     }
