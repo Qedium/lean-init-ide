@@ -114,4 +114,30 @@ describe('NNG 战术白名单校验', () => {
       token: 'left',
     });
   });
+
+  it('拦截 first | rw [...]、rfl <|> rw [...] 组合子绕过与 bv_decide', () => {
+    const firstPipeBypass =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  first | rw []\n';
+    expect(validateNngProof(level1, firstPipeBypass, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'rw',
+    });
+
+    const orElseBypass =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  rfl <|> rw []\n';
+    expect(validateNngProof(level1, orElseBypass, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'rw',
+    });
+
+    const withBvDecide =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  bv_decide\n';
+    expect(validateNngProof(level1, withBvDecide, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'forbidden-tactic',
+      token: 'bv_decide',
+    });
+  });
 });
