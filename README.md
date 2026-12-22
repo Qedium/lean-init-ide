@@ -96,7 +96,7 @@ Every proof is checked by the real Lean 4.36.0 compiler running locally on your 
 | --- | --- | --- |
 | Consumer manifest | [`config/lean4-runtime.json`](config/lean4-runtime.json) | [`config/lean4-wasm64-runtime.json`](config/lean4-wasm64-runtime.json) |
 | First-run base download | `Init`: **~102 MiB** (107 MB, zstd-compressed) | `Init`: **~106 MiB** (zstd-compressed) |
-| On-demand extensions | `Std` (~68 MiB), `Batteries` (~4.8 MiB); no Mathlib | `Std / Lean` core (~335 MiB) + **full Mathlib 4 (10,035 modules)** fetched chunk-by-chunk by `import` closure (1.5 GiB total pool; umbrella `import Mathlib` blocked) |
+| On-demand extensions | `Std` (~68 MiB), `Batteries` (~4.8 MiB), `InitReal`, `Teaching Tactics`, `Aesop`, `Plausible`; no Mathlib | `Std / Lean` core (~335 MiB) + **full Mathlib 4 (10,035 modules)** fetched chunk-by-chunk by `import` closure (1.5 GiB total pool; umbrella `import Mathlib` blocked) |
 | Memory & device guards | Low-memory (`deviceMemory ≤ 4`) & Save-Data devices wait for manual **Start Lean** | 8 GiB desktop / 2.5 GiB mobile budgets, idle soft-recycle |
 | Browser compatibility | Modern browsers supporting COOP/COEP + `SharedArrayBuffer` (desktop Chromium best) | Requires WebAssembly Memory64 + high available RAM (desktop Chromium best; unsupported browsers or low-RAM mobile devices should stay on `wasm32`) |
 

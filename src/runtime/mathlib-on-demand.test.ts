@@ -10,6 +10,7 @@ import {
   isMathlibDepIndex,
   isMathlibExtensionId,
   isMathlibImport,
+  isOnDemandPackImport,
   isUmbrellaMathlibImport,
   MATHLIB_BUDGET_LIMITS,
   MathlibBudgetExceededError,
@@ -115,6 +116,24 @@ describe('isMathlibImport', () => {
     expect(isMathlibImport('MathlibExtra')).toBe(false);
     expect(isMathlibImport('Std.Data.HashMap')).toBe(false);
     expect(isMathlibImport('Init')).toBe(false);
+    expect(isMathlibImport('InitReal')).toBe(false);
+    expect(isMathlibImport('TeachTactics')).toBe(false);
+  });
+});
+
+describe('isOnDemandPackImport', () => {
+  it('recognizes Mathlib and lightweight wasm32 on-demand pack prefixes', () => {
+    expect(isOnDemandPackImport('Mathlib.Tactic.Ring')).toBe(true);
+    expect(isOnDemandPackImport('Aesop')).toBe(true);
+    expect(isOnDemandPackImport('Plausible.Testable')).toBe(true);
+    expect(isOnDemandPackImport('InitReal')).toBe(true);
+    expect(isOnDemandPackImport('InitReal.Defs')).toBe(true);
+    expect(isOnDemandPackImport('TeachTactics')).toBe(true);
+    expect(isOnDemandPackImport('TeachTactics.Ring')).toBe(true);
+    expect(isOnDemandPackImport('InitRealExtra')).toBe(false);
+    expect(isOnDemandPackImport('TeachTacticsExtra')).toBe(false);
+    expect(isOnDemandPackImport('Std.Data.HashMap')).toBe(false);
+    expect(isOnDemandPackImport('Init')).toBe(false);
   });
 });
 
