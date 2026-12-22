@@ -384,3 +384,62 @@ theorem tier_silver : ∀ n : Nat, n = n := by
     expect(solvedChallengeTiers(spec, partialLegit, sorryDiag)).toEqual(['bronze']);
   });
 });
+
+describe('solvedChallengeTiers', () => {
+  const bountySpec = CHALLENGES.find((challenge) => challenge.slug === 'collatz-bounty')!;
+  const spec: ChallengeSpec = {
+    mode: bountySpec.mode,
+    starter: bountySpec.starter.zh,
+    bounty: bountySpec.bounty,
+  };
+  const sorryDiag = [{ severity: 2, message: "declaration uses 'sorry'" }];
+
+  it('rejects duplicate or namespaced slot declarations with sorry', () => {
+    const duplicateWithSorry = `theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+theorem tier_bronze : ∀ n : Nat, n = n := by sorry`;
+    expect(solvedChallengeTiers(spec, duplicateWithSorry, [])).toEqual([]);
+    expect(solvedChallengeTiers(spec, duplicateWithSorry, sorryDiag)).toEqual([]);
+
+    const namespacedWithSorry = `namespace Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+end Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by sorry`;
+    expect(solvedChallengeTiers(spec, namespacedWithSorry, [])).toEqual([]);
+    expect(solvedChallengeTiers(spec, namespacedWithSorry, sorryDiag)).toEqual([]);
+  });
+
+  it('rejects duplicate or namespaced slot declarations without sorry', () => {
+    const duplicateNoSorry = `theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+theorem tier_bronze : True := trivial`;
+    expect(solvedChallengeTiers(spec, duplicateNoSorry, [])).toEqual([]);
+
+    const namespacedNoSorry = `namespace Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+end Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by rfl`;
+    expect(solvedChallengeTiers(spec, namespacedNoSorry, [])).toEqual([]);
+  });
+});
+
+describe('isExerciseSolved header integrity', () => {
+  const stringStarter = `theorem greeting_eq : "hello" = "hello" := by
+  sorry`;
+
+  it('accepts valid solutions with string literals in theorem signatures', () => {
+    const valid = `theorem greeting_eq : "hello" = "hello" := by
+  rfl`;
+    expect(isExerciseSolved(stringStarter, valid, [])).toBe(true);
+  });
+
+  it('rejects tampered string literals in theorem signatures', () => {
+    const tampered = `theorem greeting_eq : "world" = "world" := by
+  rfl`;
+    expect(isExerciseSolved(stringStarter, tampered, [])).toBe(false);
+  });
+
+  it('rejects duplicate theorem declarations matching starter names', () => {
+    const duplicate = `theorem greeting_eq : "hello" = "hello" := by rfl
+theorem greeting_eq : True := trivial`;
+    expect(isExerciseSolved(stringStarter, duplicate, [])).toBe(false);
+  });
+});
