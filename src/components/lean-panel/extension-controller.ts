@@ -11,7 +11,11 @@ import {
 import type { CoreMessages } from '../../i18n/core';
 import { wasm64Available } from '../../runtime/lean-wasm64-available';
 import { isMathlibExtensionId } from '../../runtime/mathlib-on-demand';
-import { releaseAttachedOpfsNamespaceLease } from '../../runtime/opfs-pack-store';
+import {
+  attachOpfsNamespaceLease,
+  releaseAttachedOpfsNamespaceLease,
+  takeAttachedOpfsNamespaceLease,
+} from '../../runtime/opfs-pack-store';
 import {
   extensionById,
   loadExtensionPacks,
@@ -344,9 +348,16 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
           arch,
           arch === 'wasm64' ? { retainInMemory: false } : undefined,
         );
-        if (epoch !== archEpoch) return false;
+        if (epoch !== archEpoch) {
+          void releaseAttachedOpfsNamespaceLease(packs);
+          return false;
+        }
         // wasm64 扩展包已由 OPFS 持久化，由 loadWasm64Runtime 按 id 挂载，无需在主线程保留 packs。
-        extensionPackCache.set(packCacheKey(arch, id), arch === 'wasm64' ? {} : packs);
+        const cached = arch === 'wasm64' ? {} : packs;
+        if (arch === 'wasm64') {
+          attachOpfsNamespaceLease(cached, takeAttachedOpfsNamespaceLease(packs));
+        }
+        extensionPackCache.set(packCacheKey(arch, id), cached);
       }
       return true;
     } finally {
@@ -493,10 +504,13 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         await loadMissingPacks(ids, arch);
         if (epoch !== archEpoch) return;
         commitExtensionSet(ids, arch, arch !== 'wasm64');
+        if (!isSessionActive()) setStatus(t.statusIdle, 'idle');
       } catch (error) {
         if (epoch !== archEpoch) return;
-        log(t.libraryError(error instanceof Error ? error.message : String(error)));
+        const message = error instanceof Error ? error.message : String(error);
+        log(t.libraryError(message));
         writeRuntimeSession({ active: false, extensions: [] });
+        if (!isSessionActive()) setStatus(t.libraryError(message), 'error');
       } finally {
         if (epoch === archEpoch) syncLibraryButtons();
       }
@@ -588,10 +602,19 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         return;
       }
       if (selectedArch === 'wasm64' && !extensionAvailableOn('wasm64', id)) {
+        const retained = resolveForArch(
+          [...activeExtensions].filter((extId) =>
+            extensionAvailableOn(DEFAULT_RUNTIME_ARCH, extId),
+          ),
+          DEFAULT_RUNTIME_ARCH,
+        );
         archEpoch += 1;
         selectedArch = DEFAULT_RUNTIME_ARCH;
         setRuntimeArch(selectedArch);
         clearPackCache();
+        pendingSelection = null;
+        activeExtensions.clear();
+        desiredExtensions = new Set(retained);
         options.onArchChanged?.(selectedArch);
         syncRuntimeArchUi();
       }
