@@ -96,7 +96,7 @@
 | --- | --- | --- |
 | 消费端清单 | [`config/lean4-runtime.json`](config/lean4-runtime.json) | [`config/lean4-wasm64-runtime.json`](config/lean4-wasm64-runtime.json) |
 | 首次基座下载 | `Init`：**约 102 MiB**（107 MB，zstd 压缩） | `Init`：**约 106 MiB**（zstd 压缩） |
-| 按需扩展包 | `Std`（约 68 MiB）、`Batteries`（约 4.8 MiB），无 Mathlib | `Std / Lean` 核心（约 335 MiB）+ **全量 Mathlib 4（10,035 模块）**按 `import` 闭包分片加载（总池约 1.5 GiB，按需拉取，拦截伞形 `import Mathlib`） |
+| 按需扩展包 | `Std`（约 68 MiB）、`Batteries`（约 4.8 MiB）、`InitReal`、`Teaching Tactics`、`Aesop`、`Plausible`，无 Mathlib | `Std / Lean` 核心（约 335 MiB）+ **全量 Mathlib 4（10,035 模块）**按 `import` 闭包分片加载（总池约 1.5 GiB，按需拉取，拦截伞形 `import Mathlib`） |
 | 内存与设备护栏 | 低内存设备（`deviceMemory ≤ 4`）与省流模式需手动点击「启动 Lean」 | 桌面 8 GiB / 移动 2.5 GiB 分档预算、空闲软回收 |
 | 浏览器兼容现实 | 需支持 COOP/COEP 与 `SharedArrayBuffer` 的现代浏览器（桌面 Chromium 体验最佳） | 额外依赖 WebAssembly Memory64 与充裕内存（桌面 Chromium 最佳；不支持 Memory64 或低内存移动设备请停留在 `wasm32`） |
 

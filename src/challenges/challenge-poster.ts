@@ -3,7 +3,7 @@
  * 不引入外链字体与外部图片资源，完全兼容严格 CSP（img-src 'self' data:）。
  */
 import type { ChallengeMode } from '../lean/exercise';
-import { isZhLocale } from '../i18n/locale-meta';
+import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
 import type { ArcadeRank } from './proof-tower';
 
@@ -112,11 +112,17 @@ export const wrapPosterText = (text: string, maxUnits: number, maxLines = 3): st
   return lines.length > 0 ? lines : ['—'];
 };
 
-const STAMP_MAP: Record<ChallengeMode, { zh: string; en: string; color: string }> = {
-  verdict: { zh: 'GUILTY · 命题已裁决', en: 'VERDICT SEALED', color: '#f2c14e' },
-  bugfix: { zh: 'PATCHED · 漏洞已封堵', en: 'PATCH VERIFIED', color: '#ff8a8a' },
-  bounty: { zh: 'BOUNTY · 悬赏已点亮', en: 'BOUNTY CLAIMED', color: '#67d391' },
-  classic: { zh: 'Q.E.D. · 形式化认证', en: 'Q.E.D. VERIFIED', color: '#7c9cff' },
+const STAMP_COLOR: Record<ChallengeMode, string> = {
+  verdict: '#f2c14e',
+  bugfix: '#ff8a8a',
+  bounty: '#67d391',
+  classic: '#7c9cff',
+};
+
+/** 海报标题每行可容纳的视觉宽度单位：CJK 语种更窄，拉丁语种更宽。 */
+const POSTER_TITLE_WIDTH: Readonly<Record<Locale, number>> = {
+  zh: 28,
+  en: 34,
 };
 
 const RANK_COLOR: Record<ArcadeRank, string> = {
@@ -128,54 +134,32 @@ const RANK_COLOR: Record<ArcadeRank, string> = {
 export const buildPosterSpec = (input: VictoryPosterInput): VictoryPosterSpec => {
   const { locale, mode, title, rank, badgesText, tiersText, bestChars, elapsedLabel, nickname } =
     input;
-  const stampInfo = STAMP_MAP[mode];
+  const t = challengesMessagesFor(locale).poster;
   const cleanNick = nickname.trim();
 
-  const metrics: Array<{ label: string; value: string }> = isZhLocale(locale)
-    ? [
-        { label: '证明流派', value: badgesText || '独立构造' },
-        { label: '最短代码', value: `${bestChars} 字符` },
-        { label: '通关耗时', value: elapsedLabel },
-        {
-          label: tiersText ? '悬赏勋章' : '验证评级',
-          value: tiersText || `${rank} 级证明`,
-        },
-      ]
-    : [
-        { label: 'PROOF STYLE', value: badgesText || 'Custom Proof' },
-        { label: 'SHORTEST CODE', value: `${bestChars} chars` },
-        { label: 'CLEAR TIME', value: elapsedLabel },
-        {
-          label: tiersText ? 'BOUNTY TIERS' : 'ARCADE RANK',
-          value: tiersText || `Rank ${rank}`,
-        },
-      ];
+  const metrics: Array<{ label: string; value: string }> = [
+    { label: t.metrics.styleLabel, value: badgesText || t.metrics.defaultStyle },
+    { label: t.metrics.shortestLabel, value: t.metrics.shortestValue(bestChars) },
+    { label: t.metrics.timeLabel, value: elapsedLabel },
+    {
+      label: tiersText ? t.metrics.tiersLabel : t.metrics.rankLabel,
+      value: tiersText || t.metrics.defaultRank(rank),
+    },
+  ];
 
-  const challengerLine = isZhLocale(locale)
-    ? cleanNick
-      ? `挑战者：${cleanNick}`
-      : '挑战者：匿名数学侦探'
-    : cleanNick
-      ? `Challenger: ${cleanNick}`
-      : 'Challenger: Anonymous Prover';
-
-  const footerSeal = isZhLocale(locale)
-    ? '浏览器本地 Lean 4.36.0 WebAssembly 内核 · 零错误形式化认证'
-    : 'Verified locally by the Lean 4.36.0 WebAssembly kernel · 0 errors';
+  const challengerLine = cleanNick ? t.challenger(cleanNick) : t.challengerAnonymous;
 
   return {
     width: 1080,
     height: 1350,
-    eyebrow: isZhLocale(locale)
-      ? 'LEAN 4.36 · 浏览器数学游乐场战报'
-      : 'LEAN 4.36 · PROOF ARCADE CARD',
-    stamp: stampInfo[locale],
-    stampColor: stampInfo.color,
-    titleLines: wrapPosterText(title, isZhLocale(locale) ? 28 : 34, 3),
+    eyebrow: t.eyebrow,
+    stamp: t.stamps[mode],
+    stampColor: STAMP_COLOR[mode],
+    titleLines: wrapPosterText(title, POSTER_TITLE_WIDTH[locale], 3),
     rank,
     metrics,
     challengerLine,
-    footerSeal,
+    footerSeal: t.footerSeal,
     siteUrl: input.siteUrl,
   };
 };

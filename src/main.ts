@@ -65,7 +65,7 @@ const loadRouteMessages = (route: Route): Promise<unknown> => {
       break;
     case 'playground':
       if (new URLSearchParams(location.search).has('challenge')) {
-        tasks.push(loadChallengesContent(route.locale));
+        tasks.push(loadChallengesMessages(route.locale), loadChallengesContent(route.locale));
       }
       break;
     default:

@@ -1,8 +1,7 @@
-/** 全局核心与公共页面词典类型：导航、主题、设置、首页、编辑器、速查表与隐私页。 */
-export type LocalizedText = {
-  zh: string;
-  en: string;
-};
+import type { Locale } from '../locale-meta';
+
+/** 多语种文案视图：每个已注册语种一个槽位；未加载语种为空串。 */
+export type LocalizedText = Readonly<Record<Locale, string>>;
 
 /** 全局核心与公共页面词典（导航、首页、编辑器、速查表、隐私页等）。 */
 export type CoreMessages = {

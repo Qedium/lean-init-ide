@@ -1,8 +1,7 @@
 import { registerContent } from '../content-store';
-import { createLocaleLoader } from '../core/locale';
-import type { Locale } from '../locale-meta';
-
-type GamesContentPack = typeof import('./zh').gamesZhContent;
+import { createLocaleLoader, localeLoaderFor } from '../core/locale';
+import type { GamesContentPack } from '../locale-content';
+import { LOCALES, type Locale } from '../locale-meta';
 
 const registerPack = (locale: Locale, pack: GamesContentPack): GamesContentPack => {
   registerContent('gameWorlds', locale, pack.worlds);
@@ -14,11 +13,15 @@ const registerPack = (locale: Locale, pack: GamesContentPack): GamesContentPack 
   return pack;
 };
 
+const baseLoaders = localeLoaderFor('gamesContent');
+
 const gamesContentLoader = createLocaleLoader<GamesContentPack>(
-  {
-    zh: () => import('./zh').then((mod) => registerPack('zh', mod.gamesZhContent)),
-    en: () => import('./en').then((mod) => registerPack('en', mod.gamesEnContent)),
-  },
+  Object.fromEntries(
+    LOCALES.map((locale) => [
+      locale,
+      () => baseLoaders[locale]().then((pack) => registerPack(locale, pack)),
+    ]),
+  ),
   (locale) =>
     `Games content for "${locale}" is not loaded; call await loadGamesContent("${locale}") first.`,
 );
