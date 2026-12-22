@@ -221,7 +221,16 @@ export const createAssetPipeline = <T extends PipelineAsset>(
   } = config;
 
   let zstdPromise: Promise<ZstdDecoder> | undefined;
-  const zstd = (): Promise<ZstdDecoder> => (zstdPromise ??= (config.createZstd ?? defaultZstd)());
+  const zstd = (): Promise<ZstdDecoder> => {
+    if (!zstdPromise) {
+      const pending = (config.createZstd ?? defaultZstd)().catch((error: unknown) => {
+        if (zstdPromise === pending) zstdPromise = undefined;
+        throw error;
+      });
+      zstdPromise = pending;
+    }
+    return zstdPromise;
+  };
 
   const fetchVerifiedAsset = (asset: T, skipCachePut: boolean): Promise<Uint8Array> =>
     fetchVerifiedAssetWithRetry({

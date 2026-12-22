@@ -3,10 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildAssetCandidateUrls,
   compileFromRawCache,
+  createAssetPipeline,
   createOptionalAssetWorkerPool,
   runAssetQueue,
+  sha256Of,
   shareBytes,
   transferableBuffer,
+  type ZstdDecoder,
 } from './wasm-asset-pipeline';
 
 describe('wasm-asset-pipeline', () => {
@@ -107,5 +110,111 @@ describe('wasm-asset-pipeline', () => {
     const fn = vi.fn(async () => {});
     await runAssetQueue([], fn, 4);
     expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('createZstd rejection resets zstdPromise so a subsequent decode retries cleanly', async () => {
+    const payload = new Uint8Array([10, 20, 30, 40]);
+    const payloadHash = await sha256Of(payload);
+    const createZstd = vi
+      .fn<() => Promise<ZstdDecoder>>()
+      .mockRejectedValueOnce(new Error('zstd wasm load failed'))
+      .mockResolvedValueOnce({ decode: () => payload });
+
+    const pipeline = createAssetPipeline({
+      arch: 'wasm64',
+      label: 'test',
+      cache: null,
+      opfsStore: null,
+      fetchImpl: vi.fn(),
+      createZstd,
+      workerPool: null,
+      sourceMode: null,
+      candidateUrls: () => [],
+      cacheUrl: (asset) => `/${asset.key}`,
+      rawWasmCacheUrl: (sha) => `/raw/${sha}`,
+    });
+
+    const asset = {
+      name: 'init.pack',
+      key: 'init.pack',
+      bytes: 2,
+      sha256: '0'.repeat(64),
+      encoding: 'zstd',
+      uncompressedBytes: payload.byteLength,
+      uncompressedSha256: payloadHash,
+    };
+
+    await expect(pipeline.decodeCompressed(asset, new Uint8Array([1, 2]))).rejects.toThrow(
+      'zstd wasm load failed',
+    );
+    const decoded = await pipeline.decodeCompressed(asset, new Uint8Array([1, 2]));
+    expect(Array.from(decoded)).toEqual([10, 20, 30, 40]);
+    expect(createZstd).toHaveBeenCalledTimes(2);
+  });
+
+  it('late rejection from a pre-dispose createZstd does not clear a newer in-flight promise', async () => {
+    const payload = new Uint8Array([5, 6, 7]);
+    const payloadHash = await sha256Of(payload);
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: (decoder: ZstdDecoder) => void;
+
+    const createZstd = vi
+      .fn<() => Promise<ZstdDecoder>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<ZstdDecoder>((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<ZstdDecoder>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const pipeline = createAssetPipeline({
+      arch: 'wasm64',
+      label: 'test',
+      cache: null,
+      opfsStore: null,
+      fetchImpl: vi.fn(),
+      createZstd,
+      workerPool: null,
+      sourceMode: null,
+      candidateUrls: () => [],
+      cacheUrl: (asset) => `/${asset.key}`,
+      rawWasmCacheUrl: (sha) => `/raw/${sha}`,
+    });
+
+    const asset = {
+      name: 'std.pack',
+      key: 'std.pack',
+      bytes: 2,
+      sha256: '1'.repeat(64),
+      encoding: 'zstd',
+      uncompressedBytes: payload.byteLength,
+      uncompressedSha256: payloadHash,
+    };
+
+    const firstCall = pipeline.decodeCompressed(asset, new Uint8Array([1, 2]));
+    pipeline.dispose();
+
+    const secondCall = pipeline.decodeCompressed(asset, new Uint8Array([1, 2]));
+    const thirdCall = pipeline.decodeCompressed(asset, new Uint8Array([1, 2]));
+
+    rejectFirst(new Error('stale pre-dispose failure'));
+    await expect(firstCall).rejects.toThrow('stale pre-dispose failure');
+
+    // A fourth call before secondCall settles must still reuse the second in-flight promise.
+    const fourthCall = pipeline.decodeCompressed(asset, new Uint8Array([1, 2]));
+    expect(createZstd).toHaveBeenCalledTimes(2);
+
+    resolveSecond({ decode: () => payload });
+    const [d2, d3, d4] = await Promise.all([secondCall, thirdCall, fourthCall]);
+    expect(Array.from(d2)).toEqual([5, 6, 7]);
+    expect(Array.from(d3)).toEqual([5, 6, 7]);
+    expect(Array.from(d4)).toEqual([5, 6, 7]);
+    expect(createZstd).toHaveBeenCalledTimes(2);
   });
 });
