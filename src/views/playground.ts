@@ -14,7 +14,7 @@ import { getAutoStart } from '../site/settings';
 import { escapeHtml, renderInlineCode } from './html';
 
 export type PlaygroundTemplate = {
-  readonly id: 'axiomatic-real' | 'std-batteries' | 'omega-init' | 'mathlib-tactics';
+  readonly id: 'init-real' | 'axiomatic-real' | 'std-batteries' | 'omega-init' | 'mathlib-tactics';
   readonly title: LocalizedText;
   readonly badge: string;
   readonly summary: LocalizedText;
@@ -24,11 +24,34 @@ export type PlaygroundTemplate = {
 
 /**
  * Playground 一键示例模板：
+ * - `init-real` 演示 wasm32 按需扩展 `InitReal`（约 0.5 MiB 按需分片）；
  * - `axiomatic-real` / `omega-init` 仅依赖内置 Init，在默认 wasm32 下零额外下载即开即跑；
  * - `std-batteries` 演示 Std/Batteries 扩展库；
  * - `mathlib-tactics` 演示 wasm64 Mathlib 4 的 `ring` / `linarith` / `omega` 经典策略。
  */
 export const PLAYGROUND_TEMPLATES: readonly PlaygroundTemplate[] = [
+  {
+    id: 'init-real',
+    title: { zh: 'InitReal 实数（按需）', en: 'InitReal Reals (On-Demand)' },
+    badge: 'wasm32 · InitReal',
+    summary: {
+      zh: '按需挂载 wasm32 InitReal 扩展包（~0.5 MiB），在默认运行时体验实数结构。',
+      en: 'Loads the on-demand wasm32 InitReal pack (~0.5 MiB) for real-number definitions.',
+    },
+    requiredExtension: 'init-real',
+    code: {
+      zh: `import InitReal
+
+-- InitReal：wasm32 按需扩展包（~0.5 MiB），无需切到 wasm64 即可导入
+#check @InitReal
+`,
+      en: `import InitReal
+
+-- InitReal: on-demand wasm32 extension pack (~0.5 MiB), no wasm64 switch required
+#check @InitReal
+`,
+    },
+  },
   {
     id: 'axiomatic-real',
     title: { zh: 'AxiomaticReal（ε-δ 极限）', en: 'AxiomaticReal (ε-δ Limit)' },
@@ -186,10 +209,27 @@ example (n : Nat) (h : n > 0) : 2 * n ≥ n + 1 := by
 ];
 
 /** 课程元数据没有声明时，从 starter 的 import 里兜底推断所需扩展库。 */
-const inferExtensions = (code: string): Array<'std' | 'batteries'> => {
-  if (/import\s+Batteries\./.test(code)) return ['std', 'batteries'];
-  if (/import\s+Std\./.test(code)) return ['std'];
-  return [];
+const inferExtensions = (code: string): RuntimeExtensionId[] => {
+  const result = new Set<RuntimeExtensionId>();
+  if (/\bimport\s+Batteries(?:\.|\b)/.test(code)) {
+    result.add('std');
+    result.add('batteries');
+  } else if (/\bimport\s+Std(?:\.|\b)/.test(code)) {
+    result.add('std');
+  }
+  if (/\bimport\s+InitReal(?:\.|\b)/.test(code)) result.add('init-real');
+  if (/\bimport\s+TeachTactics(?:\.|\b)/.test(code)) result.add('teaching-tactics');
+  if (/\bimport\s+Aesop(?:\.|\b)/.test(code)) {
+    result.add('std');
+    result.add('batteries');
+    result.add('aesop');
+  }
+  if (/\bimport\s+Plausible(?:\.|\b)/.test(code)) {
+    result.add('std');
+    result.add('batteries');
+    result.add('plausible');
+  }
+  return [...result];
 };
 
 const renderStarterTemplatesMarkup = (locale: Locale): string => {

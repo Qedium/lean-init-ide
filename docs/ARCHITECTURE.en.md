@@ -47,22 +47,15 @@ cross-origin CORS is required.
   exponential backoff with jitter, and **never splits a range further** — splitting inside a rate-limit
   window turns one failure into dozens of requests, so it fails fast and lets the main thread handle
   exponential-backoff retries.
-- **Fallback**: browser downloads converge on the same-origin `/cdn/` gateway (with unified main-thread
-  exponential-backoff retries) and fall back to the same-origin `dist/wasm-lean4/` static copy if the
-  gateway is unavailable. Both the ModelScope mirror (`modelscope.cn`) and the manifest's `fallback`
-  (GitHub Release) lack CORS headers and are blocked under COOP/COEP, so they remain Node-only for build
-  and probe scripts (`fetch:assets`) and **browsers have no cross-origin mirror or Release fallback
-  source**; a release pipeline without `RELEASE_TOKEN` does not affect the primary R2 `/cdn/` source.
-- **Version key**: 4.36.0 object keys carry the `wasm-lean4/4.36.0/` prefix; URLs still carry
-  `?r=<cacheKey>` to bypass stale caches (`config/lean4-runtime.json`). The experimental wasm64 runtime
+- **Fallback and CN acceleration**: browser downloads center on the same-origin `/cdn/` gateway (R2 binding) with unified main-thread exponential-backoff retries, falling back to the same-origin `dist/wasm-lean4/` static copy if the gateway is unavailable.
+  Traffic from mainland China resolves signed Alibaba Cloud OSS two-hop URLs (`cdn-lfs-*.modelscope.cn`) via `resolveCnMirrorUrl` in `src/sw/cn-mirror.ts`, calling `GET /cdn/_cn-mirror-batch` (core packs) or `/cdn/<key>?mirror=1` (extensions). Non-CN clients circuit-break for the session after `{ reason: 'non-cn' }`, and timeouts, non-2xx responses, or hash mismatches return to the same-origin `/cdn/` R2 gateway. The manifest's `fallback` (GitHub Release) remains Node-only for build and probe scripts (`fetch:assets`); a release pipeline without `RELEASE_TOKEN` does not affect the primary R2 `/cdn/` source.
+- **Version key**: 4.36.0 object keys carry the `wasm-lean4/4.36.0-<cacheKey>/` prefix pinned in `config/lean4-runtime.json`; URLs still carry `?r=<cacheKey>` to bypass stale caches. The experimental wasm64 runtime
   (`config/lean4-wasm64-runtime.json`, prefix `wasm-lean4/4.36.0-wasm64/`) shares the same `/cdn/` Pages
   Function and R2 distribution path; it only loads when the user switches manually, and wasm32 remains
   the default.
 - **Integrity**: the manifest pins each asset's byte count and SHA-256; verification happens at build-time
   download, Service Worker assembly, and before/after upload.
-- **Extension distribution**: Std / Batteries and wasm64 Mathlib 4 chunks share the same same-origin
-  `/cdn/` gateway (R2 binding) as Init, with unified main-thread verification and exponential-backoff
-  retries rather than cross-origin mirrors.
+- **Extension distribution**: `Std`, `Batteries`, wasm32 on-demand packs (`InitReal`, `Teaching Tactics`, `Aesop`, `Plausible`), and wasm64 `Mathlib 4` chunks share the same same-origin `/cdn/` gateway (R2 binding) as Init. Extension pack chunks larger than 2 MiB are downloaded via 2 MiB Range chunks (`EXTENSION_CHUNK_BYTES` in `src/runtime/runtime-extensions.ts`) with unified main-thread verification and exponential-backoff retries.
 - **Single entry point**: `criticalthinking.de5.net` is the Pages custom domain, so pages and `/cdn/`
   assets share one connection; `*.pages.dev` is only a fallback.
 
@@ -133,35 +126,38 @@ Access control, rate limiting and asset maintenance are covered in [OPERATIONS](
 
 ```
 src/
-  main.ts            App shell: routing, language and theme switching
-  sw.ts              Range chunk Service Worker (compiled to public/sw.js)
-  cdn-range.ts       Range header parsing (shared with Pages Functions)
-  asset-sources.mjs  Asset source resolution (shared by Node / SW / Functions)
-  asset-source.ts    Page-side ?source= forced-source switch
-  telemetry.ts       Startup-chain metrics and error reporting (sendBeacon)
-  device.ts          Device tiers: cache budget and auto-start policy
-  i18n/              Chinese/English dictionaries and message lookup
-  theme.ts           Light / dark / follow-system
-  views/             Landing page, lesson pages, playground
-  components/        Reusable Lean editor panel
-  lean-language.ts   Lean syntax highlighting and language configuration
+  main.ts                 App shell: routing, language and theme switching
+  sw/sw.ts                Range chunk Service Worker (compiled to public/sw.js)
+  sw/cdn-range.ts         Range header parsing (shared with Pages Functions)
+  sw/cn-mirror.ts         Mainland China ModelScope OSS two-hop resolver (shared by SW and main thread)
+  runtime/asset-sources.mjs  Asset source resolution (shared by Node / SW / Functions)
+  runtime/asset-source.ts Page-side ?source= forced-source switch
+  site/telemetry.ts       Startup-chain metrics and error reporting (sendBeacon)
+  site/device.ts          Device tiers: cache budget and auto-start policy
+  i18n/                   Chinese/English dictionaries and message lookup
+  site/theme.ts           Light / dark / follow-system
+  views/                  Landing page, lesson pages, playground
+  components/             Reusable Lean editor panel
+  lean/lean-language.ts   Lean syntax highlighting and language configuration
 functions/
-  cdn/[[path]].ts    Same-origin R2 gateway (Range / 206 / allow-list)
-  api/telemetry.ts   Runtime telemetry receiver (validate, then write logs / Analytics Engine)
+  cdn/[[path]].ts         Same-origin R2 gateway (Range / 206 / allow-list)
+  api/telemetry.ts        Runtime telemetry receiver (validate, then write logs / Analytics Engine)
 public/
-  wasm-lean4/        Same-origin static fallback copy (downloaded/recompressed at build time, not committed)
-  vendor/zstddec.mjs Same-origin zstd wasm decoder (loaded dynamically by the worker)
-  _routes.json       Only /cdn/* and /api/telemetry go through Functions
+  wasm-lean4/             Same-origin static fallback copy (downloaded/recompressed at build time, not committed)
+  vendor/zstddec.mjs      Same-origin zstd wasm decoder (loaded dynamically by the worker)
+  _routes.json            Only /cdn/* and /api/telemetry go through Functions
 config/
-  lean4-runtime.json Asset manifest, byte counts/SHA-256, primary source and optional archive reference, cache key
-scripts/             Asset download/upload, LSP patches, manifest and artifact verification, production smoke tests
-wrangler.toml        Pages project configuration and R2 binding
+  lean4-runtime.json        wasm32 asset manifest, byte counts/SHA-256, primary source and optional archive reference, cache key
+  lean4-wasm64-runtime.json Experimental wasm64 asset manifest (shares /cdn/ and R2 bucket with wasm32)
+scripts/                  Asset download/upload, LSP patches, manifest and artifact verification, production smoke tests
+wrangler.toml             Pages project configuration and R2 binding
 ```
 
 The repository does not keep generated JS artifacts: `src/sw/sw.ts` is compiled to `public/sw.js` by
 `pnpm run build:sw` (not committed); `sitemap.xml` and `robots.txt` are written into `dist/` by
 `scripts/generate-seo.mjs` only during a build. Routes come directly from `allStaticRoutes` in
 `src/site/prerender.ts`, and the lesson data source remains `src/i18n/*.ts`.
-`config/lean4-runtime.json` is the only asset manifest: `assets` are the Init runtime required for
-startup, while `extensions` (Std / Batteries) only register indexes and chunks so the editor can download
-them on demand and mount them into the same Lean process.
+The repository uses dual manifests: `config/lean4-runtime.json` defines the default wasm32 runtime
+(`assets` for the required Init runtime, `extensions` for `Std`, `Batteries`, and on-demand packs
+`InitReal`, `Teaching Tactics`, `Aesop`, and `Plausible`), while `config/lean4-wasm64-runtime.json`
+defines the experimental wasm64 runtime and on-demand full Mathlib 4 (`mathlib-full`).

@@ -28,6 +28,7 @@ import {
 import {
   isMathlibExtensionId,
   isMathlibImport,
+  isOnDemandPackImport,
   isUmbrellaMathlibImport,
   MathlibBudgetExceededError,
   parseLeanImports,
@@ -108,14 +109,13 @@ export const createSessionController = (options: SessionControllerOptions) => {
     exts: readonly RuntimeExtensionId[] = options.getActiveExtensions(),
   ): boolean => exts.some((id) => isMathlibExtensionId(id));
 
-  const hasOnDemandMathlibActive = (
+  const hasOnDemandExtensionActive = (
     arch: LeanRuntimeArch = options.getSelectedArch(),
     exts: readonly RuntimeExtensionId[] = options.getActiveExtensions(),
   ): boolean =>
-    arch === 'wasm64' &&
     exts.some((id) => {
-      const ext = extensionById(id, 'wasm64');
-      return ext?.mode === 'on-demand' || isMathlibExtensionId(id);
+      const ext = extensionById(id, arch);
+      return ext?.mode === 'on-demand' || (arch === 'wasm64' && isMathlibExtensionId(id));
     });
 
   const refreshMemoryProfile = (
@@ -260,7 +260,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
       const activeExtensions = options.getActiveExtensions();
       refreshMemoryProfile(arch, activeExtensions);
       const startImports = parseLeanImports(toSessionCode(options.getCode())).filter(
-        isMathlibImport,
+        isOnDemandPackImport,
       );
       const umbrella = startImports.filter(isUmbrellaMathlibImport);
       if (arch === 'wasm64' && hasMathlibActive(activeExtensions) && umbrella.length > 0) {
@@ -339,9 +339,12 @@ export const createSessionController = (options: SessionControllerOptions) => {
       lastSyncedImports = nextImports;
       const arch = options.getSelectedArch();
       const activeExtensions = options.getActiveExtensions();
-      if (hasOnDemandMathlibActive(arch, activeExtensions)) {
-        const nextMathlibImports = parseLeanImports(nextCode).filter(isMathlibImport);
-        const umbrella = nextMathlibImports.filter(isUmbrellaMathlibImport);
+      if (hasOnDemandExtensionActive(arch, activeExtensions)) {
+        const nextOnDemandImports = parseLeanImports(nextCode).filter(isOnDemandPackImport);
+        const umbrella =
+          arch === 'wasm64' && hasMathlibActive(activeExtensions)
+            ? nextOnDemandImports.filter(isUmbrellaMathlibImport)
+            : [];
         if (umbrella.length > 0) {
           const detail = t.mathlibUmbrellaBlocked(umbrella.join(', '));
           options.log(detail);
@@ -351,13 +354,13 @@ export const createSessionController = (options: SessionControllerOptions) => {
             .showMemoryLimitBanner?.(t.mathlibBudgetTitle, detail, activeExtensions.length > 0);
           return;
         }
-        const nextSet = new Set(nextMathlibImports);
-        const newlyAdded = nextMathlibImports.filter((mod) => !loadedMathlibImports.has(mod));
+        const nextSet = new Set(nextOnDemandImports);
+        const newlyAdded = nextOnDemandImports.filter((mod) => !loadedMathlibImports.has(mod));
         const removed = [...loadedMathlibImports].filter((mod) => !nextSet.has(mod));
         const ext = activeExtensions
-          .map((id) => extensionById(id, 'wasm64'))
+          .map((id) => extensionById(id, arch))
           .find((item) => item?.mode === 'on-demand');
-        // 新增 Mathlib import（按需扩展）或移除/切换了旧 Mathlib import（防 MEMFS 残留堆积，兼顾非 Chromium 浏览器）：
+        // 新增按需扩展 import 或移除/切换了旧按需 import（防 MEMFS 残留堆积，兼顾非 Chromium 浏览器）：
         // 立刻重建 Worker 释放旧 MEMFS 挂载，OPFS 磁盘分片缓存保持不变，实现快速无残留切换。
         if (ext && newlyAdded.length > 0) {
           options.log(t.logMathlibImportReload(newlyAdded.join(', ')));
