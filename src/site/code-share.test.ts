@@ -124,6 +124,28 @@ describe('decodeSharedCode', () => {
     stubCompression();
     expect(await decodeSharedCode('#codez=invalid_deflate_payload')).toBeNull();
   });
+
+  it('超过 MAX_ENCODED_LEN (43691) 时在调用 atob 前直接返回 null', async () => {
+    stubCompression();
+    const atobSpy = vi.spyOn(globalThis, 'atob');
+    try {
+      const tooLong = 'A'.repeat(43692);
+      expect(await decodeSharedCode(`#code=${tooLong}`)).toBeNull();
+      expect(await decodeSharedCode(`#codez=${tooLong}`)).toBeNull();
+      expect(atobSpy).not.toHaveBeenCalled();
+    } finally {
+      atobSpy.mockRestore();
+    }
+  });
+
+  it('非法或截断的 UTF-8 字节序列在 #code= 与 #codez= 下均返回 null', async () => {
+    stubCompression();
+    const invalidUtf8 = new Uint8Array([0xff, 0xfe, 0xc3]);
+    expect(await decodeSharedCode(`#code=${toBase64Url(invalidUtf8)}`)).toBeNull();
+
+    const compressedInvalid = deflateRawSync(Buffer.from(invalidUtf8));
+    expect(await decodeSharedCode(`#codez=${toBase64Url(compressedInvalid)}`)).toBeNull();
+  });
 });
 
 describe('buildShareUrl', () => {
