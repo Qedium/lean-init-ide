@@ -11,11 +11,18 @@ import {
 } from '../../site/device';
 import type { CoreMessages } from '../../i18n/core';
 import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../runtime/lean-memory-guard';
+import { isExerciseStarter } from '../../lean/exercise';
 import {
   normalizePrefix,
   prependHiddenPrefix,
   shiftDiagnosticsFromPrefix,
 } from '../../lean/lean-prefix';
+import {
+  buildKernelVerificationSuffix,
+  evaluateKernelVerification,
+  splitOracleDiagnostics,
+  type VerificationSuffixBundle,
+} from '../../lean/verification-oracle';
 import { supportsLeanRuntime } from '../../runtime/lean-recovery';
 import { createLeanRuntime, type LeanRuntimeHandle } from '../../runtime/lean-runtime-adapter';
 import {
@@ -75,6 +82,8 @@ export type SessionControllerOptions = {
   readonly onReleaseMemory?: () => void;
   /** 可选隐藏前导代码：只发给 LSP 检查，不显示在编辑器内，并自动对齐诊断行号。 */
   readonly hiddenPrefix?: string;
+  /** 可选练习模板代码：启用 Lean 内核验证后缀与 `#print axioms` 权威判题。 */
+  readonly starterCode?: string;
   readonly createRuntime?: typeof createLeanRuntime;
   readonly createConnection: (server: LeanSessionServer) => MessageConnection;
 };
@@ -85,7 +94,19 @@ export const createSessionController = (options: SessionControllerOptions) => {
   const { t, memoryTier, startEl, statementEl, swBridge, diagnosticsView } = options;
   const createRuntime = options.createRuntime ?? createLeanRuntime;
   const hiddenPrefix = normalizePrefix(options.hiddenPrefix);
-  const toSessionCode = (userCode: string): string => prependHiddenPrefix(hiddenPrefix, userCode);
+  const verificationStarter =
+    options.starterCode && isExerciseStarter(options.starterCode) ? options.starterCode : null;
+  let lastVerificationBundle: VerificationSuffixBundle | null = null;
+  const toSessionCode = (userCode: string): string => {
+    const withPrefix = prependHiddenPrefix(hiddenPrefix, userCode);
+    if (!verificationStarter) {
+      lastVerificationBundle = null;
+      return withPrefix;
+    }
+    const bundle = buildKernelVerificationSuffix(verificationStarter, withPrefix);
+    lastVerificationBundle = bundle.targets.length > 0 ? bundle : null;
+    return bundle.code;
+  };
 
   let activeRuntime: LeanRuntimeHandle | null = null;
   let lastEditAt = 0;
@@ -320,11 +341,32 @@ export const createSessionController = (options: SessionControllerOptions) => {
       return handle.server;
     },
     createConnection: options.createConnection,
-    onDiagnostics: (params) =>
+    onDiagnostics: (params) => {
+      const bundle = lastVerificationBundle;
+      if (bundle && verificationStarter) {
+        const verdict = evaluateKernelVerification({
+          starterCode: verificationStarter,
+          userCode: prependHiddenPrefix(hiddenPrefix, options.getCode()),
+          diagnostics: params.diagnostics,
+          suffixStartLine: bundle.suffixStartLine,
+        });
+        diagnosticsView.setOracleVerdict?.(verdict);
+        const { userDiagnostics } = splitOracleDiagnostics(
+          params.diagnostics,
+          bundle.suffixStartLine,
+        );
+        diagnosticsView.renderDiagnostics({
+          uri: params.uri,
+          diagnostics: shiftDiagnosticsFromPrefix(userDiagnostics, hiddenPrefix.lineCount),
+        });
+        return;
+      }
+      diagnosticsView.setOracleVerdict?.(null);
       diagnosticsView.renderDiagnostics({
         uri: params.uri,
         diagnostics: shiftDiagnosticsFromPrefix(params.diagnostics, hiddenPrefix.lineCount),
-      }),
+      });
+    },
     onFileProgress: diagnosticsView.handleFileProgress,
     onLog: options.log,
     diagnosticSettleMs: 300,
@@ -572,6 +614,18 @@ export const createSessionController = (options: SessionControllerOptions) => {
       .then((list) => {
         if (recovery.getLastCrashAt() !== crashAt) {
           throw new Error(recovery.getLastCrashMessage() || 'Lean process crashed');
+        }
+        const bundle = lastVerificationBundle;
+        if (bundle && verificationStarter) {
+          const verdict = evaluateKernelVerification({
+            starterCode: verificationStarter,
+            userCode: prependHiddenPrefix(hiddenPrefix, nextCode),
+            diagnostics: list,
+            suffixStartLine: bundle.suffixStartLine,
+          });
+          diagnosticsView.setOracleVerdict?.(verdict);
+          const { userDiagnostics } = splitOracleDiagnostics(list, bundle.suffixStartLine);
+          return shiftDiagnosticsFromPrefix(userDiagnostics, hiddenPrefix.lineCount);
         }
         return shiftDiagnosticsFromPrefix(list, hiddenPrefix.lineCount);
       });
