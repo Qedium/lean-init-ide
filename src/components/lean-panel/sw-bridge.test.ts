@@ -405,11 +405,65 @@ describe('createSwBridge', () => {
       expect(reloadPage).not.toHaveBeenCalled();
       expect(reloadBtn.disabled).toBe(false);
       expect(logs.some((m) => m.includes('手动刷新'))).toBe(true);
+      expect(sw.removeEventListener).toHaveBeenCalledWith('controllerchange', expect.any(Function));
 
       bridge.dispose();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('controllerchange 触发后立即注销监听，避免重复残留', async () => {
+    const swListeners = new Map<string, Set<(event: Event) => void>>();
+    const waitingWorker = { state: 'installed', postMessage: vi.fn(), addEventListener: vi.fn() };
+    const registration = {
+      waiting: waitingWorker,
+      installing: null,
+      active: { state: 'activated' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const removeEventListener = vi.fn((type: string, listener: (event: Event) => void) => {
+      swListeners.get(type)?.delete(listener);
+    });
+    const sw = {
+      controller: { state: 'activated' },
+      register: vi.fn(async () => registration),
+      ready: Promise.resolve(registration),
+      addEventListener: (type: string, listener: (event: Event) => void) => {
+        if (!swListeners.has(type)) swListeners.set(type, new Set());
+        swListeners.get(type)!.add(listener);
+      },
+      removeEventListener,
+      emit: (type: string) => {
+        for (const listener of swListeners.get(type) ?? []) listener(new Event(type));
+      },
+    };
+    const reloadPage = vi.fn();
+    const bridge = createSwBridge({
+      t: zh.playground,
+      locale: 'zh',
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      reloadPage,
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    const reloadBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="sw-update-reload"]',
+    )!;
+    reloadBtn.click();
+    expect(swListeners.get('controllerchange')?.size).toBe(1);
+
+    sw.emit('controllerchange');
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(removeEventListener).toHaveBeenCalledWith('controllerchange', expect.any(Function));
+    expect(swListeners.get('controllerchange')?.size ?? 0).toBe(0);
+
+    bridge.dispose();
   });
 
   it('收到 SW lean-runtime-version-mismatch 消息时展示刷新升级告警并允许直接刷新', async () => {

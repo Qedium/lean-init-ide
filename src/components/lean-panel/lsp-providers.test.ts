@@ -209,6 +209,26 @@ describe('createLspProvidersController', () => {
     const env = setup(['theorem demo : True := by', '  trivial']);
     const sessionRequest = vi.fn(async (method: string) => {
       if (method === '$/lean/plainGoal') return { rendered: '```lean\n⊢ True\n```' };
+      if (method === 'textDocument/completion') {
+        return {
+          items: [
+            {
+              label: 'valid',
+              textEdit: {
+                range: { start: { line: 11, character: 0 }, end: { line: 11, character: 2 } },
+                newText: 'trivial',
+              },
+            },
+            {
+              label: 'prefix_edit',
+              textEdit: {
+                range: { start: { line: 2, character: 0 }, end: { line: 2, character: 4 } },
+                newText: 'hidden',
+              },
+            },
+          ],
+        };
+      }
       if (method === 'textDocument/definition') {
         return [
           // 落在前导内的定义应被过滤，不暴露隐藏前缀
@@ -244,6 +264,33 @@ describe('createLspProvidersController', () => {
     expect(sessionRequest).toHaveBeenCalledWith('$/lean/plainGoal', {
       textDocument: { uri: URI },
       position: { line: 11, character: 2 },
+    });
+
+    const comp = await env.registered.completion?.provideCompletionItems(
+      env.model,
+      { lineNumber: 2, column: 3 } as never,
+      {} as never,
+      {} as never,
+    );
+    expect(comp?.suggestions[0]).toMatchObject({
+      label: 'valid',
+      insertText: 'trivial',
+      range: expect.objectContaining({
+        startLineNumber: 2,
+        startColumn: 1,
+        endLineNumber: 2,
+        endColumn: 3,
+      }),
+    });
+    expect(comp?.suggestions[1]).toMatchObject({
+      label: 'prefix_edit',
+      insertText: 'prefix_edit',
+      range: expect.objectContaining({
+        startLineNumber: 2,
+        startColumn: 1,
+        endLineNumber: 2,
+        endColumn: 3,
+      }),
     });
 
     const defs = await env.registered.definition?.provideDefinition(

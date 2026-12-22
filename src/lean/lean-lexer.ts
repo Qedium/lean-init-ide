@@ -11,6 +11,17 @@ const isIdentChar = (ch: string | undefined): boolean => ch !== undefined && IDE
 
 const maskChar = (ch: string): string => (ch === '\n' ? '\n' : ' ');
 
+const HEX_DIGIT_RE = /[0-9a-fA-F]/;
+
+const isHexCharEscape = (code: string, start: number, digits: number): boolean => {
+  if (start + digits >= code.length || code[start + digits] !== "'") return false;
+  for (let offset = 0; offset < digits; offset += 1) {
+    const digit = code[start + offset];
+    if (digit === undefined || !HEX_DIGIT_RE.test(digit)) return false;
+  }
+  return true;
+};
+
 export type MaskLeanOptions = {
   /** 是否同时遮罩字符串与字符字面量内部内容（防 `"sorry"` 等误报）。默认 `false`。 */
   readonly maskStrings?: boolean;
@@ -127,12 +138,23 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
       continue;
     }
 
-    // 字符字面量 `'a'` / `'\n'`（排除标识符后缀撇号如 `rec'`、`x'`）
+    // 字符字面量 `'a'` / `'\n'` / `'\xHH'` / `'\uHHHH'`（排除标识符后缀撇号如 `rec'`、`x'`）
     if (ch === "'" && !isIdentChar(code[i - 1])) {
-      if (code[i + 1] === '\\' && i + 3 < code.length && code[i + 3] === "'") {
-        out.push(maskStrings ? "'  '" : code.slice(i, i + 4));
-        i += 4;
-        continue;
+      if (code[i + 1] === '\\') {
+        const kind = code[i + 2];
+        const escapeLen =
+          kind === 'x' && isHexCharEscape(code, i + 3, 2)
+            ? 6
+            : kind === 'u' && isHexCharEscape(code, i + 3, 4)
+              ? 8
+              : i + 3 < code.length && code[i + 3] === "'"
+                ? 4
+                : 0;
+        if (escapeLen > 0) {
+          out.push(maskStrings ? `'${' '.repeat(escapeLen - 2)}'` : code.slice(i, i + escapeLen));
+          i += escapeLen;
+          continue;
+        }
       }
       if (
         i + 2 < code.length &&

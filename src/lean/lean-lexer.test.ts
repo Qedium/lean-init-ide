@@ -94,4 +94,45 @@ describe('lean-lexer 单遍状态机词法遮罩器', () => {
     expect(findTopLevelTerminator('')).toBe(-1);
     expect(findTopLevelTerminator('def f (x : Nat) where', -3)).toBeGreaterThanOrEqual(0);
   });
+
+  it('正确遮罩 \\xHH 与 \\uHHHH 字符字面量转义并保持等长与后续注释遮罩', () => {
+    const code = [
+      "def c1 := '\\x41' -- comment",
+      "def c2 := '\\x27' -- quote",
+      "def c3 := '\\u0041' -- unicode",
+      "def c4 := '\\u1F60' -- emoji",
+      'def ok := sorry',
+    ].join('\n');
+
+    const nonCode = maskLeanNonCode(code);
+    expect(nonCode).toHaveLength(code.length);
+    expect(nonCode).toContain("def c1 := '    '");
+    expect(nonCode).toContain("def c2 := '    '");
+    expect(nonCode).toContain("def c3 := '      '");
+    expect(nonCode).toContain("def c4 := '      '");
+    expect(nonCode).not.toContain('comment');
+    expect(nonCode).not.toContain('quote');
+    expect(nonCode).not.toContain('unicode');
+    expect(nonCode).not.toContain('emoji');
+    expect(nonCode).toContain('def ok := sorry');
+    expect(nonCode.split('\n')).toHaveLength(code.split('\n').length);
+
+    const commentsOnly = maskLeanComments(code);
+    expect(commentsOnly).toHaveLength(code.length);
+    expect(commentsOnly).toContain("def c1 := '\\x41'");
+    expect(commentsOnly).toContain("def c2 := '\\x27'");
+    expect(commentsOnly).toContain("def c3 := '\\u0041'");
+    expect(commentsOnly).toContain("def c4 := '\\u1F60'");
+    expect(commentsOnly).not.toContain('comment');
+    expect(commentsOnly).not.toContain('quote');
+    expect(commentsOnly).not.toContain('unicode');
+    expect(commentsOnly).not.toContain('emoji');
+
+    // 非法转义不被误判为合法 hex/unicode 字符字面量
+    for (const bad of ["def b1 := '\\xZZ'", "def b2 := '\\u123'", "def b3 := '\\u123G'"]) {
+      const masked = maskLeanNonCode(bad);
+      expect(masked).toHaveLength(bad.length);
+      expect(masked).toBe(bad);
+    }
+  });
 });
