@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isExerciseSolved } from '../lean/exercise';
-import { add, and, exprEq, n, or, printExpr, succ, v, whnf } from './proof-tower-ast';
+import {
+  add,
+  and,
+  exprEq,
+  isLinearEqSound,
+  le,
+  n,
+  or,
+  printExpr,
+  sub,
+  succ,
+  v,
+  whnf,
+} from './proof-tower-ast';
 import { INIT_REWRITE_LEMMAS, stepKernel } from './proof-tower-kernel';
 import {
   applyTowerCard,
@@ -343,5 +356,12 @@ describe('证明爬塔天梯核心逻辑（Pure-Init AST & Composable Tactic Ker
     const unk = applyTowerCard(createInitialTowerState('f1'), 'nonexistent');
     expect(unk.lastError?.code).toBe('UNKNOWN_CARD');
     expect(undoTowerStep(createInitialTowerState('f1')).cleared).toBe(false);
+  });
+
+  it('isLinearEqSound 对无前提的自然数截断减法 (a - b) + b = a fail-closed', () => {
+    const a = v('a');
+    const b = v('b');
+    expect(isLinearEqSound(add(sub(a, b), b), a, [])).toBe(false);
+    expect(isLinearEqSound(add(sub(a, b), b), a, [le(b, a)])).toBe(true);
   });
 });

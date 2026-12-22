@@ -427,9 +427,8 @@ const toLinear = (expr: Expr): LinearForm | null => {
       return l && r ? addLinear(l, r, 1) : null;
     }
     case 'sub': {
-      const l = toLinear(e.left);
-      const r = toLinear(e.right);
-      return l && r ? addLinear(l, r, -1) : null;
+      // Nat subtraction is truncating (0 - 1 = 0); do not translate to unbounded integer subtraction.
+      return null;
     }
     case 'mul': {
       const l = toLinear(e.left);
