@@ -229,6 +229,36 @@ describe('备份导入导出', () => {
   });
 });
 
+describe('ChallengeProgressStore', () => {
+  it('保护损坏的 challenges 字段但允许空存储与无 version 的旧版存档写入', () => {
+    const protectedPayloads = [
+      JSON.stringify({ version: 1, challenges: 'bad' }),
+      JSON.stringify({ version: 1, challenges: [] }),
+      JSON.stringify({ version: 1, challenges: null }),
+      JSON.stringify({ version: 1 }),
+    ];
+
+    for (const raw of protectedPayloads) {
+      const backend = memoryBackend(raw);
+      const store = new ChallengeProgressStore(backend);
+      store.recordRun('add-comm', { badges: ['handcrafted'], codeChars: 10 });
+      expect(backend.value()).toBe(raw);
+    }
+
+    const emptyBackend = memoryBackend(null);
+    const emptyStore = new ChallengeProgressStore(emptyBackend);
+    emptyStore.recordRun('add-comm', { badges: ['handcrafted'], codeChars: 10 });
+    expect(JSON.parse(emptyBackend.value() ?? '{}').challenges['add-comm']?.solved).toBe(true);
+
+    const legacyBackend = memoryBackend(JSON.stringify({ challenges: {} }));
+    const legacyStore = new ChallengeProgressStore(legacyBackend);
+    legacyStore.recordRun('add-comm', { badges: ['handcrafted'], codeChars: 10 });
+    const saved = JSON.parse(legacyBackend.value() ?? '{}');
+    expect(saved.version).toBe(1);
+    expect(saved.challenges['add-comm']?.solved).toBe(true);
+  });
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
