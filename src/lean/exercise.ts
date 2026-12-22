@@ -26,8 +26,10 @@ const DECLARATION_START = new RegExp(
   'g',
 );
 
-const CHEAT_TACTIC_OR_AXIOM = /\b(?:sorry|sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom)\b/;
-const GLOBAL_CHEAT_AXIOM = /\b(?:sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom)\b/;
+const CHEAT_TACTIC_OR_AXIOM =
+  /\b(?:sorry|sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local)\b/;
+const GLOBAL_CHEAT_AXIOM =
+  /\b(?:sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local)\b/;
 const SORRY_DIAGNOSTIC = /uses\s+'sorry'|sorryAx/i;
 
 /** 证明流派：同一个结论可以有完全不同的写法。 */
@@ -134,7 +136,7 @@ export const isExerciseSolved = (
 
   const headers = theoremHeaders(starter);
   if (headers.length > 0) {
-    const normalizedCurrent = normalizeWhitespace(maskLeanComments(current));
+    const normalizedCurrent = normalizeWhitespace(nonCode);
     if (!headers.every((header) => normalizedCurrent.includes(header))) return false;
   }
 
@@ -189,6 +191,23 @@ const declarationSnippet = (maskedCode: string, name: string): string | undefine
   return maskedCode.slice(start, end);
 };
 
+const stripDeclarationSpans = (maskedCode: string, names: ReadonlySet<string>): string => {
+  const matches = [...maskedCode.matchAll(DECLARATION_START)];
+  let out = '';
+  let cursor = 0;
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i]!;
+    const start = match.index ?? 0;
+    const end =
+      i + 1 < matches.length ? (matches[i + 1]!.index ?? maskedCode.length) : maskedCode.length;
+    if (names.has(match[1] ?? '')) {
+      out += `${maskedCode.slice(cursor, start)} `;
+      cursor = end;
+    }
+  }
+  return out + maskedCode.slice(cursor);
+};
+
 /** 悬赏厅：独立判断三层槽位各自是否已经消除 sorry，且定理头签名必须与 starter 一致。 */
 export const solvedChallengeTiers = (
   spec: ChallengeSpec,
@@ -199,6 +218,21 @@ export const solvedChallengeTiers = (
   const nonCode = maskLeanNonCode(current);
   if (GLOBAL_CHEAT_AXIOM.test(nonCode)) return [];
 
+  const slots: Array<[ChallengeTier, string]> = [
+    ['bronze', spec.bounty.bronze],
+    ['silver', spec.bounty.silver],
+    ['legend', spec.bounty.legend],
+  ];
+  const slotNames = new Set(slots.map(([, name]) => name));
+  const outsideSlots = stripDeclarationSpans(nonCode, slotNames);
+  if (CHEAT_TACTIC_OR_AXIOM.test(outsideSlots)) return [];
+
+  const hasAnySlotSorry = slots.some(([, name]) => {
+    const snippet = declarationSnippet(nonCode, name);
+    return snippet !== undefined && /\bsorry\b/.test(snippet);
+  });
+  if (hasSorryDiagnostic(diagnostics) && !hasAnySlotSorry) return [];
+
   const starterHeaders = new Map(
     extractTheoremHeaderEntries(spec.starter).map((entry) => [entry.name, entry.header]),
   );
@@ -206,11 +240,6 @@ export const solvedChallengeTiers = (
     extractTheoremHeaderEntries(current).map((entry) => [entry.name, entry.header]),
   );
 
-  const slots: Array<[ChallengeTier, string]> = [
-    ['bronze', spec.bounty.bronze],
-    ['silver', spec.bounty.silver],
-    ['legend', spec.bounty.legend],
-  ];
   return slots
     .filter(([, name]) => {
       const snippet = declarationSnippet(nonCode, name);
@@ -264,7 +293,7 @@ export const isChallengeSolved = (
   ) {
     return false;
   }
-  if (!keepsRequiredConclusion(maskLeanComments(current), spec.requiredConclusion)) return false;
+  if (!keepsRequiredConclusion(nonCode, spec.requiredConclusion)) return false;
 
   if (spec.mode === 'verdict') {
     return spec.verdict !== undefined && hasIdentifier(nonCode, spec.verdict.correct);

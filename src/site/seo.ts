@@ -160,10 +160,11 @@ export const buildLlmsTxt = (
   origin: string = SITE_ORIGIN,
   locales: readonly Locale[] = LOCALES,
 ): string => {
-  const orderedLocales = [
-    ...(locales.includes(DEFAULT_LOCALE) ? [DEFAULT_LOCALE] : []),
-    ...locales.filter((locale) => locale !== DEFAULT_LOCALE),
-  ];
+  const orderedLocales: Locale[] = [];
+  if (locales.includes(DEFAULT_LOCALE)) orderedLocales.push(DEFAULT_LOCALE);
+  for (const locale of locales) {
+    if (locale !== DEFAULT_LOCALE) orderedLocales.push(locale);
+  }
 
   const coreLines = (locale: Locale) => {
     const t = messagesFor(locale);

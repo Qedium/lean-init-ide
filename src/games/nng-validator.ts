@@ -20,7 +20,7 @@ export type NngValidationResult =
 
 /** NNG4 已经用 `simp` / `decide` / `tauto` 教学；这里只拦截上游不提供的重型自动化与作弊公理。 */
 const FORBIDDEN_AUTOMATION_PATTERN =
-  /(?<![A-Za-z0-9_'])(?:simp_all|omega|linarith|nlinarith|norm_num|aesop|grind|native_decide|ring|exact\?|apply\?|rw\?|xyzzyAxiom)(?![A-Za-z0-9_'])/;
+  /(?<![A-Za-z0-9_'])(?:simp_all|omega|linarith|nlinarith|norm_num|aesop|grind|native_decide|bv_decide|ring|exact\?|apply\?|rw\?|xyzzyAxiom)(?![A-Za-z0-9_'])/;
 
 const KNOWN_TACTICS: readonly NngTacticId[] = [
   'rfl',
@@ -62,7 +62,7 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\
  */
 const tacticHeadPattern = (tactic: NngTacticId): RegExp =>
   new RegExp(
-    `(?:^|[;\\n·{]|=>|<;>|(?<![A-Za-z0-9_'])(?:by|repeat|try|all_goals|any_goals|focus)(?![A-Za-z0-9_']))[ \\t]*${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`,
+    `(?:^|[;\\n·{|]|=>|<;>|<\\|>|(?<![A-Za-z0-9_'])(?:by|repeat|try|all_goals|any_goals|focus)(?![A-Za-z0-9_']))[ \\t]*${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`,
   );
 
 const extractProofBody = (

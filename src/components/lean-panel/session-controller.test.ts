@@ -274,6 +274,7 @@ describe('createSessionController', () => {
       emitWasm64Fallback: () => capturedRuntime?.onWasm64FallbackLog?.(),
       emitWasm64Loading: () => capturedRuntime?.onWasm64LoadingLog?.(),
       emitWasm64Stage: (stage: string) => capturedRuntime?.onWasm64Stage?.(stage),
+      getCapturedRuntime: () => capturedRuntime,
       setRecoveryPending: (value: boolean) => {
         recoveryPending = value;
       },
@@ -694,6 +695,21 @@ describe('createSessionController', () => {
   });
 
   describe('Mathlib 预算与按需加载', () => {
+    it('wasm32 按需扩展启动时透传 InitReal 与 TeachTactics onDemandImports', async () => {
+      const h = makeHarness(true, {
+        arch: 'wasm32',
+        activeExtensions: ['init-real'],
+        initialCode: 'import InitReal\n#check @InitReal',
+      });
+      expect(await h.controller.start()).toBe(true);
+      expect(h.getCapturedRuntime()).toMatchObject({
+        arch: 'wasm32',
+        activeExtensions: ['init-real'],
+        onDemandImports: ['InitReal'],
+      });
+      h.controller.dispose();
+    });
+
     it('wasm64 挂载 Mathlib 时收紧内存护栏并在硬限时弹出释放扩展库恢复横幅', async () => {
       const h = makeHarness(true, {
         arch: 'wasm64',

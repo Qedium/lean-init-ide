@@ -147,6 +147,7 @@ export const getOnDemandBudgetLimits = (
 ): OnDemandBudgetLimits => ON_DEMAND_BUDGET_LIMITS[arch][tier];
 
 const MATHLIB_PREFIXES = ['Mathlib', 'Aesop', 'Qq', 'ProofWidgets', 'Plausible'] as const;
+const ON_DEMAND_PACK_PREFIXES = [...MATHLIB_PREFIXES, 'InitReal', 'TeachTactics'] as const;
 const UMBRELLA_IMPORTS = new Set(['Mathlib', 'Mathlib.Tactic']);
 const ARTIFACT_SUFFIXES = [
   '.olean',
@@ -173,7 +174,10 @@ export const isLightweightOnDemandExtensionId = (id: string): boolean =>
 export const isMathlibImport = (moduleName: string): boolean =>
   MATHLIB_PREFIXES.some((prefix) => moduleName === prefix || moduleName.startsWith(`${prefix}.`));
 
-export const isOnDemandPackImport = isMathlibImport;
+export const isOnDemandPackImport = (moduleName: string): boolean =>
+  ON_DEMAND_PACK_PREFIXES.some(
+    (prefix) => moduleName === prefix || moduleName.startsWith(`${prefix}.`),
+  );
 
 export const isUmbrellaMathlibImport = (moduleName: string): boolean =>
   UMBRELLA_IMPORTS.has(moduleName);

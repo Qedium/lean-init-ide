@@ -261,6 +261,16 @@ describe('playground 页面', () => {
 
     const status = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]')!;
 
+    // 0. InitReal（wasm32 按需扩展）：载入代码并启用 init-real
+    const initRealBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="init-real"]')!;
+    initRealBtn.click();
+    expect(panel.setCode).toHaveBeenLastCalledWith(expect.stringContaining('import InitReal'), {
+      focus: true,
+    });
+    expect(panel.enableExtension).toHaveBeenCalledWith('init-real');
+    expect(initRealBtn.getAttribute('aria-pressed')).toBe('true');
+    panel.enableExtension.mockClear();
+
     // 1. AxiomaticReal（wasm32 零下载）：直接载入代码，不触发额外扩展库
     const realBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
     realBtn.click();
@@ -269,6 +279,7 @@ describe('playground 页面', () => {
       { focus: true },
     );
     expect(panel.enableExtension).not.toHaveBeenCalled();
+    expect(initRealBtn.getAttribute('aria-pressed')).toBe('false');
     expect(realBtn.getAttribute('aria-pressed')).toBe('true');
     expect(status.textContent).toContain('AxiomaticReal');
 

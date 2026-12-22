@@ -3,20 +3,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { challengesEn } from './challenges/en';
-import { challengesZh } from './challenges/zh';
-import { coreEn } from './core/en';
-import { coreZh } from './core/zh';
-import { en } from './en';
-import { lessonEn } from './lessons/en';
-import { lessonZh } from './lessons/zh';
-import { lessonsEn } from './lessons-en';
-import { lessonsZh } from './lessons-zh';
-import { nngEn } from './nng/en';
-import { nngZh } from './nng/zh';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { challengesMessagesFor } from './challenges';
+import { coreMessagesFor } from './core';
+import { loadLocale } from './index';
+import { LESSON_CATALOG } from './lesson-catalog';
+import { lessonMessagesFor, loadLessons } from './lessons';
+import { DEFAULT_LOCALE, LOCALES, type Locale } from './locale-meta';
+import { nngMessagesFor } from './nng';
 import type { LessonBlock, LessonPage } from './types';
-import { zh } from './zh';
 
 const I18N_DIR = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(I18N_DIR, '../..');
@@ -66,20 +61,53 @@ const isResolvableLocalLink = (target: string) => {
   return existsSync(resolve(REPO_ROOT, path)) || existsSync(resolve(I18N_DIR, path));
 };
 
+type LoadedLocale = {
+  locale: Locale;
+  lessons: readonly LessonPage[];
+  core: ReturnType<typeof coreMessagesFor>;
+  nng: ReturnType<typeof nngMessagesFor>;
+  challenges: ReturnType<typeof challengesMessagesFor>;
+  lesson: ReturnType<typeof lessonMessagesFor>;
+};
+
+let loaded: LoadedLocale[] = [];
+let baseLocale: LoadedLocale;
+
+beforeAll(async () => {
+  loaded = await Promise.all(
+    LOCALES.map(async (locale) => {
+      const [, lessons] = await Promise.all([loadLocale(locale), loadLessons(locale)]);
+      return {
+        locale,
+        lessons,
+        core: coreMessagesFor(locale),
+        nng: nngMessagesFor(locale),
+        challenges: challengesMessagesFor(locale),
+        lesson: lessonMessagesFor(locale),
+      };
+    }),
+  );
+  baseLocale = loaded.find((entry) => entry.locale === DEFAULT_LOCALE) ?? loaded[0]!;
+});
+
 describe('i18n 不变量', () => {
-  it('zh 与 en 的字典键集合、数组长度与函数签名完全一致', () => {
-    expect(shapeOf(en)).toEqual(shapeOf(zh));
+  it('所有注册语种的字典键集合、数组长度与函数签名完全一致', () => {
+    for (const entry of loaded) {
+      expect(shapeOf(entry.core), entry.locale).toEqual(shapeOf(baseLocale.core));
+      expect(shapeOf(entry.nng), entry.locale).toEqual(shapeOf(baseLocale.nng));
+      expect(shapeOf(entry.challenges), entry.locale).toEqual(shapeOf(baseLocale.challenges));
+      expect(shapeOf(entry.lesson), entry.locale).toEqual(shapeOf(baseLocale.lesson));
+    }
   });
 
   it('课程正文里的 Markdown 链接均可解析', () => {
-    for (const [locale, lessons] of [
-      ['zh', lessonsZh],
-      ['en', lessonsEn],
-    ] as const) {
-      for (const lesson of lessons) {
+    for (const entry of loaded) {
+      for (const lesson of entry.lessons) {
         for (const text of textBlocks(lesson)) {
           for (const target of markdownLinks(text)) {
-            expect(isResolvableLocalLink(target), `${locale}:${lesson.slug}: ${target}`).toBe(true);
+            expect(isResolvableLocalLink(target), `${entry.locale}:${lesson.slug}: ${target}`).toBe(
+              true,
+            );
           }
         }
       }
@@ -87,27 +115,48 @@ describe('i18n 不变量', () => {
   });
 
   it('Lean 代码块未被翻译，starter 仅允许注释差异', () => {
-    expect(lessonsZh.map((lesson) => lesson.slug)).toEqual(lessonsEn.map((lesson) => lesson.slug));
-
-    for (const [index, zhLesson] of lessonsZh.entries()) {
-      const enLesson = lessonsEn[index]!;
-      expect(codeBlocks(enLesson), zhLesson.slug).toEqual(codeBlocks(zhLesson));
-
-      if (!zhLesson.exercise || !enLesson.exercise) {
-        expect(Boolean(enLesson.exercise), zhLesson.slug).toBe(Boolean(zhLesson.exercise));
-        continue;
+    for (const entry of loaded) {
+      expect(
+        entry.lessons.map((lesson) => lesson.slug),
+        entry.locale,
+      ).toEqual(baseLocale.lessons.map((lesson) => lesson.slug));
+      for (const [index, lesson] of entry.lessons.entries()) {
+        const baseLesson = baseLocale.lessons[index]!;
+        expect(codeBlocks(lesson), `${entry.locale}:${lesson.slug}`).toEqual(
+          codeBlocks(baseLesson),
+        );
+        if (!lesson.exercise || !baseLesson.exercise) {
+          expect(Boolean(lesson.exercise), `${entry.locale}:${lesson.slug}`).toBe(
+            Boolean(baseLesson.exercise),
+          );
+          continue;
+        }
+        expect(stripLeanComments(lesson.exercise.starter), `${entry.locale}:${lesson.slug}`).toBe(
+          stripLeanComments(baseLesson.exercise.starter),
+        );
       }
-      expect(stripLeanComments(enLesson.exercise.starter), zhLesson.slug).toBe(
-        stripLeanComments(zhLesson.exercise.starter),
-      );
     }
   });
 
-  it('四个分域词典（core / nng / challenges / lessons）各自中英文结构完全一致', () => {
-    expect(shapeOf(coreEn)).toEqual(shapeOf(coreZh));
-    expect(shapeOf(nngEn)).toEqual(shapeOf(nngZh));
-    expect(shapeOf(challengesEn)).toEqual(shapeOf(challengesZh));
-    expect(shapeOf(lessonEn)).toEqual(shapeOf(lessonZh));
+  it('四个分域词典（core / nng / challenges / lessons）各语种结构完全一致', () => {
+    for (const entry of loaded) {
+      expect(shapeOf(entry.core), entry.locale).toEqual(shapeOf(baseLocale.core));
+      expect(shapeOf(entry.nng), entry.locale).toEqual(shapeOf(baseLocale.nng));
+      expect(shapeOf(entry.challenges), entry.locale).toEqual(shapeOf(baseLocale.challenges));
+      expect(shapeOf(entry.lesson), entry.locale).toEqual(shapeOf(baseLocale.lesson));
+    }
+  });
+
+  it('课程目录与所有语种的课程 slug 顺序一致', () => {
+    expect(LESSON_CATALOG).toEqual(
+      baseLocale.lessons.map((lesson) => ({ slug: lesson.slug, track: lesson.track ?? 'intro' })),
+    );
+    for (const entry of loaded) {
+      expect(
+        entry.lessons.map((lesson) => lesson.slug),
+        entry.locale,
+      ).toEqual(baseLocale.lessons.map((lesson) => lesson.slug));
+    }
   });
 
   it('各玩法视图只依赖自身分域词典与 i18n/core，根聚合 src/i18n 仅限全站装配入口', () => {
@@ -166,7 +215,7 @@ describe('i18n 不变量', () => {
     expect(actualRootImporters.length).toBeLessThanOrEqual(allowedRootImporters.size);
   });
 
-  it('英文词典无英式拼写漂移、无中文残留，中文核心速查与 NNG 统一使用「策略」', () => {
+  it('英文词典无英式拼写漂移，非 CJK 语种无中文残留，中文核心速查与 NNG 统一使用「策略」', () => {
     const collectStrings = (value: unknown, path = ''): Array<{ path: string; text: string }> => {
       if (typeof value === 'string') return [{ path, text: value }];
       if (Array.isArray(value)) {
@@ -183,24 +232,41 @@ describe('i18n 不变量', () => {
     const britishSpellingRe =
       /\b(?:memorising|practising|grey|colour|favour|behaviour|normalise|normalised|optimise|optimised|standardise|initialise|customise)\b/i;
     const cjkRe = /[\u4e00-\u9fff]/;
+    const cjkAllowed = new Set<string>(['zh', 'ja']);
 
-    for (const [bundleName, bundle] of [
-      ['coreEn', coreEn],
-      ['nngEn', nngEn],
-      ['challengesEn', challengesEn],
-      ['lessonEn', lessonEn],
-    ] as const) {
-      for (const { path, text } of collectStrings(bundle)) {
-        expect(text, `${bundleName}.${path} 出现英式拼写漂移`).not.toMatch(britishSpellingRe);
-        expect(text, `${bundleName}.${path} 出现中文字符泄漏`).not.toMatch(cjkRe);
+    for (const entry of loaded) {
+      const bundles = [
+        ['core', entry.core],
+        ['nng', entry.nng],
+        ['challenges', entry.challenges],
+        ['lesson', entry.lesson],
+      ] as const;
+      for (const [bundleName, bundle] of bundles) {
+        for (const { path, text } of collectStrings(bundle)) {
+          if (entry.locale === 'en') {
+            expect(text, `${entry.locale}.${bundleName}.${path} 出现英式拼写漂移`).not.toMatch(
+              britishSpellingRe,
+            );
+          }
+          if (!cjkAllowed.has(entry.locale)) {
+            expect(text, `${entry.locale}.${bundleName}.${path} 出现中文字符泄漏`).not.toMatch(
+              cjkRe,
+            );
+          }
+        }
       }
     }
 
-    for (const { path, text } of collectStrings(nngZh)) {
-      expect(text, `nngZh.${path} 应统一使用「策略」而非「战术」`).not.toContain('战术');
-    }
-    for (const { path, text } of collectStrings(coreZh.reference)) {
-      expect(text, `coreZh.reference.${path} 应统一使用「策略」而非「战术」`).not.toContain('战术');
+    const zh = loaded.find((entry) => entry.locale === 'zh');
+    if (zh) {
+      for (const { path, text } of collectStrings(zh.nng)) {
+        expect(text, `nngZh.${path} 应统一使用「策略」而非「战术」`).not.toContain('战术');
+      }
+      for (const { path, text } of collectStrings(zh.core.reference)) {
+        expect(text, `coreZh.reference.${path} 应统一使用「策略」而非「战术」`).not.toContain(
+          '战术',
+        );
+      }
     }
   });
 });
