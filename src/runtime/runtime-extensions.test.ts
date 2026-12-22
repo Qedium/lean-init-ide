@@ -679,4 +679,48 @@ describe('loadExtensionPacks', () => {
       JSON.parse(new TextDecoder().decode(packs['aesop-ondemand-index.json'] as ArrayBuffer)),
     ).toMatchObject({ schema: 1 });
   });
+
+  it('获取命名空间锁后在准备阶段抛错时仍会释放 Web Lock 租约', async () => {
+    const opfs = createMockOpfs();
+    let released = false;
+    let releaseLock: () => void = () => undefined;
+    const lockReleased = new Promise<void>((resolve) => {
+      releaseLock = () => {
+        released = true;
+        resolve();
+      };
+    });
+    const request = vi.fn(
+      async (
+        name: string,
+        options: { mode?: 'exclusive' | 'shared'; ifAvailable?: boolean },
+        callback: (
+          lock: { name: string; mode: 'exclusive' | 'shared' } | null,
+        ) => void | Promise<void>,
+      ) => {
+        await callback({ name, mode: options.mode ?? 'shared' });
+        releaseLock();
+      },
+    );
+    opfs.storage.locks = { request };
+
+    const opts = {
+      opfsStorage: opfs.storage,
+      fetchImpl: vi.fn() as unknown as typeof fetch,
+      createDecoder: async () => ({ init: async () => {}, decode: () => rawSmall }),
+    };
+    Object.defineProperty(opts, 'sourceMode', {
+      enumerable: true,
+      get() {
+        throw new Error('early options getter boom');
+      },
+    });
+
+    await expect(loadExtensionPacks(['std'], undefined, 'wasm32', opts)).rejects.toThrow(
+      'early options getter boom',
+    );
+    await lockReleased;
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(released).toBe(true);
+  });
 });

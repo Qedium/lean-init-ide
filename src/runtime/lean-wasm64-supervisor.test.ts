@@ -949,5 +949,64 @@ describe('createWasm64Supervisor', () => {
       await flush();
       server.dispose();
     });
+
+    it('pump 排水期间重入 write 不会让后续 write 死锁', async () => {
+      let releaseFirst: () => void = () => {};
+      let reentered = false;
+      const processes: FakeProcess[] = [];
+      const server = await createWasm64Supervisor(
+        (args, callbacks) => {
+          const ready = args.includes('--worker')
+            ? new Promise<void>((resolve) => {
+                releaseFirst = resolve;
+              })
+            : Promise.resolve();
+          const proc = new FakeProcess(args, callbacks, ready);
+          const originalSend = proc.send.bind(proc);
+          proc.send = (message) => {
+            originalSend(message);
+            if (!reentered && message.method === 'textDocument/didOpen') {
+              reentered = true;
+              void server.transport.writer.write({
+                jsonrpc: '2.0',
+                id: 2,
+                method: 'textDocument/hover',
+                params: { textDocument: { uri: URI }, position: { line: 0, character: 0 } },
+              } as never);
+            }
+          };
+          processes.push(proc);
+          return proc;
+        },
+        { cachedInitializeResult: { capabilities: {} } },
+      );
+
+      await server.transport.writer.write({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { rootUri: null },
+      } as never);
+      await flush();
+
+      await server.transport.writer.write(openMessage('v1') as never);
+      await Promise.resolve();
+      releaseFirst();
+      await flush();
+
+      // 再写入后续请求，确认 pump 状态已复位且不会死锁。
+      await server.transport.writer.write({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'textDocument/hover',
+        params: { textDocument: { uri: URI }, position: { line: 0, character: 1 } },
+      } as never);
+      await flush();
+
+      expect(
+        processes[0]!.sent.filter((m) => m.method === 'textDocument/hover').map((m) => m.id),
+      ).toEqual([2, 3]);
+      server.dispose();
+    });
   });
 });

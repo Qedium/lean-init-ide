@@ -218,4 +218,106 @@ describe('createAssetLoaderPool', () => {
     pool.dispose();
     await expect(pool.decode(job('after.pack'))).rejects.toThrow('disposed');
   });
+
+  it('构造函数中途 spawn 抛错时会终止此前已创建的 Worker', () => {
+    const created: FakeWorker[] = [];
+    let calls = 0;
+    expect(() =>
+      createAssetLoaderPool({
+        size: 3,
+        createWorker: () => {
+          calls += 1;
+          if (calls === 3) throw new Error('third spawn failed');
+          const worker = new FakeWorker();
+          created.push(worker);
+          return worker;
+        },
+      }),
+    ).toThrow('third spawn failed');
+    expect(created).toHaveLength(2);
+    expect(created.every((worker) => worker.terminated)).toBe(true);
+  });
+
+  it('addEventListener 抛错时会立即终止半初始化的 Worker', () => {
+    const worker = new FakeWorker();
+    const origAdd = worker.addEventListener.bind(worker);
+    let count = 0;
+    worker.addEventListener = (type, listener) => {
+      count += 1;
+      if (count === 2) throw new Error('listener registration failed');
+      origAdd(type, listener);
+    };
+    expect(() =>
+      createAssetLoaderPool({
+        size: 1,
+        createWorker: () => worker,
+      }),
+    ).toThrow('listener registration failed');
+    expect(worker.terminated).toBe(true);
+  });
+
+  it('单次 postMessage 抛错只拒绝当前任务并释放槽位供后续任务复用', async () => {
+    const worker = new FakeWorker();
+    let shouldThrow = true;
+    const origPost = worker.postMessage.bind(worker);
+    worker.postMessage = (message) => {
+      if (shouldThrow) {
+        shouldThrow = false;
+        throw new Error('DataCloneError');
+      }
+      origPost(message);
+    };
+    const pool = createAssetLoaderPool({ size: 1, createWorker: () => worker });
+
+    await expect(pool.decode(job('bad-transfer.pack'))).rejects.toThrow('DataCloneError');
+    expect(worker.terminated).toBe(false);
+
+    const next = pool.decode(job('ok.pack'));
+    expect(worker.posted).toHaveLength(1);
+    worker.reply({ id: 2, ok: true, pack });
+    await expect(next).resolves.toEqual({ pack });
+    pool.dispose();
+  });
+
+  it('持续在 postMessage 抛错的坏 Worker 会被轮换并最终淘汰，不污染健康槽位', async () => {
+    const workers: FakeWorker[] = [];
+    let calls = 0;
+    const pool = createAssetLoaderPool({
+      size: 2,
+      maxConsecutiveFailures: 4,
+      createWorker: () => {
+        calls += 1;
+        const worker = new FakeWorker();
+        if (calls === 1) {
+          worker.postMessage = () => {
+            throw new Error('broken channel');
+          };
+        }
+        workers.push(worker);
+        return worker;
+      },
+    });
+
+    // 任务 1 命中坏 Worker 1：拒绝并把坏 Worker 轮换到队尾。
+    await expect(pool.decode(job('t1.pack'))).rejects.toThrow('broken channel');
+    expect(workers[0]!.terminated).toBe(false);
+
+    // 任务 2 立即命中健康的 Worker 2，不被坏 Worker 毒化。
+    const healthyTask = pool.decode(job('t2.pack'));
+    expect(workers[1]!.posted).toHaveLength(1);
+
+    // Worker 2 正忙时任务 3 再次命中坏 Worker 1：连续失败 2 次后淘汰并补位新 Worker 3。
+    await expect(pool.decode(job('t3.pack'))).rejects.toThrow('broken channel');
+    expect(workers[0]!.terminated).toBe(true);
+    expect(workers).toHaveLength(3);
+
+    const recoveredTask = pool.decode(job('t4.pack'));
+    expect(workers[2]!.posted).toHaveLength(1);
+    workers[2]!.reply({ id: 4, ok: true, pack });
+    await expect(recoveredTask).resolves.toEqual({ pack });
+
+    workers[1]!.reply({ id: 2, ok: true, pack });
+    await expect(healthyTask).resolves.toEqual({ pack });
+    pool.dispose();
+  });
 });
