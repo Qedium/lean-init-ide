@@ -26,6 +26,15 @@ export type ChallengesMessages = {
     activeGoalLabel: string;
     queuedGoalLabel: string;
     shieldsLeft: (count: number) => string;
+    shieldBadge: (count: number) => string;
+    ladderRanks: {
+      apprentice: string;
+      bronze: string;
+      silver: string;
+      gold: string;
+      master: string;
+    };
+    unknownCard: string;
     /** 单目标关卡的剩余步数提示，避免“破半盾但目标数仍是 1”的割裂。 */
     stepProgress: (remainingSteps: number) => string;
     playedLabel: string;
@@ -89,6 +98,34 @@ export type ChallengesMessages = {
     exported: string;
     imported: string;
     importFailed: string;
+  };
+  /** Playground 真假审判庭初始模板的说明文案。 */
+  playground: {
+    verdictHeader: string;
+    falseBranchLabel: string;
+  };
+  /** 通关战报 PNG 海报文案。 */
+  poster: {
+    eyebrow: string;
+    stamps: {
+      classic: string;
+      verdict: string;
+      bugfix: string;
+      bounty: string;
+    };
+    metrics: {
+      styleLabel: string;
+      defaultStyle: string;
+      shortestLabel: string;
+      shortestValue: (count: number) => string;
+      timeLabel: string;
+      tiersLabel: string;
+      rankLabel: string;
+      defaultRank: (rank: 'S' | 'A' | 'B') => string;
+    };
+    challenger: (name: string) => string;
+    challengerAnonymous: string;
+    footerSeal: string;
   };
   /** 详情页里包裹 Lean 编辑器的标题，避免与题目本身重复。 */
   editorTitle: string;

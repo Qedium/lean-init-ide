@@ -2,7 +2,8 @@
  * Proof Tower core facade: pure-Init AST + composable tactic-effect kernel.
  * Zero DOM access (SSG safe), zero floor.id switches, zero regex rule tables.
  */
-import { isZhLocale } from '../i18n/locale-meta';
+import { localizedText } from '../i18n/content-store';
+import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
 import { emitScript } from './proof-tower-ast';
 import { isReflexLensReady, stepKernel, TOWER_RELICS } from './proof-tower-kernel';
@@ -119,10 +120,7 @@ export const applyTowerCard = (
   if (!card) {
     const error: KernelError = {
       code: 'UNKNOWN_CARD',
-      message: {
-        zh: '🛡️ 这张牌当前不适用。',
-        en: '🛡️ This tactic does not apply right now.',
-      },
+      message: localizedText((locale) => challengesMessagesFor(locale).tower.unknownCard),
     };
     const absorbed = state.relicId === 'shield_ward' && !state.relicUsed;
     const nextHp = absorbed ? state.hp : Math.max(0, state.hp - 1);
@@ -161,6 +159,12 @@ export const undoTowerStep = (state: TowerState, floorOverride?: TowerFloor): To
   };
 };
 
+/** Lean 证明脚本头部注释的语种策略表：纯序列化器不依赖懒加载 UI 词典。 */
+const TOWER_CODE_COMMENT: Readonly<Record<Locale, (level: number, monster: string) => string>> = {
+  zh: (level, monster) => `-- 证明爬塔 ${level}F：${monster}`,
+  en: (level, monster) => `-- Proof Tower ${level}F: ${monster}`,
+};
+
 /** Pure 1:1 Lean 4.36 Script AST serializer with zero floor.id branches. */
 export const emitTowerLeanCode = (
   floor: TowerFloor,
@@ -168,9 +172,7 @@ export const emitTowerLeanCode = (
   locale: Locale,
 ): string => {
   const preamble = floor.preambleCode ? `${floor.preambleCode}\n` : '';
-  const comment = isZhLocale(locale)
-    ? `-- 证明爬塔 ${floor.level}F：${floor.monsterName.zh}`
-    : `-- Proof Tower ${floor.level}F: ${floor.monsterName.en}`;
+  const comment = TOWER_CODE_COMMENT[locale](floor.level, floor.monsterName[locale]);
   const body = emitScript(state.script, state.cleared);
   return `${preamble}${comment}\n${floor.headerCode}\n${body}\n`;
 };
@@ -198,16 +200,10 @@ export const towerLadderRank = (
   clearedCount: number,
   locale: Locale,
 ): { tier: string; nextAt: number | null } => {
-  if (isZhLocale(locale)) {
-    if (clearedCount >= 12) return { tier: '👑 形式化大师', nextAt: null };
-    if (clearedCount >= 8) return { tier: '🥇 黄金领主', nextAt: 12 };
-    if (clearedCount >= 4) return { tier: '🥈 白银骑士', nextAt: 8 };
-    if (clearedCount >= 1) return { tier: '🥉 青铜术士', nextAt: 4 };
-    return { tier: '🌱 见习学徒', nextAt: 1 };
-  }
-  if (clearedCount >= 12) return { tier: '👑 Formal Master', nextAt: null };
-  if (clearedCount >= 8) return { tier: '🥇 Gold Lord', nextAt: 12 };
-  if (clearedCount >= 4) return { tier: '🥈 Silver Knight', nextAt: 8 };
-  if (clearedCount >= 1) return { tier: '🥉 Bronze Tactician', nextAt: 4 };
-  return { tier: '🌱 Apprentice', nextAt: 1 };
+  const ranks = challengesMessagesFor(locale).tower.ladderRanks;
+  if (clearedCount >= 12) return { tier: ranks.master, nextAt: null };
+  if (clearedCount >= 8) return { tier: ranks.gold, nextAt: 12 };
+  if (clearedCount >= 4) return { tier: ranks.silver, nextAt: 8 };
+  if (clearedCount >= 1) return { tier: ranks.bronze, nextAt: 4 };
+  return { tier: ranks.apprentice, nextAt: 1 };
 };

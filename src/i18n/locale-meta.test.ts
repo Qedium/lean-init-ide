@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   alternateLocales,
+  createLocaleRegistry,
   DEFAULT_LOCALE,
   docSuffixFor,
   htmlLangFor,
   isLocale,
   LOCALE_META,
+  LOCALE_REGISTRY,
   LOCALES,
   localeHomePath,
   localeLabel,
   ogLocaleFor,
   otherLocale,
   pickLocalized,
-  pickText,
+  type Locale,
 } from './locale-meta';
 
 describe('LOCALE_META 单一注册表', () => {
@@ -62,10 +64,19 @@ describe('LOCALE_META 单一注册表', () => {
     expect(alternateLocales('unknown', extended)).toEqual([...extended]);
   });
 
-  it('pickLocalized / pickText 按当前语种取值并回退英文', () => {
-    expect(pickText('zh', '中文', 'English')).toBe('中文');
-    expect(pickText('en', '中文', 'English')).toBe('English');
+  it('pickLocalized 按当前语种取值并回退默认语种', () => {
     expect(pickLocalized('zh', { zh: 1, en: 2 })).toBe(1);
     expect(pickLocalized('en', { zh: 1, en: 2 })).toBe(2);
+    expect(pickLocalized('ja' as Locale, { zh: 1, en: 2 })).toBe(2);
+  });
+
+  it('LOCALE_REGISTRY 由注册表声明派生，并拒绝重复语种与未登记默认语种', () => {
+    expect(LOCALE_REGISTRY.locales).toBe(LOCALES);
+    expect(LOCALE_REGISTRY.meta).toBe(LOCALE_META);
+    expect(LOCALE_REGISTRY.defaultLocale).toBe(DEFAULT_LOCALE);
+    expect(() => createLocaleRegistry([LOCALE_META.zh, LOCALE_META.zh], 'zh')).toThrow(
+      /Duplicate locale/,
+    );
+    expect(() => createLocaleRegistry([LOCALE_META.zh], 'en')).toThrow(/not registered/);
   });
 });
