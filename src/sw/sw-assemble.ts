@@ -82,11 +82,16 @@ const assemblePartsResponse = (
 const validateFallbackResponse = (response: Response, expectedBytes: number): Response => {
   if (!response.ok) return response;
   const contentType = response.headers?.get('content-type')?.toLowerCase() ?? '';
-  const contentLengthHeader = response.headers?.get('content-length');
-  const parsedLength = contentLengthHeader !== null ? Number(contentLengthHeader) : null;
+  const contentEncoding = response.headers?.get('content-encoding')?.trim().toLowerCase() ?? '';
+  const isEncoded = contentEncoding !== '' && contentEncoding !== 'identity';
+  const rawContentLength = response.headers?.get('content-length')?.trim() ?? '';
+  const parsedLength = rawContentLength !== '' ? Number(rawContentLength) : null;
   const isHtmlFallback = contentType.includes('text/html');
   const isLengthMismatch =
-    parsedLength !== null && Number.isFinite(parsedLength) && parsedLength !== expectedBytes;
+    !isEncoded &&
+    parsedLength !== null &&
+    Number.isFinite(parsedLength) &&
+    parsedLength !== expectedBytes;
   if (isHtmlFallback || isLengthMismatch) {
     if (response.body) void response.body.cancel().catch(() => {});
     return new Response('Invalid fallback asset response', {
