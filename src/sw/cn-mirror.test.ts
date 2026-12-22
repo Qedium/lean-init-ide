@@ -395,4 +395,166 @@ describe('resolveCnMirrorUrl', () => {
     ).toBe(hop);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('并发批量请求中 Caller A 取消不影响 Caller B，共享请求不被中止', async () => {
+    const hopA = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/01/a?auth_key=1';
+    const hopB = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/bb/02/b?auth_key=2';
+    let sharedAborted = false;
+    let resolveBatch!: (response: Response) => void;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      init?.signal?.addEventListener('abort', () => {
+        sharedAborted = true;
+      });
+      return new Promise<Response>((resolve) => {
+        resolveBatch = resolve;
+      });
+    }) as unknown as typeof fetch;
+
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    const pA = resolveCnMirrorUrl('/cdn/wasm-lean4/a.bin', {
+      fetchImpl,
+      arch: 'wasm32',
+      signal: controllerA.signal,
+    });
+    const pB = resolveCnMirrorUrl('/cdn/wasm-lean4/b.bin', {
+      fetchImpl,
+      arch: 'wasm32',
+      signal: controllerB.signal,
+    });
+
+    controllerA.abort(new Error('caller A cancelled'));
+    await expect(pA).resolves.toBeNull();
+    expect(sharedAborted).toBe(false);
+
+    resolveBatch(
+      jsonResponse({
+        urls: {
+          'wasm-lean4/a.bin': hopA,
+          'wasm-lean4/b.bin': hopB,
+        },
+      }),
+    );
+    await expect(pB).resolves.toBe(hopB);
+    expect(sharedAborted).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('最后一个等待者取消时中止共享请求并驱逐条目，后续 Caller C 启动新批量请求', async () => {
+    const hopC = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/cc/03/c?auth_key=3';
+    const signals: AbortSignal[] = [];
+    let callCount = 0;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      callCount += 1;
+      if (init?.signal) signals.push(init.signal);
+      if (callCount === 1) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        });
+      }
+      return jsonResponse({ urls: { 'wasm-lean4/c.bin': hopC } });
+    }) as unknown as typeof fetch;
+
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    const pA = resolveCnMirrorUrl('/cdn/wasm-lean4/a.bin', {
+      fetchImpl,
+      arch: 'wasm64',
+      signal: controllerA.signal,
+    });
+    const pB = resolveCnMirrorUrl('/cdn/wasm-lean4/b.bin', {
+      fetchImpl,
+      arch: 'wasm64',
+      signal: controllerB.signal,
+    });
+
+    controllerA.abort(new Error('A cancelled'));
+    await expect(pA).resolves.toBeNull();
+    expect(signals[0]?.aborted).toBe(false);
+
+    controllerB.abort(new Error('B cancelled'));
+    await expect(pB).resolves.toBeNull();
+    expect(signals[0]?.aborted).toBe(true);
+
+    const resC = await resolveCnMirrorUrl('/cdn/wasm-lean4/c.bin', {
+      fetchImpl,
+      arch: 'wasm64',
+    });
+    expect(resC).toBe(hopC);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('Caller A（带 signal）取消不影响无 signal 的 Caller B', async () => {
+    const hopB = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/bb/04/b?auth_key=4';
+    let sharedAborted = false;
+    let resolveBatch!: (response: Response) => void;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      init?.signal?.addEventListener('abort', () => {
+        sharedAborted = true;
+      });
+      return new Promise<Response>((resolve) => {
+        resolveBatch = resolve;
+      });
+    }) as unknown as typeof fetch;
+
+    const controllerA = new AbortController();
+    const pA = resolveCnMirrorUrl('/cdn/wasm-lean4/a.bin', {
+      fetchImpl,
+      arch: 'wasm32',
+      signal: controllerA.signal,
+    });
+    const pB = resolveCnMirrorUrl('/cdn/wasm-lean4/b.bin', {
+      fetchImpl,
+      arch: 'wasm32',
+    });
+
+    controllerA.abort(new Error('A cancelled'));
+    await expect(pA).resolves.toBeNull();
+    expect(sharedAborted).toBe(false);
+
+    resolveBatch(jsonResponse({ urls: { 'wasm-lean4/b.bin': hopB } }));
+    await expect(pB).resolves.toBe(hopB);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('resetCnMirrorSessionState 后旧批量请求 finally 不会误删新批量条目', async () => {
+    const hop1 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/11/01/x?auth_key=1';
+    const hop2 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/22/02/y?auth_key=2';
+    const hop3 = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/33/03/z?auth_key=3';
+    const resolvers: Array<(response: Response) => void> = [];
+    const fetchImpl = vi.fn(
+      async () =>
+        new Promise<Response>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    ) as unknown as typeof fetch;
+
+    const p1 = resolveCnMirrorUrl('/cdn/wasm-lean4/x.bin', { fetchImpl, arch: 'wasm32' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    resetCnMirrorSessionState();
+
+    const p2 = resolveCnMirrorUrl('/cdn/wasm-lean4/y.bin', { fetchImpl, arch: 'wasm32' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    // 旧批次先结束：凭借 identity guard 不得删除新批次条目。
+    resolvers[0]!(jsonResponse({ urls: { 'wasm-lean4/x.bin': hop1 } }));
+    await expect(p1).resolves.toBe(hop1);
+
+    // 新批次仍在途，Caller C 必须复用第 2 次批量请求。
+    const p3 = resolveCnMirrorUrl('/cdn/wasm-lean4/z.bin', { fetchImpl, arch: 'wasm32' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    resolvers[1]!(
+      jsonResponse({
+        urls: {
+          'wasm-lean4/y.bin': hop2,
+          'wasm-lean4/z.bin': hop3,
+        },
+      }),
+    );
+    await expect(p2).resolves.toBe(hop2);
+    await expect(p3).resolves.toBe(hop3);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });
