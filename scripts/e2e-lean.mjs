@@ -35,16 +35,30 @@ const main = async () => {
       return;
     }
 
+    let result;
     const context = await createBrowserContext(browser);
-    const page = await context.newPage();
-    await ensureServiceWorkerReady(page);
+    try {
+      const page = await context.newPage();
+      await ensureServiceWorkerReady(page);
 
-    const result = await runStartupAndLspChecks(page, stamp);
-    await runRouteAndSsgChecks(page, stamp);
+      result = await runStartupAndLspChecks(page, stamp);
+      await runRouteAndSsgChecks(page, stamp);
+    } finally {
+      await context.close();
+    }
 
     // 第十二阶段：真实 Chrome + OPFS 的 wasm64 门禁（LEAN_E2E_WASM64=1）。
+    // 与 runPerfOnly 一致使用独立 BrowserContext，避免与 wasm32 共享无痕存储配额池导致 OPFS 落盘触发配额回退。
     if (process.env.LEAN_E2E_WASM64 === '1') {
-      await runWasm64Gate(context, stamp);
+      const context64 = await createBrowserContext(browser);
+      try {
+        const swPage64 = await context64.newPage();
+        await ensureServiceWorkerReady(swPage64);
+        await swPage64.close();
+        await runWasm64Gate(context64, stamp);
+      } finally {
+        await context64.close();
+      }
     }
     console.log(`E2E PASS: ${result.initializeLine?.trim()}`);
   } finally {

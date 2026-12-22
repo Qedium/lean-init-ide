@@ -203,7 +203,9 @@ export const runWasm64Gate = async (context, stamp) => {
     const coldOpfs = await readOpfsStats(page);
     const caches = await readCacheStats(page);
     if (caches.packEntries.length > 0) {
-      throw new Error(`CacheStorage 残留 ${caches.packEntries.length} 个压缩大包，OPFS 双份占盘`);
+      throw new Error(
+        `CacheStorage 残留 ${caches.packEntries.length} 个压缩大包，OPFS 双份占盘：entries=${JSON.stringify(caches.packEntries)} opfs=${JSON.stringify(coldOpfs)}`,
+      );
     }
     const coldFiles = coldOpfs.dirs[0]?.files ?? 0;
     if (coldFiles < WASM64_EXPECTED_PACK_COUNT) {
@@ -324,7 +326,10 @@ export const runWasm64Gate = async (context, stamp) => {
   if (!opfsPacks) throw new Error('OPFS 中没有 lean-packs-v1，懒挂载路径未被实际走到');
   const gateCaches = await readCacheStats(page);
   if (gateCaches.packEntries.length > 0) {
-    throw new Error(`CacheStorage 残留 ${gateCaches.packEntries.length} 个压缩大包，OPFS 双份占盘`);
+    const gateOpfs = await readOpfsStats(page);
+    throw new Error(
+      `CacheStorage 残留 ${gateCaches.packEntries.length} 个压缩大包，OPFS 双份占盘：entries=${JSON.stringify(gateCaches.packEntries)} opfs=${JSON.stringify(gateOpfs)}`,
+    );
   }
   console.log(`[${stamp()}] wasm64: OPFS 同步句柄读取、二次编译与存活检查通过`);
 

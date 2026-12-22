@@ -387,6 +387,8 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   let loadingPromise: Promise<TowerLeanPanel | null> | null = null;
   let verifyingFloorId: TowerFloorId | null = null;
   let verifyingCode = '';
+  let verifySeq = 0;
+  let activeVerifySeq = 0;
 
   const syncSfx = () => {
     if (!sfxBtn) return;
@@ -624,6 +626,10 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (posterWrap) posterWrap.hidden = true;
     if (posterDl) posterDl.hidden = true;
     if (copyTextStatusEl) copyTextStatusEl.hidden = true;
+    verifySeq += 1;
+    activeVerifySeq = 0;
+    verifyingFloorId = null;
+    verifyingCode = '';
     if (verifyStatusEl) verifyStatusEl.textContent = '';
     paintAll(false);
   };
@@ -727,6 +733,8 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     }
 
     const code = buildTowerLeanCode(floor, state.played, locale, true);
+    const seq = ++verifySeq;
+    activeVerifySeq = seq;
     verifyingFloorId = floor.id;
     verifyingCode = code;
 
@@ -743,6 +751,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
 
     if (loadingPromise) {
       const panel = await loadingPromise;
+      if (seq !== verifySeq) return;
       panel?.setCode(verifyingCode, { focus: false });
       return;
     }
@@ -770,7 +779,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
           autoStart: false,
           startImmediately: true,
           onDiagnostics: (diagnostics) => {
-            if (!verifyingFloorId) return;
+            if (!verifyingFloorId || activeVerifySeq !== verifySeq) return;
             const targetFloor = towerFloorById(verifyingFloorId);
             if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) return;
             store.markVerified(targetFloor.id);
