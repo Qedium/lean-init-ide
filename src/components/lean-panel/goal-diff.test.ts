@@ -119,4 +119,53 @@ describe('Goal 面板假设变化 Diff 高亮（goal-diff）', () => {
     expect(mixed.addedCount).toBe(1);
     expect(pre.textContent).toBe(['x : Nat', '', 'y : Nat', '⊢ x = x'].join('\n'));
   });
+
+  it('支持 Unicode 标识符（希腊字母、下标、上标）与多行 Unicode 假设', () => {
+    const prev = ['α β : Type', 'h₁ : n + 0 = n', '⊢ n = n'].join('\n');
+    const next = ['α β : Type', 'h₁ : n + 0 = n', 'x✝¹ : Nat', 'hᵢ :', '  α = β', '⊢ n = n'].join(
+      '\n',
+    );
+
+    const diff = computeGoalHypothesisDiff(prev, next);
+    expect(diff.addedCount).toBe(2);
+    expect(diff.changedCount).toBe(0);
+    expect(diff.lines.map((line) => [line.kind, line.diff])).toEqual([
+      ['hypothesis', 'unchanged'],
+      ['hypothesis', 'unchanged'],
+      ['hypothesis', 'added'],
+      ['hypothesis', 'added'],
+      ['hypothesis', 'added'],
+      ['target', 'unchanged'],
+    ]);
+  });
+
+  it('同名影子假设（shadowed duplicates）在集合内保留全部签名且修改其一时 changedCount === 1', () => {
+    const prev = ['x✝ : Nat', 'x✝ : Bool', '⊢ True'].join('\n');
+    const unchanged = computeGoalHypothesisDiff(prev, prev);
+    expect(unchanged.addedCount).toBe(0);
+    expect(unchanged.changedCount).toBe(0);
+
+    const modified = computeGoalHypothesisDiff(
+      prev,
+      ['x✝ : Nat', 'x✝ : String', '⊢ True'].join('\n'),
+    );
+    expect(modified.addedCount).toBe(0);
+    expect(modified.changedCount).toBe(1);
+    expect(modified.lines.map((line) => [line.kind, line.diff])).toEqual([
+      ['hypothesis', 'unchanged'],
+      ['hypothesis', 'changed'],
+      ['target', 'unchanged'],
+    ]);
+  });
+
+  it('renderGoalWithDiff 在零 diff 快速路径中将 CRLF 归一化为 LF', () => {
+    const pre = document.createElement('pre');
+    const prev = ['n : Nat', '⊢ n = n'].join('\r\n');
+    const next = ['n : Nat', '⊢ n = n'].join('\r\n');
+
+    const result = renderGoalWithDiff(pre, prev, next);
+    expect(result.addedCount).toBe(0);
+    expect(result.changedCount).toBe(0);
+    expect(pre.textContent).toBe('n : Nat\n⊢ n = n');
+  });
 });

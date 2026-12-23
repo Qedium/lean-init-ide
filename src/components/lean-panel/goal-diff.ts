@@ -25,7 +25,7 @@ export type GoalDiffLabels = {
   readonly changed: string;
 };
 
-const HYP_DECL_RE = /^([A-Za-z_][A-Za-z0-9_'✝]*(?:\s+[A-Za-z_][A-Za-z0-9_'✝]*)*)\s*(:|:=)\s*(.*)$/;
+const HYP_DECL_RE = /^([\p{L}_][\p{L}\p{N}_'✝]*(?:\s+[\p{L}_][\p{L}\p{N}_'✝]*)*)\s*(:|:=)\s*(.*)$/u;
 
 /** 判断文本是否为包含 `⊢` 的真实证明目标（排除占位提示或 `no goals`）。 */
 export const hasProofGoal = (text: string | null | undefined): boolean => {
@@ -129,15 +129,18 @@ const parseGoalLines = (text: string): ParsedLine[] => {
   }));
 };
 
-const extractHypothesisMap = (text: string): Map<string, string> => {
-  const map = new Map<string, string>();
+const extractHypothesisMap = (text: string): Map<string, Set<string>> => {
+  const map = new Map<string, Set<string>>();
   for (const entry of parseGoalLines(text)) {
     if (entry.kind !== 'hypothesis' || entry.names.length === 0) continue;
     const normalizedSig = entry.signature.replace(/\s+/g, ' ').trim();
     for (const name of entry.names) {
-      if (!map.has(name)) {
-        map.set(name, normalizedSig);
+      let sigs = map.get(name);
+      if (!sigs) {
+        sigs = new Set<string>();
+        map.set(name, sigs);
       }
+      sigs.add(normalizedSig);
     }
   }
   return map;
@@ -194,7 +197,10 @@ export const computeGoalHypothesisDiff = (
     if (!hadAny) {
       diff = 'added';
     } else if (
-      entry.names.some((name) => !prevMap.has(name) || prevMap.get(name) !== normalizedSig)
+      entry.names.some((name) => {
+        const prevSigs = prevMap.get(name);
+        return !prevSigs || !prevSigs.has(normalizedSig);
+      })
     ) {
       diff = 'changed';
     }
@@ -230,8 +236,9 @@ export const renderGoalWithDiff = (
   labels: GoalDiffLabels = { added: 'New hypothesis', changed: 'Changed hypothesis' },
 ): GoalDiffResult => {
   const result = computeGoalHypothesisDiff(prevGoal, nextGoal);
+  const normalizedNext = nextGoal.replace(/\r\n/g, '\n');
   if (result.addedCount === 0 && result.changedCount === 0) {
-    goalEl.textContent = nextGoal;
+    goalEl.textContent = normalizedNext;
     return result;
   }
 
