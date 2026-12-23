@@ -38,6 +38,26 @@ describe('证明爬塔真 Lean 编译结果判定（verify-tower-lean）', () =>
     expect(warning.reason).toContain('sorry');
   });
 
+  it('启用 expectedTargets 时校验 #print axioms 公理白名单并拒收 sorryAx/自定义公理', () => {
+    expect(
+      evaluateTowerCompilationResult('f1', 'solution', {
+        exitCode: 0,
+        stdout: "'tower_f1' depends on axioms: [propext, Classical.choice, Quot.sound]\n",
+        source: 'theorem tower_f1 : 2 + 2 = 4 := by\n  rfl\n',
+        expectedTargets: ['tower_f1'],
+      }),
+    ).toEqual({ ok: true });
+
+    const cheat = evaluateTowerCompilationResult('f1', 'solution', {
+      exitCode: 0,
+      stdout: "'tower_f1' depends on axioms: [sorryAx]\n",
+      source: 'theorem tower_f1 : 2 + 2 = 4 := by\n  rfl\n',
+      expectedTargets: ['tower_f1'],
+    });
+    expect(cheat.ok).toBe(false);
+    expect(cheat.reason).toContain('sorryAx');
+  });
+
   it('12 层爬塔覆盖完整通关序列并生成 24 个 starter/solution 定理片段', () => {
     const floors = Object.keys(TOWER_WINNING_RUNS).map((id, index) => ({
       id,

@@ -22,6 +22,29 @@ const isHexCharEscape = (code: string, start: number, digits: number): boolean =
   return true;
 };
 
+/**
+ * 校验变长 Unicode 标量字符转义 `'\u{H...}'`（`start` 指向 `{`）：
+ * 要求 1–6 位十六进制数字、码点 `<= 0x10FFFF`、非 UTF-16 代理项（`0xD800..0xDFFF`），
+ * 且 `}` 后紧跟闭合单引号 `'`。返回整段字面量长度，非法时返回 0。
+ * 注：Lean 4.36.0 自身仅接受 `\xHH` / `\uHHHH`，此处保留为前向兼容与防御性遮罩。
+ */
+const getUnicodeBraceEscapeLen = (code: string, start: number): number => {
+  if (code[start] !== '{') return 0;
+  let pos = start + 1;
+  let digits = 0;
+  while (pos < code.length && code[pos] !== '}') {
+    const digit = code[pos];
+    if (digit === undefined || !HEX_DIGIT_RE.test(digit)) return 0;
+    digits += 1;
+    if (digits > 6) return 0;
+    pos += 1;
+  }
+  if (digits === 0 || code[pos] !== '}' || code[pos + 1] !== "'") return 0;
+  const codePoint = Number.parseInt(code.slice(start + 1, pos), 16);
+  if (codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) return 0;
+  return pos - start + 5;
+};
+
 export type MaskLeanOptions = {
   /** 是否同时遮罩字符串与字符字面量内部内容（防 `"sorry"` 等误报）。默认 `false`。 */
   readonly maskStrings?: boolean;
@@ -138,7 +161,7 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
       continue;
     }
 
-    // 字符字面量 `'a'` / `'\n'` / `'\xHH'` / `'\uHHHH'`（排除标识符后缀撇号如 `rec'`、`x'`）
+    // 字符字面量 `'a'` / `'\n'` / `'\xHH'` / `'\uHHHH'` / `'\u{H...}'`（排除标识符后缀撇号如 `rec'`、`x'`）
     if (ch === "'" && !isIdentChar(code[i - 1])) {
       if (code[i + 1] === '\\') {
         const kind = code[i + 2];
@@ -147,9 +170,11 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
             ? 6
             : kind === 'u' && isHexCharEscape(code, i + 3, 4)
               ? 8
-              : i + 3 < code.length && code[i + 3] === "'"
-                ? 4
-                : 0;
+              : kind === 'u' && code[i + 3] === '{'
+                ? getUnicodeBraceEscapeLen(code, i + 3)
+                : i + 3 < code.length && code[i + 3] === "'"
+                  ? 4
+                  : 0;
         if (escapeLen > 0) {
           out.push(maskStrings ? `'${' '.repeat(escapeLen - 2)}'` : code.slice(i, i + escapeLen));
           i += escapeLen;

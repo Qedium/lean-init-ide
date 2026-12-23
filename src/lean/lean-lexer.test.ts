@@ -135,4 +135,52 @@ describe('lean-lexer 单遍状态机词法遮罩器', () => {
       expect(masked).toBe(bad);
     }
   });
+
+  it('正确校验并遮罩 \\u{H...} 变长 Unicode 标量字符转义且拒绝非法码点/未闭合形式', () => {
+    const code = [
+      "def u0 := '\\u{0}' -- zero",
+      "def u1 := '\\u{41}' -- A",
+      "def u2 := '\\u{1F600}' -- emoji",
+      "def u3 := '\\u{10FFFF}' -- max",
+      'def ok := sorry',
+    ].join('\n');
+
+    const nonCode = maskLeanNonCode(code);
+    expect(nonCode).toHaveLength(code.length);
+    expect(nonCode).toContain("def u0 := '     '");
+    expect(nonCode).toContain("def u1 := '      '");
+    expect(nonCode).toContain("def u2 := '         '");
+    expect(nonCode).toContain("def u3 := '          '");
+    expect(nonCode).not.toContain('zero');
+    expect(nonCode).not.toContain('emoji');
+    expect(nonCode).not.toContain('max');
+    expect(nonCode).toContain('def ok := sorry');
+    expect(nonCode.split('\n')).toHaveLength(code.split('\n').length);
+
+    const commentsOnly = maskLeanComments(code);
+    expect(commentsOnly).toHaveLength(code.length);
+    expect(commentsOnly).toContain("def u0 := '\\u{0}'");
+    expect(commentsOnly).toContain("def u1 := '\\u{41}'");
+    expect(commentsOnly).toContain("def u2 := '\\u{1F600}'");
+    expect(commentsOnly).toContain("def u3 := '\\u{10FFFF}'");
+    expect(commentsOnly).not.toContain('zero');
+    expect(commentsOnly).not.toContain('emoji');
+
+    // 非法形式不得吞噬后续代码或掩盖 sorry
+    for (const bad of [
+      "def b1 := '\\u{}' sorry",
+      "def b2 := '\\u{zz}' sorry",
+      "def b3 := '\\u{110000}' sorry",
+      "def b4 := '\\u{0000041}' sorry",
+      "def b5 := '\\u{D800}' sorry",
+      "def b6 := '\\u{DFFF}' sorry",
+      "def b7 := '\\u{41 sorry",
+      "def b8 := '\\u{41} sorry",
+    ]) {
+      const masked = maskLeanNonCode(bad);
+      expect(masked).toHaveLength(bad.length);
+      expect(masked).toBe(bad);
+      expect(masked).toContain('sorry');
+    }
+  });
 });

@@ -30,6 +30,35 @@ describe('挑战真 Lean 编译结果判定（verify-challenges-lean）', () => 
     ).toBe(false);
   });
 
+  it('启用 expectedTargets 时校验 #print axioms 公理白名单并拒收非标准公理', () => {
+    expect(
+      evaluateChallengeCompilationResult('zh:add-comm:solution', 'solution', {
+        exitCode: 0,
+        stdout: "'demo' does not depend on any axioms\n",
+        source: 'theorem demo : 1 = 1 := rfl',
+        expectedTargets: ['demo'],
+      }),
+    ).toEqual({ ok: true });
+
+    const badAxiom = evaluateChallengeCompilationResult('zh:add-comm:solution', 'solution', {
+      exitCode: 0,
+      stdout: "'demo' depends on axioms: [propext, Lean.trustCompiler]\n",
+      source: 'theorem demo : 1 = 1 := rfl',
+      expectedTargets: ['demo'],
+    });
+    expect(badAxiom.ok).toBe(false);
+    expect(badAxiom.reason).toContain('Lean.trustCompiler');
+
+    const missing = evaluateChallengeCompilationResult('zh:add-comm:solution', 'solution', {
+      exitCode: 0,
+      stdout: '',
+      source: 'theorem demo : 1 = 1 := rfl',
+      expectedTargets: ['demo'],
+    });
+    expect(missing.ok).toBe(false);
+    expect(missing.reason).toContain('未解析到');
+  });
+
   it('仅允许指定的判假分支占位模板出现 decide 反例拒收', () => {
     expect(
       evaluateChallengeCompilationResult('zh:nat-sub-trap:verdict-false', 'verdict-branch', {

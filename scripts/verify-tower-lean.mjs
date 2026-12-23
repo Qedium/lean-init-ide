@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 12 层证明爬塔（Proof Tower）真 Lean 4.36.0 编译门禁：
- * 逐层验证 starter（允许 sorry）与通关参考代码（零报错、零 sorry、零警告），
+ * 逐层验证 starter（允许 sorry）与通关参考代码（零报错、零 sorry、零警告与 `#print axioms` 公理白名单），
  * 共 12 层 × 2 个定理片段 = 24 项内核检查，并可输出机读 JSON 报告。
  *
  * 用法：
@@ -15,7 +15,11 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { buildSync } from 'esbuild';
-import { evaluateLevelCompilationResult, resolveLeanBinary } from './verify-nng-lean.mjs';
+import {
+  appendPrintAxioms,
+  evaluateLevelCompilationResult,
+  resolveLeanBinary,
+} from './verify-nng-lean.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -96,7 +100,7 @@ const main = async () => {
   const bundled = buildSync({
     stdin: {
       contents:
-        "export { TOWER_FLOORS } from './src/challenges/proof-tower-floors.ts'; export { buildTowerLeanCode } from './src/challenges/proof-tower.ts';",
+        "export { TOWER_FLOORS } from './src/challenges/proof-tower-floors.ts'; export { buildTowerLeanCode } from './src/challenges/proof-tower.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
       resolveDir: repoRoot,
       loader: 'ts',
     },
@@ -116,7 +120,9 @@ const main = async () => {
   try {
     const bundlePath = join(tempDir, 'tower-bundle.mjs');
     writeFileSync(bundlePath, bundled);
-    const { TOWER_FLOORS, buildTowerLeanCode } = await import(pathToFileURL(bundlePath).href);
+    const { TOWER_FLOORS, buildTowerLeanCode, extractVerificationTargets } = await import(
+      pathToFileURL(bundlePath).href
+    );
     const cases = buildTowerFloorCases(TOWER_FLOORS, buildTowerLeanCode);
     report.totals.floors = cases.length;
     report.totals.theorems = cases.length * 2;
@@ -133,10 +139,20 @@ const main = async () => {
 
         for (const kind of ['starter', 'solution']) {
           const source = kind === 'starter' ? item.starter : item.solution;
+          const expectedTargets =
+            kind === 'solution'
+              ? extractVerificationTargets(source).map((target) => target.qualifiedName)
+              : undefined;
+          const sourceToCompile =
+            kind === 'solution' ? appendPrintAxioms(source, expectedTargets) : source;
           const file = join(tempDir, `tower_${item.id}_${kind}.lean`);
-          writeFileSync(file, `${source}\n`);
+          writeFileSync(file, `${sourceToCompile}\n`);
           const run = await compileLeanFile(leanBin, file);
-          const verdict = evaluateTowerCompilationResult(item.id, kind, { ...run, source });
+          const verdict = evaluateTowerCompilationResult(item.id, kind, {
+            ...run,
+            source,
+            expectedTargets,
+          });
           if (!verdict.ok) {
             report.failures.push(verdict.reason);
             continue;
@@ -163,7 +179,7 @@ const main = async () => {
     console.log(`Lean 编译器：${leanBin}`);
     console.log(
       `证明爬塔真 Lean 编译校验（${floors} 层 / ${theorems} 个定理片段）：` +
-        `starter 通过 ${starterPassed}/${floors}，solution 通过 ${solutionPassed}/${floors}`,
+        `starter 通过 ${starterPassed}/${floors}，solution 通过 ${solutionPassed}/${floors}（含 #print axioms 公理白名单）`,
     );
     if (report.failures.length > 0) {
       console.error(`发现 ${report.failures.length} 处爬塔校验失败（前 30 条）：`);
