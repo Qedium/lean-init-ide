@@ -72,7 +72,15 @@ export const createLspWatchdog = (options: LspWatchdogOptions): LspWatchdog => {
 
   const arm = (delayMs: number, expectedToken: number): void => {
     clear();
-    if (delayMs <= 0 || options.healthTimeoutMs <= 0 || !options.isCurrent(expectedToken)) return;
+    if (
+      !Number.isFinite(delayMs) ||
+      delayMs <= 0 ||
+      !Number.isFinite(options.healthTimeoutMs) ||
+      options.healthTimeoutMs <= 0 ||
+      !options.isCurrent(expectedToken)
+    ) {
+      return;
+    }
     silenceTimer = setTimeout(() => {
       silenceTimer = undefined;
       const fileProcess = options.getFileProcess();
@@ -81,12 +89,19 @@ export const createLspWatchdog = (options: LspWatchdogOptions): LspWatchdog => {
       seq += 1;
       const probeId = `${INTERNAL_HEALTH_PREFIX}${seq}`;
       activeProbeId = probeId;
-      fileProcess.send({
-        jsonrpc: '2.0',
-        id: probeId,
-        method: 'textDocument/documentSymbol',
-        params: { textDocument: { uri: active.uri } },
-      });
+      try {
+        fileProcess.send({
+          jsonrpc: '2.0',
+          id: probeId,
+          method: 'textDocument/documentSymbol',
+          params: { textDocument: { uri: active.uri } },
+        });
+      } catch {
+        clear();
+        if (options.isCurrent(expectedToken)) options.onTimeout();
+        return;
+      }
+      if (activeProbeId !== probeId) return;
       probeTimer = setTimeout(() => {
         probeTimer = undefined;
         if (!options.isCurrent(expectedToken) || activeProbeId !== probeId) return;

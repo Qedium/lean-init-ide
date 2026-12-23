@@ -55,8 +55,10 @@ type WorkerReply = {
 };
 
 type Slot = {
+  readonly id: number;
   readonly worker: AssetLoaderWorker;
   task: PendingTask | null;
+  postFailures: number;
 };
 
 const DEFAULT_POOL_SIZE = 2;
@@ -115,54 +117,61 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
       }
       throw err;
     }
-    const slot: Slot = { worker, task: null };
-    slots.set(id, slot);
+    const slot: Slot = { id, worker, task: null, postFailures: 0 };
 
-    worker.addEventListener('message', (event) => {
-      const data = (event as MessageEvent<WorkerReply>).data;
-      if (!data || typeof data.id !== 'number') return;
-      const task = slot.task;
-      if (!task || task.id !== data.id) return;
-      consecutiveFailures = 0;
-      slot.task = null;
-      if (data.ok === true) {
-        const pack = isOpfsPackRef(data.pack) ? data.pack : undefined;
-        const raw = data.raw instanceof ArrayBuffer ? data.raw : undefined;
-        task.resolve({
-          ...(pack ? { pack } : {}),
-          ...(raw ? { raw } : {}),
-          ...(typeof data.writeError === 'string' ? { writeError: data.writeError } : {}),
-        });
-      } else {
-        task.reject(new Error(typeof data.error === 'string' ? data.error : 'decode failed'));
-      }
-      dispatch();
-    });
-
-    worker.addEventListener('error', (event) => {
-      const reason = new Error((event as ErrorEvent).message || 'Asset Loader Worker crashed');
-      const task = slot.task;
-      slot.task = null;
-      task?.reject(reason);
-      slots.delete(id);
-      worker.terminate();
-      if (disposed || brokenError) return;
-      consecutiveFailures += 1;
-      if (consecutiveFailures >= maxConsecutiveFailures) {
-        tripCircuitBreaker(reason);
-        return;
-      }
-      try {
-        spawn();
-        dispatch();
-      } catch (spawnError) {
-        if (!brokenError) {
-          tripCircuitBreaker(
-            spawnError instanceof Error ? spawnError : new Error(String(spawnError)),
-          );
+    try {
+      worker.addEventListener('message', (event) => {
+        const data = (event as MessageEvent<WorkerReply>).data;
+        if (!data || typeof data.id !== 'number') return;
+        const task = slot.task;
+        if (!task || task.id !== data.id) return;
+        consecutiveFailures = 0;
+        slot.postFailures = 0;
+        slot.task = null;
+        if (data.ok === true) {
+          const pack = isOpfsPackRef(data.pack) ? data.pack : undefined;
+          const raw = data.raw instanceof ArrayBuffer ? data.raw : undefined;
+          task.resolve({
+            ...(pack ? { pack } : {}),
+            ...(raw ? { raw } : {}),
+            ...(typeof data.writeError === 'string' ? { writeError: data.writeError } : {}),
+          });
+        } else {
+          task.reject(new Error(typeof data.error === 'string' ? data.error : 'decode failed'));
         }
-      }
-    });
+        dispatch();
+      });
+
+      worker.addEventListener('error', (event) => {
+        const reason = new Error((event as ErrorEvent).message || 'Asset Loader Worker crashed');
+        const task = slot.task;
+        slot.task = null;
+        task?.reject(reason);
+        slots.delete(id);
+        worker.terminate();
+        if (disposed || brokenError) return;
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= maxConsecutiveFailures) {
+          tripCircuitBreaker(reason);
+          return;
+        }
+        try {
+          spawn();
+          dispatch();
+        } catch (spawnError) {
+          if (!brokenError) {
+            tripCircuitBreaker(
+              spawnError instanceof Error ? spawnError : new Error(String(spawnError)),
+            );
+          }
+        }
+      });
+    } catch (error) {
+      worker.terminate();
+      throw error;
+    }
+
+    slots.set(id, slot);
   };
 
   const dispatch = (): void => {
@@ -179,11 +188,47 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
       const task = queue.shift()!;
       target.task = task;
       const transfer = task.job.compressed.byteLength > 0 ? [task.job.compressed] : [];
-      target.worker.postMessage({ ...task.job, id: task.id, type: 'decode' }, transfer);
+      try {
+        target.worker.postMessage({ ...task.job, id: task.id, type: 'decode' }, transfer);
+        target.postFailures = 0;
+      } catch (error) {
+        target.task = null;
+        const err = error instanceof Error ? error : new Error(String(error));
+        target.postFailures += 1;
+        task.reject(err);
+        if (target.postFailures >= 2) {
+          slots.delete(target.id);
+          target.worker.terminate();
+          consecutiveFailures += 1;
+          if (consecutiveFailures >= maxConsecutiveFailures) {
+            tripCircuitBreaker(err);
+            return;
+          }
+          try {
+            spawn();
+          } catch (spawnError) {
+            if (!brokenError) {
+              tripCircuitBreaker(
+                spawnError instanceof Error ? spawnError : new Error(String(spawnError)),
+              );
+            }
+            return;
+          }
+        } else {
+          slots.delete(target.id);
+          slots.set(target.id, target);
+        }
+      }
     }
   };
 
-  for (let index = 0; index < size; index += 1) spawn();
+  try {
+    for (let index = 0; index < size; index += 1) spawn();
+  } catch (error) {
+    for (const slot of slots.values()) slot.worker.terminate();
+    slots.clear();
+    throw error;
+  }
 
   return {
     decode: (job) => {

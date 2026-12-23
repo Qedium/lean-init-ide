@@ -30,9 +30,15 @@ const OSS_EXPIRES_SAFETY_MS = 30_000;
 export const CN_MIRROR_TIMEOUT_MS = 9_000;
 export const CN_MIRROR_MAX_TIMEOUT_MS = 10_000;
 
+type InflightBatchEntry = {
+  promise: Promise<void>;
+  controller: AbortController;
+  activeWaiters: number;
+};
+
 let cnMirrorDisabledForSession = false;
 const resolvedUrlCache = new Map<string, { url: string; expiresAt: number }>();
-const inflightBatch = new Map<CnMirrorArch, Promise<void>>();
+const inflightBatch = new Map<CnMirrorArch, InflightBatchEntry>();
 
 export const resetCnMirrorSessionState = (): void => {
   cnMirrorDisabledForSession = false;
@@ -218,19 +224,47 @@ const fetchJsonWithOptionalTimeout = async (
   }
 };
 
-const awaitWithAbort = async <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> => {
-  if (!signal) return promise;
-  if (signal.aborted) return null;
-  return new Promise<T | null>((resolve, reject) => {
-    const onAbort = () => resolve(null);
+const joinBatch = async (
+  arch: CnMirrorArch,
+  entry: InflightBatchEntry,
+  signal?: AbortSignal,
+): Promise<void> => {
+  if (signal?.aborted) return;
+  entry.activeWaiters += 1;
+  let settled = false;
+  const leave = (shouldAbort: boolean) => {
+    if (settled) return;
+    settled = true;
+    entry.activeWaiters -= 1;
+    if (shouldAbort && entry.activeWaiters === 0 && !entry.controller.signal.aborted) {
+      if (inflightBatch.get(arch) === entry) inflightBatch.delete(arch);
+      entry.controller.abort(signal?.reason);
+    }
+  };
+  if (!signal) {
+    try {
+      await entry.promise;
+    } finally {
+      leave(false);
+    }
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      leave(true);
+      resolve();
+    };
     signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
+    entry.promise.finally(() => {
+      signal.removeEventListener('abort', onAbort);
+    });
+    entry.promise.then(
+      () => {
+        leave(false);
+        resolve();
       },
       (error) => {
-        signal.removeEventListener('abort', onAbort);
+        leave(false);
         reject(error);
       },
     );
@@ -255,13 +289,24 @@ const prefetchBatchForArch = async (
   signal?: AbortSignal,
 ): Promise<void> => {
   const existing = inflightBatch.get(arch);
-  if (existing) {
-    await awaitWithAbort(existing, signal);
+  if (existing && !existing.controller.signal.aborted) {
+    await joinBatch(arch, existing, signal);
     return;
   }
-  const run = (async () => {
+  const controller = new AbortController();
+  const entry: InflightBatchEntry = {
+    promise: Promise.resolve(),
+    controller,
+    activeWaiters: 0,
+  };
+  entry.promise = (async () => {
     const batchUrl = buildCnMirrorBatchUrl(arch, origin);
-    const payload = await fetchJsonWithOptionalTimeout(batchUrl, fetchImpl, signal, timeoutMs);
+    const payload = await fetchJsonWithOptionalTimeout(
+      batchUrl,
+      fetchImpl,
+      entry.controller.signal,
+      timeoutMs,
+    );
     if (!payload) return;
     if (payload.reason === 'non-cn') {
       cnMirrorDisabledForSession = true;
@@ -276,10 +321,10 @@ const prefetchBatchForArch = async (
       }
     }
   })().finally(() => {
-    inflightBatch.delete(arch);
+    if (inflightBatch.get(arch) === entry) inflightBatch.delete(arch);
   });
-  inflightBatch.set(arch, run);
-  await awaitWithAbort(run, signal);
+  inflightBatch.set(arch, entry);
+  await joinBatch(arch, entry, signal);
 };
 
 export const resolveCnMirrorUrl = async (

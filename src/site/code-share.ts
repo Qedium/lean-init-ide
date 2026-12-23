@@ -4,9 +4,10 @@
  */
 
 export const MAX_SHARE_CODE_BYTES = 32 * 1024;
+const MAX_ENCODED_LEN = Math.ceil((MAX_SHARE_CODE_BYTES * 4) / 3);
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
 const toBase64Url = (bytes: Uint8Array): string => {
   let binary = '';
@@ -85,14 +86,22 @@ export const decodeSharedCode = async (hash: string): Promise<string | null> => 
   if (!normalized) return null;
 
   if (normalized.startsWith('code=')) {
-    const bytes = fromBase64Url(normalized.slice('code='.length));
+    const encoded = normalized.slice('code='.length);
+    if (!encoded || encoded.length > MAX_ENCODED_LEN) return null;
+    const bytes = fromBase64Url(encoded);
     if (!bytes || bytes.byteLength > MAX_SHARE_CODE_BYTES) return null;
-    return decoder.decode(bytes);
+    try {
+      return decoder.decode(bytes);
+    } catch {
+      return null;
+    }
   }
 
   if (normalized.startsWith('codez=')) {
     if (typeof DecompressionStream !== 'function') return null;
-    const compressed = fromBase64Url(normalized.slice('codez='.length));
+    const encoded = normalized.slice('codez='.length);
+    if (!encoded || encoded.length > MAX_ENCODED_LEN) return null;
+    const compressed = fromBase64Url(encoded);
     if (!compressed || compressed.byteLength > MAX_SHARE_CODE_BYTES) return null;
     try {
       const raw = await transformStreamBytes(compressed, new DecompressionStream('deflate-raw'));

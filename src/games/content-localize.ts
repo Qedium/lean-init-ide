@@ -1,4 +1,4 @@
-import { localizedAt } from '../i18n/content-store';
+import { localizedAt, localizedText } from '../i18n/content-store';
 import type { LocalizedText } from '../i18n/core/types';
 import type { GameLevel, GameWorld } from './nng-prelude-extended';
 import type {
@@ -113,13 +113,13 @@ export const localizeNngLevel = (meta: NngLevelMeta): NngLevel => {
       }));
     },
     get statement(): LocalizedText {
-      return { zh: statementCode, en: statementCode };
+      return localizedText(() => statementCode);
     },
     get starter(): LocalizedText {
-      return { zh: starterCode, en: starterCode };
+      return localizedText(() => starterCode);
     },
     get solution(): LocalizedText {
-      return { zh: solutionCode, en: solutionCode };
+      return localizedText(() => solutionCode);
     },
     get conclusion() {
       return text('conclusion');
@@ -214,13 +214,13 @@ export const localizeGameLevel = (meta: GameLevelMeta): GameLevel => {
       }));
     },
     get statement(): LocalizedText {
-      return { zh: statementCode, en: statementCode };
+      return localizedText(() => statementCode);
     },
     get starter(): LocalizedText {
-      return { zh: starterCode, en: starterCode };
+      return localizedText(() => starterCode);
     },
     get solution(): LocalizedText {
-      return { zh: solutionCode, en: solutionCode };
+      return localizedText(() => solutionCode);
     },
     get conclusion() {
       return text('conclusion');

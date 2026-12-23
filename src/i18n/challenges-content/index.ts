@@ -1,8 +1,7 @@
 import { registerContent } from '../content-store';
-import { createLocaleLoader } from '../core/locale';
-import type { Locale } from '../locale-meta';
-
-type ChallengesContentPack = typeof import('./zh').challengesZhContent;
+import { createLocaleLoader, localeLoaderFor } from '../core/locale';
+import type { ChallengesContentPack } from '../locale-content';
+import { LOCALES, type Locale } from '../locale-meta';
 
 const registerPack = (locale: Locale, pack: ChallengesContentPack): ChallengesContentPack => {
   registerContent('challenges', locale, pack.challenges);
@@ -10,11 +9,15 @@ const registerPack = (locale: Locale, pack: ChallengesContentPack): ChallengesCo
   return pack;
 };
 
+const baseLoaders = localeLoaderFor('challengesContent');
+
 const challengesContentLoader = createLocaleLoader<ChallengesContentPack>(
-  {
-    zh: () => import('./zh').then((mod) => registerPack('zh', mod.challengesZhContent)),
-    en: () => import('./en').then((mod) => registerPack('en', mod.challengesEnContent)),
-  },
+  Object.fromEntries(
+    LOCALES.map((locale) => [
+      locale,
+      () => baseLoaders[locale]().then((pack) => registerPack(locale, pack)),
+    ]),
+  ),
   (locale) =>
     `Challenges content for "${locale}" is not loaded; call await loadChallengesContent("${locale}") first.`,
 );

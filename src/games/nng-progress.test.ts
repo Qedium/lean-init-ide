@@ -232,3 +232,43 @@ describe('NNG 进度与首次运行时确认存储', () => {
     }
   });
 });
+
+describe('NngProgressStore', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('保护缺失或非法 levels 结构的存档，允许空存储与合法 v1 存档写入', () => {
+    const store = new NngProgressStore();
+    const protectedPayloads = [
+      JSON.stringify({ version: 1, levels: 'bad' }),
+      JSON.stringify({ version: 1, levels: [] }),
+      JSON.stringify({ version: 1, levels: null }),
+      JSON.stringify({ version: 1 }),
+    ];
+
+    for (const raw of protectedPayloads) {
+      localStorage.setItem(NNG_PROGRESS_KEY, raw);
+      store.recordClear('tutorial-1', { codeChars: 5 });
+      expect(localStorage.getItem(NNG_PROGRESS_KEY)).toBe(raw);
+    }
+
+    localStorage.removeItem(NNG_PROGRESS_KEY);
+    store.recordClear('tutorial-1', { codeChars: 5 });
+    expect(
+      JSON.parse(localStorage.getItem(NNG_PROGRESS_KEY) ?? '{}').levels['tutorial-1'],
+    ).toMatchObject({
+      cleared: true,
+      bestChars: 5,
+    });
+
+    localStorage.setItem(NNG_PROGRESS_KEY, JSON.stringify({ version: 1, levels: {} }));
+    store.recordClear('tutorial-2', { codeChars: 8 });
+    expect(
+      JSON.parse(localStorage.getItem(NNG_PROGRESS_KEY) ?? '{}').levels['tutorial-2'],
+    ).toMatchObject({
+      cleared: true,
+      bestChars: 8,
+    });
+  });
+});

@@ -46,6 +46,7 @@ export type DiagnosticsSnapshot = {
 
 const MAX_LOG_ENTRIES = 100;
 const MAX_MESSAGE_LENGTH = 500;
+const MAX_SANITIZE_INPUT_LENGTH = 4096;
 const logRingBuffer: DiagnosticLogEntry[] = [];
 
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
@@ -58,8 +59,9 @@ const UNIX_HOME_RE = /(\/(?:Users|home)\/)([^/\s"'<>]+)/g;
 const WIN_HOME_RE = /([A-Za-z]:\\Users\\)([^\\\s"'<>]+)/g;
 
 export const sanitizeDiagnosticText = (raw: string): string => {
-  const truncated = raw.length > MAX_MESSAGE_LENGTH ? `${raw.slice(0, MAX_MESSAGE_LENGTH)}…` : raw;
-  return truncated
+  const wasInputCapped = raw.length > MAX_SANITIZE_INPUT_LENGTH;
+  const bounded = wasInputCapped ? raw.slice(0, MAX_SANITIZE_INPUT_LENGTH) : raw;
+  const sanitized = bounded
     .replace(JWT_RE, '[redacted-jwt]')
     .replace(BEARER_RE, '$1 [redacted]')
     .replace(SECRET_KV_RE, '$1$2[redacted]')
@@ -67,6 +69,9 @@ export const sanitizeDiagnosticText = (raw: string): string => {
     .replace(URL_WITH_QUERY_OR_HASH_RE, '$1')
     .replace(UNIX_HOME_RE, '$1[redacted]')
     .replace(WIN_HOME_RE, '$1[redacted]');
+  return sanitized.length > MAX_MESSAGE_LENGTH || wasInputCapped
+    ? `${sanitized.slice(0, MAX_MESSAGE_LENGTH)}…`
+    : sanitized;
 };
 
 export const sanitizePathname = (pathname: string): string => {

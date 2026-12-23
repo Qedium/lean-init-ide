@@ -114,4 +114,91 @@ describe('NNG 战术白名单校验', () => {
       token: 'left',
     });
   });
+
+  it('拦截 first | rw [...]、rfl <|> rw [...] 组合子绕过与 bv_decide', () => {
+    const firstPipeBypass =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  first | rw []\n';
+    expect(validateNngProof(level1, firstPipeBypass, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'rw',
+    });
+
+    const orElseBypass =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  rfl <|> rw []\n';
+    expect(validateNngProof(level1, orElseBypass, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'rw',
+    });
+
+    const withBvDecide =
+      'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  bv_decide\n';
+    expect(validateNngProof(level1, withBvDecide, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'forbidden-tactic',
+      token: 'bv_decide',
+    });
+  });
+});
+
+describe('validateNngProof', () => {
+  const level1 = nngLevelBySlug('tutorial-1')!;
+
+  it('拦截带括号的组合子与证明体开头的括号战术', () => {
+    const cases: ReadonlyArray<{ code: string; token: string }> = [
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  try (simp)\n',
+        token: 'simp',
+      },
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  try ((simp))\n',
+        token: 'simp',
+      },
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  repeat (rw [add_zero])\n',
+        token: 'rw',
+      },
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  all_goals (decide)\n',
+        token: 'decide',
+      },
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by (simp)\n',
+        token: 'simp',
+      },
+    ];
+
+    for (const item of cases) {
+      expect(validateNngProof(level1, item.code, [], 'zh')).toEqual({
+        ok: false,
+        reason: 'locked-tactic',
+        token: item.token,
+      });
+    }
+  });
+
+  it('不对 if/then/else 项表达式或换行后的括号参数误报', () => {
+    const termLevel = {
+      starter: {
+        zh: 'theorem demo (n : ℕ) (left right : Nat) : Nat := by\n  sorry\n',
+        en: 'theorem demo (n : ℕ) (left right : Nat) : Nat := by\n  sorry\n',
+      },
+      allowedTactics: ['exact'] as const,
+    };
+
+    const ifExpr =
+      'theorem demo (n : ℕ) (left right : Nat) : Nat := by\n  exact if n = 0 then left else right\n';
+    expect(validateNngProof(termLevel, ifExpr, [], 'zh')).toEqual({
+      ok: true,
+      codeChars: expect.any(Number),
+    });
+
+    const multilineParenArg =
+      'theorem demo (n : ℕ) (left right : Nat) : Nat := by\n  exact f\n  (left)\n';
+    expect(validateNngProof(termLevel, multilineParenArg, [], 'zh')).toEqual({
+      ok: true,
+      codeChars: expect.any(Number),
+    });
+  });
 });

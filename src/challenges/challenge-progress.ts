@@ -66,14 +66,16 @@ const sanitizeRecord = (value: unknown): ChallengeRecord => {
 
 const emptyData = (): ChallengeProgressData => ({ version: 1, challenges: {} });
 
-/** 判断原始存储是否为损坏 JSON 或更高版本（version > 1），若是则禁止静默覆写。 */
+/** 判断原始存储是否为损坏 JSON、非法结构或非 v1 版本，若是则禁止静默覆写。 */
 const isProtectedPayload = (raw: string | null): boolean => {
   if (!raw) return false;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
     const version = (parsed as { version?: unknown }).version;
-    return typeof version === 'number' && version > 1;
+    if (version !== undefined && version !== 1) return true;
+    const challenges = (parsed as { challenges?: unknown }).challenges;
+    return !challenges || typeof challenges !== 'object' || Array.isArray(challenges);
   } catch {
     return true;
   }

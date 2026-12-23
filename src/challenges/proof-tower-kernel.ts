@@ -9,6 +9,7 @@ import {
   cons,
   evalBool,
   exprEq,
+  freeVars,
   isLinearEqSound,
   isPolyEqSound,
   len,
@@ -60,16 +61,28 @@ type LemmaRule = {
 
 type RewriteHit = { from: Expr; to: Expr };
 
-const findFirst = (expr: Expr, fn: (sub: Expr) => RewriteHit | null): RewriteHit | null => {
+const findFirst = (
+  expr: Expr,
+  fn: (sub: Expr) => RewriteHit | null,
+  allowBound = true,
+  bound: ReadonlySet<string> = new Set(),
+): RewriteHit | null => {
   const hit = fn(expr);
-  if (hit) return hit;
+  if (
+    hit &&
+    (allowBound || ![...freeVars(hit.from), ...freeVars(hit.to)].some((name) => bound.has(name)))
+  ) {
+    return hit;
+  }
   switch (expr.k) {
     case 'succ':
     case 'not':
     case 'len':
-      return findFirst(expr.arg, fn);
+      return findFirst(expr.arg, fn, allowBound, bound);
     case 'cons':
-      return findFirst(expr.head, fn) ?? findFirst(expr.tail, fn);
+      return (
+        findFirst(expr.head, fn, allowBound, bound) ?? findFirst(expr.tail, fn, allowBound, bound)
+      );
     case 'add':
     case 'mul':
     case 'sub':
@@ -79,13 +92,18 @@ const findFirst = (expr: Expr, fn: (sub: Expr) => RewriteHit | null): RewriteHit
     case 'and':
     case 'or':
     case 'imp':
-      return findFirst(expr.left, fn) ?? findFirst(expr.right, fn);
+      return (
+        findFirst(expr.left, fn, allowBound, bound) ?? findFirst(expr.right, fn, allowBound, bound)
+      );
     case 'exists':
-    case 'forall':
-      return findFirst(expr.body, fn);
+    case 'forall': {
+      const nextBound = new Set(bound);
+      nextBound.add(expr.binder);
+      return findFirst(expr.body, fn, allowBound, nextBound);
+    }
     case 'app':
       for (const arg of expr.args) {
-        const res = findFirst(arg, fn);
+        const res = findFirst(arg, fn, allowBound, bound);
         if (res) return res;
       }
       return null;
@@ -780,7 +798,7 @@ export const stepKernel = (
         if (lemma) {
           const hit = lemma.match(cur, Boolean(rule.rev));
           if (hit) {
-            const r = rewriteExpr(cur, hit.from, hit.to, false);
+            const r = rewriteExpr(cur, hit.from, hit.to, false, true);
             if (r.changed) {
               cur = r.next;
               anyChanged = true;
@@ -1154,7 +1172,7 @@ export const stepKernel = (
           for (let iter = 0; iter < 8; iter++) {
             const hit = lemma.match(cur, false);
             if (!hit) break;
-            const rwRes = rewriteExpr(cur, hit.from, hit.to, true);
+            const rwRes = rewriteExpr(cur, hit.from, hit.to, true, true);
             if (!rwRes.changed) break;
             cur = rwRes.next;
             changed = true;

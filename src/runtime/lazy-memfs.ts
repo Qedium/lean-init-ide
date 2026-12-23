@@ -173,6 +173,7 @@ export const createLazyStreamOps = (
       if (!segments) {
         return baseOps.read(stream, buffer, offset, length, position);
       }
+      if (!(position >= 0)) return 0;
       const available = Math.max(0, stream.node.usedBytes - position);
       const toRead = Math.min(available, length);
       if (toRead <= 0) return 0;
@@ -188,6 +189,9 @@ export const createLazyStreamOps = (
             const segments = stream.node.__lazySegments;
             if (!segments) {
               return baseMmap(stream, length, position, prot, flags);
+            }
+            if (!(position >= 0)) {
+              throw new RangeError(`Invalid mmap position: ${position}`);
             }
             const available = Math.max(0, stream.node.usedBytes - position);
             const actual = Math.min(available, length);
@@ -258,7 +262,7 @@ export const createLazyStreamOps = (
 const createMemoryFallbackReader = (bytes: Uint8Array): SyncPackReader => ({
   read(buffer: Uint8Array, options?: { at?: number }): number {
     const at = options?.at ?? 0;
-    if (at >= bytes.byteLength) return 0;
+    if (!(at >= 0) || at >= bytes.byteLength) return 0;
     const count = Math.min(buffer.byteLength, bytes.byteLength - at);
     if (count > 0) buffer.set(bytes.subarray(at, at + count), 0);
     return count;

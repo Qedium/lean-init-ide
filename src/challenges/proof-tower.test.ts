@@ -1,6 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isExerciseSolved } from '../lean/exercise';
-import { add, and, exprEq, n, or, printExpr, succ, v, whnf } from './proof-tower-ast';
+import {
+  add,
+  all,
+  allVars,
+  and,
+  eq,
+  ex,
+  exprEq,
+  freeVars,
+  isLinearEqSound,
+  le,
+  n,
+  not,
+  or,
+  printExpr,
+  rewriteExpr,
+  sub,
+  substExpr,
+  succ,
+  v,
+  whnf,
+} from './proof-tower-ast';
 import { INIT_REWRITE_LEMMAS, stepKernel } from './proof-tower-kernel';
 import {
   applyTowerCard,
@@ -343,5 +364,69 @@ describe('证明爬塔天梯核心逻辑（Pure-Init AST & Composable Tactic Ker
     const unk = applyTowerCard(createInitialTowerState('f1'), 'nonexistent');
     expect(unk.lastError?.code).toBe('UNKNOWN_CARD');
     expect(undoTowerStep(createInitialTowerState('f1')).cleared).toBe(false);
+  });
+
+  it('isLinearEqSound 对无前提的自然数截断减法 (a - b) + b = a fail-closed', () => {
+    const a = v('a');
+    const b = v('b');
+    expect(isLinearEqSound(add(sub(a, b), b), a, [])).toBe(false);
+    expect(isLinearEqSound(add(sub(a, b), b), a, [le(b, a)])).toBe(true);
+  });
+});
+
+describe('substExpr', () => {
+  it('freeVars 与 allVars 正确区分自由变量与约束变量', () => {
+    const expr = all('k', 'Nat', ex('k_1', 'Nat', eq(add(v('k'), v('m')), v('k_1'))));
+    expect([...freeVars(expr)]).toEqual(['m']);
+    expect([...allVars(expr)].sort()).toEqual(['k', 'k_1', 'm']);
+  });
+
+  it('在存在量词与嵌套 ∀ k, ∃ k_1 下避免变量捕获且不与已有约束变量冲突', () => {
+    const simple = ex('k', 'Nat', eq(add(v('k'), v('m')), n(7)));
+    const replaced = substExpr(simple, 'm', v('k'));
+    expect(replaced.k).toBe('exists');
+    if (replaced.k === 'exists') {
+      expect(replaced.binder).toBe('k_1');
+      expect(printExpr(replaced)).toBe('∃ k_1 : Nat, k_1 + k = 7');
+    }
+
+    const nested = all('k', 'Nat', ex('k_1', 'Nat', eq(add(v('k'), v('m')), v('k_1'))));
+    const nestedReplaced = substExpr(nested, 'm', v('k'));
+    expect(nestedReplaced.k).toBe('forall');
+    if (nestedReplaced.k === 'forall') {
+      expect(nestedReplaced.binder).toBe('k_2');
+      expect(printExpr(nestedReplaced)).toBe('∀ k_2 : Nat, ∃ k_1 : Nat, k_2 + k = k_1');
+    }
+
+    // Shadowed target variable is untouched
+    const shadowed = ex('m', 'Nat', eq(v('m'), n(1)));
+    expect(exprEq(substExpr(shadowed, 'm', v('k')), shadowed)).toBe(true);
+
+    // Unused target variable does not unnecessarily alpha-rename
+    const unused = ex('k', 'Nat', eq(v('k'), n(1)));
+    expect(exprEq(substExpr(unused, 'm', v('k')), unused)).toBe(true);
+  });
+});
+
+describe('rewriteExpr', () => {
+  it('默认 (allowBound=false) 阻止假设改写穿透约束变量，allowBound=true 允许闭引理在 ∃/∀ 下改写', () => {
+    const goal = ex('k', 'Nat', and(eq(add(v('k'), n(4)), n(7)), not(eq(v('k'), n(4)))));
+
+    // Hypothesis rewrite mentioning bound variable k must be blocked
+    const hypBlocked = rewriteExpr(goal, v('k'), v('y'));
+    expect(hypBlocked.changed).toBe(false);
+    expect(exprEq(hypBlocked.next, goal)).toBe(true);
+
+    // Hypothesis rewrite whose replacement captures bound variable k must be blocked
+    const captureGoal = ex('k', 'Nat', eq(v('y'), n(4)));
+    const captureBlocked = rewriteExpr(captureGoal, v('y'), v('k'));
+    expect(captureBlocked.changed).toBe(false);
+
+    // Closed Init lemma (Nat.add_comm) under quantifier succeeds with allowBound=true
+    const lemmaHit = INIT_REWRITE_LEMMAS['Nat.add_comm']!.match(goal, false);
+    expect(lemmaHit).not.toBeNull();
+    const lemmaRewritten = rewriteExpr(goal, lemmaHit!.from, lemmaHit!.to, false, true);
+    expect(lemmaRewritten.changed).toBe(true);
+    expect(printExpr(lemmaRewritten.next)).toBe('∃ k : Nat, 4 + k = 7 ∧ ¬ (k = 4)');
   });
 });

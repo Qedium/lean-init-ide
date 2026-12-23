@@ -26,6 +26,7 @@ import { gamePath } from '../games/nng-levels';
 import { NngProgressStore, readNngRuntimeAck, setNngRuntimeAck } from '../games/nng-progress';
 import { safeApplyEditorSnippet } from '../games/nng-typewriter';
 import { validateNngProof } from '../games/nng-validator';
+import { extractVerificationTargets, type VerificationVerdict } from '../lean/verification-oracle';
 import { escapeHtml } from './html';
 import { renderUnlockLines } from './nng-level-markup';
 import {
@@ -320,10 +321,14 @@ export const mountGameLevel = async (
 
   if (!editorHost) return;
 
-  const evaluateFreeEditorState = (diagnostics: LspDiagnostic[]) => {
+  const hasOracleTargets = extractVerificationTargets(level.starter[locale]).length > 0;
+  const evaluateFreeEditorState = (
+    diagnostics: LspDiagnostic[],
+    oracleVerdict?: VerificationVerdict | null,
+  ) => {
     const code = shell?.getCode() ?? level.starter[locale];
     const validation = validateNngProof(level, code, diagnostics, locale);
-    if (validation.ok) {
+    if (validation.ok && (!hasOracleTargets || oracleVerdict?.ok === true)) {
       markCleared(validation.codeChars);
       return;
     }
@@ -333,12 +338,12 @@ export const mountGameLevel = async (
       typewriter.syncControls();
     }
     if (victoryEl) victoryEl.hidden = true;
-    if (validation.reason === 'forbidden-tactic' && validation.token) {
+    if (!validation.ok && validation.reason === 'forbidden-tactic' && validation.token) {
       if (warningEl) {
         warningEl.textContent = g.statusForbidden(validation.token);
         warningEl.hidden = false;
       }
-    } else if (validation.reason === 'locked-tactic' && validation.token) {
+    } else if (!validation.ok && validation.reason === 'locked-tactic' && validation.token) {
       if (warningEl) {
         warningEl.textContent = g.statusLocked(validation.token);
         warningEl.hidden = false;
@@ -380,13 +385,13 @@ export const mountGameLevel = async (
           statusEl.textContent = remaining > 0 ? g.statusGoalRemaining(remaining) : g.statusWaiting;
         }
       },
-      onDiagnostics: (diagnostics) => {
+      onDiagnostics: (diagnostics, oracleVerdict) => {
         if (typewriter.isBusy()) return;
         if (typewriter.getActiveMode() === 'typewriter') {
           typewriter.reconcileLateDiagnostics(diagnostics);
           return;
         }
-        evaluateFreeEditorState(diagnostics);
+        evaluateFreeEditorState(diagnostics, oracleVerdict);
       },
     },
     onLoadRetry: () => {

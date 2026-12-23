@@ -318,4 +318,128 @@ theorem «my theorem» : True := by
       'theorem «my theorem» : True :=',
     ]);
   });
+
+  it('拦截字符串字面量伪造定理头与 requiredConclusion 结论片段', () => {
+    const decoyExercise = `def decoy : String := "theorem add_zero (a : Nat) : a + 0 = a :="
+theorem add_zero : True := trivial
+theorem zero_add (a : Nat) : 0 + a = a := by simp`;
+    expect(isExerciseSolved(STARTER, decoyExercise, [])).toBe(false);
+
+    const bugfixSpec = CHALLENGES.find((challenge) => challenge.slug === 'clamp-contract')!;
+    const decoyBugfix = `def decoy : String := "lo ≤ clamp lo hi x ∧ clamp lo hi x ≤ hi"
+theorem clamp_in_range : True := trivial`;
+    expect(
+      isChallengeSolved(
+        {
+          mode: bugfixSpec.mode,
+          starter: bugfixSpec.starter.zh,
+          requiredConclusion: bugfixSpec.requiredConclusion,
+        },
+        decoyBugfix,
+        [],
+      ),
+    ).toBe(false);
+  });
+
+  it('拦截 native_decide / extern / implemented_by / partial / macro / elab / syntax / notation / local', () => {
+    for (const kw of [
+      'native_decide',
+      'extern',
+      'implemented_by',
+      'partial',
+      'macro',
+      'elab',
+      'syntax',
+      'notation',
+      'local',
+    ]) {
+      const code = `${SOLVED}\n${kw}`;
+      expect(isExerciseSolved(STARTER, code, []), `should block ${kw}`).toBe(false);
+    }
+  });
+
+  it('悬赏厅拦截槽位外 sorry（如 def hole := sorry）但保留未完成槽位含 sorry 的合法语义', () => {
+    const bountySpec = CHALLENGES.find((challenge) => challenge.slug === 'collatz-bounty')!;
+    const spec: ChallengeSpec = {
+      mode: bountySpec.mode,
+      starter: bountySpec.starter.zh,
+      bounty: bountySpec.bounty,
+    };
+    const sorryDiag = [{ severity: 2, message: "declaration uses 'sorry'" }];
+
+    const holeCheat = `def hole {p : Prop} : p := sorry
+theorem tier_bronze : ∀ n : Nat, n = n := hole
+theorem tier_silver : ∀ n : Nat, n = n := by sorry`;
+    expect(solvedChallengeTiers(spec, holeCheat, [])).toEqual([]);
+    expect(solvedChallengeTiers(spec, holeCheat, sorryDiag)).toEqual([]);
+
+    // 无任何槽位含 sorry 但 LSP 返回 sorry 诊断时，不应点亮徽章
+    const bronzeOnly = bountySpec.solution.zh.replace(/theorem tier_silver[\s\S]*$/, '');
+    expect(solvedChallengeTiers(spec, bronzeOnly, sorryDiag)).toEqual([]);
+
+    // 合法部分完成：bronze 已证明，silver 保留 sorry，LSP 返回 sorry 诊断仍点亮 bronze
+    const partialLegit = `${bronzeOnly}
+theorem tier_silver : ∀ n : Nat, n = n := by
+  sorry`;
+    expect(solvedChallengeTiers(spec, partialLegit, sorryDiag)).toEqual(['bronze']);
+  });
+});
+
+describe('solvedChallengeTiers', () => {
+  const bountySpec = CHALLENGES.find((challenge) => challenge.slug === 'collatz-bounty')!;
+  const spec: ChallengeSpec = {
+    mode: bountySpec.mode,
+    starter: bountySpec.starter.zh,
+    bounty: bountySpec.bounty,
+  };
+  const sorryDiag = [{ severity: 2, message: "declaration uses 'sorry'" }];
+
+  it('rejects duplicate or namespaced slot declarations with sorry', () => {
+    const duplicateWithSorry = `theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+theorem tier_bronze : ∀ n : Nat, n = n := by sorry`;
+    expect(solvedChallengeTiers(spec, duplicateWithSorry, [])).toEqual([]);
+    expect(solvedChallengeTiers(spec, duplicateWithSorry, sorryDiag)).toEqual([]);
+
+    const namespacedWithSorry = `namespace Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+end Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by sorry`;
+    expect(solvedChallengeTiers(spec, namespacedWithSorry, [])).toEqual([]);
+    expect(solvedChallengeTiers(spec, namespacedWithSorry, sorryDiag)).toEqual([]);
+  });
+
+  it('rejects duplicate or namespaced slot declarations without sorry', () => {
+    const duplicateNoSorry = `theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+theorem tier_bronze : True := trivial`;
+    expect(solvedChallengeTiers(spec, duplicateNoSorry, [])).toEqual([]);
+
+    const namespacedNoSorry = `namespace Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by rfl
+end Fake
+theorem tier_bronze : ∀ n : Nat, n = n := by rfl`;
+    expect(solvedChallengeTiers(spec, namespacedNoSorry, [])).toEqual([]);
+  });
+});
+
+describe('isExerciseSolved header integrity', () => {
+  const stringStarter = `theorem greeting_eq : "hello" = "hello" := by
+  sorry`;
+
+  it('accepts valid solutions with string literals in theorem signatures', () => {
+    const valid = `theorem greeting_eq : "hello" = "hello" := by
+  rfl`;
+    expect(isExerciseSolved(stringStarter, valid, [])).toBe(true);
+  });
+
+  it('rejects tampered string literals in theorem signatures', () => {
+    const tampered = `theorem greeting_eq : "world" = "world" := by
+  rfl`;
+    expect(isExerciseSolved(stringStarter, tampered, [])).toBe(false);
+  });
+
+  it('rejects duplicate theorem declarations matching starter names', () => {
+    const duplicate = `theorem greeting_eq : "hello" = "hello" := by rfl
+theorem greeting_eq : True := trivial`;
+    expect(isExerciseSolved(stringStarter, duplicate, [])).toBe(false);
+  });
 });

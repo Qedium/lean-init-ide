@@ -28,6 +28,6 @@ Other entry points:
 
 ## Current runtime
 
-- Production default: Lean **4.36.0** Init (`-O3`, wasm32); **Std / Batteries load on demand in production** (engineering lessons mount them through `requires`, and the editor can load and release them manually).
+- Production default: Lean **4.36.0** Init (`-O3`, wasm32); **Std / Batteries / InitReal / Teaching Tactics / Aesop / Plausible load on demand in production** (engineering lessons mount them through `requires`, and the editor can load and release them manually).
 - Experimental branch runtime: wasm64 (Memory64 + GMP; consumption manifest in `config/lean4-wasm64-runtime.json`, supporting `Std` and **full Mathlib 4 (10,035 modules)** on-demand chunk loading). Compiler builds and upgrade procedures are maintained in [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 - Asset manifests: [config/lean4-runtime.json](../config/lean4-runtime.json) (about 102 MiB of zstd chunks, including `extensions`) and [config/lean4-wasm64-runtime.json](../config/lean4-wasm64-runtime.json).

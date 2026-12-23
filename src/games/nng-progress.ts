@@ -66,13 +66,12 @@ const parseLevelRecord = (value: unknown): NngLevelRecord | null => {
   };
 };
 
-/** 判断原始存储字符串是否为损坏 JSON 或更高版本（version > 1），若是则禁止静默覆写。 */
+/** 判断原始存储字符串是否为损坏 JSON、非法结构或非 v1 版本，若是则禁止静默覆写。 */
 const isProtectedPayload = (raw: string | null): boolean => {
   if (!raw) return false;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return true;
-    return typeof parsed.version === 'number' && parsed.version > 1;
+    return !isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.levels);
   } catch {
     return true;
   }

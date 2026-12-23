@@ -655,7 +655,12 @@ describe('mountGameLevel', () => {
       expect(warning.textContent).toBe('');
 
       panel.setCode(level.solution.zh);
+      // Fail-closed: empty diagnostics without oracle verdict must not mark cleared.
       emitDiagnostics([]);
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]')?.hidden,
+      ).toBe(true);
+      emitDiagnostics([], { ok: true });
       expect(document.body.querySelector('[data-role="nng-goal-status"]')?.textContent).toBe(
         g.statusCleared,
       );
@@ -669,7 +674,7 @@ describe('mountGameLevel', () => {
       enterEditorMode();
       const g = messagesFor('zh').game;
       panel.setCode(level.solution.zh);
-      emitDiagnostics([]);
+      emitDiagnostics([], { ok: true });
 
       const store = new NngProgressStore();
       expect(store.get('tutorial-1').cleared).toBe(true);
@@ -678,7 +683,7 @@ describe('mountGameLevel', () => {
         document.body.querySelector<HTMLElement>('[data-role="nng-achievement-badges"]')?.hidden,
       ).toBe(true);
 
-      emitDiagnostics([]);
+      emitDiagnostics([], { ok: true });
       const victory = document.body.querySelector<HTMLElement>('[data-role="nng-victory-card"]')!;
       expect(victory.hidden).toBe(false);
 
@@ -706,7 +711,7 @@ describe('mountGameLevel', () => {
       });
       enterEditorMode();
       panel.setCode(level.solution.zh);
-      emitDiagnostics([]);
+      emitDiagnostics([], { ok: true });
 
       expect(new NngProgressStore().get('tutorial-1').cleared).toBe(true);
     });

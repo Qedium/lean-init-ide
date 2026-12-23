@@ -9,7 +9,7 @@
  */
 import type { ChallengeMode } from '../lean/exercise';
 import { localizedAt } from '../i18n/content-store';
-import { isZhLocale } from '../i18n/locale-meta';
+import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
 import type { LocalizedText } from '../i18n/core/types';
 import { loadChallengesContent } from '../i18n/challenges-content';
@@ -253,11 +253,8 @@ export const playgroundStarter = (challenge: Challenge, locale: Locale): string 
   if (challenge.mode !== 'verdict' || !challenge.verdictBranches) {
     return challenge.starter[locale];
   }
-  const header = isZhLocale(locale)
-    ? '-- 真假审判庭（Playground 自由探索）：默认载入「尝试证明」分支；若判断为假，删去上方定理并取消下方反例的 /- ... -/ 注释即可。'
-    : '-- Truth Court (Playground): "try to prove it" is active below; if you judge it false, delete that theorem and uncomment the counterexample in /- ... -/.';
-  const falseLabel = isZhLocale(locale)
-    ? '判假分支（取消整块注释即可启用）：'
-    : 'False branch (remove /- and -/ to activate):';
+  const t = challengesMessagesFor(locale).playground;
+  const header = t.verdictHeader;
+  const falseLabel = t.falseBranchLabel;
   return `${header}\n\n${challenge.verdictBranches.trueStarter[locale].trimEnd()}\n\n/-\n${falseLabel}\n${challenge.verdictBranches.falseStarter[locale].trimEnd()}\n-/\n`;
 };

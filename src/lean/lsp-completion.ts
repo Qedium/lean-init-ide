@@ -13,6 +13,7 @@ export type LspCompletionItem = {
   insertText?: string;
   insertTextFormat?: number;
   textEdit?: LspTextEdit | LspInsertReplaceEdit;
+  additionalTextEdits?: LspTextEdit[];
   sortText?: string;
   filterText?: string;
   preselect?: boolean;
@@ -51,6 +52,15 @@ const KIND: Record<number, monaco.languages.CompletionItemKind> = {
 const kindOf = (kind?: number): monaco.languages.CompletionItemKind =>
   KIND[kind ?? 1] ?? monaco.languages.CompletionItemKind.Text;
 
+const shiftRangeFromPrefix = (range: LspRange, lineOffset: number): LspRange | null => {
+  if (lineOffset <= 0) return range;
+  if (range.start.line < lineOffset || range.end.line < lineOffset) return null;
+  return {
+    start: { line: range.start.line - lineOffset, character: range.start.character },
+    end: { line: range.end.line - lineOffset, character: range.end.character },
+  };
+};
+
 const rangeOf = (range: LspRange): monaco.Range =>
   new monaco.Range(
     range.start.line + 1,
@@ -71,20 +81,42 @@ const isInsertReplaceEdit = (
  *
  * 优先采用服务端给的 textEdit 范围：字段补全时 Lean 会把 `.` 一起纳入替换范围，
  * 只用当前单词的范围会插出 `Nat.Nat.add` 这类重复前缀；同时支持 LSP 3.16+ InsertReplaceEdit。
+ * 当存在隐藏前导行偏移（lineOffset > 0）时，将服务端返回的行号扣回用户坐标系；
+ * 若编辑范围落入隐藏前导区内，则同时回退 range 与 insertText。
  */
 export const toMonacoCompletion = (
   item: LspCompletionItem,
   fallbackRange: monaco.Range,
+  lineOffset = 0,
 ): monaco.languages.CompletionItem => {
   const edit = item.textEdit;
-  const insertText = edit?.newText ?? item.insertText ?? labelOf(item.label);
-  const range: monaco.languages.CompletionItem['range'] = isInsertReplaceEdit(edit)
-    ? { insert: rangeOf(edit.insert), replace: rangeOf(edit.replace) }
-    : edit
-      ? rangeOf(edit.range)
-      : fallbackRange;
+  const fallbackInsertText = item.insertText ?? labelOf(item.label);
+  let insertText = fallbackInsertText;
+  let range: monaco.languages.CompletionItem['range'] = fallbackRange;
 
-  return {
+  if (isInsertReplaceEdit(edit)) {
+    const insert = shiftRangeFromPrefix(edit.insert, lineOffset);
+    const replace = shiftRangeFromPrefix(edit.replace, lineOffset);
+    if (insert && replace) {
+      range = { insert: rangeOf(insert), replace: rangeOf(replace) };
+      insertText = edit.newText;
+    }
+  } else if (edit) {
+    const shifted = shiftRangeFromPrefix(edit.range, lineOffset);
+    if (shifted) {
+      range = rangeOf(shifted);
+      insertText = edit.newText;
+    }
+  }
+
+  const shiftedAdditionalTextEdits = (item.additionalTextEdits ?? [])
+    .map((additionalEdit) => {
+      const shifted = shiftRangeFromPrefix(additionalEdit.range, lineOffset);
+      return shifted ? { range: rangeOf(shifted), text: additionalEdit.newText } : null;
+    })
+    .filter((entry): entry is { range: monaco.Range; text: string } => entry !== null);
+
+  const completion: monaco.languages.CompletionItem = {
     label: labelOf(item.label),
     kind: kindOf(item.kind),
     insertText,
@@ -100,16 +132,23 @@ export const toMonacoCompletion = (
     filterText: item.filterText,
     preselect: item.preselect,
   };
+
+  if (shiftedAdditionalTextEdits.length > 0) {
+    completion.additionalTextEdits = shiftedAdditionalTextEdits;
+  }
+
+  return completion;
 };
 
 export const toMonacoCompletions = (
   result: LspCompletionResult,
   fallbackRange: monaco.Range,
+  lineOffset = 0,
 ): { suggestions: monaco.languages.CompletionItem[]; incomplete: boolean } => {
   if (!result) return { suggestions: [], incomplete: false };
   const items = Array.isArray(result) ? result : (result.items ?? []);
   return {
-    suggestions: items.map((item) => toMonacoCompletion(item, fallbackRange)),
+    suggestions: items.map((item) => toMonacoCompletion(item, fallbackRange, lineOffset)),
     incomplete: Array.isArray(result) ? false : (result.isIncomplete ?? false),
   };
 };

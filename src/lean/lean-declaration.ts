@@ -7,7 +7,7 @@
  *
  * 只做纯文本解析，不依赖 LSP，所以可以脱离编辑器单测。
  */
-import { findTopLevelTerminator, maskLeanComments } from './lean-lexer';
+import { findTopLevelTerminator, maskLeanComments, maskLeanNonCode } from './lean-lexer';
 
 export type Declaration = {
   /** 0-based 行号，声明起始行。 */
@@ -44,14 +44,16 @@ export const findDeclaration = (
 ): Declaration | null => {
   if (lines.length === 0) return null;
 
-  const maskedLines = maskLeanComments(lines.join('\n')).split('\n');
+  const rawSource = lines.join('\n');
+  const commentLines = maskLeanComments(rawSource).split('\n');
+  const nonCodeLines = maskLeanNonCode(rawSource).split('\n');
   const cursor = Math.min(Math.max(cursorLine, 0), lines.length - 1);
-  if (TOP_LEVEL_COMMAND_PATTERN.test(maskedLines[cursor] ?? '')) return null;
+  if (TOP_LEVEL_COMMAND_PATTERN.test(nonCodeLines[cursor] ?? '')) return null;
 
   // 向上找最近的声明起始行；没有就说明光标在文件头的 import / open 区。
   let startLine = -1;
   for (let line = cursor; line >= 0; line -= 1) {
-    if (DECLARATION_PATTERN.test(maskedLines[line] ?? '')) {
+    if (DECLARATION_PATTERN.test(nonCodeLines[line] ?? '')) {
       startLine = line;
       break;
     }
@@ -59,23 +61,31 @@ export const findDeclaration = (
   if (startLine === -1) return null;
 
   const rawParts: string[] = [];
+  const nonCodeParts: string[] = [];
   const last = Math.min(startLine + MAX_SIGNATURE_LINES - 1, lines.length - 1);
 
   for (let line = startLine; line <= last; line += 1) {
-    const maskedText = (maskedLines[line] ?? '').trim();
-    if (maskedText === '') break;
+    const commentLine = commentLines[line] ?? '';
+    const nonCodeLine = nonCodeLines[line] ?? '';
+    const trimmed = commentLine.trim();
+    if (trimmed === '') break;
+
+    const lead = commentLine.length - commentLine.trimStart().length;
+    const nonCodeText = nonCodeLine.slice(lead, lead + trimmed.length);
 
     // 模式匹配分支（| 0 => 0）属于定义体，不属于签名。
-    if (line > startLine && maskedText.startsWith('|')) break;
+    if (line > startLine && nonCodeText.startsWith('|')) break;
 
-    rawParts.push(maskedText);
-    const joined = rawParts.join(' ');
-    const cut = findTopLevelTerminator(joined);
+    rawParts.push(trimmed);
+    nonCodeParts.push(nonCodeText);
+    const joinedNonCode = nonCodeParts.join(' ');
+    const cut = findTopLevelTerminator(joinedNonCode);
     if (cut >= 0) {
-      const collapsed = joined.slice(0, cut).replace(/\s+/gu, ' ').trim();
+      const joinedRaw = rawParts.join(' ');
+      const collapsed = joinedRaw.slice(0, cut).replace(/\s+/gu, ' ').trim();
       return {
         startLine,
-        signature: collapsed || (maskedLines[startLine] ?? '').trim(),
+        signature: collapsed || (commentLines[startLine] ?? '').trim(),
       };
     }
   }
@@ -84,6 +94,6 @@ export const findDeclaration = (
 
   return {
     startLine,
-    signature: collapsed || (maskedLines[startLine] ?? '').trim(),
+    signature: collapsed || (commentLines[startLine] ?? '').trim(),
   };
 };

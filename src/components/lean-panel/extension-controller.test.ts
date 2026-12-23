@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../../i18n/zh';
+import { attachOpfsNamespaceLease } from '../../runtime/opfs-pack-store';
 import { createExtensionController } from './extension-controller';
 
 const buildHost = () => {
@@ -1274,5 +1275,212 @@ describe('createExtensionController', () => {
     expect(controller.getActiveExtensions()).toEqual([]);
     expect(controller.getExtensionPacks()).toEqual({});
     controller.dispose();
+  });
+
+  it('旧代际 loadPacks 晚到时立即释放其挂载的 OPFS 命名空间租约', async () => {
+    localStorage.setItem('lean:runtime-arch', 'wasm64');
+    const host = buildArchHost();
+    let resolveLoad!: (packs: Record<string, ArrayBuffer>) => void;
+    const loadPacks = vi.fn(
+      () =>
+        new Promise<Record<string, ArrayBuffer>>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: ['std'],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    const restoring = controller.restoreSavedExtensions();
+    await Promise.resolve();
+    host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!.click();
+
+    const release = vi.fn(async () => {});
+    const packs: Record<string, ArrayBuffer> = {};
+    attachOpfsNamespaceLease(packs, { release });
+    resolveLoad(packs);
+    await restoring;
+
+    expect(release).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
+
+  it('wasm64 扩展包的 OPFS 租约转移到缓存占位对象并在 clearPackCache 与 dispose 时释放', async () => {
+    localStorage.setItem('lean:runtime-arch', 'wasm64');
+    const releases: Array<ReturnType<typeof vi.fn<() => Promise<void>>>> = [];
+    const loadPacks = vi.fn(async () => {
+      const release = vi.fn(async () => {});
+      releases.push(release);
+      const packs: Record<string, ArrayBuffer> = { 'std.pack': new ArrayBuffer(4) };
+      attachOpfsNamespaceLease(packs, { release });
+      return packs;
+    });
+    const controller = createExtensionController({
+      host: buildArchHost(),
+      t,
+      requiredExtensions: ['std'],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    await controller.restoreSavedExtensions();
+    expect(controller.getExtensionPacks()).toEqual({});
+    expect(releases).toHaveLength(1);
+    expect(releases[0]).not.toHaveBeenCalled();
+
+    controller.clearPackCache();
+    await Promise.resolve();
+    expect(releases[0]).toHaveBeenCalledTimes(1);
+
+    await controller.restoreSavedExtensions();
+    expect(releases).toHaveLength(2);
+    expect(releases[1]).not.toHaveBeenCalled();
+
+    controller.dispose();
+    await Promise.resolve();
+    expect(releases[1]).toHaveBeenCalledTimes(1);
+  });
+
+  it('enableFromQuickFix 从 wasm64 回切 wasm32 时丢弃仅 wasm64 可用的扩展并清空 pendingSelection', async () => {
+    localStorage.setItem('lean:runtime-arch', 'wasm64');
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <span data-role="runtime-arch-label"></span>
+      <span data-role="runtime-arch-note"></span>
+      <button data-runtime-arch="wasm32"></button>
+      <button data-runtime-arch="wasm64"></button>
+      <button data-library="std" data-extension-arch="wasm64"></button>
+      <button data-library="batteries" data-extension-arch="wasm64"></button>
+    `;
+    const loadPacks = vi.fn(async (ids: Iterable<string>) =>
+      Object.fromEntries([...ids].map((id) => [`${id}.pack`, new ArrayBuffer(4)])),
+    );
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      hasExtensionOnArch: (arch, id) => {
+        if (arch === 'wasm64') return id === 'std' || id === 'aesop';
+        return id === 'std' || id === 'batteries';
+      },
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+    });
+
+    // 先在 wasm64 下启用 std 与仅 wasm64 可用的 aesop
+    controller.enableFromQuickFix('std');
+    await controller.drainExtensionSelections();
+    controller.enableFromQuickFix('aesop');
+    await controller.drainExtensionSelections();
+    expect(controller.getActiveExtensions()).toEqual(['std', 'aesop']);
+
+    // 通过 quick-fix 请求仅 wasm32 可用的 batteries，应丢弃 aesop、保留 std 并启用 batteries
+    controller.enableFromQuickFix('batteries');
+    await controller.drainExtensionSelections();
+    expect(controller.getSelectedArch()).toBe('wasm32');
+    expect(controller.getActiveExtensions()).toEqual(['std', 'batteries']);
+    expect(controller.getActiveExtensions()).not.toContain('aesop');
+    controller.dispose();
+  });
+
+  it('restoreSavedExtensions 在会话未启动时发出 idle/error 状态，且不覆盖活跃会话', async () => {
+    const okStatuses: Array<{ text: string; kind: string }> = [];
+    const okController = createExtensionController({
+      host: buildHost(),
+      t,
+      requiredExtensions: ['std'],
+      log: () => {},
+      setStatus: (text, kind) => okStatuses.push({ text, kind }),
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      resolveIds: (ids) => [...ids],
+      loadPacks: vi.fn(async () => ({ 'std.pack': new ArrayBuffer(4) })),
+    });
+    await okController.restoreSavedExtensions();
+    expect(okStatuses.at(-1)).toEqual({ text: t.statusIdle, kind: 'idle' });
+    okController.dispose();
+
+    const errStatuses: Array<{ text: string; kind: string }> = [];
+    const errController = createExtensionController({
+      host: buildHost(),
+      t,
+      requiredExtensions: ['std'],
+      log: () => {},
+      setStatus: (text, kind) => errStatuses.push({ text, kind }),
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      resolveIds: (ids) => [...ids],
+      loadPacks: vi.fn(async () => {
+        throw new Error('restore boom');
+      }),
+    });
+    await errController.restoreSavedExtensions();
+    expect(errStatuses.at(-1)).toEqual({ text: t.libraryError('restore boom'), kind: 'error' });
+    errController.dispose();
+
+    const activeStatuses: Array<{ text: string; kind: string }> = [];
+    const activeController = createExtensionController({
+      host: buildHost(),
+      t,
+      requiredExtensions: ['std'],
+      log: () => {},
+      setStatus: (text, kind) => activeStatuses.push({ text, kind }),
+      closeMenus: () => {},
+      isSessionActive: () => true,
+      restartSession: async () => {},
+      resolveIds: (ids) => [...ids],
+      loadPacks: vi.fn(async () => ({ 'std.pack': new ArrayBuffer(4) })),
+    });
+    await activeController.restoreSavedExtensions();
+    expect(activeStatuses.some((entry) => entry.kind === 'idle')).toBe(false);
+    activeController.dispose();
+
+    const activeErrStatuses: Array<{ text: string; kind: string }> = [];
+    const activeErrController = createExtensionController({
+      host: buildHost(),
+      t,
+      requiredExtensions: ['std'],
+      log: () => {},
+      setStatus: (text, kind) => activeErrStatuses.push({ text, kind }),
+      closeMenus: () => {},
+      isSessionActive: () => true,
+      restartSession: async () => {},
+      resolveIds: (ids) => [...ids],
+      loadPacks: vi.fn(async () => {
+        throw new Error('active restore boom');
+      }),
+    });
+    await activeErrController.restoreSavedExtensions();
+    expect(activeErrStatuses.some((entry) => entry.kind === 'error')).toBe(false);
+    activeErrController.dispose();
   });
 });

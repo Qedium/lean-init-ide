@@ -590,6 +590,18 @@ export const createWasm64Supervisor = async (
     }
   };
 
+  const startPump = (): void => {
+    pumping = true;
+    void pump()
+      .catch((cause: unknown) => {
+        if (!disposed) fail(cause);
+      })
+      .finally(() => {
+        pumping = false;
+        if (!disposed && inboundQueue.length > 0) startPump();
+      });
+  };
+
   const write = (raw: Message): Promise<void> => {
     if (disposed) return Promise.reject(new Error(terminalError ?? 'Lean LSP is closed.'));
     const message = raw as unknown as LspMessage;
@@ -604,16 +616,7 @@ export const createWasm64Supervisor = async (
       inboundQueue.push(message);
     }
     if (isRestartInterruptingMessage(message)) interruptRestartWait();
-    if (!pumping) {
-      pumping = true;
-      void pump().finally(() => {
-        pumping = false;
-        if (!disposed && inboundQueue.length > 0) {
-          pumping = true;
-          void pump();
-        }
-      });
-    }
+    if (!pumping) startPump();
     return Promise.resolve();
   };
 

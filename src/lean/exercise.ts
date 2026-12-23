@@ -26,8 +26,10 @@ const DECLARATION_START = new RegExp(
   'g',
 );
 
-const CHEAT_TACTIC_OR_AXIOM = /\b(?:sorry|sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom)\b/;
-const GLOBAL_CHEAT_AXIOM = /\b(?:sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom)\b/;
+const CHEAT_TACTIC_OR_AXIOM =
+  /\b(?:sorry|sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local)\b/;
+const GLOBAL_CHEAT_AXIOM =
+  /\b(?:sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local)\b/;
 const SORRY_DIAGNOSTIC = /uses\s+'sorry'|sorryAx/i;
 
 /** 证明流派：同一个结论可以有完全不同的写法。 */
@@ -121,6 +123,19 @@ const hasErrorDiagnostic = (diagnostics: readonly DiagnosticLike[]): boolean =>
 const hasSorryDiagnostic = (diagnostics: readonly DiagnosticLike[]): boolean =>
   diagnostics.some((item) => SORRY_DIAGNOSTIC.test(item.message ?? ''));
 
+const groupTheoremHeadersByName = (code: string): Map<string, string[]> => {
+  const grouped = new Map<string, string[]>();
+  for (const entry of extractTheoremHeaderEntries(code)) {
+    const existing = grouped.get(entry.name);
+    if (existing) {
+      existing.push(entry.header);
+    } else {
+      grouped.set(entry.name, [entry.header]);
+    }
+  }
+  return grouped;
+};
+
 export const isExerciseSolved = (
   starter: string,
   current: string,
@@ -132,10 +147,14 @@ export const isExerciseSolved = (
   if (CHEAT_TACTIC_OR_AXIOM.test(nonCode)) return false;
   if (!names.every((name) => hasIdentifier(nonCode, name))) return false;
 
-  const headers = theoremHeaders(starter);
-  if (headers.length > 0) {
-    const normalizedCurrent = normalizeWhitespace(maskLeanComments(current));
-    if (!headers.every((header) => normalizedCurrent.includes(header))) return false;
+  const starterEntries = extractTheoremHeaderEntries(starter);
+  if (starterEntries.length > 0) {
+    const currentHeaders = groupTheoremHeadersByName(current);
+    const hasExactUniqueHeaders = starterEntries.every((entry) => {
+      const currentHeadersForName = currentHeaders.get(entry.name) ?? [];
+      return currentHeadersForName.length === 1 && currentHeadersForName[0] === entry.header;
+    });
+    if (!hasExactUniqueHeaders) return false;
   }
 
   return !hasErrorDiagnostic(diagnostics) && !hasSorryDiagnostic(diagnostics);
@@ -167,26 +186,36 @@ export const analyzeProofStyle = (code: string): ProofStyle => {
   };
 };
 
-/** 抽取某个具名声明的源码片段，供悬赏厅逐层判定「这一层删掉 sorry 了吗」。 */
-const declarationSnippet = (maskedCode: string, name: string): string | undefined => {
-  let start = -1;
-  for (const match of maskedCode.matchAll(DECLARATION_START)) {
-    if (match[1] === name) {
-      start = match.index ?? 0;
-      break;
-    }
+/** 抽取某个具名声明的全部源码片段，供悬赏厅逐层判定并拦截重复或命名空间遮蔽。 */
+const declarationSnippets = (maskedCode: string, name: string): string[] => {
+  const matches = [...maskedCode.matchAll(DECLARATION_START)];
+  const snippets: string[] = [];
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i]!;
+    if (match[1] !== name) continue;
+    const start = match.index ?? 0;
+    const end =
+      i + 1 < matches.length ? (matches[i + 1]!.index ?? maskedCode.length) : maskedCode.length;
+    snippets.push(maskedCode.slice(start, end));
   }
-  if (start < 0) return undefined;
+  return snippets;
+};
 
-  let end = maskedCode.length;
-  for (const match of maskedCode.matchAll(DECLARATION_START)) {
-    const index = match.index ?? 0;
-    if (index > start) {
-      end = index;
-      break;
+const stripDeclarationSpans = (maskedCode: string, names: ReadonlySet<string>): string => {
+  const matches = [...maskedCode.matchAll(DECLARATION_START)];
+  let out = '';
+  let cursor = 0;
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i]!;
+    const start = match.index ?? 0;
+    const end =
+      i + 1 < matches.length ? (matches[i + 1]!.index ?? maskedCode.length) : maskedCode.length;
+    if (names.has(match[1] ?? '')) {
+      out += `${maskedCode.slice(cursor, start)} `;
+      cursor = end;
     }
   }
-  return maskedCode.slice(start, end);
+  return out + maskedCode.slice(cursor);
 };
 
 /** 悬赏厅：独立判断三层槽位各自是否已经消除 sorry，且定理头签名必须与 starter 一致。 */
@@ -199,25 +228,40 @@ export const solvedChallengeTiers = (
   const nonCode = maskLeanNonCode(current);
   if (GLOBAL_CHEAT_AXIOM.test(nonCode)) return [];
 
-  const starterHeaders = new Map(
-    extractTheoremHeaderEntries(spec.starter).map((entry) => [entry.name, entry.header]),
-  );
-  const currentHeaders = new Map(
-    extractTheoremHeaderEntries(current).map((entry) => [entry.name, entry.header]),
-  );
-
   const slots: Array<[ChallengeTier, string]> = [
     ['bronze', spec.bounty.bronze],
     ['silver', spec.bounty.silver],
     ['legend', spec.bounty.legend],
   ];
+  const snippetsByName = new Map(
+    slots.map(([, name]) => [name, declarationSnippets(nonCode, name)]),
+  );
+  const uniqueSlotNames = new Set(
+    slots.map(([, name]) => name).filter((name) => (snippetsByName.get(name)?.length ?? 0) === 1),
+  );
+  const outsideSlots = stripDeclarationSpans(nonCode, uniqueSlotNames);
+  if (CHEAT_TACTIC_OR_AXIOM.test(outsideSlots)) return [];
+
+  const hasAnySlotSorry = [...snippetsByName.values()].some((snippets) =>
+    snippets.some((snippet) => /\bsorry\b/.test(snippet)),
+  );
+  if (hasSorryDiagnostic(diagnostics) && !hasAnySlotSorry) return [];
+
+  const starterHeaders = new Map(
+    extractTheoremHeaderEntries(spec.starter).map((entry) => [entry.name, entry.header]),
+  );
+  const currentHeaders = groupTheoremHeadersByName(current);
+
   return slots
     .filter(([, name]) => {
-      const snippet = declarationSnippet(nonCode, name);
-      if (snippet === undefined || CHEAT_TACTIC_OR_AXIOM.test(snippet)) return false;
+      const snippets = snippetsByName.get(name) ?? [];
+      if (snippets.length !== 1 || CHEAT_TACTIC_OR_AXIOM.test(snippets[0]!)) return false;
       const expectedHeader = starterHeaders.get(name);
-      if (expectedHeader !== undefined && currentHeaders.get(name) !== expectedHeader) {
-        return false;
+      if (expectedHeader !== undefined) {
+        const currentHeadersForName = currentHeaders.get(name) ?? [];
+        if (currentHeadersForName.length !== 1 || currentHeadersForName[0] !== expectedHeader) {
+          return false;
+        }
       }
       return true;
     })
@@ -264,7 +308,7 @@ export const isChallengeSolved = (
   ) {
     return false;
   }
-  if (!keepsRequiredConclusion(maskLeanComments(current), spec.requiredConclusion)) return false;
+  if (!keepsRequiredConclusion(nonCode, spec.requiredConclusion)) return false;
 
   if (spec.mode === 'verdict') {
     return spec.verdict !== undefined && hasIdentifier(nonCode, spec.verdict.correct);

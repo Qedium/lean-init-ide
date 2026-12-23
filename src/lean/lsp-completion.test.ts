@@ -124,4 +124,139 @@ describe('toMonacoCompletions', () => {
       kind: monaco.languages.CompletionItemKind.Keyword,
     });
   });
+
+  it('带 lineOffset 时扣回 TextEdit 行号，越界进入前导区则同时回退 range 与 insertText', () => {
+    const { suggestions } = toMonacoCompletions(
+      [
+        {
+          label: 'Nat.add',
+          textEdit: {
+            range: {
+              start: { line: 12, character: 2 },
+              end: { line: 12, character: 5 },
+            },
+            newText: 'Nat.add_comm',
+          },
+        },
+        {
+          label: 'prefix_item',
+          insertText: 'safeFallback',
+          textEdit: {
+            range: {
+              start: { line: 9, character: 0 },
+              end: { line: 10, character: 4 },
+            },
+            newText: 'shouldNotUse',
+          },
+        },
+        {
+          label: 'zero_offset',
+          textEdit: {
+            range: {
+              start: { line: 2, character: 0 },
+              end: { line: 2, character: 3 },
+            },
+            newText: 'kept',
+          },
+        },
+      ],
+      fallback,
+      10,
+    );
+
+    expect(suggestions[0]?.range).toEqual(new monaco.Range(3, 3, 3, 6));
+    expect(suggestions[0]?.insertText).toBe('Nat.add_comm');
+
+    expect(suggestions[1]?.range).toBe(fallback);
+    expect(suggestions[1]?.insertText).toBe('safeFallback');
+
+    const negativeOffset = toMonacoCompletions(
+      [
+        {
+          label: 'neg',
+          textEdit: {
+            range: {
+              start: { line: 2, character: 1 },
+              end: { line: 2, character: 4 },
+            },
+            newText: 'negEdit',
+          },
+        },
+      ],
+      fallback,
+      -3,
+    );
+    expect(negativeOffset.suggestions[0]?.range).toEqual(new monaco.Range(3, 2, 3, 5));
+    expect(negativeOffset.suggestions[0]?.insertText).toBe('negEdit');
+  });
+
+  it('带 lineOffset 时扣回 InsertReplaceEdit 行号，任一范围越界则同时回退 range 与 insertText', () => {
+    const { suggestions } = toMonacoCompletions(
+      [
+        {
+          label: 'valid_ir',
+          textEdit: {
+            newText: 'replacedText',
+            insert: { start: { line: 11, character: 1 }, end: { line: 11, character: 3 } },
+            replace: { start: { line: 11, character: 1 }, end: { line: 11, character: 8 } },
+          },
+        },
+        {
+          label: 'partial_oob_ir',
+          textEdit: {
+            newText: 'badText',
+            insert: { start: { line: 11, character: 1 }, end: { line: 11, character: 3 } },
+            replace: { start: { line: 8, character: 0 }, end: { line: 11, character: 8 } },
+          },
+        },
+      ],
+      fallback,
+      10,
+    );
+
+    expect(suggestions[0]?.insertText).toBe('replacedText');
+    expect(suggestions[0]?.range).toEqual({
+      insert: new monaco.Range(2, 2, 2, 4),
+      replace: new monaco.Range(2, 2, 2, 9),
+    });
+
+    expect(suggestions[1]?.range).toBe(fallback);
+    expect(suggestions[1]?.insertText).toBe('partial_oob_ir');
+  });
+
+  it('带 lineOffset 时偏移并过滤 additionalTextEdits，全被过滤时省略该字段', () => {
+    const { suggestions } = toMonacoCompletions(
+      [
+        {
+          label: 'mixed',
+          additionalTextEdits: [
+            {
+              range: { start: { line: 5, character: 0 }, end: { line: 5, character: 4 } },
+              newText: 'drop',
+            },
+            {
+              range: { start: { line: 10, character: 2 }, end: { line: 10, character: 6 } },
+              newText: 'keep',
+            },
+          ],
+        },
+        {
+          label: 'all_dropped',
+          additionalTextEdits: [
+            {
+              range: { start: { line: 0, character: 0 }, end: { line: 2, character: 0 } },
+              newText: 'drop_all',
+            },
+          ],
+        },
+      ],
+      fallback,
+      10,
+    );
+
+    expect(suggestions[0]?.additionalTextEdits).toEqual([
+      { range: new monaco.Range(1, 3, 1, 7), text: 'keep' },
+    ]);
+    expect('additionalTextEdits' in suggestions[1]!).toBe(false);
+  });
 });

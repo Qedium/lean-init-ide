@@ -1,9 +1,11 @@
+import { loadChallengesMessages } from './challenges';
 import { loadChallengesContent } from './challenges-content';
-import { primeChallengesMessages } from './challenges';
-import { createLocaleLoader, primeCoreMessages } from './core';
+import { loadCoreMessages } from './core';
+import { createLocaleLoader } from './core/locale';
 import { loadGamesContent } from './games-content';
-import { primeLessonMessages } from './lessons';
-import { primeNngMessages } from './nng';
+import { loadLessonMessages } from './lessons';
+import { LOCALES, type Locale } from './locale-meta';
+import { loadNngMessages } from './nng';
 import type { Messages } from './types';
 
 export {
@@ -22,28 +24,22 @@ export { LOCALE_META, type LocaleMeta } from './locale-meta';
 export { LESSON_CATALOG, lessonsFor, loadLessons, type LessonCatalogEntry } from './lessons';
 
 const localeLoader = createLocaleLoader<Messages>(
-  {
-    zh: () =>
-      Promise.all([import('./zh'), loadChallengesContent('zh'), loadGamesContent('zh')]).then(
-        ([mod]) => {
-          primeCoreMessages('zh', mod.zh);
-          primeChallengesMessages('zh', mod.zh.challenges);
-          primeLessonMessages('zh', mod.zh.lesson);
-          primeNngMessages('zh', mod.zh.game);
-          return mod.zh;
-        },
-      ),
-    en: () =>
-      Promise.all([import('./en'), loadChallengesContent('en'), loadGamesContent('en')]).then(
-        ([mod]) => {
-          primeCoreMessages('en', mod.en);
-          primeChallengesMessages('en', mod.en.challenges);
-          primeLessonMessages('en', mod.en.lesson);
-          primeNngMessages('en', mod.en.game);
-          return mod.en;
-        },
-      ),
-  },
+  Object.fromEntries(
+    LOCALES.map((locale) => [
+      locale,
+      async (): Promise<Messages> => {
+        const [core, challenges, lesson, game] = await Promise.all([
+          loadCoreMessages(locale),
+          loadChallengesMessages(locale),
+          loadLessonMessages(locale),
+          loadNngMessages(locale),
+          loadChallengesContent(locale),
+          loadGamesContent(locale),
+        ]);
+        return { ...core, challenges, lesson, game };
+      },
+    ]),
+  ) as Record<Locale, () => Promise<Messages>>,
   (locale) => `Locale "${locale}" is not loaded; call await loadLocale("${locale}") first.`,
 );
 

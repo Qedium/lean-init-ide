@@ -113,9 +113,14 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     updateBannerEl = null;
   };
 
+  const detachControllerChange = () => {
+    sw?.removeEventListener('controllerchange', onControllerChange as EventListener);
+  };
+
   const onControllerChange = () => {
     if (!reloadRequested) return;
     reloadRequested = false;
+    detachControllerChange();
     if (reloadTimer !== undefined) {
       window.clearTimeout(reloadTimer);
       reloadTimer = undefined;
@@ -145,6 +150,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
       if (!reloadRequested) return;
       // 不在 controllerchange 尚未到达时无条件重刷，避免旧控制器下陷入刷新循环。
       reloadRequested = false;
+      detachControllerChange();
       if (actionBtn) actionBtn.disabled = false;
       log((SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh).timeoutHint);
     }, CONTROLLER_CHANGE_WAIT_MS);
@@ -301,7 +307,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     },
     dispose: () => {
       sw?.removeEventListener('message', onMessage as EventListener);
-      sw?.removeEventListener('controllerchange', onControllerChange as EventListener);
+      detachControllerChange();
       cleanupRegistration?.();
       cleanupRegistration = null;
       if (reloadTimer !== undefined) {

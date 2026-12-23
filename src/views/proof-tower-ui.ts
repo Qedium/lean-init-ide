@@ -15,6 +15,7 @@ import { renderVictoryPosterDataUrl } from '../challenges/challenge-poster';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
 import { isExerciseSolved } from '../lean/exercise';
+import { extractVerificationTargets } from '../lean/verification-oracle';
 import { challengesMessagesFor, type ChallengesMessages } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import {
@@ -111,7 +112,7 @@ const SHIELD_ICON_SVG =
 const stripLeadingGlyph = (label: string): string => label.replace(/^[↩↺]\s*/, '');
 
 const formatShieldBadgeText = (locale: Locale, count: number): string =>
-  locale === 'zh' ? `护盾 ${count}` : `Shields ${count}`;
+  challengesMessagesFor(locale).tower.shieldBadge(count);
 
 const FLOOR_PILL_BASE =
   'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold transition';
@@ -387,6 +388,8 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   let loadingPromise: Promise<TowerLeanPanel | null> | null = null;
   let verifyingFloorId: TowerFloorId | null = null;
   let verifyingCode = '';
+  let verifySeq = 0;
+  let activeVerifySeq = 0;
 
   const syncSfx = () => {
     if (!sfxBtn) return;
@@ -624,6 +627,10 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (posterWrap) posterWrap.hidden = true;
     if (posterDl) posterDl.hidden = true;
     if (copyTextStatusEl) copyTextStatusEl.hidden = true;
+    verifySeq += 1;
+    activeVerifySeq = 0;
+    verifyingFloorId = null;
+    verifyingCode = '';
     if (verifyStatusEl) verifyStatusEl.textContent = '';
     paintAll(false);
   };
@@ -727,6 +734,8 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     }
 
     const code = buildTowerLeanCode(floor, state.played, locale, true);
+    const seq = ++verifySeq;
+    activeVerifySeq = seq;
     verifyingFloorId = floor.id;
     verifyingCode = code;
 
@@ -737,12 +746,15 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (leanHostEl) leanHostEl.hidden = false;
 
     if (leanPanel) {
+      leanPanel.setStarterCode?.(floor.starterCode);
       leanPanel.setCode(code, { focus: false });
       return;
     }
 
     if (loadingPromise) {
       const panel = await loadingPromise;
+      if (seq !== verifySeq) return;
+      panel?.setStarterCode?.(towerFloorById(verifyingFloorId ?? floor.id).starterCode);
       panel?.setCode(verifyingCode, { focus: false });
       return;
     }
@@ -766,12 +778,19 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         leanPanel = createLeanPanel(leanHostEl, {
           variant: 'compact',
           code: verifyingCode,
+          starterCode: floor.starterCode,
           locale,
           autoStart: false,
           startImmediately: true,
-          onDiagnostics: (diagnostics) => {
-            if (!verifyingFloorId) return;
+          onDiagnostics: (diagnostics, oracleVerdict) => {
+            if (!verifyingFloorId || activeVerifySeq !== verifySeq) return;
             const targetFloor = towerFloorById(verifyingFloorId);
+            if (
+              extractVerificationTargets(targetFloor.starterCode).length > 0 &&
+              oracleVerdict?.ok !== true
+            ) {
+              return;
+            }
             if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) return;
             store.markVerified(targetFloor.id);
             if (verifyStatusEl) {

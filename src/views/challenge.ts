@@ -175,7 +175,8 @@ export const mountChallenge = async (
       hideShare: true,
       autoStart: shouldAutoStartPanel({ respectUserPreference: true }),
       onGoal: paintGoals,
-      onDiagnostics: (diagnostics) => resultController?.handleDiagnostics(diagnostics),
+      onDiagnostics: (diagnostics, oracleVerdict) =>
+        resultController?.handleDiagnostics(diagnostics, oracleVerdict),
     },
     failureMessages: panelMessages,
     onLoadRetry: () => {

@@ -127,17 +127,25 @@ describe('证明爬塔天梯视图', () => {
       {
         variant: string;
         code: string;
+        starterCode?: string;
         autoStart: boolean;
         startImmediately: boolean;
-        onDiagnostics: (d: Array<{ severity?: number }>) => void;
+        onDiagnostics: (d: Array<{ severity?: number }>, verdict?: { ok: boolean } | null) => void;
       },
     ];
     expect(options.variant).toBe('compact');
     expect(options.autoStart).toBe(false);
     expect(options.startImmediately).toBe(true);
     expect(options.code).toContain('theorem tower_f1');
+    expect(options.starterCode).toBe(TOWER_FLOORS[0]!.starterCode);
 
+    // Fail-closed: empty diagnostics without oracle verdict must not mark verified.
     options.onDiagnostics([]);
+    expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
+    options.onDiagnostics([], { ok: false });
+    expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
+
+    options.onDiagnostics([], { ok: true });
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
     expect(
       document.body.querySelector<HTMLElement>('[data-role="tower-verified-badge"]')?.hidden,
@@ -337,11 +345,16 @@ describe('证明爬塔天梯视图', () => {
     });
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean },
+        ) => void;
+      },
     ];
-    options.onDiagnostics([{ severity: 1 }]);
+    options.onDiagnostics([{ severity: 1 }], { ok: false });
     expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
-    options.onDiagnostics([]);
+    options.onDiagnostics([], { ok: true });
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
   });
 
@@ -407,11 +420,16 @@ describe('证明爬塔天梯视图', () => {
     await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(1));
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean },
+        ) => void;
+      },
     ];
-    options.onDiagnostics([{ severity: 1 }]);
+    options.onDiagnostics([{ severity: 1 }], { ok: false });
     expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
-    options.onDiagnostics([]);
+    options.onDiagnostics([], { ok: true });
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
   });
 
@@ -537,5 +555,27 @@ describe('证明爬塔天梯视图', () => {
     const goal = document.body.querySelector<HTMLElement>('[data-role="tower-goal"]')!;
     expect(goal.classList.contains('min-w-0')).toBe(true);
     expect(goal.classList.contains('break-words')).toBe(true);
+  });
+
+  it('切换楼层后旧楼层的陈旧 onDiagnostics([]) 不会误标记新旧楼层为 verified', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    const verifyBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-verify-btn"]',
+    )!;
+    verifyBtn.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(1));
+
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+    ];
+
+    // 切换到 2F 后，1F 的陈旧空诊断回调触发时不得标记任何楼层为 verified
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]')!.click();
+    options.onDiagnostics([]);
+    expect(new TowerProgressStore().snapshot().verified).toEqual([]);
   });
 });

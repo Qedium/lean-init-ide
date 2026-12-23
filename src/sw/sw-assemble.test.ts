@@ -211,4 +211,60 @@ describe('loadRangedAsset', () => {
     const wrongLenRes = await loadRangedAsset(wrongLenFallback);
     expect(wrongLenRes.status).toBe(502);
   });
+
+  it('fallbackFetch 携带非 identity 的 Content-Encoding 时跳过 Content-Length 不匹配拒绝', async () => {
+    const gzipFallback = createOptions({
+      download: vi.fn().mockRejectedValue(new Error('offline')),
+      fallbackFetch: vi.fn(
+        async () =>
+          new Response('123456', {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Content-Encoding': 'gzip',
+              'Content-Length': '6',
+            },
+          }),
+      ),
+    });
+    const res = await loadRangedAsset(gzipFallback);
+    expect(res.status).toBe(200);
+  });
+
+  it('fallbackFetch 携带 Content-Encoding: identity 且长度不匹配时仍返回 502', async () => {
+    const identityFallback = createOptions({
+      download: vi.fn().mockRejectedValue(new Error('offline')),
+      fallbackFetch: vi.fn(
+        async () =>
+          new Response('123456', {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Content-Encoding': 'identity',
+              'Content-Length': '6',
+            },
+          }),
+      ),
+    });
+    const res = await loadRangedAsset(identityFallback);
+    expect(res.status).toBe(502);
+  });
+
+  it('fallbackFetch 的 Content-Length 仅含空白字符时按缺失处理并放行', async () => {
+    const wsLenFallback = createOptions({
+      download: vi.fn().mockRejectedValue(new Error('offline')),
+      fallbackFetch: vi.fn(
+        async () =>
+          new Response('abc', {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': '   ',
+            },
+          }),
+      ),
+    });
+    const res = await loadRangedAsset(wsLenFallback);
+    expect(res.status).toBe(200);
+  });
 });

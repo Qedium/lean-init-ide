@@ -41,16 +41,16 @@
 - **主源**：同源 `/cdn/` 网关，支持 Range；Service Worker 按 4 MiB 分片并行下载后组装成同源响应。
   跨资产共享全局在途请求上限（6 条）；遇到 `429/503` 时按 `Retry-After` 或指数退避 + 抖动等待，
   且**禁止二分拆分**——限流窗口内拆分会把一次失败放大成数十次请求，改为快速失败交由主线程统一指数退避重试。
-- **回退**：浏览器侧收敛到同源 `/cdn/` 网关（由主线程统一做指数退避重试），网关不可用时回退同源 `dist/wasm-lean4/` 静态副本。
-  魔搭镜像（`modelscope.cn`）与清单里的 `fallback`（GitHub Release）均不返回 CORS 响应头且在 COOP/COEP 下会被浏览器拦截，
-  两者仅保留给 Node 构建与探活脚本（`fetch:assets`）使用，**浏览器端无跨源镜像或 Release 回退源**；
+- **回退与大陆加速**：浏览器侧主链路仍以同源 `/cdn/` 网关（R2 binding）为准，并由主线程统一做指数退避重试；网关不可用时回退同源 `dist/wasm-lean4/` 静态副本。
+  中国大陆流量通过 `src/sw/cn-mirror.ts` 的 `resolveCnMirrorUrl` 向边缘端请求 `GET /cdn/_cn-mirror-batch`（核心包）或 `/cdn/<key>?mirror=1`（扩展包），
+  动态获取带签名的阿里云 OSS 二跳地址（`cdn-lfs-*.modelscope.cn`）；海外客户端收到 `{ reason: 'non-cn' }` 后在会话内熔断，
+  二跳超时、非 2xx 或校验失败时回到同源 `/cdn/` R2 网关。清单里的 `fallback`（GitHub Release）仅保留给 Node 构建与探活脚本（`fetch:assets`）使用，
   发版流水线不配置 `RELEASE_TOKEN` 也不会影响线上主源 R2（`/cdn/`）。
-- **版本键**：4.36.0 的对象 key 带 `wasm-lean4/4.36.0/` 前缀；URL 仍带 `?r=<cacheKey>` 绕开旧缓存
-  （`config/lean4-runtime.json`）。实验性 wasm64（`config/lean4-wasm64-runtime.json`，前缀 `wasm-lean4/4.36.0-wasm64/`）
+- **版本键**：4.36.0 的对象 key 使用 `config/lean4-runtime.json` 固定的 `wasm-lean4/4.36.0-<cacheKey>/` 前缀；URL 仍带 `?r=<cacheKey>` 绕开旧缓存。
+  实验性 wasm64（`config/lean4-wasm64-runtime.json`，前缀 `wasm-lean4/4.36.0-wasm64/`）
   共用同一个 `/cdn/` Pages Function 与 R2 分发路径，仅在用户手动切换时加载，默认仍是 wasm32。
 - **完整性**：清单固定每个资产的字节数与 SHA-256；构建期下载、SW 组装、上传前后分别校验。
-- **扩展包分发**：Std / Batteries 以及 wasm64 的 Mathlib 4 分片与 Init 共用同一套同源 `/cdn/` 网关（R2 binding），
-  均经主线程统一校验与指数退避重试，不再走跨源镜像。
+- **扩展包分发**：`Std`、`Batteries` 以及 wasm32 按需扩展（`InitReal`、`Teaching Tactics`、`Aesop`、`Plausible`）和 wasm64 `Mathlib 4` 分片均与 Init 共用同一套同源 `/cdn/` 网关（R2 binding）；超过 2 MiB 的扩展分片在 `src/runtime/runtime-extensions.ts` 中按 2 MiB（`EXTENSION_CHUNK_BYTES`）执行 Range 分片下载并经主线程统一校验与指数退避重试。
 - **单一入口**：`criticalthinking.de5.net` 是 Pages 自定义域，页面与 `/cdn/` 资产共用同一条连接；`*.pages.dev` 仅作回退。
 
 Init 与 wasm 以 zstd（level 19）重新压缩，运行时从 136.45 MiB 降到约 102 MiB；
@@ -64,7 +64,7 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 
 - `src/sw/sw.ts` 的分片与整文件请求都显式使用 `cache: 'no-store'`，组装成 `ReadableStream` 或内存 `Response` 直接返回页面，不把大资产字节写入 SW 自己的 CacheStorage。
 - wasm32 与 wasm64 的运行时缓存均由自研运行时加载器管理（CacheStorage + OPFS `lean-packs-v1/`；
-  `persistentCache`），落在 CacheStorage 的 `wasm-idle-assets-v1:<namespace>`；IndexedDB 只存元数据，
+  `src/runtime/runtime-cache.ts` 与 `src/components/lean-panel.ts`），落在 CacheStorage 的 `wasm-idle-assets-v1:<namespace>`；IndexedDB 只存元数据，
   body 缺失时按未命中处理。预算按设备分档：标准 512MiB、低内存 128MiB（`src/site/device.ts`）。
 - 实验性 wasm64 由 `src/runtime/lean-wasm64-runtime.ts` 直接写 CacheStorage，命名空间为
   `wasm-idle-assets-v1:wasm64:<cacheKey>`，命中后仍逐资产校验字节数与 SHA-256。
@@ -96,33 +96,36 @@ worker 启动时用 `public/vendor/zstddec.mjs` 的同源 wasm 解码，解压�
 
 ```
 src/
-  main.ts            应用外壳：路由、语言与主题切换
-  sw.ts              Range 分片下载 Service Worker（编译为 public/sw.js）
-  cdn-range.ts       Range 头解析（与 Pages Functions 共用）
-  asset-sources.mjs  资产源解析（Node / SW / Functions 共用）
-  asset-source.ts    页面侧 ?source= 强制源开关
-  telemetry.ts       启动链路指标与错误上报（sendBeacon）
-  device.ts          设备分档：缓存预算与自动启动策略
-  i18n/              中英文字典与文案读取
-  theme.ts           亮/暗/跟随系统
-  views/             落地页、课程页、编辑器页
-  components/        可复用的 Lean 编辑器面板
-  lean-language.ts   Lean 语法高亮与语言配置
+  main.ts                 应用外壳：路由、语言与主题切换
+  sw/sw.ts                Range 分片下载 Service Worker（编译为 public/sw.js）
+  sw/cdn-range.ts         Range 头解析（与 Pages Functions 共用）
+  sw/cn-mirror.ts         中国大陆魔搭 OSS 二跳直连解析（SW 与主线程共用）
+  runtime/asset-sources.mjs  资产源解析（Node / SW / Functions 共用）
+  runtime/asset-source.ts 页面侧 ?source= 强制源开关
+  site/telemetry.ts       启动链路指标与错误上报（sendBeacon）
+  site/device.ts          设备分档：缓存预算与自动启动策略
+  i18n/                   中英文字典与文案读取
+  site/theme.ts           亮/暗/跟随系统
+  views/                  落地页、课程页、编辑器页
+  components/             可复用的 Lean 编辑器面板
+  lean/lean-language.ts   Lean 语法高亮与语言配置
 functions/
-  cdn/[[path]].ts    同源 R2 网关（Range / 206 / 白名单）
-  api/telemetry.ts   运行指标接收端（校验后写日志 / Analytics Engine）
+  cdn/[[path]].ts         同源 R2 网关（Range / 206 / 白名单）
+  api/telemetry.ts        运行指标接收端（校验后写日志 / Analytics Engine）
 public/
-  wasm-lean4/        同源静态兜底副本（构建时下载/重压，不入库）
-  vendor/zstddec.mjs 同源 zstd wasm 解码器（worker 动态加载）
-  _routes.json       仅 /cdn/* 与 /api/telemetry 走 Functions
+  wasm-lean4/             同源静态兜底副本（构建时下载/重压，不入库）
+  vendor/zstddec.mjs      同源 zstd wasm 解码器（worker 动态加载）
+  _routes.json            仅 /cdn/* 与 /api/telemetry 走 Functions
 config/
-  lean4-runtime.json 资产清单、字节数/SHA-256、主源与可选归档参考、缓存键
-scripts/             资产下载/上传、LSP 补丁、清单与产物校验、线上冒烟
-wrangler.toml        Pages 项目配置与 R2 binding
+  lean4-runtime.json        wasm32 资产清单、字节数/SHA-256、主源与可选归档参考、缓存键
+  lean4-wasm64-runtime.json 实验性 wasm64 资产清单（与 wasm32 共用 /cdn/ 与 R2 桶）
+scripts/                  资产下载/上传、LSP 补丁、清单与产物校验、线上冒烟
+wrangler.toml             Pages 项目配置与 R2 binding
 ```
 
 仓库不保留生成的 JS 产物：`src/sw/sw.ts` 由 `pnpm run build:sw` 编译成 `public/sw.js`（不入库）；
 `sitemap.xml` 与 `robots.txt` 也只在构建时由 `scripts/generate-seo.mjs` 写入 `dist/`，
 路由直接来自 `src/site/prerender.ts` 的 `allStaticRoutes`，课程数据源仍是 `src/i18n/*.ts`。
-`config/lean4-runtime.json` 是唯一资产清单：`assets` 是启动必需的 Init 运行时，`extensions`
-（Std / Batteries）只登记索引与分片，供编辑器按需下载并挂载到同一个 Lean 进程。
+仓库采用双清单结构：`config/lean4-runtime.json` 登记默认 wasm32 运行时（`assets` 为启动必需的 Init，`extensions`
+含 `Std`、`Batteries` 以及按需扩展 `InitReal`、`Teaching Tactics`、`Aesop`、`Plausible`），
+`config/lean4-wasm64-runtime.json` 登记实验性 wasm64 运行时与全量按需 Mathlib 4（`mathlib-full`）。

@@ -167,3 +167,42 @@ def slowFib : Nat -> Nat | 0 => 0 | 1 => 1 | n + 2 => slowFib n + slowFib (n + 1
     expect(findDeclaration(lines, 2)).toBeNull();
   });
 });
+
+describe('findDeclaration', () => {
+  it('ignores :=, by, and where inside string literals when locating signature terminators', () => {
+    const lines = linesOf(`
+theorem msg_eq (s : String := "a := b by c where d") : s = "x := y by z where w" := by
+  rfl
+`);
+    expect(findDeclaration(lines, 1)).toEqual({
+      startLine: 0,
+      signature: 'theorem msg_eq (s : String := "a := b by c where d") : s = "x := y by z where w"',
+    });
+  });
+
+  it('ignores pipes and fake declarations inside multi-line string literals', () => {
+    const lines = linesOf(`
+def doc : String := "line1
+| not a match branch
+theorem fake : False := by
+end"
+`);
+    expect(findDeclaration(lines, 3)).toEqual({
+      startLine: 0,
+      signature: 'def doc : String',
+    });
+
+    const sigWithMultiline = linesOf(`
+theorem multi_sig
+  (s : String := "first
+| not_branch
+theorem fake : False := by") : s = s := by
+  rfl
+`);
+    expect(findDeclaration(sigWithMultiline, 4)).toEqual({
+      startLine: 0,
+      signature:
+        'theorem multi_sig (s : String := "first | not_branch theorem fake : False := by") : s = s',
+    });
+  });
+});

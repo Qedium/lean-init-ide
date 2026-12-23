@@ -15,6 +15,7 @@ import {
   solvedChallengeTiers,
   type ChallengeSpec,
 } from '../lean/exercise';
+import { extractVerificationTargets, type VerificationVerdict } from '../lean/verification-oracle';
 import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
 import { computeChallengeRank, formatElapsedMs } from '../challenges/proof-tower';
@@ -110,10 +111,17 @@ export const createChallengeResultController = (options: ChallengeResultControll
     { done: t.detail.copyCardDone, failed: t.detail.copyCardFailed },
   );
 
-  const handleDiagnostics = (diagnostics: Parameters<typeof isChallengeSolved>[2]) => {
+  const hasOracleTargets = extractVerificationTargets(spec.starter).length > 0;
+  const handleDiagnostics = (
+    diagnostics: Parameters<typeof isChallengeSolved>[2],
+    oracleVerdict?: VerificationVerdict | null,
+  ) => {
     if (!resultEl) return;
     const code = getCode();
-    if (!isChallengeSolved(spec, code, diagnostics)) {
+    if (
+      (hasOracleTargets && oracleVerdict?.ok !== true) ||
+      !isChallengeSolved(spec, code, diagnostics)
+    ) {
       resultEl.hidden = true;
       shareText = '';
       return;

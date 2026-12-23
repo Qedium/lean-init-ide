@@ -339,58 +339,62 @@ export const loadExtensionPacks = async (
   const namespaceLease = opfsStore
     ? await acquireOpfsNamespaceLock(opfsNamespace, options?.opfsStorage)
     : null;
-  if (arch === 'wasm32' && opfsStore) {
-    void pruneStaleNamespaces('ext-wasm32', opfsNamespace, options?.opfsStorage).catch(
-      () => undefined,
-    );
-  }
-  const sourceMode =
-    options?.sourceMode !== undefined
-      ? options.sourceMode
-      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
-  const retainInMemory = options?.retainInMemory !== false;
-  // wasm64 无 OPFS 时无需预加载：运行时会在 Worker 内走纯内存挂载。
-  if (!opfsStore && !retainInMemory) return {};
-  const packs: ExtensionPacks = {};
-  let loaded = 0;
   const state: { decoder?: ZstdDecoder } = {};
-  // 浏览器默认把解压/SHA-256/OPFS 写入下沉到 Worker；注入 createDecoder 或 Node 环境走主线程。
   let workerPool: AssetLoaderPool | null = null;
-  if (!options?.createDecoder && (options?.createAssetLoaderPool || typeof Worker === 'function')) {
-    try {
-      workerPool = (options?.createAssetLoaderPool ?? createAssetLoaderPool)();
-    } catch {
-      workerPool = null;
-    }
-  }
-  const chunkParallel = workerPool ? 2 : 1;
-  let reportedRatio = 0;
-  const inFlightBytes = new Map<string, number>();
-  // 并发下载时多条进度流会交替上报，这里保证进度只前进不后退；
-  // 下载权重占分片的 85%，剩余 15% 在 Worker 解压与 OPFS 落盘完成后结算，避免 100% 后干等。
-  const emitProgress = (ratio: number, label: string) => {
-    const next = Math.min(1, Math.max(0, ratio));
-    if (next < reportedRatio) return;
-    reportedRatio = next;
-    onProgress?.(next, label);
-  };
-  const currentInFlight = (): number => {
-    let sum = 0;
-    for (const value of inFlightBytes.values()) sum += value;
-    return sum;
-  };
-  const reportChunkProgress = (
-    key: string,
-    label: string,
-    chunkLoaded: number,
-    assetBytes: number,
-  ) => {
-    if (total === 0) return;
-    inFlightBytes.set(key, Math.min(assetBytes, chunkLoaded) * 0.85);
-    emitProgress((loaded + currentInFlight()) / total, label);
-  };
   let leaseTransferred = false;
+  let reportedRatio = 0;
+  let emitProgress: (ratio: number, label: string) => void = () => undefined;
+  const packs: ExtensionPacks = {};
   try {
+    if (arch === 'wasm32' && opfsStore) {
+      void pruneStaleNamespaces('ext-wasm32', opfsNamespace, options?.opfsStorage).catch(
+        () => undefined,
+      );
+    }
+    const sourceMode =
+      options?.sourceMode !== undefined
+        ? options.sourceMode
+        : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
+    const retainInMemory = options?.retainInMemory !== false;
+    // wasm64 无 OPFS 时无需预加载：运行时会在 Worker 内走纯内存挂载。
+    if (!opfsStore && !retainInMemory) return {};
+    let loaded = 0;
+    // 浏览器默认把解压/SHA-256/OPFS 写入下沉到 Worker；注入 createDecoder 或 Node 环境走主线程。
+    if (
+      !options?.createDecoder &&
+      (options?.createAssetLoaderPool || typeof Worker === 'function')
+    ) {
+      try {
+        workerPool = (options?.createAssetLoaderPool ?? createAssetLoaderPool)();
+      } catch {
+        workerPool = null;
+      }
+    }
+    const chunkParallel = workerPool ? 2 : 1;
+    const inFlightBytes = new Map<string, number>();
+    // 并发下载时多条进度流会交替上报，这里保证进度只前进不后退；
+    // 下载权重占分片的 85%，剩余 15% 在 Worker 解压与 OPFS 落盘完成后结算，避免 100% 后干等。
+    emitProgress = (ratio: number, label: string) => {
+      const next = Math.min(1, Math.max(0, ratio));
+      if (next < reportedRatio) return;
+      reportedRatio = next;
+      onProgress?.(next, label);
+    };
+    const currentInFlight = (): number => {
+      let sum = 0;
+      for (const value of inFlightBytes.values()) sum += value;
+      return sum;
+    };
+    const reportChunkProgress = (
+      key: string,
+      label: string,
+      chunkLoaded: number,
+      assetBytes: number,
+    ) => {
+      if (total === 0) return;
+      inFlightBytes.set(key, Math.min(assetBytes, chunkLoaded) * 0.85);
+      emitProgress((loaded + currentInFlight()) / total, label);
+    };
     let degraded = false;
     for (const extension of selected) {
       if (degraded) break;

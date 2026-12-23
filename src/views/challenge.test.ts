@@ -372,13 +372,24 @@ describe('挑战页挂载', () => {
     panel.getCode.mockReturnValue(challenge.solution.zh);
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean } | null,
+        ) => void;
+      },
     ];
 
+    // Fail-closed: missing or failed oracle verdict must not unlock solved banner.
     options.onDiagnostics([]);
+    const result = document.body.querySelector<HTMLElement>('[data-role="challenge-result"]')!;
+    expect(result.hidden).toBe(true);
+    options.onDiagnostics([], { ok: false });
+    expect(result.hidden).toBe(true);
+
+    options.onDiagnostics([], { ok: true });
 
     const t = messagesFor('zh').challenges;
-    const result = document.body.querySelector<HTMLElement>('[data-role="challenge-result"]')!;
     const chars = analyzeProofStyle(challenge.solution.zh).codeChars;
     expect(result.hidden).toBe(false);
     expect(result.querySelector('[data-role="result-title"]')?.textContent).toBe(
@@ -424,9 +435,14 @@ describe('挑战页挂载', () => {
     panel.getCode.mockReturnValue(bounty.solution.en);
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean } | null,
+        ) => void;
+      },
     ];
-    options.onDiagnostics([]);
+    options.onDiagnostics([], { ok: true });
 
     const t = messagesFor('en').challenges;
     const tiers = document.body.querySelector<HTMLElement>('[data-role="result-tiers"]')!;
@@ -499,9 +515,14 @@ describe('挑战页挂载', () => {
     panel.getCode.mockReturnValue(challenge.solution.zh);
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean } | null,
+        ) => void;
+      },
     ];
-    options.onDiagnostics([]);
+    options.onDiagnostics([], { ok: true });
 
     expect(document.body.querySelector('[data-role="result-rank"]')?.textContent).toContain('S');
     const nick = document.body.querySelector<HTMLInputElement>('[data-role="poster-nickname"]')!;
