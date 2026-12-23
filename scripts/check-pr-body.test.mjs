@@ -23,6 +23,31 @@ describe('PR 描述双语与防摆设门禁（check-pr-body）', () => {
     expect(evaluatePrBody({ body: valid, author: 'alice' }).ok).toBe(true);
   });
 
+  it('已如实填写双语正文但保留 HTML 注释内模板占位提示的 PR 描述应当放行', () => {
+    const validWithComments = [
+      '<details>',
+      '<summary>简体中文</summary>',
+      '<!-- 用简体中文简述改了什么、为什么改、用户能感知到什么变化 -->',
+      '',
+      '修正 PR 描述校验逻辑，确保注释内的模板提示不再误伤已填写的双语描述。',
+      '</details>',
+      '',
+      '## Summary',
+      '<!-- Describe what changed, why it matters, and any user-visible impact in English. -->',
+      '',
+      'Strip HTML comments before checking template placeholders so filled bilingual PRs pass.',
+      '',
+      '## Verification',
+      '',
+      '- [x] `pnpm exec vitest run scripts/check-pr-body.test.mjs`',
+    ].join('\n');
+
+    expect(evaluatePrBody({ body: validWithComments, author: 'alice' })).toEqual({
+      ok: true,
+      errors: [],
+    });
+  });
+
   it('将简体中文折叠块塞在英文 Summary 下方的 PR 描述应当被拦截', () => {
     const bottomFold = [
       '## Summary',
@@ -94,7 +119,7 @@ describe('PR 描述双语与防摆设门禁（check-pr-body）', () => {
 
     const untouchedTemplate = [
       '## Summary',
-      '<!-- Describe what changed, why it matters, and any user-visible impact in English. -->',
+      'Describe what changed, why it matters, and any user-visible impact in English.',
       '- [ ] `pnpm test`',
     ].join('\n');
     const templateRes = evaluatePrBody({ body: untouchedTemplate, author: 'alice' });
