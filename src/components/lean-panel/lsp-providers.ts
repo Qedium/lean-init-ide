@@ -163,7 +163,7 @@ export const createLspProvidersController = (
           position.lineNumber,
           word.endColumn,
         );
-        const { suggestions, incomplete } = toMonacoCompletions(result, fallback);
+        const { suggestions, incomplete } = toMonacoCompletions(result, fallback, lineOffset);
         log(t.logCompletion(position.lineNumber, position.column, suggestions.length));
         return {
           suggestions: suggestions as unknown as monaco.languages.CompletionItem[],
