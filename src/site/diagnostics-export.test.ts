@@ -105,3 +105,55 @@ describe('diagnostics-export', () => {
     }
   });
 });
+
+describe('sanitizeDiagnosticText', () => {
+  it('redacts secrets straddling the 500-character truncation boundary without leaking prefixes', () => {
+    const tail = ' '.repeat(25);
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature1234';
+    const jwtInput = `${'a'.repeat(479)} ${jwt}${tail}`;
+    const jwtOut = sanitizeDiagnosticText(jwtInput);
+    expect(jwtOut).not.toContain('eyJhbGci');
+    expect(jwtOut).toContain('[redacted-jwt]');
+    expect(jwtOut.endsWith('…')).toBe(true);
+
+    const bearer = 'Bearer super_secret_token_987654321';
+    const bearerInput = `${'b'.repeat(479)} ${bearer}${tail}`;
+    const bearerOut = sanitizeDiagnosticText(bearerInput);
+    expect(bearerOut).not.toContain('super_secret');
+    expect(bearerOut).toContain('Bearer [redacted]');
+    expect(bearerOut.endsWith('…')).toBe(true);
+
+    const email = 'alice.smith@example.com';
+    const emailInput = `${'c'.repeat(483)} ${email}${tail}`;
+    const emailOut = sanitizeDiagnosticText(emailInput);
+    expect(emailOut).not.toContain('alice.smith');
+    expect(emailOut).not.toContain('@example.com');
+    expect(emailOut).toContain('[redacted-email]');
+    expect(emailOut.endsWith('…')).toBe(true);
+
+    const quotedToken = 'token="top_secret_quoted_value_12345"';
+    const quotedInput = `${'d'.repeat(479)} ${quotedToken}${tail}`;
+    const quotedOut = sanitizeDiagnosticText(quotedInput);
+    expect(quotedOut).not.toContain('top_secret');
+    expect(quotedOut).toContain('token=[redacted]');
+    expect(quotedOut.endsWith('…')).toBe(true);
+  });
+
+  it('truncates long non-sensitive messages to 500 characters plus ellipsis', () => {
+    const raw = 'x'.repeat(620);
+    const out = sanitizeDiagnosticText(raw);
+    expect(out).toBe(`${'x'.repeat(500)}…`);
+    expect(out.length).toBe(501);
+  });
+
+  it('caps inputs longer than 4096 characters and retains trailing ellipsis', () => {
+    const raw = `${'z'.repeat(5000)} alice@example.com`;
+    const out = sanitizeDiagnosticText(raw);
+    expect(out).toBe(`${'z'.repeat(500)}…`);
+    expect(out.length).toBe(501);
+
+    const shortAfterRedaction = `${'Bearer '}${'a'.repeat(4200)}`;
+    const redactedCapped = sanitizeDiagnosticText(shortAfterRedaction);
+    expect(redactedCapped).toBe('Bearer [redacted]…');
+  });
+});
