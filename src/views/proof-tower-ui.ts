@@ -15,6 +15,7 @@ import { renderVictoryPosterDataUrl } from '../challenges/challenge-poster';
 import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
 import { isExerciseSolved } from '../lean/exercise';
+import { extractVerificationTargets } from '../lean/verification-oracle';
 import { challengesMessagesFor, type ChallengesMessages } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import {
@@ -745,6 +746,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (leanHostEl) leanHostEl.hidden = false;
 
     if (leanPanel) {
+      leanPanel.setStarterCode?.(floor.starterCode);
       leanPanel.setCode(code, { focus: false });
       return;
     }
@@ -752,6 +754,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (loadingPromise) {
       const panel = await loadingPromise;
       if (seq !== verifySeq) return;
+      panel?.setStarterCode?.(towerFloorById(verifyingFloorId ?? floor.id).starterCode);
       panel?.setCode(verifyingCode, { focus: false });
       return;
     }
@@ -775,12 +778,19 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         leanPanel = createLeanPanel(leanHostEl, {
           variant: 'compact',
           code: verifyingCode,
+          starterCode: floor.starterCode,
           locale,
           autoStart: false,
           startImmediately: true,
-          onDiagnostics: (diagnostics) => {
+          onDiagnostics: (diagnostics, oracleVerdict) => {
             if (!verifyingFloorId || activeVerifySeq !== verifySeq) return;
             const targetFloor = towerFloorById(verifyingFloorId);
+            if (
+              extractVerificationTargets(targetFloor.starterCode).length > 0 &&
+              oracleVerdict?.ok !== true
+            ) {
+              return;
+            }
             if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) return;
             store.markVerified(targetFloor.id);
             if (verifyStatusEl) {

@@ -109,10 +109,27 @@ describe('createDiagnosticsView', () => {
     });
     expect(host.querySelector('[data-role="diagnostic-hint"]')?.textContent).toContain('尖括号');
 
-    // 清零诊断后等待 200ms 屏障 + 150ms 静默窗，亮起运行通过横幅和通关徽章。
+    // 零诊断但尚未拿到 Oracle 裁决（lastOracleVerdict === null）：必须 fail-closed，不点亮通关徽章。
     code = 'theorem t : True := trivial';
     view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    expect(host.querySelector<HTMLElement>('[data-role="passed"]')!.hidden).toBe(true);
+    expect(onDiagnostics).toHaveBeenLastCalledWith([], null);
+
+    // 拿到内核认证通过的 Oracle 裁决后，再点亮通关徽章并透传裁决。
+    const okVerdict = {
+      ok: true,
+      provider: 'lean-kernel-lsp' as const,
+      reason: 'verified' as const,
+      targets: ['t'],
+      axiomReports: [],
+      disallowedAxioms: [],
+      userDiagnostics: [],
+      oracleDiagnostics: [],
+    };
+    view.setOracleVerdict(okVerdict);
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
     expect(host.querySelector<HTMLElement>('[data-role="passed"]')!.hidden).toBe(false);
+    expect(onDiagnostics).toHaveBeenLastCalledWith([], okVerdict);
     await vi.advanceTimersByTimeAsync(200);
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(150);

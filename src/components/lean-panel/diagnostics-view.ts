@@ -4,7 +4,10 @@
  */
 import type { LeanRuntimeArch } from '../../site/device';
 import { isExerciseSolved, isExerciseStarter } from '../../lean/exercise';
-import type { VerificationVerdict } from '../../lean/verification-oracle';
+import {
+  extractVerificationTargets,
+  type VerificationVerdict,
+} from '../../lean/verification-oracle';
 import type { CoreMessages, Locale } from '../../i18n/core';
 import { explainDiagnostic } from '../../lean/lean-diagnostic-hints';
 import {
@@ -62,7 +65,10 @@ export type DiagnosticsViewOptions = {
   readonly onRunPassed: () => void;
   readonly onQuickFixLibrary: (id: RuntimeExtensionId) => void;
   readonly getLastAssetFallback: () => { name: string; message: string } | null;
-  readonly onDiagnostics?: (diagnostics: LspDiagnostic[]) => void;
+  readonly onDiagnostics?: (
+    diagnostics: LspDiagnostic[],
+    oracleVerdict?: VerificationVerdict | null,
+  ) => void;
   readonly trackEvent?: typeof track;
   readonly perfNow?: () => number;
   /** 可选：将加载失败告警节点挂载到编辑器面板之外的顶层容器（例如单步模式）。 */
@@ -81,7 +87,8 @@ const makeEl = <K extends keyof HTMLElementTagNameMap>(
 };
 
 export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
-  const { uri, variant, locale = 'zh', starterCode, lessonSlug, t, getCode } = options;
+  const { uri, variant, locale = 'zh', lessonSlug, t, getCode } = options;
+  let starterCode = options.starterCode;
   const trackEvent = options.trackEvent ?? track;
   const perfNow = options.perfNow ?? (() => performance.now());
   const byRole = <T extends HTMLElement>(role: string) =>
@@ -93,7 +100,8 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const runOkEl = byRole<HTMLElement>('run-ok');
   const loadFailureEl = byAlertRole<HTMLElement>('load-failure');
   const passedEl = byRole<HTMLElement>('passed');
-  const exerciseStarter = isExerciseStarter(starterCode);
+  let exerciseStarter = isExerciseStarter(starterCode);
+  let hasOracleTargets = exerciseStarter && extractVerificationTargets(starterCode).length > 0;
 
   let lastDiagnostics: LspDiagnostic[] = [];
   let lastOracleVerdict: VerificationVerdict | null = null;
@@ -111,7 +119,11 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const updatePassedBadge = (list: LspDiagnostic[]) => {
     if (!exerciseStarter) return;
     const clientSolved = isExerciseSolved(starterCode, getCode(), list);
-    const solved = lastOracleVerdict !== null ? lastOracleVerdict.ok && clientSolved : clientSolved;
+    const solved = hasOracleTargets
+      ? lastOracleVerdict?.ok === true && clientSolved
+      : lastOracleVerdict !== null
+        ? lastOracleVerdict.ok && clientSolved
+        : clientSolved;
     if (passedEl) passedEl.hidden = !solved;
     if (solved && lessonSlug) markLessonCompleted(lessonSlug);
   };
@@ -329,7 +341,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     options.setModelMarkers(diagnostics);
     updatePassedBadge(diagnostics);
     lastDiagnostics = diagnostics;
-    options.onDiagnostics?.(diagnostics);
+    options.onDiagnostics?.(diagnostics, lastOracleVerdict);
 
     resetRunOk();
     const { errors, warnings } = countBy(diagnostics);
@@ -429,6 +441,12 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     markChecking,
     setOracleVerdict: (verdict: VerificationVerdict | null) => {
       lastOracleVerdict = verdict;
+    },
+    setStarterCode: (nextStarterCode: string) => {
+      starterCode = nextStarterCode;
+      exerciseStarter = isExerciseStarter(starterCode);
+      hasOracleTargets = exerciseStarter && extractVerificationTargets(starterCode).length > 0;
+      lastOracleVerdict = null;
     },
     onContentChanged: (currentCode: string) => {
       lastOracleVerdict = null;

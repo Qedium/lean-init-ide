@@ -79,6 +79,7 @@ describe('createSessionController', () => {
       drainError?: boolean;
       restoreError?: unknown;
       hiddenPrefix?: string;
+      starterCode?: string;
       arch?: LeanRuntimeArch;
       memoryTier?: MemoryTier;
       activeExtensions?: RuntimeExtensionId[];
@@ -134,6 +135,8 @@ describe('createSessionController', () => {
       renderDiagnostics: vi.fn(),
       handleFileProgress: vi.fn(),
       markChecking: vi.fn(),
+      setOracleVerdict: vi.fn(),
+      setStarterCode: vi.fn(),
       onContentChanged: vi.fn(),
       showLoadFailure: vi.fn(),
       hideLoadFailure: vi.fn(),
@@ -205,6 +208,7 @@ describe('createSessionController', () => {
       onUpdateStatement: vi.fn(),
       onReleaseMemory,
       hiddenPrefix: opts?.hiddenPrefix,
+      starterCode: opts?.starterCode,
       createConnection: () =>
         ({
           listen: vi.fn(),
@@ -1095,6 +1099,54 @@ describe('createSessionController', () => {
       const second = h.controller.run('theorem torn2 : True := trivial');
       h.setCrashAt(2_000);
       await expect(second).rejects.toThrow('worker died');
+      h.controller.dispose();
+    });
+  });
+
+  describe('VerificationOracle 防抖竞态与隐藏前导隔离', () => {
+    it('实时编辑内容与最近一次提交快照不一致时清空 oracle 裁决，不以旧 suffixStartLine 误判', async () => {
+      const starter = 'theorem t : True := by\n  sorry\n';
+      const solved = 'theorem t : True := by\n  trivial\n';
+      const h = makeHarness(true, { starterCode: starter, initialCode: solved });
+      expect(await h.controller.start()).toBe(true);
+
+      // 模拟用户在 350ms 防抖窗口内修改了编辑器代码（尚未 syncEditorChange）
+      h.setCodeValue('theorem t : True := by\n  sorry\n');
+      h.emitDiagnostics('file:///workspace/Main.lean', [
+        {
+          severity: 3,
+          message: "'t' does not depend on any axioms",
+          range: { start: { line: 6, character: 0 }, end: { line: 6, character: 10 } },
+        },
+      ]);
+
+      expect(h.diagnosticsView.setOracleVerdict).toHaveBeenLastCalledWith(null);
+      h.controller.dispose();
+    });
+
+    it('hiddenPrefix 含 macro/set_option 时不误伤干净用户代码的指令检查', async () => {
+      const starter = 'theorem t : True := by\n  sorry\n';
+      const solved = 'theorem t : True := by\n  trivial\n';
+      const hiddenPrefix = 'set_option hygiene false in\nmacro "m_nop" : tactic => `(tactic| skip)';
+      const h = makeHarness(true, {
+        starterCode: starter,
+        hiddenPrefix,
+        initialCode: solved,
+      });
+      expect(await h.controller.start()).toBe(true);
+
+      // prefix = 2 lines, solved = 2 lines, suffix starts at line 4, #print axioms at line 8
+      h.emitDiagnostics('file:///workspace/Main.lean', [
+        {
+          severity: 3,
+          message: "'t' does not depend on any axioms",
+          range: { start: { line: 8, character: 0 }, end: { line: 8, character: 10 } },
+        },
+      ]);
+
+      expect(h.diagnosticsView.setOracleVerdict).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ok: true, reason: 'verified' }),
+      );
       h.controller.dispose();
     });
   });
