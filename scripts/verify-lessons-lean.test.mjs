@@ -24,6 +24,35 @@ describe('课程真 Lean 编译结果判定（verify-lessons-lean）', () => {
     ).toBe(false);
 
     expect(
+      evaluateLessonCompilationResult('zh:intro:starter', 'starter', {
+        exitCode: 0,
+        source: '-- sorry in comment\ntheorem demo : True := by\n  trivial\n',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateLessonCompilationResult('zh:intro:starter', 'starter', {
+        exitCode: 0,
+        source: '/- outer /- sorry -/ still comment -/\ntheorem demo : True := by\n  trivial\n',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateLessonCompilationResult('zh:intro:starter', 'starter', {
+        exitCode: 0,
+        source: 'def note := "sorry"\ntheorem demo : True := by\n  trivial\n',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateLessonCompilationResult('zh:intro:starter', 'starter', {
+        exitCode: 0,
+        stderr: "warning: declaration uses 'sorry'",
+        source: '/- outer /- inner -/ -/\ntheorem demo : True := by\n  sorry\n',
+      }),
+    ).toEqual({ ok: true });
+
+    expect(
       evaluateLessonCompilationResult('zh:intro:code-1', 'code', {
         exitCode: 0,
         stderr: "demo.lean:1:0: warning: unused variable 'x'",
