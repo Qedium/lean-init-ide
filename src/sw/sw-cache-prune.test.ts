@@ -111,6 +111,24 @@ describe('pruneStaleRuntimeCaches', () => {
       'lean-source',
     ]);
   });
+
+  it('部分 delete 抛错或返回 false 时仅返回实际删除成功的缓存名', async () => {
+    const cacheStorage: CacheStorageLike = {
+      keys: vi.fn(async () => [
+        'wasm-idle-assets-v1:wasm32:cur123',
+        'wasm-idle-assets-v1:wasm32:old-ok',
+        'wasm-idle-assets-v1:wasm32:old-false',
+        'wasm-idle-assets-v1:wasm32:old-reject',
+      ]),
+      delete: vi.fn(async (name: string) => {
+        if (name.endsWith('old-reject')) throw new Error('locked');
+        return name.endsWith('old-ok');
+      }),
+    };
+
+    const pruned = await pruneStaleRuntimeCaches(cacheStorage, { wasm32: 'cur123' });
+    expect(pruned).toEqual(['wasm-idle-assets-v1:wasm32:old-ok']);
+  });
 });
 
 describe('matchesRuntimeAssetVersion', () => {

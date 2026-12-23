@@ -319,6 +319,25 @@ describe('createLazyStreamOps', () => {
     expect(freed).toEqual([4096]);
     expect(node.contents).toBeNull();
   });
+  it('negative 与 NaN position 在 read 返回 0、在 mmap 抛出 RangeError', () => {
+    const reader = makeMemoryReader(new Uint8Array([1, 2, 3]));
+    const lazyOps = createLazyStreamOps({
+      read: () => 0,
+      mmap: () => ({ ptr: 0, allocated: true }),
+    });
+    const node: LazyMemfsNode = {
+      usedBytes: 3,
+      contents: null,
+      stream_ops: lazyOps,
+      __lazySegments: [{ reader, fileOffset: 0, byteLength: 3 }],
+    };
+    const buf = new Uint8Array(3);
+
+    expect(lazyOps.read({ node }, buf, 0, 3, -1)).toBe(0);
+    expect(lazyOps.read({ node }, buf, 0, 3, Number.NaN)).toBe(0);
+    expect(() => lazyOps.mmap?.({ node }, 3, -1, 1, 1)).toThrow(RangeError);
+    expect(() => lazyOps.mmap?.({ node }, 3, Number.NaN, 1, 1)).toThrow(RangeError);
+  });
 });
 
 describe('openOpfsSyncReader', () => {
@@ -384,8 +403,10 @@ describe('openOpfsSyncReader', () => {
     const out = new Uint8Array(3);
     expect(fallbackReader.read(out, { at: 0 })).toBe(3);
     expect([...out]).toEqual([42, 43, 44]);
-    // 越过文件尾返回 0，不会把空白数据当成真实内容。
+    // 越过文件尾、负偏移或 NaN 偏移均返回 0，不会把空白数据当成真实内容。
     expect(fallbackReader.read(out, { at: 3 })).toBe(0);
+    expect(fallbackReader.read(out, { at: -1 })).toBe(0);
+    expect(fallbackReader.read(out, { at: Number.NaN })).toBe(0);
     fallbackReader.close();
     expect(sleep).toHaveBeenCalledTimes(5);
   });

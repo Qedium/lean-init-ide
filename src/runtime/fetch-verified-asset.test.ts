@@ -444,4 +444,175 @@ describe('fetchVerifiedAsset', () => {
     });
     expect(cache.put).not.toHaveBeenCalled();
   });
+
+  it('流式响应超过期望字节数时立即 cancel 且不重试', async () => {
+    const payload = new TextEncoder().encode('12345');
+    const asset = makeAsset(payload);
+    const sleep = vi.fn(async () => {});
+    const cancel = vi.fn(async () => {});
+    let reads = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        reads += 1;
+        if (reads <= 2) controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+      },
+      cancel,
+    });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(stream, { status: 200 }));
+
+    await expect(
+      fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['/cdn/oversized.bin'],
+        cacheUrl: '/cdn/oversized.bin',
+        fetchImpl,
+        sleep,
+        retries: 2,
+      }),
+    ).rejects.toThrow(/length 8 exceeds expected 5/);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('无 body.getReader() 响应支持超长拒绝与 AbortSignal 取消', async () => {
+    const payload = new TextEncoder().encode('exact');
+    const asset = makeAsset(payload);
+    const sleep = vi.fn(async () => {});
+    const overflowResp = {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: null,
+      arrayBuffer: vi.fn(async () => new Uint8Array([1, 2, 3, 4, 5, 6]).buffer),
+    } as unknown as Response;
+
+    const fetchOverflow = vi.fn<typeof fetch>().mockResolvedValue(overflowResp);
+    await expect(
+      fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['/cdn/no-reader-overflow.bin'],
+        cacheUrl: '/cdn/no-reader-overflow.bin',
+        fetchImpl: fetchOverflow,
+        sleep,
+        retries: 2,
+      }),
+    ).rejects.toThrow(/length 6 exceeds expected 5/);
+    expect(fetchOverflow).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+
+    const fetchAbort = vi.fn<typeof fetch>().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: null,
+      arrayBuffer: vi.fn(
+        () =>
+          new Promise<ArrayBuffer>(() => {
+            // 永不 resolve，验证 abort 竞赛分支可及时返回。
+          }),
+      ),
+    } as unknown as Response);
+    await expect(
+      fetchVerifiedAsset({
+        asset,
+        candidateUrls: ['/cdn/no-reader-abort.bin'],
+        cacheUrl: '/cdn/no-reader-abort.bin',
+        fetchImpl: fetchAbort,
+        sleep,
+        retries: 0,
+        timeoutMs: 25,
+        stallTimeoutMs: 0,
+      }),
+    ).rejects.toThrow(/timeout after 25ms/);
+    expect(fetchAbort).toHaveBeenCalledTimes(1);
+  });
+
+  it('非 OK 响应与大写 TEXT/HTML 回退均会取消响应体', async () => {
+    const payload = new TextEncoder().encode('ok');
+    const asset = makeAsset(payload);
+    const cancel404 = vi.fn(async () => {});
+    const cancelHtml = vi.fn(async () => {});
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        headers: new Headers(),
+        body: { cancel: cancel404 },
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'TEXT/HTML; charset=UTF-8' }),
+        body: { cancel: cancelHtml },
+      } as unknown as Response);
+
+    const err = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/cdn/not-found.bin', '/cdn/spa-upper.bin'],
+      cacheUrl: '/cdn/spa-upper.bin',
+      fetchImpl,
+      sleep: async () => {},
+    }).catch((e: Error) => e);
+
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain('HTTP 404');
+    expect((err as Error).message).toContain('SPA HTML fallback');
+    expect(cancel404).toHaveBeenCalledTimes(1);
+    expect(cancelHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it('协议相对 URL (//...) 按跨源处理且不触发同源 409 或 SPA HTML 拦截', async () => {
+    const payload = new TextEncoder().encode('proto-rel');
+    const asset = makeAsset(payload);
+    const seenInits: Array<RequestInit | undefined> = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (_input, init) => {
+      seenInits.push(init);
+      return new Response(payload, { status: 200 });
+    });
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['//cdn.example.com/asset.bin'],
+      cacheUrl: '/cdn/asset.bin',
+      fetchImpl,
+      sleep: async () => {},
+    });
+
+    expect(result).toEqual(payload);
+    expect(seenInits[0]).toMatchObject({
+      redirect: 'follow',
+      mode: 'cors',
+      credentials: 'omit',
+    });
+  });
+
+  it('非镜像源 SHA-256 校验失败时不向 Service Worker 发送 lean-invalidate-cn-mirror', async () => {
+    const payload = new TextEncoder().encode('good-bytes');
+    const tampered = new TextEncoder().encode('bad!-bytes');
+    const asset = makeAsset(payload);
+    const postMessage = vi.fn();
+    vi.stubGlobal('navigator', { serviceWorker: { controller: { postMessage } } });
+    try {
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response(tampered, { status: 200 }));
+      await expect(
+        fetchVerifiedAsset({
+          asset,
+          candidateUrls: ['/cdn/direct.bin'],
+          cacheUrl: '/cdn/direct.bin',
+          fetchImpl,
+          sleep: async () => {},
+        }),
+      ).rejects.toThrow(/SHA-256 mismatch/);
+      expect(postMessage).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

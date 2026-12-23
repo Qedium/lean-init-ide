@@ -68,6 +68,13 @@ export class RuntimeVersionMismatchError extends Error {
   }
 }
 
+export class AssetLengthExceededError extends Error {
+  constructor(receivedBytes: number, maxBytes: number) {
+    super(`length ${receivedBytes} exceeds expected ${maxBytes}`);
+    this.name = 'AssetLengthExceededError';
+  }
+}
+
 const isRetryableStatus = (status: number): boolean =>
   status === 408 || status === 429 || status >= 500;
 
@@ -78,12 +85,43 @@ const readResponseWithWatchdog = async (
   response: Response,
   signal: AbortSignal,
   touch: () => void,
+  maxBytes: number,
 ): Promise<Uint8Array> => {
   const reader = response.body?.getReader();
   if (!reader) {
-    const buffer = await response.arrayBuffer();
-    touch();
-    return new Uint8Array(buffer);
+    let onAbort: (() => void) | undefined;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      onAbort = () => {
+        try {
+          void response.body?.cancel()?.catch(() => {});
+        } catch {
+          // ignore cancel errors on abort
+        }
+        reject(signal.reason ?? new Error('Download aborted'));
+      };
+      if (signal.aborted) {
+        onAbort();
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+    abortPromise.catch(() => {});
+
+    try {
+      const bodyPromise = response.arrayBuffer();
+      bodyPromise.catch(() => {});
+      const buffer = await Promise.race([bodyPromise, abortPromise]);
+      if (signal.aborted) {
+        throw signal.reason ?? new Error('Download aborted');
+      }
+      touch();
+      if (buffer.byteLength > maxBytes) {
+        throw new AssetLengthExceededError(buffer.byteLength, maxBytes);
+      }
+      return new Uint8Array(buffer);
+    } finally {
+      if (onAbort) signal.removeEventListener('abort', onAbort);
+    }
   }
 
   let onAbort: (() => void) | undefined;
@@ -110,9 +148,13 @@ const readResponseWithWatchdog = async (
       }
       if (done) break;
       if (value && value.byteLength > 0) {
+        const nextReceived = received + value.byteLength;
+        if (nextReceived > maxBytes) {
+          throw new AssetLengthExceededError(nextReceived, maxBytes);
+        }
         touch();
         chunks.push(value);
-        received += value.byteLength;
+        received = nextReceived;
       }
     }
   } catch (error) {
@@ -183,7 +225,7 @@ export const fetchVerifiedAsset = async (
   }
 
   for (const { url, sourceCdnUrl } of expandedEntries) {
-    const sameOrigin = url.startsWith('/');
+    const sameOrigin = url.startsWith('/') && !url.startsWith('//');
     const maxAttempts = sameOrigin ? maxRetries : Math.min(1, maxRetries);
     for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
       let shouldRetry: boolean;
@@ -208,6 +250,11 @@ export const fetchVerifiedAsset = async (
         });
         armStall();
         if (!response.ok) {
+          try {
+            await response.body?.cancel();
+          } catch {
+            // 忽略取消异常
+          }
           if (sameOrigin && response.status === 409) {
             throw new RuntimeVersionMismatchError(
               `${url}: HTTP 409 (${RUNTIME_VERSION_MISMATCH_MESSAGE})`,
@@ -218,19 +265,29 @@ export const fetchVerifiedAsset = async (
           if (!shouldRetry) break;
         } else if (
           sameOrigin &&
-          (response.headers.get('content-type') ?? '').includes('text/html')
+          (response.headers.get('content-type') ?? '').toLowerCase().includes('text/html')
         ) {
+          try {
+            await response.body?.cancel();
+          } catch {
+            // 忽略取消异常
+          }
           errors.push(`${url}: SPA HTML fallback`);
           break;
         } else {
-          const delivered = await readResponseWithWatchdog(response, controller.signal, armStall);
+          const delivered = await readResponseWithWatchdog(
+            response,
+            controller.signal,
+            armStall,
+            asset.bytes,
+          );
           if (delivered.byteLength !== asset.bytes) {
             errors.push(`${url}: length ${delivered.byteLength} != ${asset.bytes}`);
             break;
           }
           if ((await sha256Hex(delivered as BufferSource)) !== asset.sha256) {
             errors.push(`${url}: SHA-256 mismatch`);
-            notifyCnMirrorInvalidation();
+            if (sourceCdnUrl) notifyCnMirrorInvalidation();
             break;
           }
           if (cache && !skipCachePut) {
@@ -250,6 +307,10 @@ export const fetchVerifiedAsset = async (
       } catch (error) {
         if (error instanceof RuntimeVersionMismatchError) {
           throw error;
+        }
+        if (error instanceof AssetLengthExceededError) {
+          errors.push(`${url}: ${error.message}`);
+          break;
         }
         if (stalled) {
           errors.push(`${url}: stalled for ${stallTimeoutMs}ms`);

@@ -26,6 +26,17 @@ describe('parseRangeHeader', () => {
     expect(parseRangeHeader('bytes=0-1', 0)).toBeNull();
   });
 
+  it('rejects NaN, Infinity, and non-integer size values', () => {
+    expect(parseRangeHeader('bytes=0-1', Number.NaN)).toBeNull();
+    expect(parseRangeHeader('bytes=0-1', Number.POSITIVE_INFINITY)).toBeNull();
+    expect(parseRangeHeader('bytes=0-1', 10.5)).toBeNull();
+    expect(parseRangeHeader('bytes=0-1', Number.MAX_SAFE_INTEGER + 1)).toBeNull();
+  });
+
+  it('clamps end values exceeding MAX_SAFE_INTEGER to size - 1', () => {
+    expect(parseRangeHeader('bytes=0-99999999999999999999', 50)).toEqual({ start: 0, end: 49 });
+  });
+
   it('matches the 4 MB chunks produced by buildRanges', () => {
     const total = 20239874;
     const chunk = 4 * 1024 * 1024;

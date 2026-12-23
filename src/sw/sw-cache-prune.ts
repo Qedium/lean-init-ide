@@ -44,8 +44,11 @@ export const pruneStaleRuntimeCaches = async (
     const staleNames = selectStaleRuntimeCacheNames(existingNames, activeNames).filter(
       (name) => !options.protectedNames?.has(name),
     );
-    await Promise.all(staleNames.map((name) => cacheStorage.delete(name)));
-    return staleNames;
+    const results = await Promise.allSettled(staleNames.map((name) => cacheStorage.delete(name)));
+    return staleNames.filter((_name, index) => {
+      const result = results[index];
+      return result?.status === 'fulfilled' && result.value === true;
+    });
   } catch {
     // 缓存清理失败不阻塞 SW 激活。
     return [];
