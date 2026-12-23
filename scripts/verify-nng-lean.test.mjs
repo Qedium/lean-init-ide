@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildNngLevelCases, evaluateLevelCompilationResult } from './verify-nng-lean.mjs';
+import {
+  appendPrintAxioms,
+  buildNngLevelCases,
+  evaluateAxiomAudit,
+  evaluateLevelCompilationResult,
+  extractPreludeAxiomNames,
+} from './verify-nng-lean.mjs';
 
 describe('NNG 全量真 Lean 编译结果判定（verify-nng-lean）', () => {
   it('starter 仅当含真实代码 sorry 且退出码为 0 时通过', () => {
@@ -139,5 +145,76 @@ describe('NNG 全量真 Lean 编译结果判定（verify-nng-lean）', () => {
         source: '-- en\ntheorem t := by rfl',
       },
     ]);
+  });
+
+  it('extractPreludeAxiomNames 与 appendPrintAxioms 正确提取前导公理并追加检查语句', () => {
+    const prelude = [
+      '-- axiom commented_out : False',
+      'axiom prev_add_zero (n : MyNat) : n + 0 = n',
+      'axiom _root_.«prev lemma» : True',
+      '/- axiom nested_comment : False -/',
+    ].join('\n');
+    expect([...extractPreludeAxiomNames(prelude)]).toEqual(['prev_add_zero', '«prev lemma»']);
+    expect([...extractPreludeAxiomNames('')]).toEqual([]);
+
+    expect(appendPrintAxioms('theorem t : True := trivial', ['t', '_root_.u'])).toBe(
+      'theorem t : True := trivial\n#print axioms _root_.t\n#print axioms _root_.u\n',
+    );
+    expect(appendPrintAxioms('theorem t : True := trivial', [])).toBe(
+      'theorem t : True := trivial',
+    );
+  });
+
+  it('evaluateAxiomAudit 仅放行标准公理及显式前导公理，拒绝 sorryAx/ofReduceBool/trustCompiler/缺失或重复输出', () => {
+    expect(
+      evaluateAxiomAudit(
+        'add-1',
+        "'add_zero' depends on axioms: [propext, Classical.choice, Quot.sound]\n",
+        ['add_zero'],
+      ),
+    ).toEqual({ ok: true });
+
+    expect(
+      evaluateAxiomAudit('add-1', "'_root_.add_zero' does not depend on any axioms\n", [
+        'add_zero',
+      ]),
+    ).toEqual({ ok: true });
+
+    expect(
+      evaluateAxiomAudit(
+        'add-2',
+        "'add_succ' depends on axioms: [propext, prev_add_zero]\n",
+        ['add_succ'],
+        { allowedExtraAxioms: new Set(['prev_add_zero']) },
+      ),
+    ).toEqual({ ok: true });
+
+    const extraBad = evaluateAxiomAudit(
+      'add-2',
+      "'add_succ' depends on axioms: [prev_add_zero, custom_cheat]\n",
+      ['add_succ'],
+      { allowedExtraAxioms: new Set(['prev_add_zero']) },
+    );
+    expect(extraBad.ok).toBe(false);
+    expect(extraBad.reason).toContain('custom_cheat');
+
+    for (const badAx of ['sorryAx', 'Lean.ofReduceBool', 'Lean.trustCompiler', 'myCustomAxiom']) {
+      const res = evaluateAxiomAudit('t', `'t' depends on axioms: [propext, ${badAx}]\n`, ['t']);
+      expect(res.ok).toBe(false);
+      expect(res.reason).toContain(badAx);
+    }
+
+    expect(evaluateAxiomAudit('t', "'t' does not depend on any axioms", []).ok).toBe(false);
+    expect(evaluateAxiomAudit('t', '', ['t']).ok).toBe(false);
+    expect(evaluateAxiomAudit('t', "'other' does not depend on any axioms\n", ['t']).ok).toBe(
+      false,
+    );
+    expect(
+      evaluateAxiomAudit(
+        't',
+        "'t' does not depend on any axioms\n't' does not depend on any axioms\n",
+        ['t'],
+      ).ok,
+    ).toBe(false);
   });
 });

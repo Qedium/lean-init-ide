@@ -15,7 +15,11 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { buildSync } from 'esbuild';
-import { evaluateLevelCompilationResult, resolveLeanBinary } from './verify-nng-lean.mjs';
+import {
+  appendPrintAxioms,
+  evaluateLevelCompilationResult,
+  resolveLeanBinary,
+} from './verify-nng-lean.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -31,20 +35,22 @@ const INTENTIONAL_DECIDE_PLACEHOLDERS = new Set([
 export const evaluateChallengeCompilationResult = (
   id,
   kind,
-  { exitCode, stdout = '', stderr = '', source = '' },
+  { exitCode, stdout = '', stderr = '', source = '', expectedTargets, allowedExtraAxioms },
 ) => {
   if (kind === 'solution') {
+    const combined = `${stdout}\n${stderr}`;
+    const warningLine = combined
+      .split(/\r?\n/)
+      .find((line) => /^\s*[^:\n]+:\d+:\d+:\s*warning:|^\s*warning:/i.test(line));
     const base = evaluateLevelCompilationResult(id, 'solution', {
       exitCode,
       stdout,
       stderr,
       source,
+      expectedTargets,
+      allowedExtraAxioms,
     });
     if (!base.ok) return base;
-    const combined = `${stdout}\n${stderr}`;
-    const warningLine = combined
-      .split(/\r?\n/)
-      .find((line) => /^\s*[^:\n]+:\d+:\d+:\s*warning:|^\s*warning:/i.test(line));
     if (warningLine) {
       return { ok: false, reason: `${id} [solution]: Lean 警告 (${warningLine.trim()})` };
     }
@@ -167,7 +173,8 @@ const main = async () => {
   const repoRoot = resolve(process.cwd());
   const bundled = buildSync({
     stdin: {
-      contents: "export { CHALLENGES } from './src/challenges/challenges.ts';",
+      contents:
+        "export { CHALLENGES } from './src/challenges/challenges.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
       resolveDir: repoRoot,
       loader: 'ts',
     },
@@ -198,7 +205,7 @@ const main = async () => {
   try {
     const bundlePath = join(tempDir, 'challenges-bundle.mjs');
     writeFileSync(bundlePath, bundled);
-    const { CHALLENGES } = await import(pathToFileURL(bundlePath).href);
+    const { CHALLENGES, extractVerificationTargets } = await import(pathToFileURL(bundlePath).href);
     const cases = buildChallengeCases(CHALLENGES, ['zh', 'en']);
 
     report.totals.challenges = CHALLENGES.length;
@@ -220,11 +227,18 @@ const main = async () => {
 
         const safeName = item.id.replace(/[^A-Za-z0-9_-]/g, '_');
         const file = join(tempDir, `${safeName}.lean`);
-        writeFileSync(file, `${item.source}\n`);
+        const expectedTargets =
+          item.kind === 'solution'
+            ? extractVerificationTargets(item.source).map((target) => target.qualifiedName)
+            : undefined;
+        const sourceToCompile =
+          item.kind === 'solution' ? appendPrintAxioms(item.source, expectedTargets) : item.source;
+        writeFileSync(file, `${sourceToCompile}\n`);
         const run = await compileLeanFile(leanBin, file);
         const verdict = evaluateChallengeCompilationResult(item.id, item.kind, {
           ...run,
           source: item.source,
+          expectedTargets,
         });
         if (!verdict.ok) {
           report.failures.push(verdict.reason);
@@ -244,7 +258,7 @@ const main = async () => {
     console.log(
       `挑战真 Lean 编译校验（${t.challenges} 题 × 2 语种 / ${t.snippets} 个片段）：` +
         `starter 通过 ${t.starterPassed}/${t.starterTotal}，` +
-        `solution 通过 ${t.solutionPassed}/${t.solutionTotal}，` +
+        `solution 通过 ${t.solutionPassed}/${t.solutionTotal}（含 #print axioms 公理白名单），` +
         `verdict 分支通过 ${t.branchPassed}/${t.branchTotal}，` +
         `tactic 卡片通过 ${t.tacticPassed}/${t.tacticTotal}`,
     );

@@ -2,7 +2,7 @@
 /**
  * 集合论游戏与逻辑游戏真 Lean 4.36.0 编译门禁：
  * 逐关拼接「基础前导 + 此前关卡 axiom 签名」，分别校验 starter（允许 sorry）与
- * solution（零报错、零 sorry），并输出可机读 JSON 报告。
+ * solution（零报错、零 sorry、零警告与 `#print axioms` 公理白名单），并输出可机读 JSON 报告。
  *
  * 用法：
  *   node scripts/verify-games-lean.mjs
@@ -16,9 +16,27 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { buildSync } from 'esbuild';
-import { evaluateLevelCompilationResult, resolveLeanBinary } from './verify-nng-lean.mjs';
+import {
+  appendPrintAxioms,
+  evaluateLevelCompilationResult,
+  extractPreludeAxiomNames,
+  resolveLeanBinary,
+} from './verify-nng-lean.mjs';
 
 const execFileAsync = promisify(execFile);
+
+/** 判定单个扩展游戏关卡片段的真实 Lean 编译与公理审计结果。 */
+export const evaluateGameCompilationResult = (slug, kind, result) => {
+  const verdict = evaluateLevelCompilationResult(slug, kind, result);
+  if (!verdict.ok || kind !== 'solution') return verdict;
+  const warningLine = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+    .split(/\r?\n/)
+    .find((line) => /^\s*warning:/i.test(line));
+  if (warningLine) {
+    return { ok: false, reason: `${slug} [solution]: Lean 警告 (${warningLine.trim()})` };
+  }
+  return { ok: true };
+};
 
 const compileLeanFile = async (leanBin, filePath) => {
   try {
@@ -54,7 +72,7 @@ const main = async () => {
   const bundled = buildSync({
     stdin: {
       contents:
-        "export * from './src/games/games-set-theory.ts'; export * from './src/games/games-logic.ts';",
+        "export * from './src/games/games-set-theory.ts'; export * from './src/games/games-logic.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
       resolveDir: repoRoot,
       loader: 'ts',
     },
@@ -74,8 +92,13 @@ const main = async () => {
   try {
     const bundlePath = join(tempDir, 'games-bundle.mjs');
     writeFileSync(bundlePath, bundled);
-    const { SET_THEORY_LEVELS, LOGIC_LEVELS, buildSetTheoryLevelPrelude, buildLogicLevelPrelude } =
-      await import(pathToFileURL(bundlePath).href);
+    const {
+      SET_THEORY_LEVELS,
+      LOGIC_LEVELS,
+      buildSetTheoryLevelPrelude,
+      buildLogicLevelPrelude,
+      extractVerificationTargets,
+    } = await import(pathToFileURL(bundlePath).href);
 
     const games = [
       {
@@ -110,28 +133,29 @@ const main = async () => {
         const { game, level } = tasks[cursor];
         cursor += 1;
         const prelude = game.buildPrelude(level.slug);
+        const preludeAxioms = extractPreludeAxiomNames(prelude);
 
         const compileLocalized = async (kind, localized) => {
           const failures = [];
           for (const lang of ['zh', 'en']) {
             const source = localized[lang];
+            const expectedTargets =
+              kind === 'solution'
+                ? extractVerificationTargets(source).map((target) => target.qualifiedName)
+                : undefined;
+            const sourceToCompile =
+              kind === 'solution' ? appendPrintAxioms(source, expectedTargets) : source;
             const file = join(tempDir, `${game.id}_${level.slug}_${kind}_${lang}.lean`);
-            writeFileSync(file, `${prelude}\n${source}\n`);
+            writeFileSync(file, `${prelude}\n${sourceToCompile}\n`);
             const run = await compileLeanFile(leanBin, file);
-            const verdict = evaluateLevelCompilationResult(level.slug, kind, { ...run, source });
+            const verdict = evaluateGameCompilationResult(level.slug, kind, {
+              ...run,
+              source,
+              expectedTargets,
+              allowedExtraAxioms: kind === 'solution' ? preludeAxioms : undefined,
+            });
             if (!verdict.ok) {
               failures.push(`${verdict.reason} · ${lang}`);
-              continue;
-            }
-            if (kind === 'solution') {
-              const warningLine = `${run.stdout}\n${run.stderr}`
-                .split(/\r?\n/)
-                .find((line) => /^\s*warning:/i.test(line));
-              if (warningLine) {
-                failures.push(
-                  `${level.slug} [solution]: Lean 警告 (${warningLine.trim()}) · ${lang}`,
-                );
-              }
             }
           }
           return failures;
@@ -153,7 +177,7 @@ const main = async () => {
     console.log(`Lean 编译器：${leanBin}`);
     console.log(
       `游戏真 Lean 编译校验（${worlds} 世界 / ${levels} 关）：` +
-        `starter 通过 ${starterPassed}/${levels}，solution 通过 ${solutionPassed}/${levels}`,
+        `starter 通过 ${starterPassed}/${levels}，solution 通过 ${solutionPassed}/${levels}（含 #print axioms 公理白名单）`,
     );
     if (report.failures.length > 0) {
       console.error(`发现 ${report.failures.length} 处关卡校验失败（前 30 条）：`);
