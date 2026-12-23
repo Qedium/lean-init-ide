@@ -198,7 +198,109 @@ export const printExpr = (expr: Expr): string => {
   }
 };
 
-// --- Capture-avoiding substitution ---
+// --- Variable inspection & capture-avoiding substitution ---
+export const freeVars = (expr: Expr): Set<string> => {
+  const out = new Set<string>();
+  const visit = (node: Expr, bound: ReadonlySet<string>): void => {
+    switch (node.k) {
+      case 'var':
+        if (!bound.has(node.name)) out.add(node.name);
+        return;
+      case 'nat':
+      case 'nil':
+        return;
+      case 'succ':
+      case 'not':
+      case 'len':
+        visit(node.arg, bound);
+        return;
+      case 'cons':
+        visit(node.head, bound);
+        visit(node.tail, bound);
+        return;
+      case 'add':
+      case 'mul':
+      case 'sub':
+      case 'eq':
+      case 'le':
+      case 'lt':
+      case 'and':
+      case 'or':
+      case 'imp':
+        visit(node.left, bound);
+        visit(node.right, bound);
+        return;
+      case 'exists':
+      case 'forall': {
+        const nextBound = new Set(bound);
+        nextBound.add(node.binder);
+        visit(node.body, nextBound);
+        return;
+      }
+      case 'app':
+        for (const arg of node.args) visit(arg, bound);
+        return;
+    }
+  };
+  visit(expr, new Set());
+  return out;
+};
+
+export const allVars = (expr: Expr): Set<string> => {
+  const out = new Set<string>();
+  const visit = (node: Expr): void => {
+    switch (node.k) {
+      case 'var':
+        out.add(node.name);
+        return;
+      case 'nat':
+      case 'nil':
+        return;
+      case 'succ':
+      case 'not':
+      case 'len':
+        visit(node.arg);
+        return;
+      case 'cons':
+        visit(node.head);
+        visit(node.tail);
+        return;
+      case 'add':
+      case 'mul':
+      case 'sub':
+      case 'eq':
+      case 'le':
+      case 'lt':
+      case 'and':
+      case 'or':
+      case 'imp':
+        visit(node.left);
+        visit(node.right);
+        return;
+      case 'exists':
+      case 'forall':
+        out.add(node.binder);
+        visit(node.body);
+        return;
+      case 'app':
+        for (const arg of node.args) visit(arg);
+        return;
+    }
+  };
+  visit(expr);
+  return out;
+};
+
+const freshBinder = (base: string, avoid: ReadonlySet<string>): string => {
+  let idx = 1;
+  let candidate = `${base}_${idx}`;
+  while (avoid.has(candidate)) {
+    idx += 1;
+    candidate = `${base}_${idx}`;
+  }
+  return candidate;
+};
+
 export const substExpr = (expr: Expr, name: string, replacement: Expr): Expr => {
   switch (expr.k) {
     case 'var':
@@ -229,9 +331,19 @@ export const substExpr = (expr: Expr, name: string, replacement: Expr): Expr => 
         right: substExpr(expr.right, name, replacement),
       };
     case 'exists':
-    case 'forall':
+    case 'forall': {
       if (expr.binder === name) return expr;
-      return { ...expr, body: substExpr(expr.body, name, replacement) };
+      const replFree = freeVars(replacement);
+      if (!replFree.has(expr.binder)) {
+        return { ...expr, body: substExpr(expr.body, name, replacement) };
+      }
+      if (!freeVars(expr.body).has(name)) {
+        return expr;
+      }
+      const renamed = freshBinder(expr.binder, new Set([...allVars(expr.body), ...replFree, name]));
+      const alphaBody = substExpr(expr.body, expr.binder, v(renamed));
+      return { ...expr, binder: renamed, body: substExpr(alphaBody, name, replacement) };
+    }
     case 'app':
       return { ...expr, args: expr.args.map((a) => substExpr(a, name, replacement)) };
   }
@@ -243,13 +355,14 @@ export const rewriteExpr = (
   from: Expr,
   to: Expr,
   allOccurrences = false,
+  allowBound = false,
 ): { next: Expr; changed: boolean } => {
   if (exprEq(expr, from)) {
     return { next: to, changed: true };
   }
   const apply = (child: Expr, state: { changed: boolean }): Expr => {
     if (!allOccurrences && state.changed) return child;
-    const res = rewriteExpr(child, from, to, allOccurrences);
+    const res = rewriteExpr(child, from, to, allOccurrences, allowBound);
     if (res.changed) state.changed = true;
     return res.next;
   };
@@ -291,6 +404,9 @@ export const rewriteExpr = (
     }
     case 'exists':
     case 'forall': {
+      if (!allowBound && (freeVars(from).has(expr.binder) || freeVars(to).has(expr.binder))) {
+        return { next: expr, changed: false };
+      }
       const body = apply(expr.body, st);
       return { next: st.changed ? { ...expr, body } : expr, changed: st.changed };
     }
