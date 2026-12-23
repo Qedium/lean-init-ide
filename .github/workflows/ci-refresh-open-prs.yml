@@ -38,127 +38,14 @@ jobs:
   refresh-open-prs:
     name: Domino v2 并发调度并刷新在途 PR
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    uses: Qedium/.github/.github/workflows/ci-refresh-open-prs.yml@975d25ae1218ac52f21ce06b45053b6fd1a5398c # main
+    with:
+      base_branch: main
+      ci_workflow: ci.yml
+      control_plane_ref: 975d25ae1218ac52f21ce06b45053b6fd1a5398c
+    secrets:
+      ci_bot_token: ${{ secrets.CI_BOT_TOKEN }}
     permissions:
       contents: read
       pull-requests: write
       actions: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - name: 运行 Domino v2 调度并刷新选中批次的在途 PR
-        env:
-          GH_TOKEN: ${{ secrets.CI_BOT_TOKEN || github.token }}
-          USING_BOT_TOKEN: ${{ secrets.CI_BOT_TOKEN != '' }}
-          REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          TARGET_SHA: ${{ github.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin main:refs/remotes/origin/main >/dev/null 2>&1 || true
-
-          if [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ]; then
-            gate_base="$BEFORE_SHA"
-            resolved_sha="$TARGET_SHA"
-          else
-            # 非 push 事件（schedule / pull_request / workflow_dispatch）回退到 origin/main，执行纯 Domino v2 调度。
-            gate_base=""
-            resolved_sha="$(git rev-parse origin/main)"
-          fi
-
-          prs_json="$(gh pr list \
-            --repo "$REPO" \
-            --state open \
-            --base main \
-            --limit 100 \
-            --json number,headRefName,headRefOid,baseRefName,isCrossRepository,isDraft,mergeable,mergeStateStatus,statusCheckRollup,files,labels,body)"
-
-          enriched_file="$(mktemp)"
-          trap 'rm -f "$enriched_file"' EXIT
-
-          TARGET_SHA_RESOLVED="$resolved_sha" PRS_JSON="$prs_json" node -e "
-            const { execFileSync } = require('node:child_process');
-            const fs = require('node:fs');
-            const targetSha = process.env.TARGET_SHA_RESOLVED;
-            const prs = JSON.parse(process.env.PRS_JSON || '[]');
-            const enriched = prs.map((pr) => {
-              let isBehind = String(pr.mergeStateStatus || '').toUpperCase() === 'BEHIND';
-              if (!pr.isCrossRepository && pr.headRefName) {
-                try {
-                  execFileSync(
-                    'git',
-                    ['fetch', '--no-tags', 'origin', '+refs/heads/' + pr.headRefName + ':refs/remotes/origin/' + pr.headRefName],
-                    { stdio: 'ignore' },
-                  );
-                  if (pr.headRefOid) {
-                    execFileSync('git', ['merge-base', '--is-ancestor', targetSha, pr.headRefOid], { stdio: 'ignore' });
-                    isBehind = false;
-                  }
-                } catch {
-                  isBehind = true;
-                }
-              }
-              return { ...pr, isBehind };
-            });
-            fs.writeFileSync('$enriched_file', JSON.stringify(enriched));
-          "
-
-          batch_args=(
-            --select-batch
-            --input "$enriched_file"
-            --routes .github/ci-routes.json
-            --max-leaf-batch 3
-          )
-          if [ -n "$gate_base" ]; then
-            batch_args+=(--gate-base "$gate_base" --gate-head "$resolved_sha")
-          fi
-
-          schedule_json="$(node scripts/pr-refresh-policy.mjs "${batch_args[@]}")"
-          printf 'Domino v2 schedule: %s\n' "$schedule_json"
-
-          mapfile -t selected_prs < <(printf '%s' "$schedule_json" | node -e "
-            const fs = require('node:fs');
-            const s = JSON.parse(fs.readFileSync(0, 'utf8'));
-            if (s.paused || !Array.isArray(s.selected)) process.exit(0);
-            for (const pr of s.selected) {
-              console.log([pr.number, pr.headRefName, pr.headRefOid, pr.tier, (pr.lanes || []).join(',')].join('\t'));
-            }
-          ")
-
-          if [ "${#selected_prs[@]}" -eq 0 ]; then
-            echo "本轮无需要刷新的 PR（paused 或无健康候选）。"
-            exit 0
-          fi
-
-          for row in "${selected_prs[@]}"; do
-            IFS=$'\t' read -r pr_num head_ref head_oid pr_tier pr_lanes <<< "$row"
-            marker="gate-refresh:${resolved_sha:0:7}"
-            existing_comments="$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[].body' 2>/dev/null || true)"
-
-            if [ "$USING_BOT_TOKEN" = "true" ]; then
-              echo "PR #$pr_num ($head_ref) [tier=$pr_tier, lanes=${pr_lanes:-none}]：使用 CI_BOT_TOKEN 合入最新 main..."
-              if out="$(gh api -X PUT "repos/$REPO/pulls/$pr_num/update-branch" \
-                -f expected_head_sha="$head_oid" 2>&1)"; then
-                echo "PR #$pr_num 分支已更新（CI_BOT_TOKEN 将自动触发新版 CI）。"
-                continue
-              fi
-              echo "::warning::PR #$pr_num 自动合入 main 失败：$out"
-              if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
-                gh pr comment "$pr_num" \
-                  --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 上涉及本 PR（tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）的 Domino v2 刷新（\`${resolved_sha:0:7}\`）自动合并失败（可能存在冲突）。请手动执行 \`git fetch origin && git merge origin/main && git push\`，以在最新门禁下重跑 CI。"
-              fi
-            else
-              echo "PR #$pr_num ($head_ref) [tier=$pr_tier, lanes=${pr_lanes:-none}]：未配置 CI_BOT_TOKEN，发送去重评论提醒..."
-              if ! printf '%s' "$existing_comments" | grep -Fq "$marker"; then
-                gh pr comment "$pr_num" \
-                  --repo "$REPO" \
-                  --body "<!-- $marker -->⚠️ \`main\` 已更新至 \`${resolved_sha:0:7}\`（Domino v2：tier=\`${pr_tier}\`, lanes=\`${pr_lanes:-none}\`）。为避免默认 \`GITHUB_TOKEN\` 推送的机器人合并提交触发 GitHub 审批拦截，请在 PR 页面点击 **Update branch** 或本地执行 \`git fetch origin && git merge origin/main && git push\`。"
-              fi
-            fi
-          done
