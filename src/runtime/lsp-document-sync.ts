@@ -58,8 +58,9 @@ export const isFullTextDidChange = (message: LspMessage): string | undefined => 
 };
 
 const offsetOf = (text: string, position: { line: number; character: number }): number => {
+  if (!Number.isFinite(position.line)) return position.line > 0 ? text.length : 0;
   let offset = 0;
-  const targetLine = Math.max(0, position.line);
+  const targetLine = Math.max(0, Math.trunc(position.line));
   for (let line = 0; line < targetLine; line += 1) {
     const end = text.indexOf('\n', offset);
     if (end < 0) return text.length;
@@ -70,7 +71,8 @@ const offsetOf = (text: string, position: { line: number; character: number }): 
   if (lineEnd > offset && text.charCodeAt(lineEnd - 1) === 13) {
     lineEnd -= 1;
   }
-  const character = Math.max(0, position.character);
+  if (!Number.isFinite(position.character)) return position.character > 0 ? lineEnd : offset;
+  const character = Math.max(0, Math.trunc(position.character));
   return Math.min(offset + character, lineEnd);
 };
 
@@ -80,11 +82,13 @@ export const applyDocumentChanges = (
 ): string => {
   let nextText = text;
   for (const change of changes ?? []) {
-    nextText = change.range
-      ? nextText.slice(0, offsetOf(nextText, change.range.start)) +
-        change.text +
-        nextText.slice(offsetOf(nextText, change.range.end))
-      : change.text;
+    if (change.range) {
+      const startOffset = offsetOf(nextText, change.range.start);
+      const endOffset = Math.max(startOffset, offsetOf(nextText, change.range.end));
+      nextText = nextText.slice(0, startOffset) + change.text + nextText.slice(endOffset);
+    } else {
+      nextText = change.text;
+    }
   }
   return nextText;
 };
