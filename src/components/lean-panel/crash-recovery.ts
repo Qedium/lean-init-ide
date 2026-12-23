@@ -100,6 +100,8 @@ export const createCrashRecoveryController = (
 
   let recoveryPending = false;
   let recoveryAttempt = 0;
+  let recoveryEpoch = 0;
+  let disposed = false;
   let autoRecoverTimer: number | undefined;
   let copyResetTimer: number | undefined;
   let lastCrashAt = 0;
@@ -108,6 +110,7 @@ export const createCrashRecoveryController = (
   let recoveredSinceLastCrash = false;
 
   const cancelAutoRecover = () => {
+    recoveryEpoch += 1;
     window.clearTimeout(autoRecoverTimer);
     autoRecoverTimer = undefined;
   };
@@ -144,6 +147,7 @@ export const createCrashRecoveryController = (
   };
 
   const handleCrash = (message: string) => {
+    if (disposed) return;
     const now = Date.now();
     const currentCode = getCode();
     const sameCodeAsLastCrash = lastCrashedCode !== null && currentCode === lastCrashedCode;
@@ -203,11 +207,12 @@ export const createCrashRecoveryController = (
         recoveryAttempt = attempt;
         log(t.logAutoRestart);
         cancelAutoRecover();
+        const epoch = recoveryEpoch;
         autoRecoverTimer = window.setTimeout(() => {
           autoRecoverTimer = undefined;
-          if (!recoveryPending) return;
+          if (disposed || !recoveryPending || epoch !== recoveryEpoch) return;
           void onStartSession().then((ok) => {
-            if (ok || !recoveryPending) return;
+            if (disposed || ok || !recoveryPending || epoch !== recoveryEpoch) return;
             if (attempt === 0) scheduleAutoRecover(1);
             else if (crashRestartEl) crashRestartEl.disabled = false;
           });
@@ -218,25 +223,32 @@ export const createCrashRecoveryController = (
   };
 
   crashRestartEl?.addEventListener('click', () => {
+    if (disposed) return;
     cancelAutoRecover();
+    const epoch = recoveryEpoch;
     crashRestartEl.disabled = true;
     recoveryPending = true;
     recoveryAttempt = 1;
     setStatus(t.statusRecovering, 'loading');
     void onStartSession().finally(() => {
-      if (recoveryPending && crashRestartEl) crashRestartEl.disabled = false;
+      if (!disposed && recoveryPending && epoch === recoveryEpoch && crashRestartEl) {
+        crashRestartEl.disabled = false;
+      }
     });
   });
 
   crashReleaseLibsEl?.addEventListener('click', () => {
+    if (disposed) return;
     if (!options.onReleaseLibrariesAndRestart) return;
     cancelAutoRecover();
+    const epoch = recoveryEpoch;
     crashReleaseLibsEl.disabled = true;
     if (crashRestartEl) crashRestartEl.disabled = true;
     recoveryPending = false;
     if (crashEl) crashEl.hidden = true;
     setStatus(t.libraryRestarting, 'loading');
     void options.onReleaseLibrariesAndRestart().finally(() => {
+      if (disposed || epoch !== recoveryEpoch) return;
       crashReleaseLibsEl.disabled = false;
       if (crashRestartEl) crashRestartEl.disabled = false;
     });
@@ -246,6 +258,7 @@ export const createCrashRecoveryController = (
     void navigator.clipboard
       ?.writeText(lastCrashMessage)
       .then(() => {
+        if (disposed) return;
         crashCopyEl.textContent = t.copyErrorDone;
         window.clearTimeout(copyResetTimer);
         copyResetTimer = window.setTimeout(() => {
@@ -352,6 +365,8 @@ export const createCrashRecoveryController = (
       if (crashEl) crashEl.hidden = true;
     },
     dispose: () => {
+      disposed = true;
+      recoveryPending = false;
       cancelAutoRecover();
       window.clearTimeout(copyResetTimer);
     },

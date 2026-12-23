@@ -551,4 +551,128 @@ describe('createCrashRecoveryController · 接口精简时的降级', () => {
     expect(restartBtn.disabled).toBe(true);
     controller.dispose();
   });
+
+  it('在途自动重启在 dispose 后返回时不调度第二次定时器', async () => {
+    vi.useFakeTimers();
+    let finishStart: ((ok: boolean) => void) | undefined;
+    const onStartSession = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishStart = resolve;
+        }),
+    );
+    const { host, controller, logs } = setup({ onStartSession });
+
+    controller.handleCrash('worker died');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(onStartSession).toHaveBeenCalledTimes(1);
+
+    controller.dispose();
+    finishStart?.(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onStartSession).toHaveBeenCalledTimes(1);
+    expect(logs.filter((line) => line === t.logAutoRestart)).toHaveLength(1);
+    expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(true);
+  });
+
+  it('在途自动重启在 reset 与 prepareManualRestart 后返回时不调度第二次定时器', async () => {
+    vi.useFakeTimers();
+    for (const cancel of ['reset', 'prepareManualRestart'] as const) {
+      let finishStart: ((ok: boolean) => void) | undefined;
+      const onStartSession = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishStart = resolve;
+          }),
+      );
+      const { controller, logs } = setup({ onStartSession });
+
+      controller.handleCrash('worker died');
+      await vi.advanceTimersByTimeAsync(800);
+      expect(onStartSession).toHaveBeenCalledTimes(1);
+
+      controller[cancel]();
+      finishStart?.(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(onStartSession).toHaveBeenCalledTimes(1);
+      expect(logs.filter((line) => line === t.logAutoRestart)).toHaveLength(1);
+      controller.dispose();
+    }
+  });
+
+  it('旧的手动重启与释放扩展库 finally 在新崩溃后不会误解锁按钮', async () => {
+    vi.useFakeTimers();
+    let finishRestart: ((ok: boolean) => void) | undefined;
+    let finishRelease: (() => void) | undefined;
+    const onStartSession = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishRestart = resolve;
+        }),
+    );
+    const onReleaseLibrariesAndRestart = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRelease = resolve;
+        }),
+    );
+    const { host, controller } = setup({ onStartSession, onReleaseLibrariesAndRestart });
+    const restartBtn = role<HTMLButtonElement>(host, 'crash-restart');
+    const releaseBtn = role<HTMLButtonElement>(host, 'crash-release-libs');
+
+    restartBtn.click();
+    expect(restartBtn.disabled).toBe(true);
+
+    // 新崩溃推进代际；即使新崩溃自身把按钮保持为禁用，旧 finally 也不能解锁它
+    controller.handleCrash('worker died');
+    expect(restartBtn.disabled).toBe(true);
+    finishRestart?.(false);
+    await Promise.resolve();
+    expect(restartBtn.disabled).toBe(true);
+
+    // 释放扩展库在途时再次崩溃，旧 finally 不得解锁新崩溃的按钮
+    releaseBtn.click();
+    expect(releaseBtn.disabled).toBe(true);
+    expect(restartBtn.disabled).toBe(true);
+    vi.advanceTimersByTime(2_500);
+    controller.handleCrash('RuntimeError: memory access out of bounds again');
+    releaseBtn.disabled = true;
+    restartBtn.disabled = true;
+
+    finishRelease?.();
+    await Promise.resolve();
+    expect(releaseBtn.disabled).toBe(true);
+    expect(restartBtn.disabled).toBe(true);
+    controller.dispose();
+  });
+
+  it('dispose 后忽略 handleCrash、手动按钮点击以及延迟返回的剪贴板回调', async () => {
+    vi.useFakeTimers();
+    let resolveClipboard: (() => void) | undefined;
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveClipboard = resolve;
+        }),
+    );
+    stubClipboard(writeText);
+    const onReleaseLibrariesAndRestart = vi.fn(async () => {});
+    const { host, controller, onCrashTeardown, onStartSession } = setup({
+      onReleaseLibrariesAndRestart,
+    });
+
+    role<HTMLButtonElement>(host, 'crash-copy').click();
+    controller.dispose();
+
+    controller.handleCrash('worker died after dispose');
+    role<HTMLButtonElement>(host, 'crash-restart').click();
+    role<HTMLButtonElement>(host, 'crash-release-libs').click();
+    resolveClipboard?.();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(onCrashTeardown).not.toHaveBeenCalled();
+    expect(onStartSession).not.toHaveBeenCalled();
+    expect(onReleaseLibrariesAndRestart).not.toHaveBeenCalled();
+    expect(role<HTMLButtonElement>(host, 'crash-copy').textContent).toBe('');
+  });
 });
