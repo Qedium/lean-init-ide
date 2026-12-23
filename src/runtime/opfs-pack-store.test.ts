@@ -656,6 +656,146 @@ describe('openOpfsPackStore', () => {
     await expect(rejectingStore!.prune(new Set())).resolves.toBeUndefined();
     expect(rejectingRemove).toHaveBeenCalledWith('orphan.pack.bin');
   });
+
+  it('createSyncAccessHandle 抛错时：原子模式清理临时文件，非原子模式保留已有目标文件', async () => {
+    const atomicFiles = new Map<string, Uint8Array>();
+    const atomicStore = await openOpfsPackStore(
+      'ns-sync-init-atomic',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!atomicFiles.has(fileName)) atomicFiles.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: atomicFiles.get(fileName)?.byteLength ?? 0 }),
+            move: async () => undefined,
+            createSyncAccessHandle: async () => {
+              throw new Error('sync handle blocked');
+            },
+          };
+        },
+        removeEntry: async (name) => {
+          atomicFiles.delete(name);
+        },
+      }),
+    );
+
+    await expect(atomicStore!.write('a.pack', SHA, new Uint8Array([1, 2]))).rejects.toThrow(
+      'sync handle blocked',
+    );
+    expect(atomicFiles.size).toBe(0);
+
+    const fileName = opfsPackFileName('a.pack', SHA);
+    const nonAtomicFiles = new Map<string, Uint8Array>([[fileName, new Uint8Array([9, 8, 7])]]);
+    const nonAtomicStore = await openOpfsPackStore(
+      'ns-sync-init-nonatomic',
+      packDirStorage({
+        getFileHandle: async (name) => {
+          if (!nonAtomicFiles.has(name)) nonAtomicFiles.set(name, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: nonAtomicFiles.get(name)?.byteLength ?? 0 }),
+            createSyncAccessHandle: async () => {
+              throw new Error('sync handle blocked');
+            },
+          };
+        },
+        removeEntry: async (name) => {
+          nonAtomicFiles.delete(name);
+        },
+      }),
+    );
+
+    await expect(nonAtomicStore!.write('a.pack', SHA, new Uint8Array([1, 2]))).rejects.toThrow(
+      'sync handle blocked',
+    );
+    expect(nonAtomicFiles.has(fileName)).toBe(true);
+    expect([...(nonAtomicFiles.get(fileName) ?? [])]).toEqual([9, 8, 7]);
+  });
+
+  it('sync.close 抛错时（原子模式）仅调用一次 close，不调用 move，并清理临时文件', async () => {
+    const files = new Map<string, Uint8Array>();
+    const move = vi.fn(async () => undefined);
+    const close = vi.fn(() => {
+      throw new Error('close boom');
+    });
+    const store = await openOpfsPackStore(
+      'ns-sync-close',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+            move,
+            createSyncAccessHandle: async () => ({
+              read: () => 0,
+              truncate: () => undefined,
+              write: (data: BufferSource) => data.byteLength,
+              flush: () => undefined,
+              close,
+            }),
+          };
+        },
+        removeEntry: async (name) => {
+          files.delete(name);
+        },
+      }),
+    );
+
+    await expect(store!.write('a.pack', SHA, new Uint8Array([1, 2, 3]))).rejects.toThrow(
+      'close boom',
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(move).not.toHaveBeenCalled();
+    expect(files.size).toBe(0);
+  });
+
+  it('createWritable 抛错时（原子模式）清理临时文件并透传错误', async () => {
+    const files = new Map<string, Uint8Array>();
+    const store = await openOpfsPackStore(
+      'ns-writable-init',
+      packDirStorage({
+        getFileHandle: async (fileName) => {
+          if (!files.has(fileName)) files.set(fileName, new Uint8Array(0));
+          return {
+            getFile: async () => ({ size: files.get(fileName)?.byteLength ?? 0 }),
+            move: async () => undefined,
+            createWritable: async () => {
+              throw new Error('writable init failed');
+            },
+          };
+        },
+        removeEntry: async (name) => {
+          files.delete(name);
+        },
+      }),
+    );
+
+    await expect(store!.write('a.pack', SHA, new Uint8Array([1, 2]))).rejects.toThrow(
+      'writable init failed',
+    );
+    expect(files.size).toBe(0);
+  });
+
+  it('prune 保留活跃与未来时钟偏移的临时文件，清理过期临时文件与 legacy .tmp.crashed', async () => {
+    const { storage, dirs } = createFakeOpfs();
+    const store = await openOpfsPackStore('wasm64-prune-ttl', storage);
+    const keep = await store!.write('keep.pack', SHA, new Uint8Array([1]));
+    const now = Date.now();
+    const recentTemp = `${keep.fileName}.tmp.${(now - 60_000).toString(36)}.abc12345`;
+    const futureTemp = `${keep.fileName}.tmp.${(now + 60_000).toString(36)}.def67890`;
+    const expiredTemp = `${keep.fileName}.tmp.${(now - 11 * 60_000).toString(36)}.old12345`;
+    const crashedTemp = `${keep.fileName}.tmp.crashed`;
+    const nsFiles = dirs.get('wasm64-prune-ttl')!;
+    nsFiles.set(recentTemp, { bytes: new Uint8Array([2]) });
+    nsFiles.set(futureTemp, { bytes: new Uint8Array([3]) });
+    nsFiles.set(expiredTemp, { bytes: new Uint8Array([4]) });
+    nsFiles.set(crashedTemp, { bytes: new Uint8Array([5]) });
+
+    await store!.prune(new Set([keep.fileName]));
+    expect(nsFiles.has(keep.fileName)).toBe(true);
+    expect(nsFiles.has(recentTemp)).toBe(true);
+    expect(nsFiles.has(futureTemp)).toBe(true);
+    expect(nsFiles.has(expiredTemp)).toBe(false);
+    expect(nsFiles.has(crashedTemp)).toBe(false);
+  });
 });
 
 describe('cross-tab OPFS namespace locks', () => {

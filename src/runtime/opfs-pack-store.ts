@@ -104,8 +104,18 @@ export const isOpfsPackRef = (value: unknown): value is OpfsPackRef => {
 export const opfsPackFileName = (logicalName: string, sha256: string): string =>
   `${logicalName.replace(/[^A-Za-z0-9._-]/g, '_')}.${sha256.slice(0, 16)}.bin`;
 
+const TEMP_FILE_TTL_MS = 10 * 60 * 1000;
+const TEMP_SUFFIX_RE = /\.tmp\.([0-9a-z]+)\.[0-9a-z]+$/;
+
 const makeTempFileName = (fileName: string): string =>
-  `${fileName}.tmp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`;
+  `${fileName}.tmp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10) || '0'}`;
+
+const isActiveTempFile = (name: string, now = Date.now()): boolean => {
+  const match = TEMP_SUFFIX_RE.exec(name);
+  if (!match?.[1]) return false;
+  const createdAt = Number.parseInt(match[1], 36);
+  return Number.isFinite(createdAt) && now - createdAt < TEMP_FILE_TTL_MS;
+};
 
 const resolveStorage = (storage?: OpfsStorageLike): OpfsStorageLike | undefined =>
   storage ??
@@ -313,10 +323,23 @@ export const openOpfsPackStore = async (
         }
       };
 
+      const cleanupTemp = async (): Promise<void> => {
+        if (useAtomicMove) {
+          await dirHandle.removeEntry(targetName).catch(() => undefined);
+        }
+      };
+
       // Dedicated Worker 优先使用 SyncAccessHandle 同步写，绕开 Chrome createWritable 的额外拷贝。
       if (typeof handle.createSyncAccessHandle === 'function') {
-        const sync = await handle.createSyncAccessHandle();
+        let sync: SyncPackAccessHandle;
+        try {
+          sync = await handle.createSyncAccessHandle();
+        } catch (error) {
+          await cleanupTemp();
+          throw error;
+        }
         if (typeof sync.write === 'function' && typeof sync.truncate === 'function') {
+          let syncClosed = false;
           try {
             sync.truncate(0);
             let offset = 0;
@@ -328,16 +351,21 @@ export const openOpfsPackStore = async (
               offset += written;
             }
             sync.flush?.();
+            syncClosed = true;
+            sync.close();
           } catch (error) {
-            try {
-              sync.close();
-            } catch {
-              // 关闭句柄失败不掩盖原始写入错误，且保证后续清理残片仍能执行。
+            if (!syncClosed) {
+              try {
+                sync.close();
+              } catch {
+                // 关闭句柄失败不掩盖原始写入错误，且保证后续清理残片仍能执行。
+              }
             }
-            await dirHandle.removeEntry(targetName).catch(() => undefined);
+            await dirHandle
+              .removeEntry(useAtomicMove ? targetName : fileName)
+              .catch(() => undefined);
             throw error;
           }
-          sync.close();
           await commitAtomicMove();
           return { __opfsPack: true, dir: namespace, fileName, bytes: bytes.byteLength };
         }
@@ -349,12 +377,16 @@ export const openOpfsPackStore = async (
       }
 
       if (typeof handle.createWritable !== 'function') {
-        if (useAtomicMove) {
-          await dirHandle.removeEntry(targetName).catch(() => undefined);
-        }
+        await cleanupTemp();
         throw new Error('OPFS createWritable is unavailable.');
       }
-      const writable = await handle.createWritable();
+      let writable: OpfsWritable;
+      try {
+        writable = await handle.createWritable();
+      } catch (error) {
+        await cleanupTemp();
+        throw error;
+      }
       try {
         await writable.write(payload as unknown as BufferSource);
         await writable.close();
@@ -371,7 +403,7 @@ export const openOpfsPackStore = async (
       const stale: string[] = [];
       try {
         for await (const name of dirHandle.keys()) {
-          if (!keepFileNames.has(name)) stale.push(name);
+          if (!keepFileNames.has(name) && !isActiveTempFile(name)) stale.push(name);
         }
       } catch {
         return;
