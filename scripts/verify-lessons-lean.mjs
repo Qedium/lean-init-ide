@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { buildSync } from 'esbuild';
+import { maskLeanNonCode } from '../src/lean/lean-lexer.ts';
 import { resolveLeanBinary } from './verify-nng-lean.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -48,7 +49,7 @@ export const evaluateLessonCompilationResult = (
   const combined = `${stdout}\n${stderr}`.trim();
   const firstError = extractFirstError(combined);
 
-  if (kind === 'starter' && !/\bsorry\b/.test(source)) {
+  if (kind === 'starter' && !/\bsorry\b/.test(maskLeanNonCode(source))) {
     return { ok: false, reason: `${id} [starter]: 骨架代码缺少 sorry` };
   }
   if (exitCode !== 0) {

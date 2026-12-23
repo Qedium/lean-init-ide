@@ -145,7 +145,12 @@ const parseLabels = (rawJson) => {
   return [];
 };
 
-const collectChangedPaths = ({ base, pathsFile }) => {
+/**
+ * 收集变更文件路径：优先使用 merge-base 三点 diff（`base...head`），
+ * 避免目标分支前进后把他人提交的受保护文件误算到当前 PR；
+ * 若无共同祖先或历史过浅导致三点 diff 失败，则回退到两点 diff（`base..head`）。
+ */
+export const collectChangedPaths = ({ base, pathsFile, head = 'HEAD', cwd } = {}) => {
   if (pathsFile) {
     return readFileSync(pathsFile, 'utf8')
       .split(/\r?\n/)
@@ -155,10 +160,17 @@ const collectChangedPaths = ({ base, pathsFile }) => {
   if (!base) {
     throw new Error('check-anti-tamper: 必须提供 --base <sha> 或 --paths-file <file>');
   }
-  const stdout = execFileSync('git', ['diff', '--name-only', `${base}..HEAD`], {
+  const execOpts = {
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
-  });
+    ...(cwd ? { cwd } : {}),
+  };
+  let stdout;
+  try {
+    stdout = execFileSync('git', ['diff', '--name-only', `${base}...${head}`], execOpts);
+  } catch {
+    stdout = execFileSync('git', ['diff', '--name-only', `${base}..${head}`], execOpts);
+  }
   return stdout
     .split(/\r?\n/)
     .map((line) => line.trim())

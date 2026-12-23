@@ -1,5 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { evaluateAntiTamper, isProtectedGatePath } from './check-anti-tamper.mjs';
+import {
+  collectChangedPaths,
+  evaluateAntiTamper,
+  isProtectedGatePath,
+} from './check-anti-tamper.mjs';
 
 describe('CI 防篡改门禁（Anti-Tamper）', () => {
   it('识别所有受保护工作流、门禁脚本、E2E/网关脚本、配置文件与 Agent 监工路径', () => {
@@ -104,5 +112,65 @@ describe('CI 防篡改门禁（Anti-Tamper）', () => {
       headRef: 'chore/perf-baseline-sync',
     });
     expect(humanBlocked.ok).toBe(false);
+  });
+
+  it('base 分支前进修改受保护文件时，三点 diff 不误报 PR 分支，且无共同祖先时回退两点 diff', () => {
+    const repoDir = mkdtempSync(join(tmpdir(), 'anti-tamper-git-'));
+    const git = (...args) =>
+      execFileSync('git', args, {
+        cwd: repoDir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'Test',
+          GIT_AUTHOR_EMAIL: 'test@example.com',
+          GIT_COMMITTER_NAME: 'Test',
+          GIT_COMMITTER_EMAIL: 'test@example.com',
+        },
+      }).trim();
+    const write = (relPath, content) => {
+      const fullPath = join(repoDir, relPath);
+      mkdirSync(dirname(fullPath), { recursive: true });
+      writeFileSync(fullPath, content);
+    };
+
+    try {
+      git('init', '-b', 'main');
+      write('src/views/home.ts', 'export const home = 1;\n');
+      git('add', '.');
+      git('commit', '-m', 'init');
+
+      git('checkout', '-b', 'feat/demo');
+      write('src/games/nng-levels.ts', 'export const level = 1;\n');
+      git('add', '.');
+      git('commit', '-m', 'feat: update nng');
+
+      git('checkout', 'main');
+      write('.github/workflows/ci.yml', 'name: ci\n');
+      git('add', '.');
+      git('commit', '-m', 'ci: update workflow on main');
+
+      const changedPaths = collectChangedPaths({ base: 'main', head: 'feat/demo', cwd: repoDir });
+      expect(changedPaths).toEqual(['src/games/nng-levels.ts']);
+      expect(
+        evaluateAntiTamper({ changedPaths, labels: [], eventName: 'pull_request' }),
+      ).toMatchObject({ ok: true, bypassed: false, protectedHits: [] });
+
+      // 无共同祖先（orphan 分支）时回退到两点 diff，仍能正常返回差异而不是报错
+      git('checkout', '--orphan', 'orphan/branch');
+      git('rm', '-rf', '.');
+      write('docs/note.md', 'hello\n');
+      git('add', '.');
+      git('commit', '-m', 'orphan commit');
+      const fallbackPaths = collectChangedPaths({
+        base: 'main',
+        head: 'orphan/branch',
+        cwd: repoDir,
+      });
+      expect(fallbackPaths).toContain('docs/note.md');
+      expect(fallbackPaths).toContain('.github/workflows/ci.yml');
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true });
+    }
   });
 });

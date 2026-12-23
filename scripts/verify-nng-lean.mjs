@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * NNG 全量关卡真 Lean 编译器验证门禁：
- * 遍历全部 NNG 关卡，将每关的 `prelude + starter`（断言含 `sorry` 且可编译通过）与
+ * 遍历全部 NNG 关卡的 zh / en 双语版本，将每关的 `prelude + starter`（断言含真实代码 `sorry` 且可编译通过）与
  * `prelude + solution`（断言零报错、零 `sorry` 警告且通过战术白名单）交由真实 Lean 编译器逐关校验。
  */
 import { execFile, execFileSync } from 'node:child_process';
@@ -11,8 +11,35 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { buildSync } from 'esbuild';
+import { maskLeanNonCode } from '../src/lean/lean-lexer.ts';
 
 const execFileAsync = promisify(execFile);
+
+export const NNG_LOCALES = ['zh', 'en'];
+
+/** 将 NNG 关卡展开为待编译的双语 starter 与 solution 片段清单。 */
+export const buildNngLevelCases = (levels, locales = NNG_LOCALES) => {
+  const cases = [];
+  for (const level of levels) {
+    for (const lang of locales) {
+      cases.push({
+        slug: level.slug,
+        lang,
+        kind: 'starter',
+        fileName: `${level.slug}_starter_${lang}.lean`,
+        source: level.starter[lang],
+      });
+      cases.push({
+        slug: level.slug,
+        lang,
+        kind: 'solution',
+        fileName: `${level.slug}_sol_${lang}.lean`,
+        source: level.solution[lang],
+      });
+    }
+  }
+  return cases;
+};
 
 /** 判定单个关卡片段（starter 或 solution）的真实 Lean 编译输出是否合规。 */
 export const evaluateLevelCompilationResult = (
@@ -21,6 +48,7 @@ export const evaluateLevelCompilationResult = (
   { exitCode, stdout = '', stderr = '', source = '' },
 ) => {
   const combined = `${stdout}\n${stderr}`.trim();
+  const hasSorry = /\bsorry\b/.test(maskLeanNonCode(source));
   const firstError =
     combined
       .split(/\r?\n/)
@@ -29,7 +57,7 @@ export const evaluateLevelCompilationResult = (
     '';
 
   if (kind === 'starter') {
-    if (!/\bsorry\b/.test(source)) {
+    if (!hasSorry) {
       return { ok: false, reason: `${slug} [starter]: 骨架代码缺少 sorry` };
     }
     if (exitCode !== 0) {
@@ -38,7 +66,7 @@ export const evaluateLevelCompilationResult = (
     return { ok: true };
   }
 
-  if (/\bsorry\b/.test(source)) {
+  if (hasSorry) {
     return { ok: false, reason: `${slug} [solution]: 参考解答源码包含 sorry` };
   }
   if (exitCode !== 0) {
@@ -154,43 +182,40 @@ const main = async () => {
         cursor += 1;
         const prelude = buildLevelPrelude(level.slug);
 
-        for (const lang of ['zh', 'en']) {
+        for (const lang of NNG_LOCALES) {
           const verdict = validateNngProof(level, level.solution[lang], [], lang);
           if (!verdict.ok) {
             whitelistFailures.push(`${level.slug} [${lang}]: ${verdict.reason}`);
           }
         }
 
-        const starterSource = `${prelude}\n${level.starter.zh}\n`;
-        const starterFile = join(tempDir, `${level.slug}_starter.lean`);
-        writeFileSync(starterFile, starterSource);
-        const starterRun = await compileLeanFile(leanBin, starterFile);
-        const starterVerdict = evaluateLevelCompilationResult(level.slug, 'starter', {
-          ...starterRun,
-          source: level.starter.zh,
-        });
-        if (!starterVerdict.ok) starterFailures.push(starterVerdict.reason);
-
-        const solSource = `${prelude}\n${level.solution.zh}\n`;
-        const solFile = join(tempDir, `${level.slug}_sol.lean`);
-        writeFileSync(solFile, solSource);
-        const solRun = await compileLeanFile(leanBin, solFile);
-        const solVerdict = evaluateLevelCompilationResult(level.slug, 'solution', {
-          ...solRun,
-          source: level.solution.zh,
-        });
-        if (!solVerdict.ok) solutionFailures.push(solVerdict.reason);
+        for (const item of buildNngLevelCases([level], NNG_LOCALES)) {
+          const filePath = join(tempDir, item.fileName);
+          writeFileSync(filePath, `${prelude}\n${item.source}\n`);
+          const run = await compileLeanFile(leanBin, filePath);
+          const verdict = evaluateLevelCompilationResult(item.slug, item.kind, {
+            ...run,
+            source: item.source,
+          });
+          if (!verdict.ok) {
+            const failure = `${verdict.reason} · ${item.lang}`;
+            if (item.kind === 'starter') starterFailures.push(failure);
+            else solutionFailures.push(failure);
+          }
+        }
       }
     };
 
     await Promise.all(Array.from({ length: concurrency }, worker));
 
     const total = NNG_LEVELS.length;
+    const localizedTotal = total * NNG_LOCALES.length;
     console.log(`Lean 编译器：${leanBin}`);
     console.log(
-      `NNG 全量真 Lean 编译校验（${total} 关）：starter 通过 ${total - starterFailures.length}/${total}，` +
-        `solution 通过 ${total - solutionFailures.length}/${total}，` +
-        `战术白名单通过 ${total * 2 - whitelistFailures.length}/${total * 2}`,
+      `NNG 全量真 Lean 编译校验（${total} 关 × ${NNG_LOCALES.length} 语种）：` +
+        `starter 通过 ${localizedTotal - starterFailures.length}/${localizedTotal}，` +
+        `solution 通过 ${localizedTotal - solutionFailures.length}/${localizedTotal}，` +
+        `战术白名单通过 ${localizedTotal - whitelistFailures.length}/${localizedTotal}`,
     );
 
     const allFailures = [...whitelistFailures, ...starterFailures, ...solutionFailures];
