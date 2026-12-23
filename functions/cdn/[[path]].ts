@@ -9,6 +9,7 @@ import {
   parseOssExpiresAt,
 } from '../../src/sw/cn-mirror';
 import { parseRangeHeader, type ByteRange } from '../../src/sw/cdn-range';
+import { createRateLimiter } from '../api/rate-limit';
 
 type RuntimeAsset = {
   name?: string;
@@ -108,6 +109,31 @@ const MIRROR_NEGATIVE_TTL_SECONDS = 120;
 const MIRROR_RESOLVE_TIMEOUT_MS = 15_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+// 仅对高扇出 / 上游解析的镜像端点做尽力而为限流，普通 /cdn/* 分片与 Range 探测绝不限流。
+// batch 每次并发 7–9 个上游 HEAD；resolve 单次最多 1 个上游 HEAD（需放行扩展包按需加载）。
+export const CN_MIRROR_BATCH_RATE_LIMIT = {
+  perKeyLimit: 20,
+  globalLimit: 300,
+  windowMs: 60_000,
+  maxKeys: 2048,
+} as const;
+
+export const CN_MIRROR_RESOLVE_RATE_LIMIT = {
+  perKeyLimit: 240,
+  globalLimit: 2400,
+  windowMs: 60_000,
+  maxKeys: 2048,
+} as const;
+
+let mirrorBatchLimiter = createRateLimiter(CN_MIRROR_BATCH_RATE_LIMIT);
+let mirrorResolveLimiter = createRateLimiter(CN_MIRROR_RESOLVE_RATE_LIMIT);
+
+/** 测试专用：重置镜像解析端点限流状态，避免用例间共享计数。 */
+export const resetCdnMirrorRateLimitForTests = (): void => {
+  mirrorBatchLimiter = createRateLimiter(CN_MIRROR_BATCH_RATE_LIMIT);
+  mirrorResolveLimiter = createRateLimiter(CN_MIRROR_RESOLVE_RATE_LIMIT);
+};
+
 /** 命中情况写进响应头，冒烟脚本和排查时不用靠猜。 */
 const CACHE_STATUS_HEADER = 'X-Cdn-Cache';
 /** Cloudflare Cache API 拒绝缓存 206 响应，写入前暂存 Content-Range 到自定义头并以 200 落盘。 */
@@ -179,6 +205,26 @@ const jsonMirrorResponse = (
     }),
   });
 
+const tooManyRequestsResponse = (): Response =>
+  new Response('Too many requests', {
+    status: 429,
+    headers: withSecurityHeaders({
+      'Retry-After': '60',
+      'Cache-Control': 'private, no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    }),
+  });
+
+const badArchResponse = (): Response =>
+  new Response('Invalid arch parameter', {
+    status: 400,
+    headers: withSecurityHeaders({
+      'Cache-Control': 'private, no-store',
+      Vary: 'CF-IPCountry',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    }),
+  });
+
 const resolveSingleAssetMirror = async (
   origin: string,
   asset: RuntimeAsset,
@@ -214,11 +260,16 @@ const resolveSingleAssetMirror = async (
         redirect: 'manual',
         signal: controller.signal,
       });
-      if (REDIRECT_STATUSES.has(upstream.status)) {
-        const location = upstream.headers.get('Location');
-        if (location && isAllowedCnMirrorUrl(location)) {
-          resolvedUrl = location;
+      try {
+        if (REDIRECT_STATUSES.has(upstream.status)) {
+          const location = upstream.headers.get('Location');
+          if (location && isAllowedCnMirrorUrl(location)) {
+            resolvedUrl = location;
+          }
         }
+      } finally {
+        // 即使上游 HEAD 异常附带响应体也显式释放流，避免 Workers 运行时挂起句柄。
+        void upstream.body?.cancel().catch(ignore);
       }
     } catch {
       resolvedUrl = null;
@@ -257,6 +308,10 @@ const handleCnMirrorResolve = async (
   asset: RuntimeAsset,
   waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<Response> => {
+  if (!mirrorResolveLimiter.allow(request.headers.get('CF-Connecting-IP'))) {
+    return tooManyRequestsResponse();
+  }
+
   const country = request.cf?.country?.toUpperCase();
   if (country !== 'CN') {
     return jsonMirrorResponse({ url: null, reason: 'non-cn' }, 'BYPASS');
@@ -278,13 +333,22 @@ const handleCnMirrorBatch = async (
   request: CfRequest,
   waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<Response> => {
+  if (!mirrorBatchLimiter.allow(request.headers.get('CF-Connecting-IP'))) {
+    return tooManyRequestsResponse();
+  }
+
+  const incoming = new URL(request.url);
+  const rawArch = incoming.searchParams.get('arch');
+  if (rawArch !== null && rawArch !== 'wasm32' && rawArch !== 'wasm64') {
+    return badArchResponse();
+  }
+  const arch: 'wasm32' | 'wasm64' = rawArch === 'wasm64' ? 'wasm64' : 'wasm32';
+
   const country = request.cf?.country?.toUpperCase();
   if (country !== 'CN') {
     return jsonMirrorResponse({ urls: {}, reason: 'non-cn' }, 'BYPASS');
   }
 
-  const incoming = new URL(request.url);
-  const arch = incoming.searchParams.get('arch') === 'wasm64' ? 'wasm64' : 'wasm32';
   const targets = BATCH_CORE_ASSETS[arch];
   const cache = getEdgeCache();
 

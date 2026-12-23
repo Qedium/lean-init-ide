@@ -2,7 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
-import { collectManifestAssets, onRequest } from './[[path]]';
+import {
+  CN_MIRROR_BATCH_RATE_LIMIT,
+  CN_MIRROR_RESOLVE_RATE_LIMIT,
+  collectManifestAssets,
+  onRequest,
+  resetCdnMirrorRateLimitForTests,
+} from './[[path]]';
 
 type Asset = { key: string; bytes: number; contentType: string; sha256: string };
 type Ctx = Parameters<typeof onRequest>[0];
@@ -192,6 +198,7 @@ describe('同源 /cdn 网关', () => {
 
 describe('边缘缓存', () => {
   afterEach(() => {
+    resetCdnMirrorRateLimitForTests();
     vi.unstubAllGlobals();
   });
 
@@ -683,5 +690,189 @@ describe('边缘缓存', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('/cdn/_cn-mirror-batch 严格校验 arch 参数：缺省默认 wasm32，非法值返回 400', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const hop2 =
+        'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/default?auth_key=1797088861-a-0-b';
+      fetchSpy.mockResolvedValue(new Response(null, { status: 302, headers: { Location: hop2 } }));
+
+      const omittedReq = new Request('https://example.test/cdn/_cn-mirror-batch') as Request & {
+        cf?: { country?: string };
+      };
+      omittedReq.cf = { country: 'CN' };
+      const omittedRes = await onRequest({
+        request: omittedReq,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(omittedRes.status).toBe(200);
+      const largeCoreCount = manifest.assets.filter((a) => a.bytes >= 1024 * 1024).length;
+      const omittedData = (await omittedRes.json()) as { urls: Record<string, string> };
+      expect(Object.keys(omittedData.urls)).toHaveLength(largeCoreCount);
+      expect(fetchSpy).toHaveBeenCalledTimes(largeCoreCount);
+
+      fetchSpy.mockClear();
+      for (const badQuery of ['?arch=wasm65', '?arch=', '?arch=WASM64', '?arch=unknown']) {
+        const badReq = new Request(
+          `https://example.test/cdn/_cn-mirror-batch${badQuery}`,
+        ) as Request & { cf?: { country?: string } };
+        badReq.cf = { country: 'CN' };
+        const badRes = await onRequest({
+          request: badReq,
+          env: createEnv(() => hit(sample.bytes)),
+          params: { path: '_cn-mirror-batch' },
+        });
+        expect(badRes.status, badQuery).toBe(400);
+        expect(badRes.headers.get('Cache-Control'), badQuery).toBe('private, no-store');
+        expect(badRes.headers.get('Vary'), badQuery).toBe('CF-IPCountry');
+        expect(badRes.headers.get('X-Content-Type-Options'), badQuery).toBe('nosniff');
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // 非大陆请求带非法 arch 同样直接返回 400
+      const usBadReq = new Request(
+        'https://example.test/cdn/_cn-mirror-batch?arch=wasm65',
+      ) as Request & { cf?: { country?: string } };
+      usBadReq.cf = { country: 'US' };
+      const usBadRes = await onRequest({
+        request: usBadReq,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(usBadRes.status).toBe(400);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('resolveSingleAssetMirror 在 HEAD 探测时显式取消上游响应体流', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const hop2 =
+        'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/cancel?auth_key=1797088861-a-0-b';
+      const redirectStream = bodyStream(8);
+      const redirectCancel = vi.spyOn(redirectStream, 'cancel');
+      fetchSpy.mockResolvedValueOnce({
+        status: 302,
+        headers: new Headers({ Location: hop2 }),
+        body: redirectStream,
+      } as unknown as Response);
+
+      const req1 = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+        cf?: { country?: string };
+      };
+      req1.cf = { country: 'CN' };
+      const res1 = await onRequest({
+        request: req1,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res1.status).toBe(200);
+      expect(await res1.json()).toEqual({ url: hop2 });
+      expect(redirectCancel).toHaveBeenCalledTimes(1);
+
+      const nonRedirectStream = bodyStream(8);
+      const nonRedirectCancel = vi.spyOn(nonRedirectStream, 'cancel');
+      fetchSpy.mockResolvedValueOnce(new Response(nonRedirectStream, { status: 200 }));
+      const req2 = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+        cf?: { country?: string };
+      };
+      req2.cf = { country: 'CN' };
+      const res2 = await onRequest({
+        request: req2,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res2.status).toBe(200);
+      expect(await res2.json()).toEqual({ url: null, reason: 'unavailable' });
+      expect(nonRedirectCancel).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('仅对 /cdn/_cn-mirror-batch 与 ?mirror=1 限流，不限制普通 /cdn/* 分片与 Range 探测', async () => {
+    const ip = '203.0.113.42';
+    const makeBatchReq = () => {
+      const req = new Request('https://example.test/cdn/_cn-mirror-batch?arch=wasm32', {
+        headers: { 'CF-Connecting-IP': ip },
+      }) as Request & { cf?: { country?: string } };
+      req.cf = { country: 'US' };
+      return req;
+    };
+    const makeResolveReq = () => {
+      const req = new Request(`https://example.test/cdn/${sample.key}?mirror=1`, {
+        headers: { 'CF-Connecting-IP': ip },
+      }) as Request & { cf?: { country?: string } };
+      req.cf = { country: 'US' };
+      return req;
+    };
+
+    for (let i = 0; i < CN_MIRROR_BATCH_RATE_LIMIT.perKeyLimit; i += 1) {
+      const res = await onRequest({
+        request: makeBatchReq(),
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(res.status).toBe(200);
+    }
+    const batchBlocked = await onRequest({
+      request: makeBatchReq(),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: '_cn-mirror-batch' },
+    });
+    expect(batchBlocked.status).toBe(429);
+    expect(batchBlocked.headers.get('Retry-After')).toBe('60');
+    expect(batchBlocked.headers.get('Cache-Control')).toBe('private, no-store');
+
+    for (let i = 0; i < CN_MIRROR_RESOLVE_RATE_LIMIT.perKeyLimit; i += 1) {
+      const res = await onRequest({
+        request: makeResolveReq(),
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(res.status).toBe(200);
+    }
+    const resolveBlocked = await onRequest({
+      request: makeResolveReq(),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(resolveBlocked.status).toBe(429);
+    expect(resolveBlocked.headers.get('Retry-After')).toBe('60');
+
+    // 即使该 IP 在镜像解析端点已被 429 拦截，普通 /cdn/* 请求（含 bytes=0-0 与非对齐二分 Range）仍正常放行。
+    const probeRes = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}`, {
+        headers: { 'CF-Connecting-IP': ip, Range: 'bytes=0-0' },
+      }),
+      env: createEnv(() => ({ size: sample.bytes, body: bodyStream(1) })),
+      params: { path: sample.key },
+    });
+    expect(probeRes.status).toBe(206);
+    expect(probeRes.headers.get('Content-Range')).toBe(`bytes 0-0/${sample.bytes}`);
+
+    const unalignedRes = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}`, {
+        headers: { 'CF-Connecting-IP': ip, Range: 'bytes=13-140' },
+      }),
+      env: createEnv(() => ({ size: sample.bytes, body: bodyStream(128) })),
+      params: { path: sample.key },
+    });
+    expect(unalignedRes.status).toBe(206);
+    expect(unalignedRes.headers.get('Content-Range')).toBe(`bytes 13-140/${sample.bytes}`);
+    expect(unalignedRes.headers.get('Content-Length')).toBe('128');
+
+    const fullRes = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}`, {
+        headers: { 'CF-Connecting-IP': ip },
+      }),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(fullRes.status).toBe(200);
   });
 });
