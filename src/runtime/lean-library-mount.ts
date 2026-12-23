@@ -26,6 +26,14 @@ export const LIBRARY_ROOT = '/lean/lib/lean';
 const LIBRARY_PATH =
   /^[A-Za-z0-9_]+(\/[A-Za-z0-9_.-]+)*\.(olean(\.server|\.private)?|ilean|ir|ir\.sig)$/;
 
+/**
+ * 校验库条目相对路径：满足允许的字符与后缀，且任何路径段都不得为 `.` 或 `..`。
+ */
+export const isValidLibraryPath = (filePath: string): boolean => {
+  if (!LIBRARY_PATH.test(filePath)) return false;
+  return filePath.split('/').every((segment) => segment !== '.' && segment !== '..');
+};
+
 /** 最小的 UTC TZif 文件：Lean 的 IO 时间处理需要真实的 /etc/localtime。 */
 export const UTC_TZIF = Uint8Array.from([
   84, 90, 105, 102, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -130,7 +138,7 @@ export const unpackLibraries = (
   for (const { index } of indexes) {
     const chunks = resolveSabChunks(index.chunks, library);
     for (const file of index.files) {
-      if (!LIBRARY_PATH.test(file.path)) throw new Error(`Lean 库条目非法: ${file.path}`);
+      if (!isValidLibraryPath(file.path)) throw new Error(`Lean 库条目非法: ${file.path}`);
       if (mounted.has(file.path)) throw new Error(`Lean 库条目重复: ${file.path}`);
       mounted.set(file.path, extractSabFile(file, chunks));
     }
@@ -221,7 +229,7 @@ export const mountLibraries = async (
       }
       let chunkCursor = 0;
       for (const file of orderedFiles) {
-        if (!LIBRARY_PATH.test(file.path)) throw new Error(`Lean 库条目非法: ${file.path}`);
+        if (!isValidLibraryPath(file.path)) throw new Error(`Lean 库条目非法: ${file.path}`);
         if (seenPaths.has(file.path)) throw new Error(`Lean 库条目重复: ${file.path}`);
         seenPaths.add(file.path);
 
