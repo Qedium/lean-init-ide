@@ -4,6 +4,7 @@
  */
 import type { LeanRuntimeArch } from '../../site/device';
 import { isExerciseSolved, isExerciseStarter } from '../../lean/exercise';
+import type { VerificationVerdict } from '../../lean/verification-oracle';
 import type { CoreMessages, Locale } from '../../i18n/core';
 import { explainDiagnostic } from '../../lean/lean-diagnostic-hints';
 import {
@@ -95,6 +96,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const exerciseStarter = isExerciseStarter(starterCode);
 
   let lastDiagnostics: LspDiagnostic[] = [];
+  let lastOracleVerdict: VerificationVerdict | null = null;
   let diagnosticSeq = 0;
   let fileProcessing = false;
   let awaitingDiagnostics = false;
@@ -108,7 +110,8 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
 
   const updatePassedBadge = (list: LspDiagnostic[]) => {
     if (!exerciseStarter) return;
-    const solved = isExerciseSolved(starterCode, getCode(), list);
+    const clientSolved = isExerciseSolved(starterCode, getCode(), list);
+    const solved = lastOracleVerdict !== null ? lastOracleVerdict.ok && clientSolved : clientSolved;
     if (passedEl) passedEl.hidden = !solved;
     if (solved && lessonSlug) markLessonCompleted(lessonSlug);
   };
@@ -412,6 +415,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const resetCycle = () => {
     hideLoadFailure();
     clearProcessingFallback();
+    lastOracleVerdict = null;
     fileProcessing = false;
     awaitingDiagnostics = false;
     firstDiagnosticsReported = false;
@@ -423,7 +427,11 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     renderDiagnostics,
     handleFileProgress,
     markChecking,
+    setOracleVerdict: (verdict: VerificationVerdict | null) => {
+      lastOracleVerdict = verdict;
+    },
     onContentChanged: (currentCode: string) => {
+      lastOracleVerdict = null;
       resetRunOk();
       if (
         passedEl &&
@@ -437,6 +445,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     hideLoadFailure,
     handleCrashDiagnostics: () => {
       clearProcessingFallback();
+      lastOracleVerdict = null;
       fileProcessing = false;
       awaitingDiagnostics = false;
       firstDiagnosticsReported = false;

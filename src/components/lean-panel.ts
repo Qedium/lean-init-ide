@@ -254,6 +254,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onUpdateStatement: () => lspProviders.updateStatement(),
     onReleaseMemory: extensions.clearPackCache,
     hiddenPrefix,
+    starterCode: code,
     createConnection: (server) =>
       createMessageConnection(server.transport.reader, server.transport.writer),
   });

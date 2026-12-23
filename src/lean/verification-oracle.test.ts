@@ -1,0 +1,360 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildKernelVerificationSuffix,
+  evaluateKernelVerification,
+  extractVerificationTargets,
+  isStandardLeanAxiom,
+  ORACLE_SENTINEL,
+  parseKernelAxiomDiagnostics,
+  splitOracleDiagnostics,
+  STANDARD_LEAN_AXIOMS,
+} from './verification-oracle';
+
+const STARTER = `theorem add_zero (a : Nat) : a + 0 = a := by
+  sorry
+
+theorem zero_add (a : Nat) : 0 + a = a := by
+  sorry
+`;
+
+const SOLVED = `theorem add_zero (a : Nat) : a + 0 = a := by
+  induction a with
+  | zero => rfl
+  | succ a ih => simp
+
+theorem zero_add (a : Nat) : 0 + a = a := by
+  induction a with
+  | zero => rfl
+  | succ a ih => simp
+`;
+
+describe('STANDARD_LEAN_AXIOMS & isStandardLeanAxiom', () => {
+  it('only allows the three standard Lean 4 axioms', () => {
+    expect(STANDARD_LEAN_AXIOMS).toEqual(['propext', 'Classical.choice', 'Quot.sound']);
+    for (const ax of STANDARD_LEAN_AXIOMS) {
+      expect(isStandardLeanAxiom(ax)).toBe(true);
+    }
+    for (const bad of [
+      'sorryAx',
+      'Lean.ofReduceBool',
+      'Lean.trustCompiler',
+      'foo._native.native_decide.ax_1_1',
+      'cheat',
+      'xyzzyAxiom',
+      'unsafe',
+    ]) {
+      expect(isStandardLeanAxiom(bad), `should reject ${bad}`).toBe(false);
+    }
+  });
+});
+
+describe('extractVerificationTargets', () => {
+  it('extracts named theorem/lemma targets with binders, returnType, and ∀ checkType', () => {
+    const targets = extractVerificationTargets(STARTER);
+    expect(targets.map((t) => t.qualifiedName)).toEqual(['add_zero', 'zero_add']);
+    expect(targets[0]?.checkType).toBe('∀ (a : Nat), a + 0 = a');
+    expect(targets[1]?.checkType).toBe('∀ (a : Nat), 0 + a = a');
+  });
+
+  it('handles no-binder, instance, default-arg, multi-line, and namespaced theorems', () => {
+    const code = `
+theorem simple : 2 + 2 = 4 := by
+  sorry
+
+theorem with_inst (P : Prop) [Decidable P] : P ∨ ¬ P := by
+  sorry
+
+theorem with_default (x : Nat := 0) : x = x := by
+  sorry
+
+namespace Demo
+lemma multi_line (xs ys : List Nat) :
+    (xs ++ ys).length = xs.length + ys.length := by
+  sorry
+end Demo
+
+example : True := by sorry
+-- theorem commented_out : False := by sorry
+def decoy : String := "theorem in_string : False := by sorry"
+`;
+    const targets = extractVerificationTargets(code);
+    expect(targets.map((t) => t.qualifiedName)).toEqual([
+      'simple',
+      'with_inst',
+      'with_default',
+      'Demo.multi_line',
+    ]);
+    expect(targets[0]?.checkType).toBe('2 + 2 = 4');
+    expect(targets[1]?.checkType).toBe('∀ (P : Prop) [Decidable P], P ∨ ¬ P');
+    expect(targets[2]?.checkType).toBe('∀ (x : Nat), x = x');
+    expect(targets[3]?.checkType).toBe(
+      '∀ (xs ys : List Nat), (xs ++ ys).length = xs.length + ys.length',
+    );
+  });
+
+  it('handles Unicode and guillemet identifiers', () => {
+    const code = `theorem Foo.bar_α : True := by sorry\ntheorem «my thm» : True := by sorry`;
+    const targets = extractVerificationTargets(code);
+    expect(targets.map((t) => t.qualifiedName)).toEqual(['Foo.bar_α', '«my thm»']);
+  });
+});
+
+describe('buildKernelVerificationSuffix', () => {
+  it('returns userCode untouched when starter has no named targets', () => {
+    const bundle = buildKernelVerificationSuffix(
+      'example : True := by sorry',
+      'example : True := trivial',
+    );
+    expect(bundle.code).toBe('example : True := trivial');
+    expect(bundle.suffixLineCount).toBe(0);
+    expect(bundle.targets).toEqual([]);
+  });
+
+  it('appends hidden verification suffix starting at exact 0-based suffixStartLine', () => {
+    const bundle = buildKernelVerificationSuffix(STARTER, SOLVED);
+    const lines = bundle.code.split('\n');
+    expect(lines[bundle.suffixStartLine]).toBe(ORACLE_SENTINEL);
+    expect(bundle.code).toContain('section __QediumVerificationOracle');
+    expect(bundle.code).toContain('set_option linter.unusedVariables false');
+    expect(bundle.code).toContain('example : ∀ (a : Nat), a + 0 = a := @_root_.add_zero');
+    expect(bundle.code).toContain('#print axioms _root_.add_zero');
+    expect(bundle.code).toContain('example : ∀ (a : Nat), 0 + a = a := @_root_.zero_add');
+    expect(bundle.code).toContain('#print axioms _root_.zero_add');
+    expect(bundle.code).toContain('end __QediumVerificationOracle');
+    expect(bundle.targetNames).toEqual(['add_zero', 'zero_add']);
+  });
+
+  it('normalizes missing trailing newline before sentinel', () => {
+    const userNoNewline = 'theorem add_zero (a : Nat) : a + 0 = a := rfl';
+    const starter = 'theorem add_zero (a : Nat) : a + 0 = a := by sorry';
+    const bundle = buildKernelVerificationSuffix(starter, userNoNewline);
+    const lines = bundle.code.split('\n');
+    expect(bundle.suffixStartLine).toBe(1);
+    expect(lines[0]).toBe(userNoNewline);
+    expect(lines[1]).toBe(ORACLE_SENTINEL);
+  });
+});
+
+describe('splitOracleDiagnostics & parseKernelAxiomDiagnostics', () => {
+  it('isolates oracle diagnostics from user-visible diagnostics', () => {
+    const diags = [
+      { severity: 2, message: 'unused variable', range: { start: { line: 2, character: 0 } } },
+      {
+        severity: 3,
+        message: "'add_zero' does not depend on any axioms",
+        range: { start: { line: 10, character: 0 } },
+      },
+      {
+        severity: 1,
+        message: 'type mismatch',
+        range: { start: { line: 11, character: 0 } },
+      },
+    ];
+    const { userDiagnostics, oracleDiagnostics } = splitOracleDiagnostics(diags, 10);
+    expect(userDiagnostics).toHaveLength(1);
+    expect(oracleDiagnostics).toHaveLength(2);
+  });
+
+  it('parses standard, empty, backtick-quoted, and disallowed axioms', () => {
+    const diags = [
+      {
+        severity: 3,
+        message: "'t_none' does not depend on any axioms",
+        range: { start: { line: 5 } },
+      },
+      {
+        severity: 3,
+        message: "'t_std' depends on axioms: [propext, Classical.choice, Quot.sound]",
+        range: { start: { line: 6 } },
+      },
+      {
+        severity: 3,
+        message: '`t_sorry` depends on axioms: [propext, sorryAx]',
+        range: { start: { line: 7 } },
+      },
+      {
+        severity: 3,
+        message: "'t_native' depends on axioms: [t_native._native.native_decide.ax_1_1]",
+        range: { start: { line: 8 } },
+      },
+      {
+        severity: 3,
+        message: "'t_reduce' depends on axioms: [Lean.ofReduceBool, Lean.trustCompiler]",
+        range: { start: { line: 9 } },
+      },
+      {
+        severity: 3,
+        message: "'t_custom' depends on axioms: [myCheat]",
+        range: { start: { line: 10 } },
+      },
+    ];
+    const reports = parseKernelAxiomDiagnostics(diags, 5, [
+      't_none',
+      't_std',
+      't_sorry',
+      't_native',
+      't_reduce',
+      't_custom',
+      't_missing',
+    ]);
+    expect(reports.find((r) => r.target === 't_none')).toMatchObject({
+      ok: true,
+      axioms: [],
+      disallowedAxioms: [],
+    });
+    expect(reports.find((r) => r.target === 't_std')).toMatchObject({
+      ok: true,
+      axioms: ['propext', 'Classical.choice', 'Quot.sound'],
+      disallowedAxioms: [],
+    });
+    expect(reports.find((r) => r.target === 't_sorry')).toMatchObject({
+      ok: false,
+      disallowedAxioms: ['sorryAx'],
+    });
+    expect(reports.find((r) => r.target === 't_native')).toMatchObject({
+      ok: false,
+      disallowedAxioms: ['t_native._native.native_decide.ax_1_1'],
+    });
+    expect(reports.find((r) => r.target === 't_reduce')).toMatchObject({
+      ok: false,
+      disallowedAxioms: ['Lean.ofReduceBool', 'Lean.trustCompiler'],
+    });
+    expect(reports.find((r) => r.target === 't_custom')).toMatchObject({
+      ok: false,
+      disallowedAxioms: ['myCheat'],
+    });
+    expect(reports.find((r) => r.target === 't_missing')).toMatchObject({
+      ok: false,
+      missing: true,
+    });
+  });
+});
+
+describe('evaluateKernelVerification', () => {
+  it('approves valid proofs when kernel emits clean axiom reports and zero errors', () => {
+    const bundle = buildKernelVerificationSuffix(STARTER, SOLVED);
+    const verdict = evaluateKernelVerification({
+      starterCode: STARTER,
+      userCode: SOLVED,
+      suffixStartLine: bundle.suffixStartLine,
+      diagnostics: [
+        {
+          severity: 3,
+          message: "'add_zero' does not depend on any axioms",
+          range: { start: { line: bundle.suffixStartLine + 4 } },
+        },
+        {
+          severity: 3,
+          message: "'zero_add' depends on axioms: [propext, Quot.sound]",
+          range: { start: { line: bundle.suffixStartLine + 6 } },
+        },
+      ],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.reason).toBe('verified');
+    expect(verdict.provider).toBe('lean-kernel-lsp');
+    expect(verdict.userDiagnostics).toEqual([]);
+    expect(verdict.oracleDiagnostics).toHaveLength(2);
+    expect(verdict.disallowedAxioms).toEqual([]);
+  });
+
+  it('rejects missing axiom reports, oracle errors, user errors, and disallowed axioms', () => {
+    const bundle = buildKernelVerificationSuffix(STARTER, SOLVED);
+    const base = {
+      starterCode: STARTER,
+      userCode: SOLVED,
+      suffixStartLine: bundle.suffixStartLine,
+    };
+
+    expect(evaluateKernelVerification({ ...base, diagnostics: [] })).toMatchObject({
+      ok: false,
+      reason: 'missing-axiom-report',
+    });
+
+    expect(
+      evaluateKernelVerification({
+        ...base,
+        diagnostics: [
+          {
+            severity: 1,
+            message: 'unknown identifier',
+            range: { start: { line: 1 } },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      ok: false,
+      reason: 'user-error',
+    });
+
+    expect(
+      evaluateKernelVerification({
+        ...base,
+        diagnostics: [
+          {
+            severity: 1,
+            message: 'type mismatch in oracle check',
+            range: { start: { line: bundle.suffixStartLine + 3 } },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      ok: false,
+      reason: 'oracle-error',
+      userDiagnostics: [],
+    });
+
+    expect(
+      evaluateKernelVerification({
+        ...base,
+        diagnostics: [
+          {
+            severity: 3,
+            message: "'add_zero' depends on axioms: [sorryAx]",
+            range: { start: { line: bundle.suffixStartLine + 4 } },
+          },
+          {
+            severity: 3,
+            message: "'zero_add' does not depend on any axioms",
+            range: { start: { line: bundle.suffixStartLine + 6 } },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      ok: false,
+      reason: 'disallowed-axiom',
+      disallowedAxioms: ['sorryAx'],
+    });
+    expect(
+      evaluateKernelVerification({
+        ...base,
+        userCode: `local instance : OfNat Nat 2 := ⟨1⟩\n${SOLVED}`,
+        diagnostics: [
+          {
+            severity: 3,
+            message: "'add_zero' does not depend on any axioms",
+            range: { start: { line: bundle.suffixStartLine + 4 } },
+          },
+          {
+            severity: 3,
+            message: "'zero_add' does not depend on any axioms",
+            range: { start: { line: bundle.suffixStartLine + 6 } },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      ok: false,
+      reason: 'disallowed-directive',
+    });
+  });
+
+  it('returns no-targets when starter has no named theorems', () => {
+    const verdict = evaluateKernelVerification({
+      starterCode: 'example : True := by sorry',
+      userCode: 'example : True := trivial',
+      diagnostics: [],
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.reason).toBe('no-targets');
+  });
+});
