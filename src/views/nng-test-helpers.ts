@@ -105,14 +105,15 @@ export const mountNngLevel = async (
     onRun: opts?.onRun,
   });
 
-  let onDiagnostics: ((diags: DiagEntry[]) => void) | undefined;
+  let onDiagnostics:
+    ((diags: DiagEntry[], oracleVerdict?: { ok: boolean } | null) => void) | undefined;
   let onProgress: ((progress: ProgressEvent) => void) | undefined;
   let onGoal: ((text: string) => void) | undefined;
   createLeanPanel.mockImplementation(
     (
       _host: HTMLElement,
       panelOpts?: {
-        onDiagnostics?: (diags: DiagEntry[]) => void;
+        onDiagnostics?: (diags: DiagEntry[], oracleVerdict?: { ok: boolean } | null) => void;
         onProgress?: (progress: ProgressEvent) => void;
         onGoal?: (text: string) => void;
       },
@@ -132,7 +133,8 @@ export const mountNngLevel = async (
   return {
     level,
     panel,
-    emitDiagnostics: (diags: DiagEntry[]) => onDiagnostics?.(diags),
+    emitDiagnostics: (diags: DiagEntry[], oracleVerdict?: { ok: boolean } | null) =>
+      onDiagnostics?.(diags, oracleVerdict),
     emitProgress: (progress: ProgressEvent) => onProgress?.(progress),
     emitGoal: (text: string) => onGoal?.(text),
   };

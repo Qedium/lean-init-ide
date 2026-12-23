@@ -66,6 +66,7 @@ export type KernelAxiomReport = {
   readonly disallowedAxioms: readonly string[];
   readonly ok: boolean;
   readonly missing?: boolean;
+  readonly duplicate?: boolean;
 };
 
 export type VerificationVerdictReason =
@@ -75,12 +76,14 @@ export type VerificationVerdictReason =
   | 'oracle-error'
   | 'disallowed-directive'
   | 'missing-axiom-report'
+  | 'duplicate-axiom-report'
   | 'disallowed-axiom'
   | 'unverified-fallback';
 
-/** 单文件 LSP 会话中会污染后缀 elaborator 状态的指令（与 exercise.ts 词法护栏一致）。 */
+/** 单文件 LSP 会话中会污染后缀 elaborator 状态的指令（与 exercise.ts 词法护栏一致）。
+ * 注：不禁用 `open`（课程示例使用 `open Std` / `open Classical`）和 `#eval`（第 1 课练习模板包含 `#eval 6 * 7`）。 */
 const ENVIRONMENT_OVERRIDE_DIRECTIVE =
-  /(?<![A-Za-z0-9_'])(?:local|notation|macro|elab|syntax|unsafe|partial|extern|implemented_by)(?![A-Za-z0-9_'])/;
+  /(?<![A-Za-z0-9_'])(?:local|notation|infix|infixl|infixr|prefix|postfix|scoped|attribute|set_option|macro|elab|syntax|unsafe|partial|extern|implemented_by)(?![A-Za-z0-9_'])/;
 
 export type VerificationVerdict = {
   readonly ok: boolean;
@@ -145,10 +148,10 @@ const stripBinderDefaults = (binders: string): string => {
       }
       continue;
     }
-    if (ch === '(') {
+    if (ch === '(' || ch === '{' || ch === '[') {
       depth += 1;
       out += ch;
-    } else if (ch === ')') {
+    } else if (ch === ')' || ch === '}' || ch === ']') {
       depth = Math.max(0, depth - 1);
       out += ch;
     } else if (depth === 1 && ch === ':' && binders[i + 1] === '=') {
@@ -357,8 +360,8 @@ export const parseKernelAxiomDiagnostics = (
 
   return targetNames.map((rawTarget) => {
     const target = stripRootPrefix(rawTarget);
-    const matched = parsed.find((entry) => entry.name === target);
-    if (!matched) {
+    const matches = parsed.filter((entry) => entry.name === target);
+    if (matches.length === 0) {
       return {
         target,
         axioms: [],
@@ -367,6 +370,18 @@ export const parseKernelAxiomDiagnostics = (
         missing: true,
       };
     }
+    if (matches.length !== 1) {
+      const axioms = [...new Set(matches.flatMap((entry) => entry.axioms))];
+      return {
+        target,
+        reportedName: target,
+        axioms,
+        disallowedAxioms: axioms.filter((ax) => !isStandardLeanAxiom(ax)),
+        ok: false,
+        duplicate: true,
+      };
+    }
+    const matched = matches[0]!;
     const disallowedAxioms = matched.axioms.filter((ax) => !isStandardLeanAxiom(ax));
     return {
       target,
@@ -470,6 +485,19 @@ export const evaluateKernelVerification = (
       ok: false,
       provider,
       reason: 'missing-axiom-report',
+      targets: targetNames,
+      axiomReports,
+      disallowedAxioms,
+      userDiagnostics,
+      oracleDiagnostics,
+    };
+  }
+
+  if (axiomReports.some((report) => report.duplicate)) {
+    return {
+      ok: false,
+      provider,
+      reason: 'duplicate-axiom-report',
       targets: targetNames,
       axiomReports,
       disallowedAxioms,

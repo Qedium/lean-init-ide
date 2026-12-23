@@ -92,6 +92,19 @@ def decoy : String := "theorem in_string : False := by sorry"
     );
   });
 
+  it('strips defaults from implicit {} and instance [] binders symmetrically', () => {
+    const code = `
+theorem with_implicit {x : Nat := 0} {y : Nat := 1 + 2} : x = x := by
+  sorry
+
+theorem with_inst_default [h : Inhabited Nat := ⟨0⟩] : h.default = h.default := by
+  sorry
+`;
+    const targets = extractVerificationTargets(code);
+    expect(targets[0]?.checkType).toBe('∀ {x : Nat} {y : Nat}, x = x');
+    expect(targets[1]?.checkType).toBe('∀ [h : Inhabited Nat], h.default = h.default');
+  });
+
   it('handles Unicode and guillemet identifiers', () => {
     const code = `theorem Foo.bar_α : True := by sorry\ntheorem «my thm» : True := by sorry`;
     const targets = extractVerificationTargets(code);
@@ -346,6 +359,100 @@ describe('evaluateKernelVerification', () => {
       ok: false,
       reason: 'disallowed-directive',
     });
+  });
+
+  it('rejects duplicate #print axioms reports and expanded override directives while allowing open and #eval', () => {
+    const bundle = buildKernelVerificationSuffix(STARTER, SOLVED);
+    const base = {
+      starterCode: STARTER,
+      userCode: SOLVED,
+      suffixStartLine: bundle.suffixStartLine,
+    };
+
+    const dupVerdict = evaluateKernelVerification({
+      ...base,
+      diagnostics: [
+        {
+          severity: 3,
+          message: "'add_zero' does not depend on any axioms",
+          range: { start: { line: bundle.suffixStartLine + 4 } },
+        },
+        {
+          severity: 3,
+          message: "'add_zero' depends on axioms: [sorryAx]",
+          range: { start: { line: bundle.suffixStartLine + 5 } },
+        },
+        {
+          severity: 3,
+          message: "'zero_add' does not depend on any axioms",
+          range: { start: { line: bundle.suffixStartLine + 6 } },
+        },
+      ],
+    });
+    expect(dupVerdict).toMatchObject({
+      ok: false,
+      reason: 'duplicate-axiom-report',
+    });
+    expect(dupVerdict.axiomReports.find((r) => r.target === 'add_zero')?.duplicate).toBe(true);
+
+    const cleanDiags = [
+      {
+        severity: 3,
+        message: "'add_zero' does not depend on any axioms",
+        range: { start: { line: bundle.suffixStartLine + 4 } },
+      },
+      {
+        severity: 3,
+        message: "'zero_add' does not depend on any axioms",
+        range: { start: { line: bundle.suffixStartLine + 6 } },
+      },
+    ];
+
+    for (const directive of [
+      'infix:50 " ⊕ " => Nat.add',
+      'infixl:50 " ⊕ " => Nat.add',
+      'infixr:50 " ⊕ " => Nat.add',
+      'prefix:100 "‼" => Nat.succ',
+      'postfix:100 "!" => Nat.succ',
+      'scoped notation "x" => 0',
+      'attribute [simp] add_zero',
+      'set_option pp.all true',
+    ]) {
+      const verdict = evaluateKernelVerification({
+        ...base,
+        userCode: `${directive}\n${SOLVED}`,
+        diagnostics: cleanDiags,
+      });
+      expect(verdict, `should reject ${directive}`).toMatchObject({
+        ok: false,
+        reason: 'disallowed-directive',
+      });
+    }
+
+    // Legitimate curriculum directives (`open`, `#eval`) must remain allowed.
+    for (const allowed of ['open Nat', '#eval 6 * 7']) {
+      const verdict = evaluateKernelVerification({
+        ...base,
+        userCode: `${allowed}\n${SOLVED}`,
+        diagnostics: [
+          {
+            severity: 3,
+            message: "'add_zero' does not depend on any axioms",
+            range: { start: { line: bundle.suffixStartLine + 5 } },
+          },
+          {
+            severity: 3,
+            message: "'zero_add' does not depend on any axioms",
+            range: { start: { line: bundle.suffixStartLine + 7 } },
+          },
+        ],
+        suffixStartLine: bundle.suffixStartLine + 1,
+      });
+      expect(verdict, `should allow ${allowed}`).toMatchObject({
+        ok: true,
+        reason: 'verified',
+      });
+    }
   });
 
   it('returns no-targets when starter has no named theorems', () => {

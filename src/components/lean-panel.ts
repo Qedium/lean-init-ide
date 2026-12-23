@@ -11,6 +11,7 @@ import {
 } from '../site/diagnostics-export';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { normalizePrefix } from '../lean/lean-prefix';
+import type { VerificationVerdict } from '../lean/verification-oracle';
 import type { LspDiagnostic } from '../runtime/lean-session';
 import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
 import { renderLeanMarkup, type LeanPanelVariant } from './lean-markup';
@@ -41,6 +42,8 @@ export type LeanPanelProgress = {
 export type LeanPanelOptions = {
   variant: LeanPanelVariant;
   code: string;
+  /** 可选验证模板代码：默认回退为 code；Proof Tower 等用已解题代码初始化时应显式传入 starterCode。 */
+  starterCode?: string;
   locale: Locale;
   autoStart?: boolean;
   startImmediately?: boolean;
@@ -50,7 +53,10 @@ export type LeanPanelOptions = {
   hideShare?: boolean;
   onProgress?: (progress: LeanPanelProgress) => void;
   onGoal?: (goalText: string) => void;
-  onDiagnostics?: (diagnostics: LspDiagnostic[]) => void;
+  onDiagnostics?: (
+    diagnostics: LspDiagnostic[],
+    oracleVerdict?: VerificationVerdict | null,
+  ) => void;
   onReset?: () => void;
   requiredExtensions?: RuntimeExtensionId[];
   hiddenPrefix?: string;
@@ -62,6 +68,7 @@ export type LeanPanelOptions = {
 
 export type LeanPanel = {
   setCode: (code: string, options?: { focus?: boolean }) => void;
+  setStarterCode?: (starterCode: string) => void;
   getCode: () => string;
   focus: () => void;
   insert: (text: string) => void;
@@ -81,6 +88,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   const {
     variant,
     code,
+    starterCode = code,
     locale,
     autoStart = false,
     startImmediately = false,
@@ -205,7 +213,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     uri: WORKSPACE_URI,
     variant,
     locale,
-    starterCode: code,
+    starterCode,
     lessonSlug,
     t,
     getCode: editorBindings.getCode,
@@ -254,7 +262,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onUpdateStatement: () => lspProviders.updateStatement(),
     onReleaseMemory: extensions.clearPackCache,
     hiddenPrefix,
-    starterCode: code,
+    starterCode,
     createConnection: (server) =>
       createMessageConnection(server.transport.reader, server.transport.writer),
   });
@@ -357,6 +365,10 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
 
   return {
     setCode: editorBindings.setCode,
+    setStarterCode: (nextStarterCode: string) => {
+      diagnosticsView.setStarterCode?.(nextStarterCode);
+      sessionCtrl.setStarterCode?.(nextStarterCode);
+    },
     getCode: editorBindings.getCode,
     focus: editorBindings.focus,
     insert: editorBindings.insert,

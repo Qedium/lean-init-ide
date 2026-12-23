@@ -127,17 +127,25 @@ describe('证明爬塔天梯视图', () => {
       {
         variant: string;
         code: string;
+        starterCode?: string;
         autoStart: boolean;
         startImmediately: boolean;
-        onDiagnostics: (d: Array<{ severity?: number }>) => void;
+        onDiagnostics: (d: Array<{ severity?: number }>, verdict?: { ok: boolean } | null) => void;
       },
     ];
     expect(options.variant).toBe('compact');
     expect(options.autoStart).toBe(false);
     expect(options.startImmediately).toBe(true);
     expect(options.code).toContain('theorem tower_f1');
+    expect(options.starterCode).toBe(TOWER_FLOORS[0]!.starterCode);
 
+    // Fail-closed: empty diagnostics without oracle verdict must not mark verified.
     options.onDiagnostics([]);
+    expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
+    options.onDiagnostics([], { ok: false });
+    expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
+
+    options.onDiagnostics([], { ok: true });
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
     expect(
       document.body.querySelector<HTMLElement>('[data-role="tower-verified-badge"]')?.hidden,
@@ -337,11 +345,16 @@ describe('证明爬塔天梯视图', () => {
     });
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean },
+        ) => void;
+      },
     ];
-    options.onDiagnostics([{ severity: 1 }]);
+    options.onDiagnostics([{ severity: 1 }], { ok: false });
     expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
-    options.onDiagnostics([]);
+    options.onDiagnostics([], { ok: true });
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
   });
 
@@ -407,11 +420,16 @@ describe('证明爬塔天梯视图', () => {
     await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(1));
     const [, options] = createLeanPanel.mock.calls[0] as [
       HTMLElement,
-      { onDiagnostics: (diagnostics: Array<{ severity?: number }>) => void },
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean },
+        ) => void;
+      },
     ];
-    options.onDiagnostics([{ severity: 1 }]);
+    options.onDiagnostics([{ severity: 1 }], { ok: false });
     expect(new TowerProgressStore().snapshot().verified).not.toContain('f1');
-    options.onDiagnostics([]);
+    options.onDiagnostics([], { ok: true });
     expect(new TowerProgressStore().snapshot().verified).toContain('f1');
   });
 

@@ -94,17 +94,17 @@ export const createSessionController = (options: SessionControllerOptions) => {
   const { t, memoryTier, startEl, statementEl, swBridge, diagnosticsView } = options;
   const createRuntime = options.createRuntime ?? createLeanRuntime;
   const hiddenPrefix = normalizePrefix(options.hiddenPrefix);
-  const verificationStarter =
+  let verificationStarter =
     options.starterCode && isExerciseStarter(options.starterCode) ? options.starterCode : null;
-  let lastVerificationBundle: VerificationSuffixBundle | null = null;
+  let lastVerificationState: { bundle: VerificationSuffixBundle; userCode: string } | null = null;
   const toSessionCode = (userCode: string): string => {
     const withPrefix = prependHiddenPrefix(hiddenPrefix, userCode);
     if (!verificationStarter) {
-      lastVerificationBundle = null;
+      lastVerificationState = null;
       return withPrefix;
     }
     const bundle = buildKernelVerificationSuffix(verificationStarter, withPrefix);
-    lastVerificationBundle = bundle.targets.length > 0 ? bundle : null;
+    lastVerificationState = bundle.targets.length > 0 ? { bundle, userCode } : null;
     return bundle.code;
   };
 
@@ -342,18 +342,31 @@ export const createSessionController = (options: SessionControllerOptions) => {
     },
     createConnection: options.createConnection,
     onDiagnostics: (params) => {
-      const bundle = lastVerificationBundle;
-      if (bundle && verificationStarter) {
+      const state = lastVerificationState;
+      if (state && verificationStarter) {
+        const liveUserCode = options.getCode();
+        if (liveUserCode !== state.userCode) {
+          diagnosticsView.setOracleVerdict?.(null);
+          const { userDiagnostics } = splitOracleDiagnostics(
+            params.diagnostics,
+            state.bundle.suffixStartLine,
+          );
+          diagnosticsView.renderDiagnostics({
+            uri: params.uri,
+            diagnostics: shiftDiagnosticsFromPrefix(userDiagnostics, hiddenPrefix.lineCount),
+          });
+          return;
+        }
         const verdict = evaluateKernelVerification({
           starterCode: verificationStarter,
-          userCode: prependHiddenPrefix(hiddenPrefix, options.getCode()),
+          userCode: liveUserCode,
           diagnostics: params.diagnostics,
-          suffixStartLine: bundle.suffixStartLine,
+          suffixStartLine: state.bundle.suffixStartLine,
         });
         diagnosticsView.setOracleVerdict?.(verdict);
         const { userDiagnostics } = splitOracleDiagnostics(
           params.diagnostics,
-          bundle.suffixStartLine,
+          state.bundle.suffixStartLine,
         );
         diagnosticsView.renderDiagnostics({
           uri: params.uri,
@@ -615,16 +628,16 @@ export const createSessionController = (options: SessionControllerOptions) => {
         if (recovery.getLastCrashAt() !== crashAt) {
           throw new Error(recovery.getLastCrashMessage() || 'Lean process crashed');
         }
-        const bundle = lastVerificationBundle;
-        if (bundle && verificationStarter) {
+        const state = lastVerificationState;
+        if (state && verificationStarter) {
           const verdict = evaluateKernelVerification({
             starterCode: verificationStarter,
-            userCode: prependHiddenPrefix(hiddenPrefix, nextCode),
+            userCode: nextCode,
             diagnostics: list,
-            suffixStartLine: bundle.suffixStartLine,
+            suffixStartLine: state.bundle.suffixStartLine,
           });
           diagnosticsView.setOracleVerdict?.(verdict);
-          const { userDiagnostics } = splitOracleDiagnostics(list, bundle.suffixStartLine);
+          const { userDiagnostics } = splitOracleDiagnostics(list, state.bundle.suffixStartLine);
           return shiftDiagnosticsFromPrefix(userDiagnostics, hiddenPrefix.lineCount);
         }
         return shiftDiagnosticsFromPrefix(list, hiddenPrefix.lineCount);
@@ -642,6 +655,12 @@ export const createSessionController = (options: SessionControllerOptions) => {
     request: <T>(method: string, params: unknown, token?: LspCancellationToken) =>
       session.request<T>(method, params, token),
     setProcessing: (active: boolean) => memoryGuard.setProcessing(active),
+    setStarterCode: (nextStarterCode: string) => {
+      verificationStarter =
+        nextStarterCode && isExerciseStarter(nextStarterCode) ? nextStarterCode : null;
+      lastVerificationState = null;
+      diagnosticsView.setOracleVerdict?.(null);
+    },
     setArchCeiling: (arch: LeanRuntimeArch) => refreshMemoryProfile(arch),
     scheduleAutoStart: () => {
       autoStartTimer = window.setTimeout(() => {
