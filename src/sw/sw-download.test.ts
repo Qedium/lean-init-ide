@@ -2,9 +2,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createDownloadLimiter,
+  DownloadIntegrityError,
   downloadRanges,
   downloadStream,
   DownloadStallError,
+  isIntegrityError,
   isStallError,
   parseRetryAfter,
   probeRangeSupport,
@@ -620,6 +622,116 @@ describe('downloadRanges', () => {
     // 第三个分片从未发出，说明存活 worker 在组内取消后退出循环。
     expect(fetchImpl.mock.calls.some(([, init]) => rangeOf(init)[0] === 8)).toBe(false);
   });
+
+  it.each([403, 404, 416])('永久性 HTTP %i 立即失败，不重试也不二分拆分', async (status) => {
+    const fetchImpl = vi.fn(async () => new Response('nope', { status }));
+    const sleep = vi.fn(async () => undefined);
+
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl,
+          total: 8,
+          chunkBytes: 8,
+          retries: 3,
+          minSplitBytes: 1,
+          maxSplitDepth: 2,
+          timeoutMs: 10_000,
+          sleep,
+        }),
+      ),
+    ).rejects.toMatchObject({ status });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('Content-Range 不匹配与强 ETag 变更抛出 DownloadIntegrityError 且不重试不二分', async () => {
+    const body = bytes(8);
+    const sleepRange = vi.fn(async () => undefined);
+    const mismatchFetch = vi.fn(
+      async () =>
+        new Response(body, {
+          status: 206,
+          headers: { 'Content-Range': 'bytes 0-7/999' },
+        }),
+    );
+
+    const mismatchErr = await downloadRanges(
+      base({
+        fetchImpl: mismatchFetch,
+        total: 8,
+        chunkBytes: 8,
+        retries: 3,
+        minSplitBytes: 1,
+        maxSplitDepth: 2,
+        timeoutMs: 10_000,
+        sleep: sleepRange,
+      }),
+    ).catch((e: unknown) => e);
+
+    expect(isIntegrityError(mismatchErr)).toBe(true);
+    expect(mismatchErr).toBeInstanceOf(DownloadIntegrityError);
+    expect(mismatchFetch).toHaveBeenCalledTimes(1);
+    expect(sleepRange).not.toHaveBeenCalled();
+
+    const sleepEtag = vi.fn(async () => undefined);
+    let call = 0;
+    const etagFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const [start, end] = rangeOf(init);
+      const etag = call === 0 ? '"v1"' : '"v2"';
+      call += 1;
+      return new Response(body.slice(start, end + 1), {
+        status: 206,
+        headers: { ETag: etag, 'Content-Range': `bytes ${start}-${end}/8` },
+      });
+    });
+
+    const etagErr = await downloadRanges(
+      base({
+        fetchImpl: etagFetch,
+        total: 8,
+        chunkBytes: 4,
+        parallel: 1,
+        retries: 3,
+        minSplitBytes: 1,
+        maxSplitDepth: 2,
+        timeoutMs: 10_000,
+        sleep: sleepEtag,
+      }),
+    ).catch((e: unknown) => e);
+
+    expect(isIntegrityError(etagErr)).toBe(true);
+    expect(etagErr).toBeInstanceOf(DownloadIntegrityError);
+    expect(etagFetch).toHaveBeenCalledTimes(2);
+    expect(sleepEtag).not.toHaveBeenCalled();
+  });
+
+  it('HTTP 408 仍按瞬时错误重试并成功', async () => {
+    const body = bytes(8);
+    const sleep = vi.fn(async () => undefined);
+    let calls = 0;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls += 1;
+      if (calls === 1) return new Response(null, { status: 408 });
+      return partial(body, rangeOf(init));
+    });
+
+    const parts = await downloadRanges(
+      base({
+        fetchImpl,
+        total: 8,
+        chunkBytes: 8,
+        retries: 2,
+        timeoutMs: 10_000,
+        sleep,
+      }),
+    );
+
+    expect(new Uint8Array(parts[0]!)).toEqual(body);
+    expect(calls).toBe(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('parseRetryAfter', () => {
@@ -1016,6 +1128,47 @@ describe('downloadStream', () => {
 
     expect(new Uint8Array(parts[0]!)).toEqual(body);
     expect(progress).toEqual([3]);
+  });
+
+  it('downloadStream 遇到 404 立即失败且不重试，遇到 408 仍重试成功', async () => {
+    const sleep404 = vi.fn(async () => undefined);
+    const fetch404 = vi.fn(async () => new Response('missing', { status: 404 }));
+
+    await expect(
+      downloadStream({
+        url: 'https://modelscope.cn/missing',
+        total: 4,
+        timeoutMs: 10_000,
+        retries: 3,
+        signal: new AbortController().signal,
+        fetchImpl: fetch404,
+        sleep: sleep404,
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(fetch404).toHaveBeenCalledTimes(1);
+    expect(sleep404).not.toHaveBeenCalled();
+
+    const body = bytes(4);
+    const sleep408 = vi.fn(async () => undefined);
+    let calls = 0;
+    const fetch408 = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return new Response(null, { status: 408 });
+      return new Response(body, { status: 200 });
+    });
+
+    const parts = await downloadStream({
+      url: 'https://modelscope.cn/timeout-once',
+      total: 4,
+      timeoutMs: 10_000,
+      retries: 2,
+      signal: new AbortController().signal,
+      fetchImpl: fetch408,
+      sleep: sleep408,
+    });
+    expect(new Uint8Array(parts[0]!)).toEqual(body);
+    expect(calls).toBe(2);
+    expect(sleep408).toHaveBeenCalledTimes(1);
   });
 });
 

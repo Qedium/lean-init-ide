@@ -46,11 +46,32 @@ export class DownloadStallError extends Error {
 export const isStallError = (error: unknown): error is DownloadStallError =>
   error instanceof DownloadStallError;
 
+/** 校验/一致性错误（如 Content-Range 不匹配或强 ETag 变更）：重试或二分无意义，应立即失败。 */
+export class DownloadIntegrityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DownloadIntegrityError';
+  }
+}
+
+export const isIntegrityError = (error: unknown): error is DownloadIntegrityError =>
+  error instanceof DownloadIntegrityError;
+
 /** 限流类状态码：Retry-After 优先，且重试耗尽后禁止二分拆分。 */
 const RATE_LIMIT_STATUSES = new Set([429, 503]);
 
 const isRateLimitError = (error: unknown): error is DownloadHttpError =>
   error instanceof DownloadHttpError && RATE_LIMIT_STATUSES.has(error.status);
+
+const isNonRetryableHttpError = (error: unknown): error is DownloadHttpError =>
+  error instanceof DownloadHttpError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408 &&
+  error.status !== 429;
+
+const isNonRetryableError = (error: unknown): boolean =>
+  isIntegrityError(error) || isNonRetryableHttpError(error);
 
 const MAX_RETRY_AFTER_MS = 60_000;
 
@@ -403,7 +424,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
       const expectedRange = `bytes ${start}-${end}/${total}`;
       if (contentRange && contentRange !== expectedRange) {
         cancelBodyQuietly(response);
-        throw new Error(`${label} mismatched Content-Range: ${contentRange}`);
+        throw new DownloadIntegrityError(`${label} mismatched Content-Range: ${contentRange}`);
       }
       const etag = response.headers?.get('etag')?.trim();
       if (etag && !etag.startsWith('W/')) {
@@ -411,7 +432,9 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
           pinnedEtag = etag;
         } else if (pinnedEtag !== etag) {
           cancelBodyQuietly(response);
-          throw new Error(`${label} ETag changed mid-download (${pinnedEtag} -> ${etag})`);
+          throw new DownloadIntegrityError(
+            `${label} ETag changed mid-download (${pinnedEtag} -> ${etag})`,
+          );
         }
       }
       const expected = end - start + 1;
@@ -455,7 +478,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
         return await fetchOnce(start, end, remaining);
       } catch (error) {
         lastError = errorOf(error);
-        if (runSignal.aborted) throw lastError;
+        if (runSignal.aborted || isNonRetryableError(lastError)) throw lastError;
         if (attempt < retries) {
           const delay = retryDelay(lastError, attempt, random);
           // 等待时间超出预算时直接失败并交给上层换源，不把线程拖到超时。
@@ -616,7 +639,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
       const stallError = watchdog.getStallError();
       lastError = stallError && !signal.aborted ? stallError : errorOf(error);
       if (signal.aborted) throw lastError;
-      if (isStallError(lastError)) break;
+      if (isStallError(lastError) || isNonRetryableError(lastError)) break;
       if (attempt < retries) {
         const delay = retryDelay(lastError, attempt, random);
         if (delay >= deadline - now()) break;
