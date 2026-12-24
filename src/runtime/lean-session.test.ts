@@ -787,6 +787,46 @@ describe('LeanSession', () => {
     await expect(h.session.request('textDocument/hover', {}, cancelled)).resolves.toBeNull();
     expect(h.connection.sendRequest).toHaveBeenCalledTimes(before);
   });
+  it('change 新增 import 仅触发 documentSymbol 屏障，不抑制后续 run 的 didClose/didOpen 重开', async () => {
+    const h = makeHarness();
+    const sync = vi.fn();
+    await h.session.start('def x := 1');
+
+    const docSymbolCalls = () =>
+      h.connection.sendRequest.mock.calls.filter(
+        ([method]) => method === 'textDocument/documentSymbol',
+      ).length;
+
+    expect(docSymbolCalls()).toBe(0);
+    h.session.change('import Std\n#check Nat');
+    expect(docSymbolCalls()).toBe(1);
+    h.completeRun();
+    // 同一 import 集合再次编辑不会重复 nudge
+    h.session.change('import Std\n#check Nat\ndef y := 2');
+    expect(docSymbolCalls()).toBe(1);
+
+    // 紧接着 run 必须仍识别到 import 相对上次 run 发生了变化并触发 didClose -> didOpen
+    const running = h.session.run('import Std\n#check Nat', sync);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sent('textDocument/didClose')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.sent('textDocument/didOpen')).toHaveLength(2);
+    expect(h.sent('textDocument/didOpen').at(-1)?.[1]).toMatchObject({
+      textDocument: { text: 'import Std\n#check Nat' },
+    });
+    expect(sync).toHaveBeenCalledOnce();
+
+    h.publish({ uri: 'file:///workspace/Main.lean', version: 4, diagnostics: [] });
+    h.completeRun();
+    await expect(running).resolves.toEqual([]);
+
+    // stop + start 后 lastNudgedImports 复位，再次输入相同 import 会重新 nudge
+    h.session.stop();
+    await h.session.start('def fresh := 0');
+    const beforeAfterRestart = docSymbolCalls();
+    h.session.change('import Std\n#check Nat');
+    expect(docSymbolCalls()).toBe(beforeAfterRestart + 1);
+  });
 });
 
 describe('anchorImportDiagnostic', () => {
