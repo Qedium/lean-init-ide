@@ -201,6 +201,55 @@ const declarationSnippets = (maskedCode: string, name: string): string[] => {
   return snippets;
 };
 
+/**
+ * 基于已屏蔽注释/字符串的顶层声明片段构建有向引用图，做传递 `sorry` 污点传播：
+ * 拦截 `tier_silver := tier_bronze` 或 `tier_bronze -> helper -> tier_silver` 类跨槽位洗白，
+ * 同时不误伤未引用污点声明的其它干净槽位。
+ */
+const collectSorryTaintedDeclarations = (maskedCode: string): Set<string> => {
+  const matches = [...maskedCode.matchAll(DECLARATION_START)];
+  const declSnippets = new Map<string, string[]>();
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i]!;
+    const name = match[1];
+    if (!name) continue;
+    const start = match.index ?? 0;
+    const end =
+      i + 1 < matches.length ? (matches[i + 1]!.index ?? maskedCode.length) : maskedCode.length;
+    const snippet = maskedCode.slice(start, end);
+    const existing = declSnippets.get(name);
+    if (existing) {
+      existing.push(snippet);
+    } else {
+      declSnippets.set(name, [snippet]);
+    }
+  }
+
+  const tainted = new Set<string>();
+  for (const [name, snippets] of declSnippets) {
+    if (snippets.some((snippet) => /\bsorry\b/.test(snippet))) {
+      tainted.add(name);
+    }
+  }
+  if (tainted.size === 0) return tainted;
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, snippets] of declSnippets) {
+      if (tainted.has(name)) continue;
+      for (const taintedName of tainted) {
+        if (snippets.some((snippet) => hasIdentifier(snippet, taintedName))) {
+          tainted.add(name);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  return tainted;
+};
+
 const stripDeclarationSpans = (maskedCode: string, names: ReadonlySet<string>): string => {
   const matches = [...maskedCode.matchAll(DECLARATION_START)];
   let out = '';
@@ -251,11 +300,18 @@ export const solvedChallengeTiers = (
     extractTheoremHeaderEntries(spec.starter).map((entry) => [entry.name, entry.header]),
   );
   const currentHeaders = groupTheoremHeadersByName(current);
+  const taintedDeclarations = collectSorryTaintedDeclarations(nonCode);
 
   return slots
     .filter(([, name]) => {
       const snippets = snippetsByName.get(name) ?? [];
-      if (snippets.length !== 1 || CHEAT_TACTIC_OR_AXIOM.test(snippets[0]!)) return false;
+      if (
+        snippets.length !== 1 ||
+        CHEAT_TACTIC_OR_AXIOM.test(snippets[0]!) ||
+        taintedDeclarations.has(name)
+      ) {
+        return false;
+      }
       const expectedHeader = starterHeaders.get(name);
       if (expectedHeader !== undefined) {
         const currentHeadersForName = currentHeaders.get(name) ?? [];

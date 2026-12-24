@@ -385,6 +385,12 @@ theorem tier_silver : ∀ n : Nat, n = n := by
   });
 });
 
+const extractHeaderLine = (starter: string, name: string): string => {
+  const line = starter.split('\n').find((l) => l.includes(`theorem ${name}`));
+  if (!line) throw new Error(`missing starter theorem ${name}`);
+  return line.replace(/:=[\s\S]*$/, '').trimEnd();
+};
+
 describe('solvedChallengeTiers', () => {
   const bountySpec = CHALLENGES.find((challenge) => challenge.slug === 'collatz-bounty')!;
   const spec: ChallengeSpec = {
@@ -418,6 +424,35 @@ theorem tier_bronze : ∀ n : Nat, n = n := by rfl
 end Fake
 theorem tier_bronze : ∀ n : Nat, n = n := by rfl`;
     expect(solvedChallengeTiers(spec, namespacedNoSorry, [])).toEqual([]);
+  });
+
+  it('拦截直接或经由槽位外辅助声明的跨槽位 sorry 洗白，且不误伤无关干净槽位', () => {
+    const bronzeSolved = bountySpec.solution.zh.replace(/theorem tier_silver[\s\S]*$/, '').trim();
+    const silverHeader = extractHeaderLine(bountySpec.starter.zh, 'tier_silver');
+    const bronzeHeader = extractHeaderLine(bountySpec.starter.zh, 'tier_bronze');
+
+    // 直接引用含 sorry 的兄弟槽位
+    const directLaunder = `${bronzeHeader} := by sorry
+${silverHeader} := by exact tier_bronze`;
+    expect(solvedChallengeTiers(spec, directLaunder, sorryDiag)).toEqual([]);
+
+    // 经由槽位外 helper 间接传递引用
+    const transitiveLaunder = `${bronzeHeader} := by sorry
+theorem helper_bridge : True := by
+  have _ := @tier_bronze
+  trivial
+${silverHeader} := by
+  have _ := helper_bridge
+  rfl`;
+    expect(solvedChallengeTiers(spec, transitiveLaunder, sorryDiag)).toEqual([]);
+
+    // 无关槽位保持干净：silver 含 sorry 且被外部 helper 引用，不影响已独立证明的 bronze
+    const unrelatedClean = `${bronzeSolved}
+${silverHeader} := by sorry
+theorem unused_helper : True := by
+  have _ := @tier_silver
+  trivial`;
+    expect(solvedChallengeTiers(spec, unrelatedClean, sorryDiag)).toEqual(['bronze']);
   });
 });
 
