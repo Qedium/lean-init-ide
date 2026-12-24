@@ -137,3 +137,59 @@ describe('renderPrDiffMarkdown', () => {
     expect(md).toContain('Net test assertions decreased');
   });
 });
+
+describe('pr-diff-summary rename & quoted path guards', () => {
+  it('classifies renamed TCB files by oldPath and blocks review:fast', () => {
+    const diff = [
+      'diff --git a/scripts/check-anti-tamper.mjs b/docs/check-anti-tamper.md',
+      'similarity index 90%',
+      'rename from scripts/check-anti-tamper.mjs',
+      'rename to docs/check-anti-tamper.md',
+      '--- a/scripts/check-anti-tamper.mjs',
+      '+++ b/docs/check-anti-tamper.md',
+      '@@ -1 +1 @@',
+      '-const x = 1;',
+      '+const x = 2;',
+    ].join('\n');
+
+    const report = analyzePrDiff(diff);
+    expect(report.l2_runtime_tcb.tcb_files).toEqual(['scripts/check-anti-tamper.mjs']);
+    expect(report.labels.review).toBe('review:deep');
+    expect(report.labels.impact).toContain('impact:tcb');
+    expect(report.lines_added).toBe(1);
+    expect(report.lines_removed).toBe(1);
+  });
+
+  it('tracks assertion drops when renaming out of test files and handles quoted spaced paths without double counting', () => {
+    const diff = [
+      'diff --git a/src/foo.test.ts b/src/foo-disabled.ts',
+      'rename from src/foo.test.ts',
+      'rename to src/foo-disabled.ts',
+      '--- a/src/foo.test.ts',
+      '+++ b/src/foo-disabled.ts',
+      '@@ -1 +1 @@',
+      '-expect(true).toBe(true);',
+      '+// removed',
+      'diff --git "a/src/my suite.test.ts" "b/src/my suite 2.test.ts"',
+      'rename from "src/my suite.test.ts"',
+      'rename to "src/my suite 2.test.ts"',
+      '--- "a/src/my suite.test.ts"',
+      '+++ "b/src/my suite 2.test.ts"',
+      '@@ -1 +1 @@',
+      '-expect(1).toBe(1);',
+      '+expect(2).toBe(2);',
+    ].join('\n');
+
+    const report = analyzePrDiff(diff);
+    expect(report.l3_test_entropy.assertion_delta.per_file).toHaveLength(2);
+    expect(report.l3_test_entropy.assertion_delta).toMatchObject({
+      added: 1,
+      removed: 2,
+      net_delta: -1,
+      warning: true,
+    });
+    expect(report.labels.review).toBe('review:deep');
+    expect(report.lines_added).toBe(2);
+    expect(report.lines_removed).toBe(2);
+  });
+});

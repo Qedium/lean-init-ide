@@ -32,17 +32,52 @@ const L2_TCB_EXACT = new Set(['.github/trae-hook-guard.json', 'package.json', 'p
 
 const ASSERTION_LINE_RE = /(?:\bexpect\s*\(|\bassert\.[A-Za-z_][A-Za-z0-9_]*|\b(?:it|test)\s*\()/;
 
-export const normalizeDiffPath = (raw) => {
-  let cleaned = String(raw ?? '')
-    .trim()
-    .replace(/\\/g, '/');
-  if (cleaned.startsWith('"') && cleaned.endsWith('"')) {
-    cleaned = cleaned.slice(1, -1);
+const unquoteGitPath = (raw) => {
+  const trimmed = String(raw ?? '').trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\(["\\tn])/g, (_, ch) => {
+      if (ch === 't') return '\t';
+      if (ch === 'n') return '\n';
+      return ch;
+    });
   }
+  return trimmed;
+};
+
+export const normalizeDiffPath = (raw) => {
+  let cleaned = unquoteGitPath(raw).replace(/\\/g, '/');
   if (cleaned.startsWith('a/') || cleaned.startsWith('b/')) {
     cleaned = cleaned.slice(2);
   }
   return cleaned.replace(/^\.\//, '');
+};
+
+const parseDiffGitHeader = (line) => {
+  const rest = line.slice('diff --git '.length).trim();
+  const quoted = /^"a\/((?:[^"\\]|\\.)*)"\s+"b\/((?:[^"\\]|\\.)*)"$/.exec(rest);
+  if (quoted) {
+    return {
+      oldPath: normalizeDiffPath(`"${quoted[1] ?? ''}"`),
+      newPath: normalizeDiffPath(`"${quoted[2] ?? ''}"`),
+    };
+  }
+  const plain = /^a\/(.+?) b\/(.+)$/.exec(rest);
+  if (plain) {
+    return {
+      oldPath: normalizeDiffPath(plain[1] ?? ''),
+      newPath: normalizeDiffPath(plain[2] ?? ''),
+    };
+  }
+  return null;
+};
+
+const recordAuditPaths = (fd) => {
+  const out = [];
+  for (const candidate of [fd.path, fd.oldPath]) {
+    if (!candidate || candidate === '/dev/null') continue;
+    if (!out.includes(candidate)) out.push(candidate);
+  }
+  return out;
 };
 
 export const isTestPath = (rawPath) => {
@@ -126,10 +161,10 @@ export const parseUnifiedDiff = (diffText) => {
     if (line.startsWith('diff --git ')) {
       flush();
       inFile = true;
-      const parts = line.split(' ');
-      if (parts.length >= 4) {
-        curOld = normalizeDiffPath(parts[2]);
-        curNew = normalizeDiffPath(parts.slice(3).join(' '));
+      const parsed = parseDiffGitHeader(line);
+      if (parsed) {
+        curOld = parsed.oldPath;
+        curNew = parsed.newPath;
       }
       continue;
     }
@@ -212,12 +247,16 @@ export const analyzePrDiff = (diffText, { baseRef = 'origin/main', headRef = 'HE
     linesAdded += fd.addedLines.length;
     linesRemoved += fd.removedLines.length;
 
-    if (isCurriculumSurfacePath(fd.path)) l1Files.push(fd.path);
-    if (isRuntimeBoundaryPath(fd.path)) l2RuntimeFiles.push(fd.path);
-    if (isTcbBoundaryPath(fd.path)) l2TcbFiles.push(fd.path);
+    const auditPaths = recordAuditPaths(fd);
+    for (const candidate of auditPaths) {
+      if (isCurriculumSurfacePath(candidate)) l1Files.push(candidate);
+      if (isRuntimeBoundaryPath(candidate)) l2RuntimeFiles.push(candidate);
+      if (isTcbBoundaryPath(candidate)) l2TcbFiles.push(candidate);
+    }
 
-    if (isTestPath(fd.path)) {
-      testFiles.push(fd.path);
+    const matchedTestPaths = auditPaths.filter((candidate) => isTestPath(candidate));
+    if (matchedTestPaths.length > 0) {
+      testFiles.push(...matchedTestPaths);
       let added = 0;
       let removed = 0;
       for (const line of fd.addedLines) {
@@ -256,7 +295,13 @@ export const analyzePrDiff = (diffText, { baseRef = 'origin/main', headRef = 'HE
     sortedRuntime.length === 0 &&
     sortedTcb.length === 0 &&
     !assertionDrop &&
-    fileDiffs.every((fd) => isDocPath(fd.path) || isTestPath(fd.path) || isI18nPath(fd.path));
+    fileDiffs.every((fd) => {
+      const auditPaths = recordAuditPaths(fd);
+      return (
+        auditPaths.length > 0 &&
+        auditPaths.every((p) => isDocPath(p) || isTestPath(p) || isI18nPath(p))
+      );
+    });
 
   let reviewLabel = 'review:standard';
   if (sortedTcb.length > 0 || sortedRuntime.length > 0 || assertionDrop) {
