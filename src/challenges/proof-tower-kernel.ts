@@ -271,11 +271,22 @@ export const TOWER_RELICS: ReadonlyArray<{
   },
 ];
 
+const isRflPairReady = (l: Expr, r: Expr): boolean => {
+  const baseDefOk =
+    l.k === 'app' &&
+    l.fn === 'towerTriple' &&
+    l.args[0]?.k === 'nat' &&
+    l.args[0].value === 0 &&
+    r.k === 'nat' &&
+    r.value === 0;
+  return exprEq(l, r) || baseDefOk;
+};
+
 export const isReflexLensReady = (state: TowerState): boolean => {
   if (state.cleared || state.goals.length === 0) return false;
   const g = state.goals[0]!.expr;
   if (g.k !== 'eq') return false;
-  return exprEq(whnf(g.left), whnf(g.right));
+  return isRflPairReady(whnf(g.left), whnf(g.right));
 };
 
 // --- Immutable Script AST insertion at cursor path ---
@@ -586,14 +597,7 @@ export const stepKernel = (
       if (goal.k === 'eq') {
         const l = whnf(goal.left);
         const r = whnf(goal.right);
-        const baseDefOk =
-          l.k === 'app' &&
-          l.fn === 'towerTriple' &&
-          l.args[0]?.k === 'nat' &&
-          l.args[0].value === 0 &&
-          r.k === 'nat' &&
-          r.value === 0;
-        if (exprEq(l, r) || baseDefOk) {
+        if (isRflPairReady(l, r)) {
           return closeActiveGoal(
             state,
             cardId,

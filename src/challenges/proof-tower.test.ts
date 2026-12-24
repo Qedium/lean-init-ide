@@ -430,3 +430,73 @@ describe('rewriteExpr', () => {
     expect(printExpr(lemmaRewritten.next)).toBe('∃ k : Nat, 4 + k = 7 ∧ ¬ (k = 4)');
   });
 });
+
+describe('proof-tower rfl/BFS guards', () => {
+  it('isReflexLensReady 在 towerTriple 0 = 0 上返回 true，与 stepKernel rfl 一致', () => {
+    const f8 = towerFloorById('f8');
+    const goalExpr = eq({ k: 'app', fn: 'towerTriple', args: [n(0)] }, n(0));
+    const baseState = {
+      ...createInitialTowerState('f8'),
+      goals: [
+        {
+          id: 'zero',
+          expr: goalExpr,
+          target: printExpr(goalExpr),
+          label: { zh: 'zero', en: 'zero' },
+        },
+      ],
+    };
+    expect(isReflexLensReady(baseState)).toBe(true);
+    const next = stepKernel(baseState, f8, 'rfl', { k: 'rfl' });
+    expect(next.lastEvent?.ok).toBe(true);
+    expect(next.cleared).toBe(true);
+  });
+
+  it('solveTowerBfs 区分目标文本相同但假设不同的状态（cases 后目标仍为 P）', () => {
+    const baseFloor = towerFloorById('f5');
+    const goalExpr = v('P');
+    const startHyps = [{ name: 'h', type: and(v('P'), v('Q')) }];
+    const casesFloor = {
+      ...baseFloor,
+      parSteps: 3,
+      initialHypotheses: ['h : P ∧ Q'],
+      initialHyps: startHyps,
+      initialGoals: [
+        {
+          id: 'g0',
+          expr: goalExpr,
+          target: printExpr(goalExpr),
+          label: { zh: 'P', en: 'P' },
+          hyps: startHyps,
+        },
+      ],
+      deck: [
+        {
+          id: 'cases_h',
+          code: 'cases h',
+          action: { k: 'cases' as const, target: 'h' },
+          kind: 'split' as const,
+          label: { zh: 'cases h', en: 'cases h' },
+          hint: { zh: '', en: '' },
+        },
+        {
+          id: 'exact_hl',
+          code: 'exact h_l',
+          action: { k: 'exact' as const, hyp: 'h_l' },
+          kind: 'finish' as const,
+          label: { zh: 'exact h_l', en: 'exact h_l' },
+          hint: { zh: '', en: '' },
+        },
+      ],
+    };
+    const startState = createInitialTowerState(casesFloor.id, { floorOverride: casesFloor });
+    const afterCases = stepKernel(startState, casesFloor, 'cases_h', { k: 'cases', target: 'h' });
+    // Target text is unchanged ("P"), only goal hypotheses changed
+    expect(afterCases.goals[0]!.target).toBe(startState.goals[0]!.target);
+    expect(afterCases.goals[0]!.hyps?.map((h) => h.name)).toEqual(['h', 'h_l', 'h_r']);
+
+    const res = solveTowerBfs(casesFloor, startState, { maxNodes: 16, maxDepth: 3 });
+    expect(res.solvable).toBe(true);
+    expect(res.solution).toEqual(['cases_h', 'exact_hl']);
+  });
+});
