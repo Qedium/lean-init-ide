@@ -464,4 +464,16 @@ describe('evaluateKernelVerification', () => {
     expect(verdict.ok).toBe(true);
     expect(verdict.reason).toBe('no-targets');
   });
+
+  it('masks string literals when stripping binder defaults and finding the top-level colon', () => {
+    const starter = `
+theorem tricky_default (s : String := "):=") (n : Nat := 0) : s = s ∧ n = n := by
+  sorry
+`;
+    const targets = extractVerificationTargets(starter);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]!.qualifiedName).toBe('tricky_default');
+    expect(targets[0]!.returnType).toBe('s = s ∧ n = n');
+    expect(targets[0]!.checkType).toBe('∀ (s : String) (n : Nat), s = s ∧ n = n');
+  });
 });
