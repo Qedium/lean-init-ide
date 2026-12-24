@@ -391,7 +391,6 @@ export const createSessionController = (options: SessionControllerOptions) => {
     const nextCode = toSessionCode(options.getCode());
     const nextImports = extractImportLines(nextCode);
     if (nextImports !== lastSyncedImports) {
-      lastSyncedImports = nextImports;
       const arch = options.getSelectedArch();
       const activeExtensions = options.getActiveExtensions();
       if (hasOnDemandExtensionActive(arch, activeExtensions)) {
@@ -437,6 +436,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
         return;
       }
     }
+    lastSyncedImports = nextImports;
     lastEditAt = performance.now();
     session.change(nextCode);
     diagnosticsView.markChecking();

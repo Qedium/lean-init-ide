@@ -828,6 +828,43 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
 
+    it('伞形 Mathlib import 被拦截后，二次非 import 编辑仍保持拦截，回退 import 后恢复同步', async () => {
+      const h = makeHarness(true, {
+        arch: 'wasm64',
+        activeExtensions: ['std', 'mathlib'],
+        initialCode: 'import Mathlib.Data.Set.Defs\nexample : True := trivial',
+      });
+      expect(await h.controller.start()).toBe(true);
+      vi.useFakeTimers();
+
+      const didChanges = () =>
+        h.sentNotifications.filter((n) => n.method === 'textDocument/didChange');
+
+      h.setCodeValue('import Mathlib\nexample : True := trivial');
+      h.controller.onContentChange();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(didChanges()).toHaveLength(0);
+
+      // 二次非 import 编辑不得绕过伞形拦截把 import Mathlib 发往活跃 worker
+      h.setCodeValue('import Mathlib\nexample : True := by trivial');
+      h.controller.onContentChange();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(didChanges()).toHaveLength(0);
+      expect(h.crashRecovery.showMemoryLimitBanner).toHaveBeenCalledTimes(2);
+
+      // 回退回原先已同步的合法 import 后正常发送 didChange，不触发多余重启
+      h.setCodeValue('import Mathlib.Data.Set.Defs\nexample : True := by trivial');
+      h.controller.onContentChange();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(didChanges()).toHaveLength(1);
+      expect(didChanges()[0]?.params).toMatchObject({
+        contentChanges: [{ text: 'import Mathlib.Data.Set.Defs\nexample : True := by trivial' }],
+      });
+
+      vi.useRealTimers();
+      h.controller.dispose();
+    });
+
     it('预算超限按原因给出模块数、字节数与存储明细', async () => {
       const moduleHeavy = makeHarness(true, {
         arch: 'wasm64',
