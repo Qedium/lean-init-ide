@@ -310,9 +310,16 @@ const readExactResponseBytes = async (
 ): Promise<ArrayBuffer> => {
   const reader = response.body?.getReader();
   if (!reader) {
-    const bytes = await response.arrayBuffer();
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await response.arrayBuffer();
+    } catch (error) {
+      onAbort();
+      throw error;
+    }
     onActivity?.();
     if (bytes.byteLength !== expected) {
+      onAbort();
       throw new Error(`${label} returned ${bytes.byteLength} bytes`);
     }
     return bytes;

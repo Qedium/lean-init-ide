@@ -211,9 +211,15 @@ const fetchJsonWithOptionalTimeout = async (
       credentials: 'same-origin',
       ...(controller ? { signal: controller.signal } : {}),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
+      return null;
+    }
     const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
-    if (!contentType.includes('application/json')) return null;
+    if (!contentType.includes('application/json')) {
+      await response.body?.cancel?.().catch(() => {});
+      return null;
+    }
     const payload = (await response.json()) as unknown;
     return payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
   } catch {

@@ -1310,4 +1310,58 @@ describe('probeRangeSupport', () => {
       }),
     ).resolves.toBe(false);
   });
+
+  it('无 ReadableStream body 时，arrayBuffer 长度不匹配或读取失败也会触发进度清理回调', async () => {
+    const progressEvents: Array<{ loaded: number; total: number }> = [];
+    const mismatchFetch = vi.fn(async () => {
+      return {
+        ok: true,
+        status: 206,
+        headers: new Headers({ 'Content-Range': 'bytes 0-3/4' }),
+        body: null,
+        arrayBuffer: async () => new Uint8Array([1, 2]).buffer,
+      } as unknown as Response;
+    });
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl: mismatchFetch,
+          total: 4,
+          chunkBytes: 4,
+          retries: 0,
+          maxSplitDepth: 0,
+          onProgress: (event) => progressEvents.push(event),
+        }),
+      ),
+    ).rejects.toThrow(/returned 2 bytes/);
+    expect(progressEvents.length).toBeGreaterThanOrEqual(1);
+    expect(progressEvents.at(-1)).toEqual({ loaded: 0, total: 4 });
+
+    const rejectEvents: Array<{ loaded: number; total: number }> = [];
+    const rejectFetch = vi.fn(async () => {
+      return {
+        ok: true,
+        status: 206,
+        headers: new Headers({ 'Content-Range': 'bytes 0-3/4' }),
+        body: null,
+        arrayBuffer: async () => {
+          throw new Error('arrayBuffer stream broken');
+        },
+      } as unknown as Response;
+    });
+    await expect(
+      downloadRanges(
+        base({
+          fetchImpl: rejectFetch,
+          total: 4,
+          chunkBytes: 4,
+          retries: 0,
+          maxSplitDepth: 0,
+          onProgress: (event) => rejectEvents.push(event),
+        }),
+      ),
+    ).rejects.toThrow('arrayBuffer stream broken');
+    expect(rejectEvents.length).toBeGreaterThanOrEqual(1);
+    expect(rejectEvents.at(-1)).toEqual({ loaded: 0, total: 4 });
+  });
 });

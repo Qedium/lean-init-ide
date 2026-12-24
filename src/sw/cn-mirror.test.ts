@@ -255,6 +255,28 @@ describe('resolveCnMirrorUrl', () => {
     expect(notCdn).not.toHaveBeenCalled();
   });
 
+  it('非 2xx 与非 JSON 响应返回 null 前主动 cancel 未消费的响应体流', async () => {
+    const cancel500 = vi.fn(async () => undefined);
+    const cancelHtml = vi.fn(async () => undefined);
+    const fetch500 = vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      body: { cancel: cancel500 },
+    })) as unknown as typeof fetch;
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { fetchImpl: fetch500 })).toBeNull();
+    expect(cancel500).toHaveBeenCalledTimes(1);
+
+    const fetchHtml = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/html' }),
+      body: { cancel: cancelHtml },
+    })) as unknown as typeof fetch;
+    expect(await resolveCnMirrorUrl('/cdn/b.bin', { fetchImpl: fetchHtml })).toBeNull();
+    expect(cancelHtml).toHaveBeenCalledTimes(1);
+  });
+
   it('非 2xx 响应、网络异常或非 JSON 都静默返回 null', async () => {
     const notOk = vi.fn(
       async () => new Response('nope', { status: 500 }),
