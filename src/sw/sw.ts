@@ -30,9 +30,12 @@ import {
 } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
-import { matchesRuntimeAssetVersion, pruneStaleRuntimeCaches } from './sw-cache-prune';
+import {
+  matchesRuntimeAssetVersion,
+  pruneRuntimeCachesWithLocks,
+  type LockManagerLike,
+} from './sw-cache-prune';
 import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
-import { runtimeCacheNameFromLockName } from '../runtime/runtime-cache-names';
 
 const manifest = parseRuntimeManifest(manifestJson, 'wasm32 清单');
 const wasm64Manifest = parseRuntimeManifest(wasm64ManifestJson, 'wasm64 清单');
@@ -108,46 +111,20 @@ sw.addEventListener('install', (event) => {
   }
 });
 
-type LockManagerLike = {
-  query?: () => Promise<{
-    readonly held?: ReadonlyArray<{ readonly name?: string | null }>;
-    readonly pending?: ReadonlyArray<{ readonly name?: string | null }>;
-  }>;
-};
-
 const getLockManager = (): LockManagerLike | undefined => {
   if (typeof navigator === 'undefined') return undefined;
   return (navigator as unknown as { locks?: LockManagerLike }).locks;
 };
 
-/**
- * 活跃标签页在运行时生命周期内持有 OPFS 命名空间共享锁；这里把它映射回对应
- * CacheStorage 缓存名，避免新 SW 在旧标签页仍存活时删掉它们正在读取的旧版本缓存。
- */
-const collectProtectedRuntimeCacheNames = async (): Promise<Set<string>> => {
-  const protectedNames = new Set<string>();
-  const locks = getLockManager();
-  if (typeof locks?.query !== 'function') return protectedNames;
-  try {
-    const snapshot = await locks.query();
-    for (const lock of snapshot.held ?? []) {
-      const cacheName = runtimeCacheNameFromLockName(lock?.name);
-      if (cacheName) protectedNames.add(cacheName);
-    }
-  } catch {
-    // 锁查询失败时按无保护降级，由下方客户端检查决定是否保守跳过清理。
-  }
-  return protectedNames;
-};
-
 const pruneRuntimeCachesSafely = async (allowWithSingleClient: boolean): Promise<string[]> => {
   const clients = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const locks = getLockManager();
-  const locksSupported = typeof locks?.query === 'function';
-  // 无 navigator.locks 时无法区分新旧标签页：只要还有多个（或激活阶段仍有）窗口就延迟清理。
-  if (!locksSupported && clients.length > (allowWithSingleClient ? 1 : 0)) return [];
-  const protectedNames = await collectProtectedRuntimeCacheNames();
-  return pruneStaleRuntimeCaches(caches, ACTIVE_RUNTIME_CACHE_KEYS, { protectedNames });
+  return pruneRuntimeCachesWithLocks({
+    cacheStorage: caches,
+    activeKeys: ACTIVE_RUNTIME_CACHE_KEYS,
+    locks: getLockManager(),
+    clientCount: clients.length,
+    allowWithSingleClient,
+  });
 };
 
 sw.addEventListener('activate', (event) => {

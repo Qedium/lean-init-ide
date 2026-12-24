@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
+  collectProtectedRuntimeCacheNames,
   matchesRuntimeAssetVersion,
+  pruneRuntimeCachesWithLocks,
   pruneStaleRuntimeCaches,
   type CacheStorageLike,
+  type LockManagerLike,
 } from './sw-cache-prune';
 
 const createMockCaches = (initialNames: string[]) => {
@@ -147,5 +150,84 @@ describe('matchesRuntimeAssetVersion', () => {
         sha,
       ),
     ).toBe(false);
+  });
+});
+
+describe('pruneRuntimeCachesWithLocks', () => {
+  it('locks.query 抛错时返回 null，并在存在活跃窗口时 fail-closed 跳过清理', async () => {
+    const failingLocks: LockManagerLike = {
+      query: vi.fn(async () => {
+        throw new Error('SecurityError');
+      }),
+    };
+    await expect(collectProtectedRuntimeCacheNames(failingLocks)).resolves.toBeNull();
+
+    const { cacheStorage, store } = createMockCaches([
+      'wasm-idle-assets-v1:wasm32:cur123',
+      'wasm-idle-assets-v1:wasm32:old-live',
+    ]);
+
+    // activate 阶段（allowWithSingleClient=false）：只要有 >=1 个窗口就跳过
+    await expect(
+      pruneRuntimeCachesWithLocks({
+        cacheStorage,
+        activeKeys: { wasm32: 'cur123' },
+        locks: failingLocks,
+        clientCount: 1,
+        allowWithSingleClient: false,
+      }),
+    ).resolves.toEqual([]);
+    expect([...store]).toContain('wasm-idle-assets-v1:wasm32:old-live');
+
+    // message 阶段（allowWithSingleClient=true）：>=2 个窗口时跳过
+    await expect(
+      pruneRuntimeCachesWithLocks({
+        cacheStorage,
+        activeKeys: { wasm32: 'cur123' },
+        locks: failingLocks,
+        clientCount: 2,
+        allowWithSingleClient: true,
+      }),
+    ).resolves.toEqual([]);
+    expect([...store]).toContain('wasm-idle-assets-v1:wasm32:old-live');
+
+    // 无活跃窗口时允许回收
+    await expect(
+      pruneRuntimeCachesWithLocks({
+        cacheStorage,
+        activeKeys: { wasm32: 'cur123' },
+        locks: failingLocks,
+        clientCount: 0,
+        allowWithSingleClient: false,
+      }),
+    ).resolves.toEqual(['wasm-idle-assets-v1:wasm32:old-live']);
+  });
+
+  it('locks.query 返回 null 快照或有效持锁时正确保护对应缓存', async () => {
+    const nullSnapshotLocks: LockManagerLike = {
+      query: vi.fn(async () => null),
+    };
+    await expect(collectProtectedRuntimeCacheNames(nullSnapshotLocks)).resolves.toEqual(new Set());
+
+    const heldLocks: LockManagerLike = {
+      query: vi.fn(async () => ({
+        held: [{ name: 'lean-opfs-namespace:wasm32-old-held' }],
+      })),
+    };
+    const { cacheStorage, store } = createMockCaches([
+      'wasm-idle-assets-v1:wasm32:cur123',
+      'wasm-idle-assets-v1:wasm32:old-held',
+      'wasm-idle-assets-v1:wasm32:old-free',
+    ]);
+    await expect(
+      pruneRuntimeCachesWithLocks({
+        cacheStorage,
+        activeKeys: { wasm32: 'cur123' },
+        locks: heldLocks,
+        clientCount: 2,
+        allowWithSingleClient: false,
+      }),
+    ).resolves.toEqual(['wasm-idle-assets-v1:wasm32:old-free']);
+    expect([...store]).toContain('wasm-idle-assets-v1:wasm32:old-held');
   });
 });

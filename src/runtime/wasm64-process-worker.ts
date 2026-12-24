@@ -12,7 +12,6 @@ import {
   unpackLibrary,
   type OpenOpfsReader,
 } from './lean-library-mount';
-import { formatWorkerError } from './wasm64-error';
 import {
   attachStdioStreams,
   createInstantiateWasm,
@@ -67,9 +66,7 @@ const start = async (data: BaseStartMessage): Promise<void> => {
       },
       onMemoryResize: (memoryBytes: number) => scope.postMessage({ memoryBytes }),
       onAbort: (what: unknown) => reporter.report(what, 'Lean wasm64 process aborted.'),
-      instantiateWasm: createInstantiateWasm(data.wasmModule, (error) =>
-        scope.postMessage({ failure: formatWorkerError(error) }),
-      ),
+      instantiateWasm: createInstantiateWasm(data.wasmModule, (error) => reporter.report(error)),
       locateFile: createLocateFileGuard(),
       print: (text: string) => scope.postMessage({ stderr: `${text}\n` }),
       printErr: (text: string) => {

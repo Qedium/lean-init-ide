@@ -244,7 +244,7 @@ const parseRuntimeAsset = (value: unknown, label: string): RuntimeAsset => {
     name: requireString(value, 'name', label),
     key: requireString(value, 'key', label),
     ...(source !== undefined ? { source } : {}),
-    bytes: requireNumber(value, 'bytes', label),
+    bytes: requireInteger(value, 'bytes', label),
     sha256: requireString(value, 'sha256', label),
     contentType: contentType ?? 'application/octet-stream',
     ...(ranged !== undefined ? { ranged } : {}),
@@ -262,7 +262,7 @@ const parseExtensionAsset = (value: unknown, label: string): ExtensionManifestAs
   return {
     name: requireString(value, 'name', label),
     key: requireString(value, 'key', label),
-    bytes: requireNumber(value, 'bytes', label),
+    bytes: requireInteger(value, 'bytes', label),
     sha256: requireString(value, 'sha256', label),
     contentType: optionalString(value, 'contentType', label) ?? 'application/octet-stream',
     ...(encoding !== undefined ? { encoding } : {}),

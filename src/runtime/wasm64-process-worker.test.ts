@@ -718,4 +718,52 @@ describe('wasm64-process-worker 消息与运行生命周期', () => {
     opts.onAbort('RuntimeError: memory access out of bounds');
     expect(posted).toContainEqual({ failure: 'RuntimeError: memory access out of bounds' });
   });
+
+  it('instantiateWasm 失败走 reporter.report 去重，不重复上报后续 onAbort failure', async () => {
+    const glueSource = `
+      export default async function createLean(opts) {
+        globalThis.__optsInst = opts;
+        opts.instantiateWasm({}, () => {});
+        return {
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => 0,
+        };
+      }
+    `;
+    vi.spyOn(WebAssembly, 'instantiate').mockRejectedValue(new Error('wasm64 instantiate failed'));
+    const { posted, fakeSelf, glueUrl } = await loadWorkerWithGlue(glueSource);
+    fakeSelf.onmessage?.({
+      data: {
+        type: 'start',
+        glueUrl,
+        wasmModule: {} as WebAssembly.Module,
+        library: {},
+        stdin: { buffer: new SharedArrayBuffer(64), capacity: 32 },
+        args: ['--worker'],
+      },
+    } as MessageEvent);
+
+    await vi.waitFor(() =>
+      expect(
+        posted.some(
+          (m) =>
+            typeof m === 'object' &&
+            m !== null &&
+            'failure' in m &&
+            String((m as { failure: string }).failure).includes('wasm64 instantiate failed'),
+        ),
+      ).toBe(true),
+    );
+    const opts = (globalThis as Record<string, unknown>).__optsInst as {
+      onAbort: (what: unknown) => void;
+    };
+    opts.onAbort('secondary abort');
+    const failures = posted.filter((m) => typeof m === 'object' && m !== null && 'failure' in m);
+    expect(failures).toHaveLength(1);
+  });
 });
