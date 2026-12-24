@@ -234,13 +234,14 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     window.clearTimeout(spaceTimer);
     window.clearTimeout(draftTimer);
   });
+  const canPersistDraft = Boolean(draftKey) && !ignoreDraft;
   const scheduleDraftSave = () => {
-    if (!draftKey) return;
+    if (!canPersistDraft || !draftKey) return;
     window.clearTimeout(draftTimer);
     draftTimer = window.setTimeout(() => saveDraft(draftKey, model.getValue(), starterHash), 400);
   };
   const saveDraftNow = () => {
-    if (!draftKey) return;
+    if (!canPersistDraft || !draftKey) return;
     window.clearTimeout(draftTimer);
     saveDraft(draftKey, model.getValue(), starterHash);
   };
@@ -312,7 +313,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
       return;
     }
     disarmReset();
-    if (draftKey) clearDraft(draftKey);
+    if (canPersistDraft && draftKey) clearDraft(draftKey);
     if (passedEl) passedEl.hidden = true;
     clearSharedCodeHash();
     replaceContentAtStart(starterCode);
@@ -363,13 +364,16 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
       });
   });
 
+  let disposed = false;
+  let shareSeq = 0;
   let shareTimer: number | undefined;
   cleanups.push(() => window.clearTimeout(shareTimer));
   const showShareStatus = (text: string) => {
-    if (!shareStatusEl) return;
+    if (disposed || !shareStatusEl) return;
     shareStatusEl.textContent = text;
     window.clearTimeout(shareTimer);
     shareTimer = window.setTimeout(() => {
+      if (disposed) return;
       shareStatusEl.textContent = '';
     }, 2800);
   };
@@ -379,30 +383,45 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
       showShareStatus(t.shareCodeTooLong);
       return;
     }
+    const seq = ++shareSeq;
+    const isStale = () => disposed || seq !== shareSeq;
     const urlPromise = buildShareUrl(code, location.href).then((url) => {
-      try {
-        history.replaceState(null, '', url);
-      } catch {
-        // URL 同步失败不阻断剪贴板写入。
+      if (!isStale()) {
+        try {
+          history.replaceState(null, '', url);
+        } catch {
+          // URL 同步失败不阻断剪贴板写入。
+        }
       }
       return url;
     });
+    const copyText = (url: string) => {
+      if (isStale()) return Promise.resolve(false);
+      return navigator.clipboard.writeText(url).then(() => true);
+    };
     const copyPromise =
       typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function'
         ? navigator.clipboard
             .write([
               new ClipboardItem({
-                'text/plain': urlPromise.then((url) => new Blob([url], { type: 'text/plain' })),
+                'text/plain': urlPromise.then((url) =>
+                  isStale()
+                    ? Promise.reject(new DOMException('Share superseded', 'AbortError'))
+                    : new Blob([url], { type: 'text/plain' }),
+                ),
               }),
             ])
-            .catch(() => urlPromise.then((url) => navigator.clipboard.writeText(url)))
-        : urlPromise.then((url) => navigator.clipboard.writeText(url));
+            .then(() => true)
+            .catch(() => (isStale() ? false : urlPromise.then(copyText)))
+        : urlPromise.then(copyText);
     void copyPromise
-      .then(() => {
+      .then((copied) => {
+        if (!copied || isStale()) return;
         showShareStatus(t.shareCodeCopied);
         log(t.logShareCopied);
       })
       .catch(() => {
+        if (isStale()) return;
         showShareStatus(t.shareCodeFailed);
       });
   });
@@ -482,6 +501,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     },
     saveDraftNow,
     dispose: () => {
+      disposed = true;
       saveDraftNow();
       for (const cleanup of cleanups) cleanup();
       for (const disposable of disposables) disposable.dispose();

@@ -23,6 +23,11 @@ export type BfsResult = {
   nodesVisited: number;
 };
 
+const hypSig = (h: TowerHyp): string =>
+  `${h.name}:${printExpr(h.type)}:${h.raw ?? ''}:${
+    h.defBody ? `(${h.defBody.params.join(',')})=>${printExpr(h.defBody.body)}` : ''
+  }`;
+
 /** Hard-capped BFS verifier ensuring every generated floor is provably solvable. */
 export const solveTowerBfs = (
   floor: TowerFloor,
@@ -45,7 +50,9 @@ export const solveTowerBfs = (
     }
     if (path.length >= maxDepth) continue;
 
-    const sig = state.goals.map((g) => g.target).join(' | ');
+    const sig = state.goals
+      .map((g) => `${(g.hyps ?? state.hyps).map(hypSig).sort().join(',')}|-${g.target}`)
+      .join(' || ');
     if (seen.has(sig)) continue;
     seen.add(sig);
 
