@@ -1,3 +1,4 @@
+import { runWithConcurrency } from './runtime-extensions';
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCnMirrorSessionState } from '../sw/cn-mirror';
@@ -722,5 +723,51 @@ describe('loadExtensionPacks', () => {
     await lockReleased;
     expect(request).toHaveBeenCalledTimes(1);
     expect(released).toBe(true);
+  });
+});
+
+describe('runWithConcurrency', () => {
+  it('并发失败时保留首个错误且不被后续失败覆盖', async () => {
+    const firstErr = new Error('first failure');
+    const secondErr = new Error('second failure');
+    const started: string[] = [];
+
+    await expect(
+      runWithConcurrency(['a', 'b', 'c'], 2, async (item) => {
+        started.push(item);
+        if (item === 'a') {
+          await new Promise((r) => setTimeout(r, 5));
+          throw firstErr;
+        }
+        if (item === 'b') {
+          await new Promise((r) => setTimeout(r, 25));
+          throw secondErr;
+        }
+      }),
+    ).rejects.toBe(firstErr);
+
+    expect(started).toEqual(['a', 'b']);
+  });
+
+  it('任务以 undefined reject 时不会静默吞掉错误并立即停止派发后续项', async () => {
+    const started: string[] = [];
+    let caught = false;
+    let caughtValue: unknown = Symbol('not-caught');
+
+    try {
+      await runWithConcurrency(['a', 'b'], 1, async (item) => {
+        started.push(item);
+        if (item === 'a') {
+          throw undefined;
+        }
+      });
+    } catch (error) {
+      caught = true;
+      caughtValue = error;
+    }
+
+    expect(caught).toBe(true);
+    expect(caughtValue).toBeUndefined();
+    expect(started).toEqual(['a']);
   });
 });
