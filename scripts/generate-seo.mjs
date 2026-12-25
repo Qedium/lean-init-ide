@@ -64,8 +64,7 @@ try {
     stdin: {
       contents: `
         export { loadLessons, loadLocale, LOCALES } from './src/i18n/index.ts';
-        export { allStaticRoutes } from './src/site/prerender.ts';
-        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles, sitemapAlternates } from './src/site/seo.ts';
+        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles, sitemapAlternates, sitemapRoutes } from './src/site/seo.ts';
         export { canonicalRoutePath } from './src/site/router.ts';
         export { SITE_ORIGIN } from './src/site/meta.ts';
       `,
@@ -102,7 +101,7 @@ try {
     ...locales.map((locale) => ssr.loadLessons(locale)),
   ]);
 
-  const routes = ssr.allStaticRoutes(locales);
+  const routes = ssr.sitemapRoutes(locales);
   const entries = routes.map((route) => ({
     loc: `${ssr.SITE_ORIGIN}${ssr.canonicalRoutePath(route)}`,
     lastmod: lastModifiedFor(route, ssr.routeSourceFiles),

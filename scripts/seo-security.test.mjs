@@ -44,17 +44,18 @@ describe('首页入口与边缘安全/路由契约', () => {
   it('_headers 包含严格的 HSTS 与智能体文件 Content-Type', () => {
     const headers = readFileSync(resolve(root, 'public', '_headers'), 'utf8');
     expect(headers).toContain('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    expect(headers).toContain('X-Frame-Options: DENY');
     expect(headers).toContain('Cross-Origin-Opener-Policy: same-origin');
     expect(headers).toContain('Cross-Origin-Embedder-Policy: require-corp');
+    expect(headers).toContain('/vendor/*\n  Cache-Control: public, max-age=31536000, immutable');
     expect(headers).toContain('/llms.txt');
     expect(headers).toContain('/.well-known/ai-catalog.json');
     expect(headers).toContain('Content-Type: application/json; charset=utf-8');
   });
 
-  it('_redirects 将 SEO 与智能体发现路径全部置于 /* SPA 回退之前', () => {
+  it('_redirects 保留 SEO/智能体发现路径直出，且不含 /* SPA 200 回退（避免 Soft-404）', () => {
     const redirects = readFileSync(resolve(root, 'public', '_redirects'), 'utf8');
-    const fallbackIndex = redirects.search(/^\/\*\s+\/index\.html\s+200$/m);
-    expect(fallbackIndex).toBeGreaterThan(-1);
+    expect(redirects).not.toMatch(/^\/\*\s+\/index\.html\s+200$/m);
 
     for (const path of [
       '/sitemap.xml',
@@ -67,20 +68,16 @@ describe('首页入口与边缘安全/路由契约', () => {
       const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const match = new RegExp(`^${escaped}\\s+\\S+\\s+200$`, 'm').exec(redirects);
       expect(match, path).not.toBeNull();
-      expect(match.index, path).toBeLessThan(fallbackIndex);
     }
   });
 
-  it('_redirects 将旧英文首页永久重定向到根路径，并排在 SPA 回退之前', () => {
+  it('_redirects 将旧英文首页永久重定向到根路径', () => {
     const redirects = readFileSync(resolve(root, 'public', '_redirects'), 'utf8');
-    const fallbackIndex = redirects.search(/^\/\*\s+\/index\.html\s+200$/m);
-    expect(fallbackIndex).toBeGreaterThan(-1);
 
     for (const from of ['/en', '/en/']) {
       const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const match = new RegExp(`^${escaped}\\s+/\\s+301$`, 'm').exec(redirects);
       expect(match, from).not.toBeNull();
-      expect(match.index, from).toBeLessThan(fallbackIndex);
     }
   });
 });

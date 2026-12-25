@@ -72,6 +72,13 @@ describe('page-meta', () => {
       expect(
         hanCount(pageDescription({ page: 'lesson', locale: 'zh', slug: lesson.slug })),
       ).toBeLessThanOrEqual(85);
+      expect(pageTitle({ page: 'lesson', locale: 'zh', slug: lesson.slug })).toContain('Lean');
+    }
+    for (const lesson of lessonsFor('en')) {
+      const title = pageTitle({ page: 'lesson', locale: 'en', slug: lesson.slug });
+      expect(title, lesson.slug).toContain('Lean');
+      expect(title.length, lesson.slug).toBeGreaterThanOrEqual(30);
+      expect(title.length, lesson.slug).toBeLessThanOrEqual(60);
     }
   });
 

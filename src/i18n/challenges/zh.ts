@@ -56,10 +56,10 @@ export const challengesZh: ChallengesMessages = {
     shareTextSummary: (cleared, total, tier, elapsed) =>
       `我在 Lean 证明爬塔通关了 ${cleared}/${total} 层，拿到${tier}（耗时 ${elapsed}）！0 MB 浏览器秒玩 👉`,
     toggleCodeButton: '👁️ 查看真 Lean 4 代码',
-    verifyButton: '⚡ 用真 Lean 4.36 内核认证（首次约 102 MB）',
+    verifyButton: '⚡ 用真 Lean 4.36.0 内核认证（首次约 102 MB）',
     verifyNote: '绝不在后台偷偷拉取；只有你主动点击按钮，才会加载约 102 MB 本地缓存并真编译验算。',
-    verifiedSeal: '✓ Lean 4.36 真内核 0 错误认证通过',
-    verifyingStatus: '正在唤醒真 Lean 4.36 内核并编译验证本层代码…',
+    verifiedSeal: '✓ Lean 4.36.0 真内核 0 错误认证通过',
+    verifyingStatus: '正在唤醒真 Lean 4.36.0 内核并编译验证本层代码…',
     verifyErrorStatus: '当前步骤还没打通或仍有报错，请先在本层击败 Boss 再认证。',
   },
   archiveTitle: '自由挑战副本（11 道完整编辑器关卡）',
@@ -105,7 +105,7 @@ export const challengesZh: ChallengesMessages = {
     falseBranchLabel: '判假分支（取消整块注释即可启用）：',
   },
   poster: {
-    eyebrow: 'LEAN 4.36 · 浏览器数学游乐场战报',
+    eyebrow: 'LEAN 4.36.0 · 浏览器数学游乐场战报',
     stamps: {
       classic: 'Q.E.D. · 形式化认证',
       verdict: 'GUILTY · 命题已裁决',
@@ -168,7 +168,7 @@ export const challengesZh: ChallengesMessages = {
     tacticsDisclosure: '🃏 卡住了或想刷流派勋章？展开参考出招卡（含完整证明）',
     verdictTacticsDisclosure: '卡住了？展开推荐出招卡（会揭晓真假方向）',
     runtimeNotice:
-      '本关运行完整 Lean 4.36 浏览器编译器，首次启动需下载约 102 MB（仅存本地缓存，后续免重下），不会在后台偷偷拉取。',
+      '本关运行完整 Lean 4.36.0 浏览器编译器，首次启动需下载约 102 MB（仅存本地缓存，后续免重下），不会在后台偷偷拉取。',
     sfxOn: '🔊 音效开',
     sfxOff: '🔇 静音',
     timerLabel: (formatted) => `⏱️ ${formatted}`,

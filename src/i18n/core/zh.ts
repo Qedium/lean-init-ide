@@ -62,7 +62,7 @@ export const coreZh: CoreMessages = {
         body: 'COOP/COEP 与 SharedArrayBuffer 让 Lean 的内存模型原样运行，这也是它和普通在线沙盒最大的区别。',
       },
       {
-        title: '102MB 运行时按 4MB 分片下载',
+        title: '102 MB 运行时按 4MB 分片下载',
         body: 'Service Worker 经同源网关从 R2 分片拉取运行时，使用前校验完整字节与 SHA-256，失败自动回退其他源，之后走浏览器持久缓存。',
       },
       {
@@ -81,7 +81,7 @@ export const coreZh: CoreMessages = {
     pathMeta: (count) => `${count} 节课`,
     gameTitle: '自然数游戏（NNG4 1:1 复刻版）',
     gameBody:
-      '1:1 复刻 Kevin Buzzard 的经典 Natural Number Game：九大世界 79 关全部跑在本地 Lean 4.36 Init 上，从 2 + 2 = 4 一路解锁到费马大定理的 NNG 版本！',
+      '1:1 复刻 Kevin Buzzard 的经典 Natural Number Game：九大世界 79 关全部跑在本地 Lean 4.36.0 Init 上，从 2 + 2 = 4 一路解锁到费马大定理的 NNG 版本！',
     gameCta: '进入自然数游戏',
     challengesTitle: '开发中 · 实验原型与经典挑战',
     challengesBody:
@@ -89,7 +89,7 @@ export const coreZh: CoreMessages = {
     challengesCta: '打开开发中原型',
     demo: {
       title: '先看 5 秒：证明就是让目标一行行消失',
-      body: '不用下载 102MB 运行时。下面是一个真实目标，点「下一步」看 Lean 每走一步把 ⊢ 变成什么。',
+      body: '不用下载 102 MB 运行时。下面是一个真实目标，点「下一步」看 Lean 每走一步把 ⊢ 变成什么。',
       steps: [
         {
           goal: '⊢ 2 + 2 = 4',
@@ -111,7 +111,7 @@ export const coreZh: CoreMessages = {
   },
   playground: {
     title: 'Lean 编辑器',
-    hint: '首次启动需下载约 102MB 运行时，之后会持久缓存。',
+    hint: '首次启动需下载约 102 MB 运行时，之后会持久缓存。',
     editorLoading: '正在加载编辑器…',
     editorLoadingHint: '正在准备代码高亮与交互环境',
     editorLoadFailed: '编辑器主包加载失败，请检查网络后重试。',

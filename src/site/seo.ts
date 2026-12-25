@@ -6,10 +6,11 @@
  */
 import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
-import { ALL_GAME_LEVELS } from '../games/game-registry';
+import { ALL_GAME_WORLDS } from '../games/game-registry';
 import { lessonsFor, messagesFor } from '../i18n';
 import { DEFAULT_LOCALE, LOCALE_META, LOCALES, type Locale } from '../i18n/locale-meta';
 import { localePathFor, localePrefixPattern, SITE_ORIGIN } from './meta';
+import { LESSON_CATALOG } from '../i18n';
 import { canonicalRoutePath, FIRST_LESSON_SLUG, type Route } from './router';
 
 export type SitemapAlternate = {
@@ -33,6 +34,34 @@ export type SitemapOptions = {
 
 /** robots.txt 里不抓取的路径：运行时二进制分片与指标接收端没有索引价值。 */
 export const NOT_INDEXED_PATHS = ['/cdn/', '/api/', '/wasm-lean4/'] as const;
+
+/**
+ * 判断路由是否进入 sitemap.xml：
+ * 游戏单关（gameLevel，每语种 121 关）仍保留完整 SSG 预渲染与站内直达，
+ * 但移出 sitemap.xml，避免薄内容单关稀释新站抓取预算与课程/挑战收录。
+ */
+export const isSitemapRoute = (route: Route): boolean =>
+  route.page !== 'gameLevel' && route.page !== 'notFound';
+
+/** 列出需要写入 sitemap.xml 的高价值公开路由（核心页、课程页、挑战页、游戏总入口）。 */
+export const sitemapRoutes = (locales: readonly Locale[] = LOCALES): Route[] => {
+  const routes: Route[] = [];
+  for (const locale of locales) {
+    routes.push({ page: 'home', locale });
+    routes.push({ page: 'playground', locale });
+    routes.push({ page: 'reference', locale });
+    routes.push({ page: 'privacy', locale });
+    routes.push({ page: 'challenges', locale });
+    routes.push({ page: 'game', locale });
+    for (const lesson of LESSON_CATALOG) {
+      routes.push({ page: 'lesson', locale, slug: lesson.slug });
+    }
+    for (const challenge of CHALLENGES) {
+      routes.push({ page: 'challenge', locale, slug: challenge.slug });
+    }
+  }
+  return routes;
+};
 
 const LAST_MOD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -139,7 +168,7 @@ const LLMS_HEADINGS: Partial<Record<Locale, LlmsSectionHeadings>> = {
     core: '核心页面 (中文)',
     lessons: '课程列表 (中文)',
     challenges: '趣味数学挑战 (中文)',
-    games: '交互式证明游戏关卡 (中文)',
+    games: '交互式证明游戏 (中文)',
   },
 };
 
@@ -190,9 +219,8 @@ export const buildLlmsTxt = (
         `- [${challenge.title[locale]}](${origin}/${locale}/challenges/${challenge.slug}): ${challenge.summary[locale]}`,
     );
   const gameLines = (locale: Locale) =>
-    ALL_GAME_LEVELS.map(
-      (level) =>
-        `- [${level.title[locale]}](${origin}/${locale}/game/${level.slug}): ${level.story[locale]}`,
+    ALL_GAME_WORLDS.map(
+      (world) => `- [${world.title[locale]}](${origin}/${locale}/game): ${world.summary[locale]}`,
     );
 
   const sections: string[] = [];
@@ -287,7 +315,7 @@ export const routeSourceFiles = (route: Route): string[] => {
   const view = VIEW_SOURCE[route.page];
   if (view) files.push(view);
   if (route.page === 'lesson') {
-    files.push(`src/i18n/lessons/${route.locale}.ts`, `src/i18n/lessons-${route.locale}.ts`);
+    files.push(`src/i18n/lessons/${route.locale}.ts`, `src/i18n/lessons-content/${route.locale}`);
   }
   if (route.page === 'challenges' || route.page === 'challenge') {
     files.push(
@@ -299,7 +327,7 @@ export const routeSourceFiles = (route: Route): string[] => {
   if (route.page === 'game' || route.page === 'gameLevel') {
     files.push(
       `src/i18n/nng/${route.locale}.ts`,
-      `src/i18n/games-content/${route.locale}.ts`,
+      `src/i18n/games-content/${route.locale}`,
       'src/games/game-registry.ts',
       'src/games/nng-levels.ts',
     );

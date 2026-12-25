@@ -63,7 +63,7 @@ describe('SSG 预渲染', () => {
     expect(outputRelPath({ page: 'challenge', locale: 'en', slug: 'even-plus-even' })).toBe(
       'en/challenges/even-plus-even.html',
     );
-    expect(outputRelPath({ page: 'notFound', locale: 'zh' })).toBe('index.html');
+    expect(outputRelPath({ page: 'notFound', locale: 'zh' })).toBe('404.html');
   });
 
   it('注入 SSG DOM、SEO 元信息与 modulepreload，并保留 #app 原样供构建校验', () => {
@@ -273,5 +273,54 @@ describe('SSG 预渲染', () => {
     expect(homeTags).toContain(
       '<link rel="alternate" hreflang="ja" href="https://criticalthinking.de5.net/ja/" />',
     );
+  });
+
+  it('notFound 预渲染输出 noindex 且不注入 canonical 或 hreflang', () => {
+    const html = injectPrerenderedHtml(BASE_TEMPLATE, { page: 'notFound', locale: 'en' });
+    expect(html).toContain('<meta name="lean-ssg" content="/404" />');
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow" />');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).not.toContain('hreflang=');
+    expect(html).not.toContain('application/ld+json');
+  });
+
+  it('课程页与挑战页注入 LearningResource 与 BreadcrumbList 结构化数据', () => {
+    const lessonHtml = injectPrerenderedHtml(BASE_TEMPLATE, {
+      page: 'lesson',
+      locale: 'en',
+      slug: 'what-is-lean',
+    });
+    const lessonLdRaw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(
+      lessonHtml,
+    )?.[1];
+    expect(lessonLdRaw).toBeTruthy();
+    const lessonLd = JSON.parse(lessonLdRaw!) as {
+      '@graph': Array<{ '@type': string; inLanguage?: string; itemListElement?: unknown[] }>;
+    };
+    expect(lessonLd['@graph'].map((n) => n['@type'])).toEqual([
+      'LearningResource',
+      'BreadcrumbList',
+    ]);
+    expect(lessonLd['@graph'][0]?.inLanguage).toBe('en');
+    expect(lessonLd['@graph'][1]?.itemListElement).toHaveLength(3);
+
+    const challengeHtml = injectPrerenderedHtml(BASE_TEMPLATE, {
+      page: 'challenge',
+      locale: 'zh',
+      slug: CHALLENGES[0]!.slug,
+    });
+    const challengeLdRaw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(
+      challengeHtml,
+    )?.[1];
+    expect(challengeLdRaw).toBeTruthy();
+    const challengeLd = JSON.parse(challengeLdRaw!) as {
+      '@graph': Array<{ '@type': string; inLanguage?: string; itemListElement?: unknown[] }>;
+    };
+    expect(challengeLd['@graph'].map((n) => n['@type'])).toEqual([
+      'LearningResource',
+      'BreadcrumbList',
+    ]);
+    expect(challengeLd['@graph'][0]?.inLanguage).toBe('zh-CN');
+    expect(challengeLd['@graph'][1]?.itemListElement).toHaveLength(3);
   });
 });

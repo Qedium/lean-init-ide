@@ -77,7 +77,7 @@ export const nngEn: NngMessages = {
     'The earlier Proof Tower prototype and 11 classic challenges remain preserved under the secondary “In Dev” route.',
   devSectionCta: 'View In-Dev prototypes →',
   attribution:
-    'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36 browser prelude.',
+    'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36.0 browser prelude.',
   backToMap: '← Back to World Map',
   prevLevel: '← Previous',
   nextLevel: 'Next level →',
@@ -85,7 +85,7 @@ export const nngEn: NngMessages = {
   sfxOff: '🔇 SFX off',
   runtimePrompt: {
     badge: 'First-time runtime notice',
-    title: 'Download local Lean 4.36 runtime (~102 MB)',
+    title: 'Download local Lean 4.36.0 runtime (~102 MB)',
     body: 'Runs inside a browser Web Worker to type-check every tactic live and update ⊢ goals in milliseconds. Cached on your device after the first download for sub-second warm starts.',
     acceptButton: 'Download & Start Lean',
     dismissButton: 'Ignore (Browse first)',
@@ -94,8 +94,8 @@ export const nngEn: NngMessages = {
     reopenButton: '⚡ Download & Start Lean now',
   },
   runtimeStatus: {
-    loadingBadge: 'Starting local Lean 4.36 runtime…',
-    readyBadge: 'Lean 4.36 ready',
+    loadingBadge: 'Starting local Lean 4.36.0 runtime…',
+    readyBadge: 'Lean 4.36.0 ready',
     slowHint: 'Taking longer than expected? You can retry starting Lean:',
     retryButton: 'Retry',
     clearCacheButton: 'Clear cache',
@@ -116,7 +116,7 @@ export const nngEn: NngMessages = {
   solutionFallbackTitle: 'Stuck? View reference proof',
   showSolution: 'Show reference proof',
   hideSolution: 'Hide reference proof',
-  editorHeading: 'Proof Arena (Live Lean 4.36)',
+  editorHeading: 'Proof Arena (Live Lean 4.36.0)',
   modeTypewriter: '🛡️ Step-by-Step Mode (Safe)',
   modeEditor: '⌨️ Free Editor Mode',
   modeHint:
@@ -198,11 +198,11 @@ export const nngEn: NngMessages = {
     symbolBarTitle: 'Lean symbol shortcuts',
     shortcutsHint: 'Shortcuts: Ctrl/⌘+Enter apply step · Ctrl/⌘+Z undo · Alt+← back to map',
     attributionByGame: {
-      nng: 'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36 browser prelude.',
+      nng: 'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36.0 browser prelude.',
       'set-theory':
-        'Original Qedium interactive Set Theory proof game built for the browser-native Lean 4.36 Init WebAssembly runtime (Apache-2.0 / MulanPSL-2.0).',
+        'Original Qedium interactive Set Theory proof game built for the browser-native Lean 4.36.0 Init WebAssembly runtime (Apache-2.0 / MulanPSL-2.0).',
       logic:
-        'Original Qedium interactive Propositional Logic proof game built for the browser-native Lean 4.36 Init WebAssembly runtime (Apache-2.0 / MulanPSL-2.0).',
+        'Original Qedium interactive Propositional Logic proof game built for the browser-native Lean 4.36.0 Init WebAssembly runtime (Apache-2.0 / MulanPSL-2.0).',
     },
   },
   victory: {

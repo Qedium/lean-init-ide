@@ -94,7 +94,7 @@ export const lessonsEnEng: LessonPage[] = [
     slug: 'eng-bitvec',
     track: 'eng',
     navTitle: '24 · Bit operations and overflow',
-    title: 'Bit operations and overflow guards: BitVec / UInt64 boundaries',
+    title: 'Bit operations and overflow guards: BitVec & UInt64',
     lead: 'For systems, protocol, crypto and smart-contract developers: prove a mask works for every input, not just the ones in your test.',
     blocks: [
       {
@@ -241,7 +241,7 @@ export const lessonsEnEng: LessonPage[] = [
     slug: 'eng-array-bounds',
     track: 'eng',
     navTitle: '26 · Eliminate out-of-bounds',
-    title: 'Eliminate out-of-bounds access: put `i < arr.size` in the signature',
+    title: 'Prevent out-of-bounds: `i < arr.size` in signatures',
     lead: 'Move the boundary check from a runtime if to the function signature and its proof.',
     prerequisites: ['rw', 'rfl', 'Array'],
     blocks: [

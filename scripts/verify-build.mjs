@@ -131,6 +131,30 @@ for (const rel of [
   if (!/<h1[^>]*>[^<]+<\/h1>/.test(html)) fail(`dist/${rel} 没有预渲染主标题 <h1>`);
   checkSeoLengths(rel, html);
 }
+const notFoundPath = resolve(dist, '404.html');
+if (!(await exists(notFoundPath))) {
+  fail('缺少 dist/404.html，未知路径无法返回真实 HTTP 404');
+} else {
+  const notFoundHtml = await readFile(notFoundPath, 'utf8');
+  if (!notFoundHtml.includes('<meta name="robots" content="noindex, nofollow" />')) {
+    fail('dist/404.html 缺少 noindex, nofollow 标记');
+  }
+  if (!notFoundHtml.includes('<div id="app">')) {
+    fail('dist/404.html 缺少 #app 挂载点');
+  }
+}
+for (const rel of ['zh/learn/what-is-lean.html', 'en/learn/what-is-lean.html']) {
+  const file = resolve(dist, rel);
+  if (await exists(file)) {
+    const html = await readFile(file, 'utf8');
+    if (
+      !html.includes('"@type":"LearningResource"') ||
+      !html.includes('"@type":"BreadcrumbList"')
+    ) {
+      fail(`dist/${rel} 缺少 LearningResource 或 BreadcrumbList JSON-LD`);
+    }
+  }
+}
 if (await exists(resolve(dist, '.vite'))) {
   fail('dist/.vite 清单目录未在构建后清理');
 }
@@ -361,10 +385,12 @@ if (await exists(sitemapPath)) {
     }
   }
 
-  // 全站预渲染 HTML 与 sitemap.xml 1:1 闭环 + 双向 hreflang (zh / en / x-default) 对称校验
+  // 全站预渲染 HTML 与 sitemap.xml（排除游戏单关）闭环 + 双向 hreflang (zh / en / x-default) 对称校验
   const SITE_ORIGIN = 'https://criticalthinking.de5.net';
+  const isGameLevelPath = (routePath) => /^\/(?:zh|en)\/game\/.+/.test(routePath);
   const htmlFiles = (await walk(dist)).filter((entry) => extname(entry.path) === '.html');
-  const expectedLocs = new Set();
+  const allPrerenderedLocs = new Set();
+  const expectedSitemapLocs = new Set();
   const hreflangByLoc = new Map();
   for (const entry of htmlFiles) {
     const rel = relative(dist, entry.path).split('\\').join('/');
@@ -374,9 +400,16 @@ if (await exists(sitemapPath)) {
     else if (rel.endsWith('/index.html')) routePath = `/${rel.slice(0, -'index.html'.length)}`;
     else routePath = `/${rel.slice(0, -'.html'.length)}`;
     const expectedLoc = `${SITE_ORIGIN}${routePath}`;
-    expectedLocs.add(expectedLoc);
-    if (!locSet.has(expectedLoc)) {
-      fail(`sitemap.xml 缺少预渲染页面 URL ${expectedLoc} (dist/${rel})`);
+    allPrerenderedLocs.add(expectedLoc);
+    if (isGameLevelPath(routePath)) {
+      if (locSet.has(expectedLoc)) {
+        fail(`sitemap.xml 不应包含游戏单关 URL ${expectedLoc} (dist/${rel})`);
+      }
+    } else {
+      expectedSitemapLocs.add(expectedLoc);
+      if (!locSet.has(expectedLoc)) {
+        fail(`sitemap.xml 缺少高价值预渲染页面 URL ${expectedLoc} (dist/${rel})`);
+      }
     }
     const html = await readFile(entry.path, 'utf8');
     const canonical = /<link\s+rel="canonical"\s+href="([^"]+)"/.exec(html)?.[1] ?? '';
@@ -392,12 +425,15 @@ if (await exists(sitemapPath)) {
     )) {
       alternates.set(match[1], match[2]);
     }
+    hreflangByLoc.set(expectedLoc, alternates);
+  }
+  for (const [loc, alternates] of hreflangByLoc) {
     for (const lang of ['zh', 'en', 'x-default']) {
       const href = alternates.get(lang);
       if (!href) {
-        fail(`dist/${rel} 缺少 hreflang="${lang}" 声明`);
-      } else if (!locSet.has(href)) {
-        fail(`dist/${rel} 的 hreflang="${lang}" 指向不在 sitemap 中的 URL: ${href}`);
+        fail(`${loc} 缺少 hreflang="${lang}" 声明`);
+      } else if (!allPrerenderedLocs.has(href)) {
+        fail(`${loc} 的 hreflang="${lang}" 指向不存在预渲染 HTML 的 URL: ${href}`);
       }
     }
     if (
@@ -406,17 +442,9 @@ if (await exists(sitemapPath)) {
       alternates.get('x-default') !== alternates.get('en')
     ) {
       fail(
-        `dist/${rel} 的 x-default (${alternates.get('x-default')}) 与 en (${alternates.get('en')}) 不一致`,
+        `${loc} 的 x-default (${alternates.get('x-default')}) 与 en (${alternates.get('en')}) 不一致`,
       );
     }
-    hreflangByLoc.set(expectedLoc, alternates);
-  }
-  for (const loc of locSet) {
-    if (!expectedLocs.has(loc)) {
-      fail(`sitemap.xml 存在无对应预渲染 HTML 的孤立 URL：${loc}`);
-    }
-  }
-  for (const [loc, alternates] of hreflangByLoc) {
     const zhTarget = alternates.get('zh');
     const enTarget = alternates.get('en');
     if (zhTarget && enTarget) {
@@ -430,8 +458,13 @@ if (await exists(sitemapPath)) {
       }
     }
   }
+  for (const loc of locSet) {
+    if (!expectedSitemapLocs.has(loc)) {
+      fail(`sitemap.xml 存在预期之外的 URL：${loc}`);
+    }
+  }
   console.log(
-    `全站 SEO / hreflang 闭环校验：${expectedLocs.size} 个预渲染页面与 sitemap.xml 1:1 对齐`,
+    `全站 SEO / hreflang 闭环校验：${allPrerenderedLocs.size} 个预渲染页面完整，sitemap.xml 收录 ${expectedSitemapLocs.size} 条高价值 URL`,
   );
 }
 
@@ -469,15 +502,16 @@ if (!(await exists(aiCatalogPath))) {
   }
 }
 
-// 8. Pages 的 _redirects 先于静态资源匹配：必须把 SEO 与智能体文件放在 SPA 兜底之前
+// 8. Pages 的 _redirects：禁止 /* /index.html 200（消除 Soft-404），保留 SEO/智能体直出与旧首页 301
 const redirectsPath = resolve(dist, '_redirects');
 if (!(await exists(redirectsPath))) {
   fail('缺少 dist/_redirects');
 } else {
   const redirects = await readFile(redirectsPath, 'utf8');
-  const fallbackIndex = redirects.search(/^\/\*\s+\/index\.html\s+200$/m);
-  if (fallbackIndex === -1) {
-    fail('_redirects 缺少 /* /index.html 200 回退规则');
+  if (/^\/\*\s+\/index\.html\s+200$/m.test(redirects)) {
+    fail(
+      '_redirects 不应保留 /* /index.html 200（会导致未知路径返回 Soft-404，应由 dist/404.html 处理）',
+    );
   }
   for (const [from, to] of [
     ['/sitemap.xml', '/sitemap.xml'],
@@ -491,22 +525,16 @@ if (!(await exists(redirectsPath))) {
       `^${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+${to.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+200$`,
       'm',
     );
-    const match = rule.exec(redirects);
-    if (!match) {
-      fail(`_redirects 缺少 ${from} -> ${to} 的 200 直出规则，会被 /* SPA 回退吞掉`);
-    } else if (fallbackIndex !== -1 && match.index > fallbackIndex) {
-      fail(`_redirects 中 ${from} 位于 /* 回退之后，无法生效`);
+    if (!rule.test(redirects)) {
+      fail(`_redirects 缺少 ${from} -> ${to} 的 200 直出规则`);
     }
   }
 
-  // 旧英文首页必须永久重定向到根路径，且规则要排在 /* 回退之前。
+  // 旧英文首页必须永久重定向到根路径。
   for (const from of ['/en', '/en/']) {
     const rule = new RegExp(`^${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+/\\s+301$`, 'm');
-    const match = rule.exec(redirects);
-    if (!match) {
+    if (!rule.test(redirects)) {
       fail(`_redirects 缺少 ${from} -> / 的 301 重定向`);
-    } else if (fallbackIndex !== -1 && match.index > fallbackIndex) {
-      fail(`_redirects 中 ${from} 的 301 规则位于 /* 回退之后，无法生效`);
     }
   }
 }

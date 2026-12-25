@@ -1,5 +1,4 @@
-# Pages 的 redirects 先于静态资源匹配：没有这些规则时，下面的 /* 规则会把
-# SEO 与智能体清单文件也改写成 index.html。
+# SEO 与智能体清单文件别名与直出规则。
 /sitemap.xml                   /sitemap.xml                   200
 /robots.txt                    /robots.txt                    200
 /llms.txt                      /llms.txt                      200
@@ -11,5 +10,5 @@
 /en/                            /                              301
 /en                             /                              301
 
-# 前端接管路由，未知路径回落到入口页。
-/*  /index.html  200
+# 全站合法路由均已 100% SSG 预渲染为静态 HTML；
+# 不再设置 /* /index.html 200 兜底，让 Cloudflare Pages 对未知路径自动返回 dist/404.html（真实 HTTP 404）。
