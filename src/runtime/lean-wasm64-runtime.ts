@@ -1,6 +1,6 @@
 /**
- * 实验性 wasm64 运行时的资产加载：复用 wasm-asset-pipeline 完成校验、zstd 解压、
- * CacheStorage 流式编译与 OPFS 持久化；Mathlib 按需加载与内存预算检查保持独立。
+ * 实验性 wasm64 运行时的资产加载：复用 wasm-asset-pipeline 与 lean-wasm-runtime-shared
+ * 完成校验、zstd 解压、CacheStorage 流式编译与 OPFS 持久化；Mathlib 按需加载与内存预算检查保持独立。
  */
 import manifestJson from '../../config/lean4-wasm64-runtime.json';
 import {
@@ -12,33 +12,30 @@ import {
 } from './manifest-schema';
 import type { SourceMode } from './asset-sources.mjs';
 import type { AssetLoaderPool } from './asset-loader-pool';
-import { readSourceModePreference } from '../sw/cn-mirror';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
-  buildFilteredPackIndex,
+  clearRecord,
+  computeRequiredDownloadRawBytes,
+  createRuntimePipelineSession,
+  formatRuntimeCdnUrl,
+  partitionAndValidateExtensions,
+  pruneRuntimeOpfsPacks,
+  selectOnDemandChunkAssets,
+  writeFilteredPackIndex,
+} from './lean-wasm-runtime-shared';
+import {
   evaluateMathlibMemoryBudget,
   isMathlibDepIndex,
   isMathlibImport,
   MathlibBudgetExceededError,
   normalizePackLogicalName,
   planMathlibModules,
-  selectPackChunksForModules,
   type MathlibDepIndex,
   type PackIndexLike,
 } from './mathlib-on-demand';
-import {
-  acquireOpfsNamespaceLock,
-  openOpfsPackStore,
-  opfsPackFileName,
-  pruneStaleWasm64Namespaces,
-  type OpfsPackRef,
-  type OpfsStorageLike,
-} from './opfs-pack-store';
+import type { OpfsPackRef, OpfsStorageLike } from './opfs-pack-store';
 import {
   buildAssetCandidateUrls,
-  createAssetPipeline,
-  createOptionalAssetWorkerPool,
-  openRuntimeCache,
   runAssetQueue,
   shareBytes,
   type ZstdDecoder,
@@ -129,7 +126,7 @@ export const wasm64AssetUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): st
  * 只带 runtime 的 cacheKey 会在扩展包更新后继续命中旧缓存。
  */
 export const wasm64CdnUrl = (manifest: Wasm64Manifest, asset: Wasm64Asset): string =>
-  `/cdn/${asset.key}?r=${manifest.cacheKey}&h=${asset.sha256.slice(0, 12)}`;
+  formatRuntimeCdnUrl(manifest, asset);
 
 export const wasm64CandidateUrls = (
   manifest: Wasm64Manifest,
@@ -146,6 +143,8 @@ export const wasm64CandidateUrls = (
 };
 
 const rawWasmCacheUrl = (sha256: string): string => `/wasm-lean4-64/lean-lsp.wasm?h=${sha256}`;
+
+const isWasm64PackAsset = (name: string): boolean => name.endsWith('.pack.zst.bin');
 
 const requireAsset = (manifest: Wasm64Manifest, name: string): Wasm64Asset => {
   const asset = manifest.assets.find((candidate) => candidate.name === name);
@@ -165,56 +164,25 @@ export const loadWasm64Runtime = async (
     (id) => {
       const extension = wasm64ExtensionById(id, manifest);
       if (!extension) throw new Error(`wasm64 清单缺少扩展 ${id}`);
-      const indexAsset = extension.assets.find((item) => item.name.endsWith('.index.json'));
-      if (!indexAsset) throw new Error(`wasm64 扩展 ${extension.id} 缺少索引资产`);
       return extension;
     },
   );
-  const eagerExtensions = selectedExtensions.filter((extension) => extension.mode !== 'on-demand');
-  const onDemandExtensions = selectedExtensions.filter(
-    (extension) => extension.mode === 'on-demand',
+  const { eagerAssets, onDemandExtensions } = partitionAndValidateExtensions(
+    'wasm64',
+    manifest,
+    selectedExtensions,
   );
-  const allExtensionAssets = selectedExtensions.flatMap((extension) => [
-    ...extension.assets,
-    ...(extension.depIndexAsset ? [extension.depIndexAsset] : []),
-  ]);
-  // 扩展资产名必须与基础资产不重名，否则逻辑映射会互相覆盖。
-  const assetNames = new Set(manifest.assets.map((asset) => asset.name));
-  for (const asset of allExtensionAssets) {
-    if (assetNames.has(asset.name)) throw new Error(`wasm64 扩展资产重名: ${asset.name}`);
-    assetNames.add(asset.name);
-  }
-  const eagerAssets = [
-    ...manifest.assets,
-    ...eagerExtensions.flatMap((extension) => extension.assets),
-  ];
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const cache = await openRuntimeCache('wasm64', manifest.cacheKey);
-  const opfsStore = await openOpfsPackStore(`wasm64-${manifest.cacheKey}`, options.opfsStorage);
-  const namespaceLease = opfsStore
-    ? await acquireOpfsNamespaceLock(opfsStore.dir, options.opfsStorage)
-    : null;
-  if (opfsStore) {
-    void pruneStaleWasm64Namespaces(opfsStore.dir, options.opfsStorage).catch(() => undefined);
-  }
-  const workerPool = createOptionalAssetWorkerPool(options);
-  const sourceMode =
-    options.sourceMode !== undefined
-      ? options.sourceMode
-      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
-
-  const pipeline = createAssetPipeline<Wasm64Asset>({
+  const { opfsStore, namespaceLease, pipeline } = await createRuntimePipelineSession<Wasm64Asset>({
     arch: 'wasm64',
-    label: 'wasm64',
-    cache,
-    opfsStore,
-    fetchImpl,
+    manifest,
+    fetchImpl: options.fetchImpl,
     createZstd: options.createZstd,
-    workerPool,
-    timeoutMs: options.assetTimeoutMs,
-    sourceMode,
+    createAssetLoaderPool: options.createAssetLoaderPool,
+    opfsStorage: options.opfsStorage,
     onStage: options.onStage,
+    assetTimeoutMs: options.assetTimeoutMs,
+    sourceMode: options.sourceMode,
     candidateUrls: (asset) => wasm64CandidateUrls(manifest, asset),
     cacheUrl: (asset) => wasm64CdnUrl(manifest, asset),
     rawWasmCacheUrl,
@@ -239,7 +207,7 @@ export const loadWasm64Runtime = async (
       library[asset.name] = shareBytes(await pipeline.download(asset, false));
       return;
     }
-    if (asset.name.endsWith('.pack.zst.bin')) {
+    if (isWasm64PackAsset(asset.name)) {
       await pipeline.processPackAsset(asset, asset.name.replace(/\.zst\.bin$/, ''), {
         library,
         opfsPacks,
@@ -279,31 +247,16 @@ export const loadWasm64Runtime = async (
           estimatedBytes: 0,
         };
 
-    const selectedChunkPaths = selectPackChunksForModules(packIndex, plan.modules);
-    const selectedChunkAssets: Wasm64Asset[] = [];
-    for (const chunkPath of selectedChunkPaths) {
-      const matched = extension.assets.find(
-        (item) => item.name === chunkPath || item.name === `${chunkPath}.bin`,
-      );
-      if (!matched) throw new Error(`wasm64 扩展 ${extension.id} 缺少分片 ${chunkPath}`);
-      selectedChunkAssets.push(matched);
-    }
-
-    let requiredDownloadRawBytes = 0;
-    for (const asset of selectedChunkAssets) {
-      const logicalName = normalizePackLogicalName(asset.name);
-      const hasReceipt =
-        asset.uncompressedBytes !== undefined && asset.uncompressedSha256 !== undefined;
-      const alreadyInOpfs =
-        opfsStore && hasReceipt
-          ? Boolean(
-              await opfsStore.has(logicalName, asset.uncompressedSha256!, asset.uncompressedBytes!),
-            )
-          : false;
-      if (!alreadyInOpfs) {
-        requiredDownloadRawBytes += asset.uncompressedBytes ?? asset.bytes;
-      }
-    }
+    const selectedChunkAssets = selectOnDemandChunkAssets(
+      'wasm64',
+      extension,
+      packIndex,
+      plan.modules,
+    );
+    const requiredDownloadRawBytes = await computeRequiredDownloadRawBytes(
+      selectedChunkAssets,
+      opfsStore,
+    );
 
     const storageFreeBytes =
       options.storageFreeBytes !== undefined
@@ -328,16 +281,7 @@ export const loadWasm64Runtime = async (
 
     await runAssetQueue(selectedChunkAssets, processAsset, options.concurrency);
 
-    // 仅挂载本次选中的分片对应的文件，避免旧 import 分片残留堆积到 MEMFS（OPFS 缓存保留）。
-    const selectedLogicalNames = new Set(
-      selectedChunkAssets
-        .map((asset) => normalizePackLogicalName(asset.name))
-        .filter((name) => name in opfsPacks || name in library),
-    );
-    const filtered = buildFilteredPackIndex(packIndex, selectedLogicalNames);
-    if (filtered.chunks.length > 0) {
-      library[indexAsset.name] = shareBytes(new TextEncoder().encode(JSON.stringify(filtered)));
-    }
+    writeFilteredPackIndex(packIndex, indexAsset.name, selectedChunkAssets, library, opfsPacks);
   };
 
   try {
@@ -352,24 +296,17 @@ export const loadWasm64Runtime = async (
     if (!library[indexAsset.name]) throw new Error(`wasm64 资产 ${indexAsset.name} 缺失`);
 
     if (opfsStore) {
-      const keepFileNames = new Set<string>();
-      const collectPackFiles = (assets: readonly Wasm64Asset[]): void => {
-        for (const asset of assets) {
-          if (asset.name.endsWith('.pack.zst.bin') && asset.uncompressedSha256) {
-            keepFileNames.add(
-              opfsPackFileName(normalizePackLogicalName(asset.name), asset.uncompressedSha256),
-            );
-          }
-        }
-      };
-      collectPackFiles(manifest.assets);
-      for (const extension of manifest.extensions ?? []) collectPackFiles(extension.assets);
-      for (const ref of Object.values(opfsPacks)) keepFileNames.add(ref.fileName);
-      await opfsStore.prune(keepFileNames).catch(() => undefined);
+      await pruneRuntimeOpfsPacks(
+        opfsStore,
+        manifest,
+        opfsPacks,
+        isWasm64PackAsset,
+        normalizePackLogicalName,
+      );
     }
   } catch (error) {
     if (glueUrl) URL.revokeObjectURL(glueUrl);
-    for (const key of Object.keys(library)) delete library[key];
+    clearRecord(library);
     void namespaceLease?.release();
     throw error;
   } finally {
@@ -384,8 +321,8 @@ export const loadWasm64Runtime = async (
     ...(Object.keys(opfsPacks).length > 0 ? { opfsPacks } : {}),
     dispose: () => {
       URL.revokeObjectURL(finalGlueUrl);
-      for (const key of Object.keys(library)) delete library[key];
-      for (const key of Object.keys(opfsPacks)) delete opfsPacks[key];
+      clearRecord(library);
+      clearRecord(opfsPacks);
       void namespaceLease?.release();
     },
   };

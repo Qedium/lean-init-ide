@@ -1,10 +1,10 @@
 /**
  * 自研 wasm32 运行时资产加载器：读取 config/lean4-runtime.json，
- * 复用 wasm-asset-pipeline 完成校验、zstd 解压、CacheStorage 流式编译与 OPFS 持久化，
- * 并合并 runtime-extensions.ts 预热的扩展包（Std / Batteries / on-demand 轻量包）。
+ * 复用 wasm-asset-pipeline 与 lean-wasm-runtime-shared 完成校验、zstd 解压、
+ * CacheStorage 流式编译与 OPFS 持久化，并合并 runtime-extensions.ts 预热的扩展包。
  */
 import manifestJson from '../../config/lean4-runtime.json';
-import type { MemoryTier } from '../site/device';
+import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
   parsePackIndexJson,
   parseWasm32Manifest,
@@ -13,27 +13,29 @@ import {
   type Wasm32Manifest,
 } from './manifest-schema';
 import type { AssetLoaderPool } from './asset-loader-pool';
-import { readSourceModePreference } from '../sw/cn-mirror';
 import type { SourceMode } from './asset-sources.mjs';
 import { normalizeChunkLogicalName } from './lean-library-mount';
 import {
-  buildFilteredPackIndex,
+  clearRecord,
+  computeRequiredDownloadRawBytes,
+  createRuntimePipelineSession,
+  formatRuntimeCdnUrl,
+  partitionAndValidateExtensions,
+  pruneRuntimeOpfsPacks,
+  selectOnDemandChunkAssets,
+  writeFilteredPackIndex,
+} from './lean-wasm-runtime-shared';
+import {
   evaluateOnDemandMemoryBudget,
   isDepIndexSchemaV1,
   isOnDemandPackImport,
-  normalizePackLogicalName,
   OnDemandBudgetExceededError,
   planOnDemandModules,
-  selectPackChunksForModules,
   type MathlibDepIndex,
   type PackIndexLike,
 } from './mathlib-on-demand';
 import {
-  acquireOpfsNamespaceLock,
   isOpfsPackRef,
-  openOpfsPackStore,
-  opfsPackFileName,
-  pruneStaleNamespaces,
   takeAttachedOpfsNamespaceLease,
   type OpfsLockLease,
   type OpfsPackRef,
@@ -42,9 +44,6 @@ import {
 import type { ExtensionPacks } from './runtime-extensions';
 import {
   buildAssetCandidateUrls,
-  createAssetPipeline,
-  createOptionalAssetWorkerPool,
-  openRuntimeCache,
   runAssetQueue,
   shareBytes,
   type ZstdDecoder,
@@ -130,31 +129,11 @@ export const resolveWasm32ExtensionIds = (
   return [...resolved];
 };
 
-const probeStorageFreeBytes = async (): Promise<number | null> => {
-  if (typeof navigator === 'undefined' || typeof navigator.storage?.estimate !== 'function') {
-    return null;
-  }
-  try {
-    const estimate = await navigator.storage.estimate();
-    if (
-      typeof estimate.quota === 'number' &&
-      Number.isFinite(estimate.quota) &&
-      typeof estimate.usage === 'number' &&
-      Number.isFinite(estimate.usage)
-    ) {
-      return Math.max(0, estimate.quota - estimate.usage);
-    }
-  } catch {
-    return null;
-  }
-  return null;
-};
-
 export const wasm32AssetUrl = (manifest: Wasm32Manifest, asset: Wasm32Asset): string =>
   asset.ranged ? `/wasm-lean4/${asset.name}?v=${asset.sha256}` : wasm32CdnUrl(manifest, asset);
 
 export const wasm32CdnUrl = (manifest: Wasm32Manifest, asset: Wasm32Asset): string =>
-  `/cdn/${asset.key}?r=${manifest.cacheKey}&h=${asset.sha256.slice(0, 12)}`;
+  formatRuntimeCdnUrl(manifest, asset);
 
 export const wasm32CandidateUrls = (
   manifest: Wasm32Manifest,
@@ -184,55 +163,25 @@ export const loadWasm32Runtime = async (
     (id) => {
       const extension = wasm32ExtensionById(id, manifest);
       if (!extension) throw new Error(`wasm32 清单缺少扩展 ${id}`);
-      const indexAsset = extension.assets.find((item) => item.name.endsWith('.index.json'));
-      if (!indexAsset) throw new Error(`wasm32 扩展 ${extension.id} 缺少索引资产`);
       return extension;
     },
   );
-  const eagerExtensions = selectedExtensions.filter((extension) => extension.mode !== 'on-demand');
-  const onDemandExtensions = selectedExtensions.filter(
-    (extension) => extension.mode === 'on-demand',
+  const { eagerAssets, onDemandExtensions } = partitionAndValidateExtensions(
+    'wasm32',
+    manifest,
+    selectedExtensions,
   );
-  const allExtensionAssets = selectedExtensions.flatMap((extension) => [
-    ...extension.assets,
-    ...(extension.depIndexAsset ? [extension.depIndexAsset] : []),
-  ]);
-  const assetNames = new Set(manifest.assets.map((asset) => asset.name));
-  for (const asset of allExtensionAssets) {
-    if (assetNames.has(asset.name)) throw new Error(`wasm32 扩展资产重名: ${asset.name}`);
-    assetNames.add(asset.name);
-  }
-  const eagerAssets = [
-    ...manifest.assets,
-    ...eagerExtensions.flatMap((extension) => extension.assets),
-  ];
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const cache = await openRuntimeCache('wasm32', manifest.cacheKey);
-  const opfsStore = await openOpfsPackStore(`wasm32-${manifest.cacheKey}`, options.opfsStorage);
-  const namespaceLease = opfsStore
-    ? await acquireOpfsNamespaceLock(opfsStore.dir, options.opfsStorage)
-    : null;
-  if (opfsStore) {
-    void pruneStaleNamespaces('wasm32-', opfsStore.dir, options.opfsStorage).catch(() => undefined);
-  }
-  const workerPool = createOptionalAssetWorkerPool(options);
-  const sourceMode =
-    options.sourceMode !== undefined
-      ? options.sourceMode
-      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
-
-  const pipeline = createAssetPipeline<Wasm32Asset>({
+  const { opfsStore, namespaceLease, pipeline } = await createRuntimePipelineSession<Wasm32Asset>({
     arch: 'wasm32',
-    label: 'wasm32',
-    cache,
-    opfsStore,
-    fetchImpl,
+    manifest,
+    fetchImpl: options.fetchImpl,
     createZstd: options.createZstd,
-    workerPool,
-    timeoutMs: options.assetTimeoutMs,
-    sourceMode,
+    createAssetLoaderPool: options.createAssetLoaderPool,
+    opfsStorage: options.opfsStorage,
     onStage: options.onStage,
+    assetTimeoutMs: options.assetTimeoutMs,
+    sourceMode: options.sourceMode,
     candidateUrls: (asset) => wasm32CandidateUrls(manifest, asset),
     cacheUrl: (asset) => wasm32CdnUrl(manifest, asset),
     rawWasmCacheUrl,
@@ -311,31 +260,16 @@ export const loadWasm32Runtime = async (
           estimatedBytes: 0,
         };
 
-    const selectedChunkPaths = selectPackChunksForModules(packIndex, plan.modules);
-    const selectedChunkAssets: Wasm32Asset[] = [];
-    for (const chunkPath of selectedChunkPaths) {
-      const matched = extension.assets.find(
-        (item) => item.name === chunkPath || item.name === `${chunkPath}.bin`,
-      );
-      if (!matched) throw new Error(`wasm32 扩展 ${extension.id} 缺少分片 ${chunkPath}`);
-      selectedChunkAssets.push(matched);
-    }
-
-    let requiredDownloadRawBytes = 0;
-    for (const asset of selectedChunkAssets) {
-      const logicalName = normalizePackLogicalName(asset.name);
-      const hasReceipt =
-        asset.uncompressedBytes !== undefined && asset.uncompressedSha256 !== undefined;
-      const alreadyInOpfs =
-        opfsStore && hasReceipt
-          ? Boolean(
-              await opfsStore.has(logicalName, asset.uncompressedSha256!, asset.uncompressedBytes!),
-            )
-          : false;
-      if (!alreadyInOpfs) {
-        requiredDownloadRawBytes += asset.uncompressedBytes ?? asset.bytes;
-      }
-    }
+    const selectedChunkAssets = selectOnDemandChunkAssets(
+      'wasm32',
+      extension,
+      packIndex,
+      plan.modules,
+    );
+    const requiredDownloadRawBytes = await computeRequiredDownloadRawBytes(
+      selectedChunkAssets,
+      opfsStore,
+    );
 
     const tier: MemoryTier = options.memoryTier ?? 'standard';
     const tierBudget = wasm32MemoryBudgetForTier(tier);
@@ -377,15 +311,9 @@ export const loadWasm32Runtime = async (
 
     await runAssetQueue(selectedChunkAssets, processAsset, options.concurrency);
 
-    // 仅挂载本次选中的分片对应的文件，避免旧/无关 import 分片堆积到 MEMFS（OPFS 缓存保留）。
-    const selectedLogicalNames = new Set(
-      selectedChunkAssets
-        .map((asset) => normalizePackLogicalName(asset.name))
-        .filter((name) => name in opfsPacks || name in library),
-    );
-    const filtered = buildFilteredPackIndex(packIndex, selectedLogicalNames);
-    if (filtered.chunks.length > 0) {
-      library[indexAsset.name] = shareBytes(new TextEncoder().encode(JSON.stringify(filtered)));
+    if (
+      writeFilteredPackIndex(packIndex, indexAsset.name, selectedChunkAssets, library, opfsPacks)
+    ) {
       trimmedIndexNames.add(indexAsset.name);
     }
   };
@@ -410,24 +338,17 @@ export const loadWasm32Runtime = async (
     }
 
     if (opfsStore) {
-      const keepFileNames = new Set<string>();
-      const collectPackFiles = (assets: readonly Wasm32Asset[]): void => {
-        for (const asset of assets) {
-          if (isPackAsset(asset.name) && asset.uncompressedSha256) {
-            keepFileNames.add(
-              opfsPackFileName(normalizeChunkLogicalName(asset.name), asset.uncompressedSha256),
-            );
-          }
-        }
-      };
-      collectPackFiles(manifest.assets);
-      for (const extension of manifest.extensions ?? []) collectPackFiles(extension.assets);
-      for (const ref of Object.values(opfsPacks)) keepFileNames.add(ref.fileName);
-      await opfsStore.prune(keepFileNames).catch(() => undefined);
+      await pruneRuntimeOpfsPacks(
+        opfsStore,
+        manifest,
+        opfsPacks,
+        isPackAsset,
+        normalizeChunkLogicalName,
+      );
     }
   } catch (error) {
-    for (const key of Object.keys(library)) delete library[key];
-    for (const key of Object.keys(opfsPacks)) delete opfsPacks[key];
+    clearRecord(library);
+    clearRecord(opfsPacks);
     void namespaceLease?.release();
     throw error;
   } finally {
@@ -440,8 +361,8 @@ export const loadWasm32Runtime = async (
     library,
     ...(Object.keys(opfsPacks).length > 0 ? { opfsPacks } : {}),
     dispose: () => {
-      for (const key of Object.keys(library)) delete library[key];
-      for (const key of Object.keys(opfsPacks)) delete opfsPacks[key];
+      clearRecord(library);
+      clearRecord(opfsPacks);
       void namespaceLease?.release();
       void extensionLease?.release();
     },
