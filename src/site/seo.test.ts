@@ -120,12 +120,22 @@ describe('SEO 产物生成', () => {
     );
   });
 
-  it('缺少或非法 lastmod 时不写该标签，并转义特殊字符', () => {
+  it('缺少或非法 lastmod 时不写该标签，归一化非首页尾斜杠 alternate，并转义特殊字符', () => {
     const xml = buildSitemapXml([
       { loc: `${SITE_ORIGIN}/zh/` },
+      { loc: `${SITE_ORIGIN}/en/playground/` },
       { loc: `${SITE_ORIGIN}/zh/?a=1&b=2`, lastmod: 'not-a-date' },
     ]);
     expect(xml.match(/<lastmod>/g)).toBeNull();
+    expect(xml).toContain(
+      `<xhtml:link rel="alternate" hreflang="zh" href="${SITE_ORIGIN}/zh/playground" />`,
+    );
+    expect(xml).toContain(
+      `<xhtml:link rel="alternate" hreflang="en" href="${SITE_ORIGIN}/en/playground" />`,
+    );
+    expect(xml).toContain(
+      `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/en/playground" />`,
+    );
     expect(xml).toContain('a=1&amp;b=2');
     expect(escapeXml(`<&>"'`)).toBe('&lt;&amp;&gt;&quot;&apos;');
   });

@@ -38,7 +38,7 @@ export const coreEn: CoreMessages = {
     title: 'Write your first zero-gap mathematical proof right in the browser',
     lead: 'Not a regex toy, and not code sent to a cloud server: the full Lean 4 proof checker runs locally in your browser. Try the 5-second demo, play the Natural Number Game, or start Lesson 1.',
     seoDescription:
-      'Run Lean 4.36.0 in your browser: the real compiler and language server run as WebAssembly in a Web Worker, with Init built in, Std and Batteries on demand, plus full Mathlib 4 (10,035 modules) on demand under experimental wasm64, and zero backend.',
+      'Lean 4 Online Compiler for the Lean Language. Run Lean 4.36.0 via WebAssembly with zero backend, built-in Init, plus Std, Batteries & Mathlib 4.',
     facts: (lessonCount) =>
       `Qedium · Lean Init IDE · Lean 4.36.0 runtime · client-side Web Worker · Init built in, Std / Batteries & wasm64 full Mathlib 4 (10,035 modules) on demand · zero backend · ${lessonCount} bilingual lessons · criticalthinking.de5.net`,
     factsRepo: 'GitHub repository',
@@ -119,7 +119,7 @@ export const coreEn: CoreMessages = {
     editorLoadFailed: 'Failed to load the editor bundle. Check your network and retry.',
     editorAriaLabel: 'Lean 4 code editor. Press Ctrl+M to toggle Tab key focus navigation.',
     seoDescription:
-      'Open the Lean 4 Playground: a browser-based editor and language server run as WebAssembly in a Web Worker, with Init built in, Std / Batteries and experimental wasm64 full Mathlib 4 (10,035 modules) on demand, and no backend.',
+      'Open the Lean 4 Playground, a browser-based Lean 4 Online Compiler for the Lean Language: real WebAssembly LSP, built-in Init, and Mathlib 4 on demand.',
     facts: (lessonCount) =>
       `Lean 4.36.0 · WebAssembly in a Web Worker · Init built in, Std / Batteries & wasm64 full Mathlib 4 (10,035 modules) on demand · zero backend · ${lessonCount} bilingual lessons · open source`,
     factsRepo: 'GitHub repository',

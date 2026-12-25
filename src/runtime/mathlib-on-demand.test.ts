@@ -342,6 +342,34 @@ describe('buildFilteredPackIndex', () => {
     expect(buildFilteredPackIndex(packIndex, new Set())).toEqual({ chunks: [], files: [] });
   });
 
+  it('merges overlapping chunk intervals without double-counting covered bytes', () => {
+    const overlapping: PackIndexLike = {
+      chunks: [
+        { path: 'chunk-a.pack.zst.bin', offset: 0, uncompressedBytes: 60 },
+        { path: 'chunk-b.pack.zst.bin', offset: 20, uncompressedBytes: 80 },
+      ],
+      files: [
+        { path: 'Mathlib/Full.olean', offset: 0, bytes: 100 },
+        // Spans [0, 120): chunks only cover [0, 100), so naive double-counting (60 + 80 = 140) must not misclassify.
+        { path: 'Mathlib/Partial.olean', offset: 0, bytes: 120 },
+      ],
+    };
+    const filtered = buildFilteredPackIndex(overlapping, new Set(['chunk-a.pack', 'chunk-b.pack']));
+    expect(filtered.files.map((f) => f.path)).toEqual(['Mathlib/Full.olean']);
+
+    // Gap case: [0, 50) + [0, 50) covers only 50 bytes, not 100 bytes.
+    const dupChunkGap: PackIndexLike = {
+      chunks: [
+        { path: 'chunk-a.pack.zst.bin', offset: 0, uncompressedBytes: 50 },
+        { path: 'chunk-b.pack.zst.bin', offset: 0, uncompressedBytes: 50 },
+      ],
+      files: [{ path: 'Mathlib/Gap.olean', offset: 0, bytes: 100 }],
+    };
+    expect(
+      buildFilteredPackIndex(dupChunkGap, new Set(['chunk-a.pack', 'chunk-b.pack'])).files,
+    ).toEqual([]);
+  });
+
   it('文件表乱序时先按偏移排序再判定完整覆盖', () => {
     const unsorted: PackIndexLike = {
       chunks: [{ path: 'p0.pack.zst.bin', offset: 0, uncompressedBytes: 100 }],
@@ -577,6 +605,22 @@ describe('createMathlibOnDemandLoader', () => {
     await expect(loader.ensure(['Mathlib.Init'], { signal: controller.signal })).rejects.toThrow(
       /aborted/i,
     );
+  });
+
+  it('aborts immediately without invoking onProgress when signal aborts during chunk load', async () => {
+    const controller = new AbortController();
+    const onProgress = vi.fn();
+    const loader = createMathlibOnDemandLoader(SAMPLE_DEP_INDEX, {
+      fetchChunk: async () => {
+        controller.abort();
+        return new Uint8Array([1, 2, 3]);
+      },
+      onProgress,
+    });
+    await expect(loader.ensure(['Mathlib.Init'], { signal: controller.signal })).rejects.toThrow(
+      /aborted/i,
+    );
+    expect(onProgress).not.toHaveBeenCalled();
   });
 
   it('索引 schema 不匹配或缺少分片条目时立即抛错', async () => {

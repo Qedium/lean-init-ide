@@ -5,12 +5,59 @@
  * Node 构建脚本引用，因此保持为不依赖任何宿主 API 的纯 .mjs。资产的字节数、
  * SHA-256 与键名统一来自 config/lean4-runtime.json，避免多处清单漂移。
  *
- * 主源是站点同源的 /cdn/ 路径（Pages Function → R2 binding），所以 baseUrl
- * 可以是相对路径；`fallback` 字段仅作可选归档发布与 Node 构建期参考（浏览器端无 Release 回退源）。
+ * 浏览器侧主源优先走已绑定 CORS/CORP 与 Ignore query string 的 R2 自定义域直连，
+ * 并保留同源 `/cdn/` 网关（Pages Function → R2 binding）作为回退；本地开发、CI 网关与
+ * `*.pages.dev` 预览环境仍收敛到同源 `/cdn/`。`fallback` 字段仅作可选归档发布与 Node
+ * 构建期参考（浏览器端无 Release 回退源）。
  * Node 侧可以用 LEAN_ASSET_BASE_URL 或 LEAN_ASSET_ORIGIN 把相对主源解析成可 fetch 的绝对地址。
  */
 
+export const R2_DIRECT_ORIGIN = 'https://assets.criticalthinking.de5.net';
+export const R2_DIRECT_LABEL = 'R2 Direct';
+export const R2_DIRECT_ALLOWED_PAGE_ORIGINS = new Set(['https://criticalthinking.de5.net']);
+
 const isAbsoluteUrl = (value) => /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+
+const normalizeTrailingSlash = (value) => (value.endsWith('/') ? value : `${value}/`);
+
+/**
+ * 解析当前页面环境下可用的 R2 自定义域直连地址。
+ * - 显式传入 `overrideBaseUrl`（测试或部署覆盖）时直接使用；
+ * - 仅对已在 R2 CORS 白名单放行的生产主站启用直连，避免本地 `127.0.0.1` / `localhost`
+ *   及 `*.pages.dev` 预览触发无意义的跨源失败。
+ */
+export const resolveR2DirectBaseUrl = (pageOrigin, manifest, overrideBaseUrl) => {
+  if (typeof overrideBaseUrl === 'string' && overrideBaseUrl.trim()) {
+    const trimmed = overrideBaseUrl.trim();
+    return isAbsoluteUrl(trimmed) ? normalizeTrailingSlash(trimmed) : null;
+  }
+  const configured =
+    typeof manifest?.directBaseUrl === 'string' && manifest.directBaseUrl.trim()
+      ? manifest.directBaseUrl.trim()
+      : R2_DIRECT_ORIGIN;
+  if (!isAbsoluteUrl(configured) || !pageOrigin) return null;
+  try {
+    const origin = new URL(pageOrigin).origin;
+    if (R2_DIRECT_ALLOWED_PAGE_ORIGINS.has(origin)) {
+      return normalizeTrailingSlash(configured);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
+
+/** 判断给定 URL 是否指向 R2 自定义域直连源。 */
+export const isR2DirectUrl = (rawUrl, directBaseUrl = R2_DIRECT_ORIGIN) => {
+  if (typeof rawUrl !== 'string' || !isAbsoluteUrl(rawUrl) || !isAbsoluteUrl(directBaseUrl)) {
+    return false;
+  }
+  try {
+    return new URL(rawUrl).origin === new URL(directBaseUrl).origin;
+  } catch {
+    return false;
+  }
+};
 
 /** 给 URL 附加 revision 参数：换 revision 即换缓存键，也能绕开旧缓存变体。 */
 export const withCacheKey = (rawUrl, cacheKey) => {
@@ -79,11 +126,33 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
 };
 
 /**
- * 浏览器侧专用资产源：统一收敛到同源 `/cdn/`，绝不把无 CORS 的 `modelscope.cn` 或
- * GitHub Release 排入浏览器请求队列（Node 构建与探活脚本仍使用 `assetSources`）。
+ * 浏览器侧专用资产源：
+ * - 在已放行 CORS 的生产主站上，优先直连不可变 R2 自定义域（不附带 `?r=`，
+ *   由对象路径中的 `cacheKey` 与边缘 Cache Rule `Ignore query string` 保证高命中）；
+ * - 始终保留同源 `/cdn/` 作为回退（本地 dev、`127.0.0.1`、`*.pages.dev` 预览则仅返回 `/cdn/`）；
+ * - 绝不把无 CORS 的 `modelscope.cn` 或 GitHub Release 排入默认浏览器请求队列。
  */
-export const browserAssetSources = (manifest, asset, primaryBaseUrl) =>
-  assetSources(manifest, asset, primaryBaseUrl).filter((source) => source.url.startsWith('/'));
+export const browserAssetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
+  const sameOriginSources = assetSources(manifest, asset, primaryBaseUrl).filter((source) =>
+    source.url.startsWith('/'),
+  );
+  const pageOrigin =
+    options.pageOrigin ??
+    (typeof globalThis !== 'undefined' && globalThis.location?.origin
+      ? globalThis.location.origin
+      : undefined);
+  const directBaseUrl = resolveR2DirectBaseUrl(pageOrigin, manifest, options.directBaseUrl);
+  if (!directBaseUrl || !asset?.key) {
+    return sameOriginSources;
+  }
+  const directSource = {
+    label: R2_DIRECT_LABEL,
+    url: composeUrl(directBaseUrl, asset.key),
+  };
+  return options.preferCdn
+    ? [...sameOriginSources, directSource]
+    : [directSource, ...sameOriginSources];
+};
 
 /** 只有大文件走 Range 分片；小文件由构建脚本直接下载/复制。 */
 export const rangedAssets = (manifest) => manifest.assets.filter((asset) => asset.ranged === true);

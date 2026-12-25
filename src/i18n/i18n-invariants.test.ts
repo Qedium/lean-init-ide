@@ -12,6 +12,7 @@ import { lessonMessagesFor, loadLessons } from './lessons';
 import { DEFAULT_LOCALE, LOCALES, type Locale } from './locale-meta';
 import { nngMessagesFor } from './nng';
 import type { LessonBlock, LessonPage } from './types';
+import { maskLeanComments } from '../lean/lean-lexer';
 
 const I18N_DIR = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(I18N_DIR, '../..');
@@ -32,12 +33,11 @@ const shapeOf = (value: unknown): Shape => {
   return typeof value;
 };
 
-/** 去掉 Lean 注释后再比较代码骨架；允许翻译 `--` / `/- -/` 里的自然语言说明。 */
+/** 复用共享 Lean 词法遮罩器剥离注释后再比较代码骨架；允许翻译 `--` / `/- -/` 里的自然语言说明。 */
 const stripLeanComments = (code: string) =>
-  code
-    .replace(/\/-[\s\S]*?-\//g, '')
+  maskLeanComments(code)
     .split('\n')
-    .map((line) => line.replace(/--.*$/, '').trimEnd())
+    .map((line) => line.trimEnd())
     .join('\n')
     .trim();
 

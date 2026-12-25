@@ -441,12 +441,16 @@ export const buildFilteredPackIndex = (
       chunkCursor += 1;
     }
     let covered = 0;
+    let coveredEnd = file.offset;
     for (let cursor = chunkCursor; cursor < chunks.length; cursor += 1) {
       const chunk = chunks[cursor]!;
       if (chunk.offset >= fileEnd) break;
-      const start = Math.max(file.offset, chunk.offset);
+      const start = Math.max(file.offset, chunk.offset, coveredEnd);
       const end = Math.min(fileEnd, chunk.offset + chunk.uncompressedBytes);
-      if (start < end) covered += end - start;
+      if (start < end) {
+        covered += end - start;
+        coveredEnd = end;
+      }
     }
     if (covered === file.bytes) {
       files.push(file);
@@ -654,6 +658,9 @@ export const createMathlibOnDemandLoader = <TChunkData = Uint8Array>(
         throw new Error('Mathlib on-demand loading aborted');
       }
       const result = await loadChunk(id);
+      if (ensureOptions.signal?.aborted) {
+        throw new Error('Mathlib on-demand loading aborted');
+      }
       if (!result.reused) loadedNow.push(id);
       options.onProgress?.({
         chunk: id,
