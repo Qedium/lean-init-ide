@@ -130,12 +130,13 @@ const findTopLevelColon = (text: string): number => {
 };
 
 /** 去掉顶层 `(...)` binder 内部的默认值（如 `(x : Nat := 0)` -> `(x : Nat)`），以便放进 `∀ ..., T`。 */
-const stripBinderDefaults = (binders: string): string => {
+const stripBinderDefaults = (binders: string, maskedBinders: string = binders): string => {
   let out = '';
   let depth = 0;
   let skippingDefault = false;
   for (let i = 0; i < binders.length; i += 1) {
-    const ch = binders[i]!;
+    const rawCh = binders[i]!;
+    const ch = maskedBinders[i] ?? rawCh;
     if (skippingDefault) {
       if (ch === '(' || ch === '{' || ch === '[') {
         depth += 1;
@@ -143,23 +144,23 @@ const stripBinderDefaults = (binders: string): string => {
         depth -= 1;
         if (depth === 0) {
           skippingDefault = false;
-          out += ch;
+          out += rawCh;
         }
       }
       continue;
     }
     if (ch === '(' || ch === '{' || ch === '[') {
       depth += 1;
-      out += ch;
+      out += rawCh;
     } else if (ch === ')' || ch === '}' || ch === ']') {
       depth = Math.max(0, depth - 1);
-      out += ch;
-    } else if (depth === 1 && ch === ':' && binders[i + 1] === '=') {
+      out += rawCh;
+    } else if (depth === 1 && ch === ':' && maskedBinders[i + 1] === '=') {
       skippingDefault = true;
       i += 1;
       out = out.trimEnd();
     } else {
-      out += ch;
+      out += rawCh;
     }
   }
   return out;
@@ -208,10 +209,13 @@ export const extractVerificationTargets = (starterCode: string): VerificationTar
     }
 
     const sigRaw = commentsMasked.slice(afterName, assignIdx);
-    const colonIdx = findTopLevelColon(sigRaw);
+    const sigMasked = nonCode.slice(afterName, assignIdx);
+    const colonIdx = findTopLevelColon(sigMasked);
     if (colonIdx < 0) continue;
 
-    const binders = normalizeWhitespace(sigRaw.slice(0, colonIdx));
+    const rawBindersSlice = sigRaw.slice(0, colonIdx);
+    const maskedBindersSlice = sigMasked.slice(0, colonIdx);
+    const binders = normalizeWhitespace(rawBindersSlice);
     const returnType = normalizeWhitespace(sigRaw.slice(colonIdx + 1));
     if (!returnType) continue;
 
@@ -219,7 +223,9 @@ export const extractVerificationTargets = (starterCode: string): VerificationTar
     if (seen.has(qualifiedName)) continue;
     seen.add(qualifiedName);
 
-    const sanitizedBinders = normalizeWhitespace(stripBinderDefaults(binders));
+    const sanitizedBinders = normalizeWhitespace(
+      stripBinderDefaults(rawBindersSlice, maskedBindersSlice),
+    );
     const checkType = sanitizedBinders ? `∀ ${sanitizedBinders}, ${returnType}` : returnType;
     const rawHeader = normalizeWhitespace(commentsMasked.slice(start, assignIdx + 2));
 
