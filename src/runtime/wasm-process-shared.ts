@@ -148,6 +148,7 @@ export const createRingBackedLeanProcess = <TEvent extends CommonProcessEvent>(
         console.warn(stderrLabel, data.stderr.slice(0, 4096));
       }
       if (typeof data.exit === 'number' && (!ignoreZeroExit || data.exit !== 0)) {
+        clearTimeout(startupTimer);
         callbacks.onExit(data.exit);
       }
       if (typeof data.failure === 'string') fail(data.failure);

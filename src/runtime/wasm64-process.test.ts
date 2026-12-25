@@ -151,6 +151,21 @@ describe('createWasm64ProcessFactory', () => {
     expect(memory).toEqual([1234]);
   });
 
+  it('启动阶段收到非零 exit 后立即清理启动计时器，不再重复触发超时失败', async () => {
+    vi.useFakeTimers();
+    try {
+      const { exits, failures, worker } = setup(50);
+
+      post(worker, { exit: 2 });
+      expect(exits).toEqual([2]);
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(failures).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('failure 让 ready 拒绝并上报，且清理启动计时器', async () => {
     vi.useFakeTimers();
     try {
