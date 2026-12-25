@@ -22,6 +22,19 @@ export interface RuntimeAsset {
   uncompressedSha256?: string;
 }
 
+export declare const R2_DIRECT_ORIGIN: string;
+export declare const R2_DIRECT_LABEL: string;
+export declare const R2_DIRECT_ALLOWED_PAGE_ORIGINS: ReadonlySet<string>;
+
+export interface BrowserAssetSourceOptions {
+  /** 覆盖当前页面 origin（Node 单测或 Service Worker 可显式传入）。 */
+  pageOrigin?: string;
+  /** 显式覆盖 R2 直连基础地址（仅供测试或自定义网关配置）。 */
+  directBaseUrl?: string;
+  /** 诊断 `?source=cdn` 时优先走同源 `/cdn/` 网关。 */
+  preferCdn?: boolean;
+}
+
 export interface RuntimeManifest {
   revision: string;
   cacheKey: string;
@@ -29,6 +42,8 @@ export interface RuntimeManifest {
   bucket: string;
   primary: { label: string; baseUrl: string };
   fallback: { label: string; baseUrl: string };
+  /** 可选 R2 自定义域直连基础地址；缺省使用 `R2_DIRECT_ORIGIN`。 */
+  directBaseUrl?: string;
   /** 国内镜像（魔搭）。文件按 <prefix 或 cacheKey>/<name> 存放，URL 不带 ?r= 版本键。 */
   mirror?: { label: string; baseUrl: string; prefix?: string };
   assets: RuntimeAsset[];
@@ -44,17 +59,24 @@ export interface AssetSourceOptions {
 }
 
 export declare function withCacheKey(rawUrl: string, cacheKey: string): string;
+export declare function resolveR2DirectBaseUrl(
+  pageOrigin?: string | null,
+  manifest?: Pick<RuntimeManifest, 'directBaseUrl'>,
+  overrideBaseUrl?: string,
+): string | null;
+export declare function isR2DirectUrl(rawUrl: string, directBaseUrl?: string): boolean;
 export declare function assetSources(
   manifest: RuntimeManifest,
   asset: RuntimeAsset,
   primaryBaseUrl?: string,
   options?: AssetSourceOptions,
 ): AssetSource[];
-/** 浏览器侧专用候选源：仅保留同源路径（`/cdn/`），不排入无 CORS 的跨源镜像或 Release。 */
+/** 浏览器侧专用候选源：生产主站优先 R2 自定义域直连并保留 `/cdn/` 回退，其余环境收敛到同源 `/cdn/`。 */
 export declare function browserAssetSources(
   manifest: RuntimeManifest,
   asset: RuntimeAsset,
   primaryBaseUrl?: string,
+  options?: BrowserAssetSourceOptions,
 ): AssetSource[];
 export declare function rangedAssets(manifest: RuntimeManifest): RuntimeAsset[];
 /** 从请求头或 Service Worker navigator 提取客户端语言列表。 */
