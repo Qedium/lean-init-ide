@@ -3,10 +3,14 @@ import manifestJson from '../../config/lean4-runtime.json';
 import {
   assetSources,
   browserAssetSources,
+  isR2DirectUrl,
   isSourceMode,
   pickClientLanguages,
   prefersDomesticMirror,
+  R2_DIRECT_LABEL,
+  R2_DIRECT_ORIGIN,
   rangedAssets,
+  resolveR2DirectBaseUrl,
   resolveSourceGroup,
   withCacheKey,
 } from './asset-sources.mjs';
@@ -165,15 +169,62 @@ describe('assetSources', () => {
       ]);
     });
 
-    it('browserAssetSources 统一收敛到同源 /cdn/，绝不排入 modelscope.cn 或 GitHub Release', () => {
-      const sources = browserAssetSources(mirrored, assetByName('lean.mjs'));
-      expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
-      expect(sources[0]?.url).toBe(`/cdn/${assetByName('lean.mjs').key}?r=${manifest.cacheKey}`);
+    it('browserAssetSources 生产主站优先 R2 自定义域直连并保留 /cdn/ 回退，其余环境收敛到同源 /cdn/', () => {
+      const asset = assetByName('lean.mjs');
+      const prodSources = browserAssetSources(mirrored, asset, undefined, {
+        pageOrigin: 'https://criticalthinking.de5.net',
+      });
+      expect(prodSources).toEqual([
+        { label: R2_DIRECT_LABEL, url: `${R2_DIRECT_ORIGIN}/${asset.key}` },
+        { label: 'Pages Functions (R2)', url: `/cdn/${asset.key}?r=${manifest.cacheKey}` },
+      ]);
+
+      const cdnPreferred = browserAssetSources(mirrored, asset, undefined, {
+        pageOrigin: 'https://criticalthinking.de5.net',
+        preferCdn: true,
+      });
+      expect(cdnPreferred.map((source) => source.label)).toEqual([
+        'Pages Functions (R2)',
+        R2_DIRECT_LABEL,
+      ]);
+
+      for (const pageOrigin of [
+        undefined,
+        'http://127.0.0.1:4174',
+        'http://localhost:5173',
+        'https://lean-init-ide.pages.dev',
+      ]) {
+        const sources = browserAssetSources(mirrored, asset, undefined, { pageOrigin });
+        expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
+        expect(sources[0]?.url).toBe(`/cdn/${asset.key}?r=${manifest.cacheKey}`);
+      }
+
+      const overridden = browserAssetSources(mirrored, asset, undefined, {
+        directBaseUrl: 'https://r2-override.example.test',
+      });
+      expect(overridden[0]).toEqual({
+        label: R2_DIRECT_LABEL,
+        url: `https://r2-override.example.test/${asset.key}`,
+      });
+    });
+
+    it('resolveR2DirectBaseUrl 与 isR2DirectUrl 仅放行允许的生产主站或显式覆写', () => {
+      expect(resolveR2DirectBaseUrl('https://criticalthinking.de5.net')).toBe(
+        `${R2_DIRECT_ORIGIN}/`,
+      );
       expect(
-        sources.every(
-          (source) => new URL(source.url, 'https://example.test').origin === 'https://example.test',
-        ),
-      ).toBe(true);
+        resolveR2DirectBaseUrl('https://criticalthinking.de5.net', {
+          directBaseUrl: 'https://custom-r2.example.test',
+        }),
+      ).toBe('https://custom-r2.example.test/');
+      expect(resolveR2DirectBaseUrl('http://127.0.0.1:4174')).toBeNull();
+      expect(resolveR2DirectBaseUrl('not-a-url')).toBeNull();
+      expect(resolveR2DirectBaseUrl(undefined, undefined, 'https://override.example.test')).toBe(
+        'https://override.example.test/',
+      );
+      expect(isR2DirectUrl(`${R2_DIRECT_ORIGIN}/wasm-lean4/a.bin`)).toBe(true);
+      expect(isR2DirectUrl('/cdn/wasm-lean4/a.bin')).toBe(false);
+      expect(isR2DirectUrl('https://other.example.test/a.bin')).toBe(false);
     });
   });
 

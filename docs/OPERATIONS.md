@@ -73,8 +73,10 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 
 ## 访问控制与成本保护
 
-桶本身不对外：`r2.dev` 公有访问已关闭，也没有绑定公网自定义域，对象只能通过 Pages Functions 的
-`LEAN_ASSETS` binding 在 Cloudflare 内网读取。
+桶本身关闭 `r2.dev` 公共访问，仅通过已验证 CORS/CORP 与 `Ignore query string` 缓存规则的自定义域
+`https://assets.criticalthinking.de5.net` 暴露不可变对象（供生产主站匿名 CORS 直连，免除 Pages Functions 配额消耗）；
+同源 `/cdn/*` 网关通过 Pages Functions 的 `LEAN_ASSETS` binding 在 Cloudflare 内网读取对象，保留为回退通道、
+预览/本地开发默认入口及 `?source=cdn` 诊断路径。
 
 网关这一层做了四件事：
 
@@ -96,7 +98,7 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 | 动作 | 限流，返回 429 |
 
 - **单次请求量基准**：`wasm32` 基础冷加载约 33 次（30 个 4 MiB Range 分片 + 3 个整文件）；实验性 `wasm64` 基础 33 次 + `Std` 38 次 + 典型 Mathlib 战术闭包（如 `Ring` / `Linarith`）约 40–45 次 ≈ **115 次**（全量 130 分片上限 203 次）。配合客户端全局 6 并发上限，每 10 秒 300 次/IP 在单用户乃至 5–10 人同公司/高校 NAT 并发冷启动下均有充足余量，同时可拦截脚本高频刷取。
-- **Cloudflare Pages Functions 配额提示**：`/cdn/*` 经由 Pages Functions 转发 R2；免费计划每日 100,000 次 Functions 调用约覆盖 1,000–2,500 名全新冷访客，大型外部发布（如 Hacker News / 课程集中上机）前请确认已启用 Workers/Pages Paid 额度。
+- **Cloudflare Pages Functions 配额说明**：生产主站健康冷启动直连 `https://assets.criticalthinking.de5.net`，不再无条件探测 `/cdn/_cn-mirror-batch`，常规冷启动的 `/cdn/*` Pages Functions 调用为 **0**；`/cdn/*` 仅服务于回退流量、`*.pages.dev` 预览、`?source=cdn` 诊断及大陆按需镜像解析，免费计划每日 100,000 次额度具备充足余量。
 - 客户端也做了防放大：跨资产全局并发上限 6 条 Range 请求；命中 `429/503` 时按 `Retry-After`
   或指数退避 + 抖动等待，不再二分拆分，重试耗尽后直接换源。
 - `/api/telemetry` 另外在 Function 内有单 IP 30 次/分钟的兜底，所以即使没有可用的 WAF 规则也不会被单个来源打满。
@@ -110,8 +112,9 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 
 - `Content-Security-Policy`：默认只允许同源；脚本额外放行 Cloudflare Web Analytics 的
   `static.cloudflareinsights.com`，并保留 `'wasm-unsafe-eval'`（WebAssembly 编译需要）。
-  `connect-src` 仅放行同源、`data:` 与 `https://cloudflareinsights.com`。
-  `modelscope.cn` 与 `raw.githubusercontent.com` 均已从浏览器端放行列表与请求队列移除：两者均不返回 CORS 响应头（浏览器跨源请求必然 `Failed to fetch`），仅保留给 Node 构建与探活脚本使用；浏览器侧统一收敛到同源 `/cdn/` 网关（并由主线程统一指数退避重试）与同源静态副本。
+  `connect-src` 放行同源、`data:`、`https://assets.criticalthinking.de5.net`（R2 不可变资产自定义域直连）、
+  `https://*.modelscope.cn`（仅用于按需解析后的阿里云 OSS 二跳 `cdn-lfs-*.modelscope.cn`）与 `https://cloudflareinsights.com`。
+  `raw.githubusercontent.com` 已从浏览器端放行列表与请求队列移除（仅保留给 Node 构建与探活脚本使用）；浏览器侧统一走 R2 直连、同源 `/cdn/` 网关回退、按需魔搭二跳加速与同源静态副本。
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Permissions-Policy`：关闭摄像头、麦克风、定位、支付与 USB。
 
