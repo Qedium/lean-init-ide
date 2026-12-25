@@ -183,6 +183,8 @@ const sharedDownloadLimiter = createDownloadLimiter(GLOBAL_DOWNLOAD_CONCURRENCY)
 
 export type DownloadOptions = {
   url: string;
+  /** 跨源匿名 CORS 模式（mode: 'cors', credentials: 'omit'），兼容 COEP: require-corp。 */
+  anonymousCors?: boolean;
   total: number;
   chunkBytes: number;
   parallel: number;
@@ -362,6 +364,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     sleep = defaultSleep,
     limiter = sharedDownloadLimiter,
     random = Math.random,
+    anonymousCors = false,
   } = options;
 
   if (signal.aborted) throw signal.reason ?? new Error('Download aborted.');
@@ -414,6 +417,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
         headers: { Range: `bytes=${start}-${end}` },
         signal: watchdog.signal,
         cache: 'no-store',
+        ...(anonymousCors ? { mode: 'cors' as const, credentials: 'omit' as const } : {}),
       });
       watchdog.touch();
       if (response.status !== 206) {

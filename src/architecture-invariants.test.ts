@@ -148,6 +148,7 @@ describe('架构与 CI 防呆不变量', () => {
     expect(headersSource).toContain("'wasm-unsafe-eval'");
     expect(headersSource).toContain('blob:');
     expect(headersSource).toContain('data:');
+    expect(headersSource).toContain('https://assets.criticalthinking.de5.net');
     expect(headersSource).toContain('https://*.modelscope.cn');
     expect(headersSource).not.toContain('raw.githubusercontent.com');
 

@@ -83,8 +83,12 @@ Service Worker until they close the tab.
 
 ## Access control and cost protection
 
-The bucket itself is not public: `r2.dev` public access is disabled and no public custom domain is bound;
-objects can only be read through the Pages Functions `LEAN_ASSETS` binding inside Cloudflare's network.
+The bucket keeps `r2.dev` public access disabled and exposes immutable objects solely through the
+verified custom domain `https://assets.criticalthinking.de5.net` (configured with main-site CORS and
+`Range` preflight, `Cross-Origin-Resource-Policy: cross-origin`, immutable `Cache-Control`, and
+`Ignore query string`) so production cold boots bypass Pages Functions quota. The same-origin `/cdn/*`
+gateway reads objects through the Pages Functions `LEAN_ASSETS` binding inside Cloudflare's network
+and remains the fallback path, default source for previews/local dev, and `?source=cdn` diagnostic route.
 
 The gateway does four things:
 
@@ -111,7 +115,7 @@ paths in one expression:
 | Action | Rate limit, return 429 |
 
 - **Per-visit request budget**: a cold `wasm32` load makes ~33 requests; experimental `wasm64` makes 33 base + 38 `Std` + ~40–45 for a typical Mathlib tactic closure (`Ring` / `Linarith`) ≈ **115 requests** (203 ceiling if fetching all 130 Mathlib chunks). Combined with the client's 6-connection concurrency cap, 300 req/10s/IP provides ample headroom for both single visitors and 5–10 concurrent cold loads behind a shared office/university NAT while still blocking aggressive scraping.
-- **Cloudflare Pages Functions quota note**: `/cdn/*` serves R2 via Pages Functions. The free-tier daily cap of 100,000 Function invocations covers roughly 1,000–2,500 cold visitors; verify Workers/Pages Paid is enabled before high-traffic launches (e.g. Hacker News or classroom sessions).
+- **Cloudflare Pages Functions quota note**: healthy production cold boots fetch directly from `https://assets.criticalthinking.de5.net` without unconditional `/cdn/_cn-mirror-batch` probes, keeping routine cold-boot `/cdn/*` invocations at **0**. `/cdn/*` handles only fallbacks, `*.pages.dev` previews, `?source=cdn` diagnostics, and on-demand CN mirror resolution, leaving ample headroom within the free-tier 100,000 daily quota.
 - The client also prevents amplification: a global cap of 6 Range requests across assets; on `429/503` it waits according to `Retry-After` or an exponential backoff with jitter, does not split ranges further, and switches source after retries are exhausted.
 - `/api/telemetry` additionally has a per-Function fallback of 30 requests per minute per IP, so a single source cannot saturate it even without a WAF rule.
 
@@ -125,12 +129,11 @@ Global API Key.
 
 - `Content-Security-Policy`: same-origin by default; scripts additionally allow Cloudflare Web Analytics'
   `static.cloudflareinsights.com` and keep `'wasm-unsafe-eval'` (required for WebAssembly compilation).
-  `connect-src` only allows `'self'`, `data:`, and `https://cloudflareinsights.com`.
-  Both `modelscope.cn` and `raw.githubusercontent.com` have been removed from the browser allow-list and
-  fetch queue: neither returns CORS headers (browser cross-origin requests inevitably fail with
-  `Failed to fetch`), so both remain Node-only for build and probe scripts while browser downloads
-  converge on the same-origin `/cdn/` gateway (with main-thread exponential backoff retries) and the
-  same-origin static fallback.
+  `connect-src` allows `'self'`, `data:`, `https://assets.criticalthinking.de5.net` (immutable R2 custom domain),
+  `https://*.modelscope.cn` (used only for on-demand Alibaba Cloud OSS two-hop `cdn-lfs-*.modelscope.cn` URLs),
+  and `https://cloudflareinsights.com`. `raw.githubusercontent.com` has been removed from the browser
+  allow-list and fetch queue (Node-only for build/probe scripts); browser downloads use direct R2, the
+  same-origin `/cdn/` fallback, on-demand ModelScope two-hop acceleration, and the same-origin static copy.
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Permissions-Policy`: disable camera, microphone, geolocation, payment and USB.
 

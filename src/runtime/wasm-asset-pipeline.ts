@@ -82,8 +82,9 @@ export const buildAssetCandidateUrls = <T extends PipelineAsset>(params: {
   readonly asset: T;
   readonly rangedUrl: (manifest: CandidateManifestLike, asset: T) => string;
   readonly cdnUrl: (manifest: CandidateManifestLike, asset: T) => string;
+  readonly pageOrigin?: string;
 }): string[] => {
-  const { manifest, asset, rangedUrl, cdnUrl } = params;
+  const { manifest, asset, rangedUrl, cdnUrl, pageOrigin } = params;
   const urls: string[] = [];
   if (asset.ranged) urls.push(rangedUrl(manifest, asset));
 
@@ -97,7 +98,14 @@ export const buildAssetCandidateUrls = <T extends PipelineAsset>(params: {
     ...(manifest.mirror ? { mirror: manifest.mirror } : {}),
     assets: [],
   };
-  for (const source of browserAssetSources(normalized, asset as unknown as RuntimeAsset)) {
+  for (const source of browserAssetSources(
+    normalized,
+    asset as unknown as RuntimeAsset,
+    undefined,
+    {
+      pageOrigin,
+    },
+  )) {
     if (!urls.includes(source.url)) urls.push(source.url);
   }
   const cdn = cdnUrl(manifest, asset);

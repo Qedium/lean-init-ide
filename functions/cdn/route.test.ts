@@ -875,4 +875,36 @@ describe('边缘缓存', () => {
     });
     expect(fullRes.status).toBe(200);
   });
+
+  it('cache.match 抛错时普通回源与镜像解析端点均 fail-open 回落', async () => {
+    const cache = {
+      match: vi.fn(async () => {
+        throw new Error('edge cache read failed');
+      }),
+      put: vi.fn(async () => undefined),
+    };
+    vi.stubGlobal('caches', { default: cache });
+    const get = vi.fn(() => hit(sample.bytes));
+
+    const assetRes = await call(createEnv(get));
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers.get('X-Cdn-Cache')).toBe('MISS');
+    expect(get).toHaveBeenCalledTimes(1);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 404 })),
+    );
+    const mirrorReq = new Request(`https://example.test/cdn/${sample.key}?mirror=1`, {
+      headers: { 'CF-Connecting-IP': '198.51.100.77' },
+    });
+    Object.defineProperty(mirrorReq, 'cf', { value: { country: 'CN' } });
+    const resolveRes = await onRequest({
+      request: mirrorReq,
+      env: createEnv(get),
+      params: { path: sample.key },
+    });
+    expect(resolveRes.status).toBe(200);
+    expect(cache.match.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
 });

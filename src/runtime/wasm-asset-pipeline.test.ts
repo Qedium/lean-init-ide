@@ -36,6 +36,31 @@ describe('wasm-asset-pipeline', () => {
     expect(urls[0]).toBe(`/wasm-lean4/lean.wasm.gz.bin?v=${'abcdef0123456789'.repeat(4)}`);
     const cdnMatches = urls.filter((u) => u.startsWith('/cdn/wasm-lean4/k1/lean.wasm.gz.bin'));
     expect(cdnMatches).toEqual(['/cdn/wasm-lean4/k1/lean.wasm.gz.bin?r=k1&h=abcdef012345']);
+
+    const prodUrls = buildAssetCandidateUrls({
+      manifest: {
+        cacheKey: 'k1',
+        runtime: 'Lean 4',
+        primary: { label: 'R2', baseUrl: '/cdn/' },
+        fallback: { label: 'GH', baseUrl: 'https://gh.example/' },
+      },
+      asset: {
+        name: 'lean.wasm.gz.bin',
+        key: 'wasm-lean4/k1/lean.wasm.gz.bin',
+        bytes: 100,
+        sha256: 'abcdef0123456789'.repeat(4),
+        contentType: 'application/octet-stream',
+        ranged: true,
+      },
+      rangedUrl: (_m, a) => `/wasm-lean4/${a.name}?v=${a.sha256}`,
+      cdnUrl: (m, a) => `/cdn/${a.key}?r=${m.cacheKey}&h=${a.sha256.slice(0, 12)}`,
+      pageOrigin: 'https://criticalthinking.de5.net',
+    });
+    expect(prodUrls).toEqual([
+      `/wasm-lean4/lean.wasm.gz.bin?v=${'abcdef0123456789'.repeat(4)}`,
+      'https://assets.criticalthinking.de5.net/wasm-lean4/k1/lean.wasm.gz.bin',
+      '/cdn/wasm-lean4/k1/lean.wasm.gz.bin?r=k1&h=abcdef012345',
+    ]);
   });
 
   it('shareBytes returns a SharedArrayBuffer-backed copy', () => {

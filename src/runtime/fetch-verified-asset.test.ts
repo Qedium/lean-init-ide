@@ -279,7 +279,7 @@ describe('fetchVerifiedAsset', () => {
     expect(netDelays).toEqual([100]);
   });
 
-  it('大文件下载透传 arch 到 /cdn/_cn-mirror-batch 批量解析并优先走返回的二跳地址', async () => {
+  it('sourceMode 为 mirror 时大文件透传 arch 到 /cdn/_cn-mirror-batch 批量解析并优先走返回的二跳地址', async () => {
     const payload = new Uint8Array(1024 * 1024).fill(42);
     const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
     const mirrorUrl =
@@ -307,9 +307,14 @@ describe('fetchVerifiedAsset', () => {
 
     const result = await fetchVerifiedAsset({
       asset,
-      candidateUrls: ['/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64'],
+      candidateUrls: [
+        'https://assets.criticalthinking.de5.net/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin',
+        '/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64',
+      ],
       cacheUrl: '/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64',
       arch: 'wasm64',
+      sourceMode: 'mirror',
+      timeZone: 'UTC',
       fetchImpl,
       sleep: async () => {},
     });
@@ -318,7 +323,116 @@ describe('fetchVerifiedAsset', () => {
     expect(seenUrls).toEqual(['/cdn/_cn-mirror-batch?arch=wasm64', mirrorUrl]);
   });
 
-  it('sourceMode 为 cdn 时大文件跳过国内镜像解析并直接请求同源候选', async () => {
+  it('健康直连 R2 时海外与国内时区均零调用 _cn-mirror-batch 与 /cdn/', async () => {
+    const payload = new Uint8Array(1024 * 1024).fill(11);
+    const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
+    const directUrl =
+      'https://assets.criticalthinking.de5.net/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin';
+    const cdnUrl = '/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64';
+
+    for (const timeZone of ['UTC', 'Asia/Shanghai']) {
+      resetCnMirrorSessionState();
+      const seenUrls: string[] = [];
+      const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        seenUrls.push(url);
+        return new Response(payload, { status: 200 });
+      });
+
+      const result = await fetchVerifiedAsset({
+        asset,
+        candidateUrls: [directUrl, cdnUrl],
+        cacheUrl: cdnUrl,
+        arch: 'wasm64',
+        timeZone,
+        fetchImpl,
+        sleep: async () => {},
+      });
+
+      expect(result).toEqual(payload);
+      expect(seenUrls).toEqual([directUrl]);
+    }
+  });
+
+  it('国内时区直连 R2 失败时按需触发 _cn-mirror-batch 并升级后续请求；海外时区直退 /cdn/', async () => {
+    const payload = new Uint8Array(1024 * 1024).fill(21);
+    const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
+    const directUrl =
+      'https://assets.criticalthinking.de5.net/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin';
+    const cdnUrl = '/cdn/wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin?r=w64';
+    const mirrorUrl =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/lean-init-00?auth_key=2';
+
+    const cnSeen: string[] = [];
+    const cnFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      cnSeen.push(url);
+      if (url === directUrl) throw new TypeError('Failed to fetch');
+      if (url === '/cdn/_cn-mirror-batch?arch=wasm64') {
+        return new Response(
+          JSON.stringify({
+            urls: { 'wasm-lean4/4.36.0-wasm64/lean-init-00.pack.zst.bin': mirrorUrl },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url === mirrorUrl) return new Response(payload, { status: 200 });
+      return new Response('unexpected', { status: 500 });
+    });
+
+    const first = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: [directUrl, cdnUrl],
+      cacheUrl: cdnUrl,
+      arch: 'wasm64',
+      timeZone: 'Asia/Shanghai',
+      retries: 0,
+      fetchImpl: cnFetch,
+      sleep: async () => {},
+    });
+    expect(first).toEqual(payload);
+    expect(cnSeen).toEqual([directUrl, '/cdn/_cn-mirror-batch?arch=wasm64', mirrorUrl]);
+
+    // 同一会话后续大文件直接复用已升级的镜像缓存，不再重复撞直连失败。
+    cnSeen.length = 0;
+    const second = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: [directUrl, cdnUrl],
+      cacheUrl: cdnUrl,
+      arch: 'wasm64',
+      timeZone: 'Asia/Shanghai',
+      retries: 0,
+      fetchImpl: cnFetch,
+      sleep: async () => {},
+    });
+    expect(second).toEqual(payload);
+    expect(cnSeen).toEqual([mirrorUrl]);
+
+    resetCnMirrorSessionState();
+    const overseasSeen: string[] = [];
+    const overseasFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      overseasSeen.push(url);
+      if (url === directUrl) throw new TypeError('Failed to fetch');
+      if (url === cdnUrl) return new Response(payload, { status: 200 });
+      return new Response('unexpected', { status: 500 });
+    });
+
+    const overseas = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: [directUrl, cdnUrl],
+      cacheUrl: cdnUrl,
+      arch: 'wasm64',
+      timeZone: 'UTC',
+      retries: 0,
+      fetchImpl: overseasFetch,
+      sleep: async () => {},
+    });
+    expect(overseas).toEqual(payload);
+    expect(overseasSeen).toEqual([directUrl, cdnUrl]);
+  });
+
+  it('sourceMode 为 cdn 时大文件跳过国内镜像解析并优先请求同源候选', async () => {
     const payload = new Uint8Array(1024 * 1024).fill(9);
     const asset = makeAsset(payload, 'lean-init-00.pack.zst.bin');
     const seenUrls: string[] = [];
@@ -330,10 +444,14 @@ describe('fetchVerifiedAsset', () => {
 
     const result = await fetchVerifiedAsset({
       asset,
-      candidateUrls: ['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=w64'],
+      candidateUrls: [
+        'https://assets.criticalthinking.de5.net/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin',
+        '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=w64',
+      ],
       cacheUrl: '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=w64',
       arch: 'wasm64',
       sourceMode: 'cdn',
+      timeZone: 'Asia/Shanghai',
       fetchImpl,
       sleep: async () => {},
     });
@@ -369,6 +487,8 @@ describe('fetchVerifiedAsset', () => {
         asset,
         candidateUrls: ['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1'],
         cacheUrl: '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1',
+        sourceMode: 'mirror',
+        timeZone: 'UTC',
         fetchImpl,
         sleep: async () => {},
       });
@@ -380,6 +500,8 @@ describe('fetchVerifiedAsset', () => {
         asset,
         candidateUrls: ['/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1'],
         cacheUrl: '/cdn/wasm-lean4/4.36.0/lean-init-00.pack.zst.bin?r=z1',
+        sourceMode: 'mirror',
+        timeZone: 'UTC',
         fetchImpl,
         sleep: async () => {},
       });

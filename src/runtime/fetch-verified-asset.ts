@@ -6,8 +6,12 @@
  */
 import {
   CN_MIRROR_TIMEOUT_MS,
+  getLocalTimeZone,
   invalidateCnMirrorUrl,
+  isCnMirrorFallbackEscalated,
+  markCnMirrorFallbackEscalated,
   notifyCnMirrorInvalidation,
+  resolveCnMirrorPolicy,
   resolveCnMirrorUrl,
   type CnMirrorArch,
 } from '../sw/cn-mirror';
@@ -41,6 +45,8 @@ export type FetchVerifiedAssetOptions = {
   readonly arch?: CnMirrorArch;
   /** 诊断强制源模式；`'cdn'` 时跳过国内镜像解析。 */
   readonly sourceMode?: SourceMode | null;
+  /** 可选 IANA 时区覆盖（缺省读取运行环境时区，供单测确定性验证按需镜像策略）。 */
+  readonly timeZone?: string | null;
   /** 每个候选 URL 遇到瞬时网络故障、读流卡死或 408/429/5xx 时的最大重试次数（默认 2，即最多 3 次尝试）。 */
   readonly retries?: number;
   /** 指数退避基数（毫秒，默认 250）。 */
@@ -188,6 +194,7 @@ export const fetchVerifiedAsset = async (
     stallTimeoutMs = DEFAULT_STALL_TIMEOUT_MS,
     arch,
     sourceMode,
+    timeZone,
     retries = DEFAULT_RETRIES,
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     sleep = defaultSleep,
@@ -209,22 +216,27 @@ export const fetchVerifiedAsset = async (
 
   const errors: string[] = [];
   const maxRetries = Math.max(0, retries);
+  const cdnFallbackUrl = candidateUrls.find((url) => url.startsWith('/cdn/'));
+  const orderedCandidates =
+    sourceMode === 'cdn'
+      ? [...candidateUrls].sort((left, right) => {
+          const leftSameOrigin = left.startsWith('/') && !left.startsWith('//') ? 0 : 1;
+          const rightSameOrigin = right.startsWith('/') && !right.startsWith('//') ? 0 : 1;
+          return leftSameOrigin - rightSameOrigin;
+        })
+      : [...candidateUrls];
+  const mirrorPolicy = resolveCnMirrorPolicy(
+    sourceMode,
+    timeZone !== undefined ? timeZone : getLocalTimeZone(),
+    isCnMirrorFallbackEscalated(),
+  );
+  const canUseMirror = Boolean(cdnFallbackUrl && asset.bytes >= CN_MIRROR_MIN_BYTES);
+  let mirrorAttempted = false;
 
-  const expandedEntries: Array<{ url: string; sourceCdnUrl?: string }> = [];
-  for (const url of candidateUrls) {
-    if (url.startsWith('/cdn/') && asset.bytes >= CN_MIRROR_MIN_BYTES) {
-      const mirrorUrl = await resolveCnMirrorUrl(url, {
-        fetchImpl,
-        timeoutMs: CN_MIRROR_TIMEOUT_MS,
-        ...(arch ? { arch } : {}),
-        ...(sourceMode !== undefined ? { sourceMode } : {}),
-      });
-      if (mirrorUrl) expandedEntries.push({ url: mirrorUrl, sourceCdnUrl: url });
-    }
-    expandedEntries.push({ url });
-  }
-
-  for (const { url, sourceCdnUrl } of expandedEntries) {
+  const tryAttemptEntry = async (
+    url: string,
+    sourceCdnUrl?: string,
+  ): Promise<Uint8Array | null> => {
     const sameOrigin = url.startsWith('/') && !url.startsWith('//');
     const maxAttempts = sameOrigin ? maxRetries : Math.min(1, maxRetries);
     for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
@@ -334,6 +346,36 @@ export const fetchVerifiedAsset = async (
       }
     }
     if (sourceCdnUrl) invalidateCnMirrorUrl(sourceCdnUrl);
+    return null;
+  };
+
+  const tryCnMirror = async (): Promise<Uint8Array | null> => {
+    if (!canUseMirror || !cdnFallbackUrl || mirrorAttempted) return null;
+    mirrorAttempted = true;
+    const mirrorUrl = await resolveCnMirrorUrl(cdnFallbackUrl, {
+      fetchImpl,
+      timeoutMs: CN_MIRROR_TIMEOUT_MS,
+      ...(arch ? { arch } : {}),
+      ...(sourceMode !== undefined ? { sourceMode } : {}),
+    });
+    if (!mirrorUrl) return null;
+    const bytes = await tryAttemptEntry(mirrorUrl, cdnFallbackUrl);
+    if (bytes) markCnMirrorFallbackEscalated();
+    return bytes;
+  };
+
+  if (mirrorPolicy === 'eager') {
+    const mirrorBytes = await tryCnMirror();
+    if (mirrorBytes) return mirrorBytes;
+  }
+
+  for (const url of orderedCandidates) {
+    const bytes = await tryAttemptEntry(url);
+    if (bytes) return bytes;
+    if (mirrorPolicy === 'on-failure' && !mirrorAttempted) {
+      const mirrorBytes = await tryCnMirror();
+      if (mirrorBytes) return mirrorBytes;
+    }
   }
 
   const prefix = label ? `${label} asset ` : 'Asset ';

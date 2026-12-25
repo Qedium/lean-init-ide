@@ -102,14 +102,16 @@ export const localePathFor = (
   const locales = options.locales ?? LOCALES;
   const defaultLocale = options.defaultLocale ?? DEFAULT_LOCALE;
   const prefix = locales === LOCALES ? LOCALE_PREFIX : localePrefixPattern(locales);
-  const rest = pathname.replace(prefix, '');
+  const rawRest = pathname.replace(prefix, '');
+  const normalizedRest =
+    rawRest === '' || /^\/+$/.test(rawRest) ? '/' : rawRest.replace(/\/+$/, '');
   const isDefaultRoot =
     options.defaultHomeIsRoot ??
     (isLocale(targetLocale)
       ? LOCALE_META[targetLocale].homePath === '/'
       : targetLocale === defaultLocale);
-  if (isDefaultRoot && (rest === '' || rest === '/')) return '/';
-  return `/${targetLocale}${rest || '/'}`;
+  if (isDefaultRoot && normalizedRest === '/') return '/';
+  return `/${targetLocale}${normalizedRest}`;
 };
 
 /** 把当前语种路径切换到另一语种，用于 hreflang 与语言切换链接。 */
