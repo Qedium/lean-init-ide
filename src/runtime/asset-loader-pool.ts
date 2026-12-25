@@ -24,7 +24,10 @@ export type AssetLoaderResult = {
 export type AssetLoaderWorker = {
   postMessage: (message: unknown, transfer?: Transferable[]) => void;
   terminate: () => void;
-  addEventListener: (type: 'message' | 'error', listener: (event: Event) => void) => void;
+  addEventListener: (
+    type: 'message' | 'error' | 'messageerror',
+    listener: (event: Event) => void,
+  ) => void;
 };
 
 export type AssetLoaderPool = {
@@ -142,8 +145,8 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
         dispatch();
       });
 
-      worker.addEventListener('error', (event) => {
-        const reason = new Error((event as ErrorEvent).message || 'Asset Loader Worker crashed');
+      const failSlot = (reason: Error) => {
+        if (slots.get(id) !== slot) return;
         const task = slot.task;
         slot.task = null;
         task?.reject(reason);
@@ -165,6 +168,14 @@ export const createAssetLoaderPool = (options: AssetLoaderPoolOptions = {}): Ass
             );
           }
         }
+      };
+
+      worker.addEventListener('error', (event) => {
+        failSlot(new Error((event as ErrorEvent).message || 'Asset Loader Worker crashed'));
+      });
+
+      worker.addEventListener('messageerror', () => {
+        failSlot(new Error('Asset Loader Worker message deserialization failed'));
       });
     } catch (error) {
       worker.terminate();

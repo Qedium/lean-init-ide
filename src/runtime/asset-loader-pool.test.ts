@@ -21,7 +21,7 @@ class FakeWorker implements AssetLoaderWorker {
     this.terminated = true;
   }
 
-  addEventListener(type: 'message' | 'error', listener: Listener): void {
+  addEventListener(type: 'message' | 'error' | 'messageerror', listener: Listener): void {
     const list = this.listeners.get(type) ?? [];
     list.push(listener);
     this.listeners.set(type, list);
@@ -36,6 +36,12 @@ class FakeWorker implements AssetLoaderWorker {
   fail(message: string): void {
     for (const listener of this.listeners.get('error') ?? []) {
       listener({ message } as ErrorEvent);
+    }
+  }
+
+  messageError(): void {
+    for (const listener of this.listeners.get('messageerror') ?? []) {
+      listener({} as MessageEvent);
     }
   }
 }
@@ -318,6 +324,24 @@ describe('createAssetLoaderPool', () => {
 
     workers[1]!.reply({ id: 2, ok: true, pack });
     await expect(healthyTask).resolves.toEqual({ pack });
+    pool.dispose();
+  });
+
+  it('Worker 触发 messageerror 时拒绝当前任务、淘汰坏 Worker 并自动补位，连续失败触发熔断', async () => {
+    const { pool, workers } = recordingPool({ size: 1, maxConsecutiveFailures: 2 });
+    const first = pool.decode(job('corrupt-1.pack'));
+    workers[0]!.messageError();
+    await expect(first).rejects.toThrow(/message deserialization failed/);
+    expect(workers[0]!.terminated).toBe(true);
+    expect(workers).toHaveLength(2);
+
+    const second = pool.decode(job('corrupt-2.pack'));
+    workers[1]!.messageError();
+    await expect(second).rejects.toThrow(/message deserialization failed/);
+    expect(workers[1]!.terminated).toBe(true);
+    await expect(pool.decode(job('after-breaker.pack'))).rejects.toThrow(
+      /failed 2 times consecutively/,
+    );
     pool.dispose();
   });
 });
