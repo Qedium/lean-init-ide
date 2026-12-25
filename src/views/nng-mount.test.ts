@@ -157,7 +157,7 @@ describe('mountGameLevel', () => {
       await flush();
       expect(panel.restart).toHaveBeenCalledTimes(1);
 
-      emitProgress({ label: 'Lean 4.36 ready', kind: 'ready', ratio: 1 });
+      emitProgress({ label: 'Lean 4.36.0 ready', kind: 'ready', ratio: 1 });
       expect(runtimeStatus.hidden).toBe(true);
       expect(goalStatus.textContent).toBe(messagesFor('en').game.statusWaiting);
     });
@@ -172,7 +172,7 @@ describe('mountGameLevel', () => {
       expect(prompt1.hidden).toBe(false);
       expect(dismissed1.hidden).toBe(true);
 
-      first.emitProgress({ label: 'Lean 4.36 已就绪', kind: 'ready', ratio: 1 });
+      first.emitProgress({ label: 'Lean 4.36.0 已就绪', kind: 'ready', ratio: 1 });
       expect(prompt1.hidden).toBe(true);
       expect(dismissed1.hidden).toBe(true);
 
@@ -185,7 +185,7 @@ describe('mountGameLevel', () => {
       expect(prompt2.hidden).toBe(true);
       expect(dismissed2.hidden).toBe(false);
 
-      second.emitProgress({ label: 'Lean 4.36 已就绪', kind: 'ready', ratio: 1 });
+      second.emitProgress({ label: 'Lean 4.36.0 已就绪', kind: 'ready', ratio: 1 });
       expect(prompt2.hidden).toBe(true);
       expect(dismissed2.hidden).toBe(true);
 

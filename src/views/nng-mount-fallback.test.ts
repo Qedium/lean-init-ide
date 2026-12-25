@@ -75,7 +75,7 @@ describe('mountGameLevel', () => {
       await submitStep('rfl');
       expect(goalStatus.textContent).toBe(messagesFor('zh').game.statusCleared);
 
-      emitProgress({ label: 'Lean 4.36 已就绪', kind: 'ready', ratio: 1 });
+      emitProgress({ label: 'Lean 4.36.0 已就绪', kind: 'ready', ratio: 1 });
       expect(goalStatus.textContent).toBe(messagesFor('zh').game.statusCleared);
     });
   });

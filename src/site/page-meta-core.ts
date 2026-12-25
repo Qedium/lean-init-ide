@@ -170,10 +170,14 @@ export const gameLevelBaseTitle = (locale: Locale, title: string, tab: string): 
 export const coreBaseTitle = (route: Route): string => {
   if (route.page === 'lesson') {
     const lessons = lessonsFor(route.locale);
-    return (
+    const title =
       (lessons.find((item) => item.slug === route.slug) ?? lessons[0])?.title ??
-      lessonMessagesFor(route.locale).tocTitle
-    );
+      lessonMessagesFor(route.locale).tocTitle;
+    if (route.locale === 'en' && !/\blean\b/i.test(title) && title.length >= EN_TITLE_MIN) {
+      if (title.length + ' · Lean 4'.length <= EN_TITLE_MAX) return `${title} · Lean 4`;
+      if (title.length + ' · Lean'.length <= EN_TITLE_MAX) return `${title} · Lean`;
+    }
+    return title;
   }
   if (route.page === 'game' || route.page === 'gameLevel') {
     return nngMessagesFor(route.locale).seoTitle;

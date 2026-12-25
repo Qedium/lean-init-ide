@@ -83,7 +83,7 @@ export const coreEn: CoreMessages = {
     pathMeta: (count) => `${count} lessons`,
     gameTitle: 'Natural Number Game (1:1 NNG4 Port)',
     gameBody:
-      'A 1:1 port of Kevin Buzzard’s classic Natural Number Game: all 9 worlds and 79 levels running locally on Lean 4.36 Init, from 2 + 2 = 4 all the way to the NNG version of Fermat’s Last Theorem!',
+      'A 1:1 port of Kevin Buzzard’s classic Natural Number Game: all 9 worlds and 79 levels running locally on Lean 4.36.0 Init, from 2 + 2 = 4 all the way to the NNG version of Fermat’s Last Theorem!',
     gameCta: 'Play Number Game',
     challengesTitle: 'In Development · Experimental Prototypes',
     challengesBody:

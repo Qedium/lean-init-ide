@@ -78,7 +78,7 @@ export const nngZh: NngMessages = {
     '早期自制「证明爬塔」原型与 11 道经典挑战已完整保留并迁入「开发中」二级入口，当前页面聚焦新版自然数游戏。',
   devSectionCta: '查看开发中原型 →',
   attribution:
-    '本模式 1:1 复刻经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议）的九大世界 79 关，并针对浏览器纯前端 Lean 4.36 Init WebAssembly 运行时重建全部关卡前导与交互体验。',
+    '本模式 1:1 复刻经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议）的九大世界 79 关，并针对浏览器纯前端 Lean 4.36.0 Init WebAssembly 运行时重建全部关卡前导与交互体验。',
   backToMap: '← 返回世界地图',
   prevLevel: '← 上一关',
   nextLevel: '下一关 →',
@@ -86,7 +86,7 @@ export const nngZh: NngMessages = {
   sfxOff: '🔇 音效关',
   runtimePrompt: {
     badge: '首次启动提示',
-    title: '需要下载本地 Lean 4.36 运行时（约 102 MB）',
+    title: '需要下载本地 Lean 4.36.0 运行时（约 102 MB）',
     body: '实时验证你敲下的每一行策略、毫秒刷新右侧 ⊢ 目标状态。所有运算完全在你的浏览器 Web Worker 内本地完成，首次下载后缓存在本机，之后热启动通常不到 1 秒。',
     acceptButton: '下载并启动 Lean',
     dismissButton: '忽略（先浏览关卡）',
@@ -95,8 +95,8 @@ export const nngZh: NngMessages = {
     reopenButton: '⚡ 立即下载并启动 Lean',
   },
   runtimeStatus: {
-    loadingBadge: '正在加载本地 Lean 4.36 运行时…',
-    readyBadge: 'Lean 4.36 已就绪',
+    loadingBadge: '正在加载本地 Lean 4.36.0 运行时…',
+    readyBadge: 'Lean 4.36.0 已就绪',
     slowHint: '加载偏慢？可点击右侧按钮重试启动：',
     retryButton: '重试启动',
     clearCacheButton: '清理缓存',
@@ -117,7 +117,7 @@ export const nngZh: NngMessages = {
   solutionFallbackTitle: '卡关了？查看参考写法',
   showSolution: '查看参考写法',
   hideSolution: '收起参考写法',
-  editorHeading: '证明舞台（Lean 4.36 实时校验）',
+  editorHeading: '证明舞台（Lean 4.36.0 实时校验）',
   modeTypewriter: '🛡️ 单步护航模式（推荐小白）',
   modeEditor: '⌨️ 自由编辑模式',
   modeHint: '单步模式每步先由真 Lean 内核验证再落盘，连点或点错不会弄坏已有证明。',
@@ -195,11 +195,11 @@ export const nngZh: NngMessages = {
     symbolBarTitle: 'Lean 符号快捷输入',
     shortcutsHint: '快捷键：Ctrl/⌘+Enter 执行一步 · Ctrl/⌘+Z 撤销 · Alt+← 返回地图',
     attributionByGame: {
-      nng: '本模式 1:1 复刻经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议）的九大世界 79 关，并针对浏览器纯前端 Lean 4.36 Init WebAssembly 运行时重建全部关卡前导与交互体验。',
+      nng: '本模式 1:1 复刻经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议）的九大世界 79 关，并针对浏览器纯前端 Lean 4.36.0 Init WebAssembly 运行时重建全部关卡前导与交互体验。',
       'set-theory':
-        '本模式为 Qedium 原创集合论互动证明关卡，面向浏览器纯前端 Lean 4.36 Init WebAssembly 运行时构建（Apache-2.0 / MulanPSL-2.0）。',
+        '本模式为 Qedium 原创集合论互动证明关卡，面向浏览器纯前端 Lean 4.36.0 Init WebAssembly 运行时构建（Apache-2.0 / MulanPSL-2.0）。',
       logic:
-        '本模式为 Qedium 原创命题逻辑互动证明关卡，面向浏览器纯前端 Lean 4.36 Init WebAssembly 运行时构建（Apache-2.0 / MulanPSL-2.0）。',
+        '本模式为 Qedium 原创命题逻辑互动证明关卡，面向浏览器纯前端 Lean 4.36.0 Init WebAssembly 运行时构建（Apache-2.0 / MulanPSL-2.0）。',
     },
   },
   victory: {

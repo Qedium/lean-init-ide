@@ -58,11 +58,11 @@ export const challengesEn: ChallengesMessages = {
     shareTextSummary: (cleared, total, tier, elapsed) =>
       `I cleared ${cleared}/${total} floors in Lean Proof Tower and reached ${tier} in ${elapsed}! Try it with 0 MB wait 👉`,
     toggleCodeButton: '👁️ Show real Lean 4 code',
-    verifyButton: '⚡ Verify with real Lean 4.36 (~102 MB first run)',
+    verifyButton: '⚡ Verify with real Lean 4.36.0 (~102 MB first run)',
     verifyNote:
       'Never fetches silently in background—clicking loads the ~102 MB local cache and runs real compilation.',
-    verifiedSeal: '✓ Verified with 0 errors by real Lean 4.36 kernel',
-    verifyingStatus: 'Waking up the Lean 4.36 kernel and compiling this floor…',
+    verifiedSeal: '✓ Verified with 0 errors by real Lean 4.36.0 kernel',
+    verifyingStatus: 'Waking up the Lean 4.36.0 kernel and compiling this floor…',
     verifyErrorStatus:
       'Finish clearing the floor (no remaining goals) before running kernel verification.',
   },
@@ -111,7 +111,7 @@ export const challengesEn: ChallengesMessages = {
     falseBranchLabel: 'False branch (remove /- and -/ to activate):',
   },
   poster: {
-    eyebrow: 'LEAN 4.36 · PROOF ARCADE CARD',
+    eyebrow: 'LEAN 4.36.0 · PROOF ARCADE CARD',
     stamps: {
       classic: 'Q.E.D. VERIFIED',
       verdict: 'VERDICT SEALED',
@@ -181,7 +181,7 @@ export const challengesEn: ChallengesMessages = {
     tacticsDisclosure: '🃏 Stuck or hunting style badges? Reveal reference play cards',
     verdictTacticsDisclosure: 'Stuck? Reveal play cards (contains truth spoiler)',
     runtimeNotice:
-      'This puzzle runs the full Lean 4.36 compiler in your browser (~102 MB first download, cached locally afterward; never fetches in the background).',
+      'This puzzle runs the full Lean 4.36.0 compiler in your browser (~102 MB first download, cached locally afterward; never fetches in the background).',
     sfxOn: '🔊 SFX On',
     sfxOff: '🔇 Muted',
     timerLabel: (formatted) => `⏱️ ${formatted}`,

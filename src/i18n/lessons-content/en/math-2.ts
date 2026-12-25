@@ -155,7 +155,7 @@ export const lessonsEnMath2: LessonPage[] = [
     slug: 'math-functions',
     track: 'math',
     navTitle: '16 · Injective, surjective, bijective',
-    title: 'Injective, surjective, bijective: no collisions, no misses, perfect pairing',
+    title: 'Injective, surjective, and bijective functions',
     lead: 'Injective means different inputs never collide; surjective means every target is hit; both together make a bijection.',
     blocks: [
       {
@@ -227,7 +227,7 @@ export const lessonsEnMath2: LessonPage[] = [
     slug: 'math-relations',
     track: 'math',
     navTitle: '17 · Equivalence relations',
-    title: 'Equivalence relations: three rules for sorting data into piles',
+    title: 'Equivalence relations: three rules for sorting',
     lead: 'Reflexive, symmetric, transitive: three properties that justify grouping objects together.',
     blocks: [
       {

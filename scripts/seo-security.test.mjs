@@ -44,8 +44,10 @@ describe('首页入口与边缘安全/路由契约', () => {
   it('_headers 包含严格的 HSTS 与智能体文件 Content-Type', () => {
     const headers = readFileSync(resolve(root, 'public', '_headers'), 'utf8');
     expect(headers).toContain('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    expect(headers).toContain('X-Frame-Options: DENY');
     expect(headers).toContain('Cross-Origin-Opener-Policy: same-origin');
     expect(headers).toContain('Cross-Origin-Embedder-Policy: require-corp');
+    expect(headers).toContain('/vendor/*\n  Cache-Control: public, max-age=31536000, immutable');
     expect(headers).toContain('/llms.txt');
     expect(headers).toContain('/.well-known/ai-catalog.json');
     expect(headers).toContain('Content-Type: application/json; charset=utf-8');

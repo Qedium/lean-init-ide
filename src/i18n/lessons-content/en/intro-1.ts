@@ -299,7 +299,7 @@ export const lessonsEnIntro1: LessonPage[] = [
     slug: 'induction',
     track: 'intro',
     navTitle: '05 · Dominoes',
-    title: 'Dominoes: why “the previous one falls, the next one falls too” topples the row',
+    title: 'Mathematical induction: the domino principle',
     lead: '`n = 0` knocks over the first domino; `n + 1` says “if the previous one fell, the next one must fall too”.',
     blocks: [
       {

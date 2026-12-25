@@ -161,7 +161,7 @@ describe('SEO 产物生成', () => {
       'src/i18n/core/zh.ts',
       'src/views/lesson.ts',
       'src/i18n/lessons/zh.ts',
-      'src/i18n/lessons-zh.ts',
+      'src/i18n/lessons-content/zh',
     ]);
     expect(routeSourceFiles({ page: 'playground', locale: 'en' })).toEqual([
       'src/i18n/core/en.ts',
@@ -173,6 +173,14 @@ describe('SEO 产物生成', () => {
       'src/i18n/challenges/zh.ts',
       'src/i18n/challenges-content/zh.ts',
       'src/challenges/challenges.ts',
+    ]);
+    expect(routeSourceFiles({ page: 'game', locale: 'en' })).toEqual([
+      'src/i18n/core/en.ts',
+      'src/views/nng.ts',
+      'src/i18n/nng/en.ts',
+      'src/i18n/games-content/en',
+      'src/games/game-registry.ts',
+      'src/games/nng-levels.ts',
     ]);
     expect(routeSourceFiles({ page: 'notFound', locale: 'zh' })).toEqual(['src/i18n/core/zh.ts']);
   });
@@ -187,7 +195,7 @@ describe('SEO 产物生成', () => {
     }
   });
 
-  it('llms.txt 包含必需的 H1 标题、摘要与中英文页面/课程/挑战链接', () => {
+  it('llms.txt 包含必需的 H1 标题、摘要与中英文页面/课程/挑战/游戏概览链接（不含单关 URL）', () => {
     const llms = buildLlmsTxt();
     expect(llms.startsWith('# Lean Init IDE\n')).toBe(true);
     expect(llms).toContain('\n> ');
@@ -198,6 +206,8 @@ describe('SEO 产物生成', () => {
     expect(links).not.toContain(`${SITE_ORIGIN}/en/`);
     expect(links).toContain(`${SITE_ORIGIN}/en/learn/what-is-lean`);
     expect(links).toContain(`${SITE_ORIGIN}/zh/challenges/${CHALLENGES[0]!.slug}`);
+    expect(links).toContain(`${SITE_ORIGIN}/en/game`);
+    expect(links.some((link) => /\/(?:en|zh)\/game\/.+/.test(link))).toBe(false);
     expect(llms.endsWith('\n')).toBe(true);
   });
 
