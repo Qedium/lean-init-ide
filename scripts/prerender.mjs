@@ -126,8 +126,17 @@ try {
   // 英文首页的 outputRelPath 就是 index.html，循环里已经写入根入口；
   // 不再额外用中文首页覆盖，避免 / 的 canonical 与 hreflang 漂移。
 
+  // 生成 Cloudflare Pages 原生 404.html（返回真实 HTTP 404，消除 Soft-404）。
+  const notFoundRoute = { page: 'notFound', locale: 'en' };
+  const notFoundHtml = ssr.injectPrerenderedHtml(
+    templateHtml,
+    notFoundRoute,
+    preloadsFor(manifest, notFoundRoute),
+  );
+  await writeFile(resolve(dist, ssr.outputRelPath(notFoundRoute)), notFoundHtml, 'utf8');
+
   await rm(resolve(dist, '.vite'), { recursive: true, force: true });
-  console.log(`SSG 预渲染完成：生成 ${routes.length} 个静态页面`);
+  console.log(`SSG 预渲染完成：生成 ${routes.length} 个静态页面 + 404.html`);
 } finally {
   await rm(tempDir, { recursive: true, force: true });
 }

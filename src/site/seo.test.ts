@@ -12,22 +12,29 @@ import {
   buildRobotsTxt,
   buildSitemapXml,
   escapeXml,
+  isSitemapRoute,
   NOT_INDEXED_PATHS,
   routeSourceFiles,
   sitemapAlternates,
+  sitemapRoutes,
   type SitemapEntry,
 } from './seo';
 
-const entriesForAllRoutes = (): SitemapEntry[] =>
-  allStaticRoutes(['zh', 'en']).map((route) => ({
+const entriesForSitemapRoutes = (): SitemapEntry[] =>
+  sitemapRoutes(['zh', 'en']).map((route) => ({
     loc: `${SITE_ORIGIN}${canonicalRoutePath(route)}`,
     lastmod: '2025-01-02',
   }));
 
 describe('SEO 产物生成', () => {
-  it('sitemap 覆盖全部公开路由，课程 URL 数量与课程数据源一致', () => {
-    const routes = allStaticRoutes(['zh', 'en']);
-    const xml = buildSitemapXml(entriesForAllRoutes());
+  it('sitemap 覆盖全部高价值公开路由（排除游戏单关），课程 URL 数量与课程数据源一致', () => {
+    const routes = sitemapRoutes(['zh', 'en']);
+    const xml = buildSitemapXml(entriesForSitemapRoutes());
+    expect(routes.every(isSitemapRoute)).toBe(true);
+    expect(routes.some((route) => route.page === 'gameLevel')).toBe(false);
+    expect(isSitemapRoute({ page: 'gameLevel', locale: 'en', slug: 'tutorial-1' })).toBe(false);
+    expect(isSitemapRoute({ page: 'notFound', locale: 'en' })).toBe(false);
+    expect(isSitemapRoute({ page: 'game', locale: 'en' })).toBe(true);
 
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain(

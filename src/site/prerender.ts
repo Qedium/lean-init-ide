@@ -1,7 +1,7 @@
-import { CHALLENGES } from '../challenges/challenges';
+import { challengeBySlug, CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import { ALL_GAME_LEVELS } from '../games/game-registry';
-import { LESSON_CATALOG, LOCALES, type Locale } from '../i18n';
+import { LESSON_CATALOG, lessonsFor, LOCALES, messagesFor, type Locale } from '../i18n';
 import { alternateLocales, DEFAULT_LOCALE, isLocale, LOCALE_META } from '../i18n/locale-meta';
 import { localePathFor, ogImageAltFor, SITE_ORIGIN, twitterImageAltFor } from './meta';
 import { pageDescription, pageTitle, renderNotFound } from './page-meta';
@@ -64,6 +64,91 @@ const webApplicationJsonLd = (
     sameAs: ['https://github.com/Qedium', REPO_URL],
     featureList: JSON_LD_FEATURES[route.locale] ?? JSON_LD_FEATURES[DEFAULT_LOCALE],
   }).replaceAll('<', '\\u003c');
+
+const QEDIUM_ORG = {
+  '@type': 'Organization',
+  name: 'Qedium',
+  url: 'https://github.com/Qedium',
+} as const;
+
+/** 课程页与挑战页的 LearningResource + BreadcrumbList 结构化数据。 */
+const educationalJsonLd = (
+  route: Route,
+  canonical: string,
+  title: string,
+  description: string,
+): string | null => {
+  const nav = messagesFor(route.locale).nav;
+  const homeUrl = `${SITE_ORIGIN}${LOCALE_META[route.locale].homePath}`;
+  const inLanguage = LOCALE_META[route.locale].htmlLang;
+
+  if (route.page === 'lesson') {
+    const lessons = lessonsFor(route.locale);
+    const lesson = lessons.find((item) => item.slug === route.slug) ?? lessons[0];
+    const leafName = lesson?.title ?? title;
+    const sectionUrl = `${SITE_ORIGIN}/${route.locale}/learn/${FIRST_LESSON_SLUG}`;
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'LearningResource',
+          name: title,
+          description,
+          url: canonical,
+          inLanguage,
+          educationalUse: 'self-study',
+          learningResourceType: 'interactive tutorial',
+          isAccessibleForFree: true,
+          author: QEDIUM_ORG,
+          publisher: QEDIUM_ORG,
+          isPartOf: { '@type': 'Course', name: 'Lean Init IDE', url: homeUrl },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: nav.home, item: homeUrl },
+            { '@type': 'ListItem', position: 2, name: nav.lesson, item: sectionUrl },
+            { '@type': 'ListItem', position: 3, name: leafName, item: canonical },
+          ],
+        },
+      ],
+    }).replaceAll('<', '\\u003c');
+  }
+
+  if (route.page === 'challenge') {
+    const challenge = challengeBySlug(route.slug) ?? CHALLENGES[0]!;
+    const leafName = challenge.title[route.locale];
+    const sectionUrl = `${SITE_ORIGIN}/${route.locale}/challenges`;
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'LearningResource',
+          name: title,
+          description,
+          url: canonical,
+          inLanguage,
+          educationalUse: 'practice',
+          learningResourceType: 'practice problem',
+          isAccessibleForFree: true,
+          author: QEDIUM_ORG,
+          publisher: QEDIUM_ORG,
+          isPartOf: { '@type': 'Course', name: 'Lean Init IDE', url: homeUrl },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: nav.home, item: homeUrl },
+            { '@type': 'ListItem', position: 2, name: nav.challenges, item: sectionUrl },
+            { '@type': 'ListItem', position: 3, name: leafName, item: canonical },
+          ],
+        },
+      ],
+    }).replaceAll('<', '\\u003c');
+  }
+
+  return null;
+};
 
 /** 将主样式表内联为 <style>，消除首屏渲染阻塞请求。 */
 export const inlineStylesheet = (html: string, cssHref: string, cssText: string): string => {
@@ -161,6 +246,8 @@ export const outputRelPath = (route: Route): string => {
       return `${route.locale}/game.html`;
     case 'gameLevel':
       return `${route.locale}/game/${route.slug ?? ALL_GAME_LEVELS[0]!.slug}.html`;
+    case 'notFound':
+      return '404.html';
     default:
       return 'index.html';
   }
@@ -218,13 +305,16 @@ export const injectPrerenderedHtml = (
   const ogImageAlt = ogImageAltFor(route.locale);
   const twitterImageAlt = twitterImageAltFor(route.locale);
   const htmlLang = LOCALE_META[route.locale].htmlLang;
+  const isNotFound = route.page === 'notFound';
   const bodyPage = route.page === 'playground' ? 'playground' : 'content';
   const isAppPage = route.page === 'home' || route.page === 'playground';
   // 模板已带 og:url / 分享图 alt 时走下面的替换；缺失时兜底注入，兼容精简模板。
   const hasOgUrl = /<meta\s+property="og:url"/.test(templateHtml);
   const hasOgImageAlt = /<meta\s+property="og:image:alt"/.test(templateHtml);
   const hasTwitterImageAlt = /<meta\s+name="twitter:image:alt"/.test(templateHtml);
-  const siteJsonLd = isAppPage ? webApplicationJsonLd(route, canonical, title, description) : null;
+  const siteJsonLd = isAppPage
+    ? webApplicationJsonLd(route, canonical, title, description)
+    : educationalJsonLd(route, canonical, title, description);
   const jsonLdOpenTag = '<script type="application/ld+json">';
   const jsonLdCloseTag = '</script>';
   let templateForRoute = templateHtml;
@@ -246,10 +336,14 @@ export const injectPrerenderedHtml = (
     ...preloads.map(
       (href) => `<link rel="modulepreload" crossorigin href="${escapeHtml(href)}" />`,
     ),
-    `<meta name="lean-ssg" content="${escapeHtml(ssgPath)}" />`,
-    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
-    ...buildAlternateHeadTags(route, ssgPath, alternateOptions),
-    ...(hasOgUrl ? [] : [`<meta property="og:url" content="${escapeHtml(canonical)}" />`]),
+    `<meta name="lean-ssg" content="${escapeHtml(isNotFound ? '/404' : ssgPath)}" />`,
+    ...(isNotFound
+      ? ['<meta name="robots" content="noindex, nofollow" />']
+      : [
+          `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+          ...buildAlternateHeadTags(route, ssgPath, alternateOptions),
+          ...(hasOgUrl ? [] : [`<meta property="og:url" content="${escapeHtml(canonical)}" />`]),
+        ]),
     ...(hasOgImageAlt
       ? []
       : [`<meta property="og:image:alt" content="${escapeHtml(ogImageAlt)}" />`]),
