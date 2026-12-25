@@ -233,7 +233,7 @@ const resolveSingleAssetMirror = async (
 ): Promise<{ url: string | null; hit: boolean }> => {
   const cacheKey = cache ? buildMirrorCacheKey(origin, asset.key, asset.sha256) : null;
   if (cache && cacheKey) {
-    const cached = await cache.match(cacheKey);
+    const cached = await cache.match(cacheKey).catch(ignore);
     if (cached) {
       try {
         const parsed = (await cached.json()) as { url?: unknown };
@@ -457,7 +457,7 @@ export const onRequest = async ({
   const cacheKey = cache ? buildCacheKey(request, range, asset.sha256) : null;
 
   if (cache && cacheKey) {
-    const cached = await cache.match(cacheKey);
+    const cached = await cache.match(cacheKey).catch(ignore);
     if (cached) return withCacheStatus(cached, isHead, range);
   }
 
