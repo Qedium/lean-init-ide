@@ -222,6 +222,39 @@ describe('wasm32/wasm64 manifest parsers', () => {
     ).toThrow(/必须为字符串/);
   });
 
+  it('拒绝运行时与扩展资产中的非整数或超安全整数 bytes', () => {
+    expect(() =>
+      parseRuntimeManifest({
+        cacheKey: 'k1',
+        runtime: 'Lean',
+        assets: [asset({ bytes: 12.5 })],
+      }),
+    ).toThrow(/安全整数/);
+    expect(() =>
+      parseWasm64Manifest({
+        cacheKey: 'w64',
+        leanVersion: '4.36.0',
+        runtime: 'Lean wasm64',
+        assets: [asset({ bytes: Number.MAX_SAFE_INTEGER + 2 })],
+      }),
+    ).toThrow(/安全整数/);
+    expect(() =>
+      parseRuntimeExtensionsManifest({
+        cacheKey: 'w32',
+        runtime: 'Lean',
+        assets: [],
+        extensions: [
+          {
+            id: 'std',
+            label: 'Std',
+            mode: 'on-demand',
+            assets: [asset({ bytes: 3.14 })],
+          },
+        ],
+      }),
+    ).toThrow(/安全整数/);
+  });
+
   it('wasm64 可用性清单只校验资产数组', () => {
     expect(parseWasm64AvailabilityManifest({ assets: [] })).toEqual({ assets: [] });
     expect(() => parseWasm64AvailabilityManifest({ assets: null })).toThrow(/assets 必须为数组/);

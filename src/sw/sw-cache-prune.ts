@@ -6,6 +6,7 @@
  */
 import {
   buildActiveRuntimeCacheNames,
+  runtimeCacheNameFromLockName,
   selectStaleRuntimeCacheNames,
 } from '../runtime/runtime-cache-names';
 
@@ -53,4 +54,53 @@ export const pruneStaleRuntimeCaches = async (
     // 缓存清理失败不阻塞 SW 激活。
     return [];
   }
+};
+
+export type LockManagerLike = {
+  query?: () => Promise<
+    | {
+        readonly held?: ReadonlyArray<{ readonly name?: string | null }>;
+        readonly pending?: ReadonlyArray<{ readonly name?: string | null }>;
+      }
+    | null
+    | undefined
+  >;
+};
+
+/**
+ * 查询活跃标签页持有的运行时缓存锁。
+ * 当 navigator.locks.query 不可用或抛错时返回 null，交由调用方按 fail-closed 策略处理。
+ */
+export const collectProtectedRuntimeCacheNames = async (
+  locks: LockManagerLike | undefined,
+): Promise<Set<string> | null> => {
+  if (typeof locks?.query !== 'function') return null;
+  try {
+    const snapshot = await locks.query();
+    const protectedNames = new Set<string>();
+    for (const lock of snapshot?.held ?? []) {
+      const cacheName = runtimeCacheNameFromLockName(lock?.name);
+      if (cacheName) protectedNames.add(cacheName);
+    }
+    return protectedNames;
+  } catch {
+    return null;
+  }
+};
+
+export const pruneRuntimeCachesWithLocks = async (options: {
+  readonly cacheStorage: CacheStorageLike | undefined;
+  readonly activeKeys: ActiveRuntimeCacheKeys;
+  readonly locks: LockManagerLike | undefined;
+  readonly clientCount: number;
+  readonly allowWithSingleClient: boolean;
+}): Promise<string[]> => {
+  const protectedNames = await collectProtectedRuntimeCacheNames(options.locks);
+  // 无法查询活跃锁（不支持或查询异常）时无法区分新旧标签页：有活跃窗口即延迟清理，避免误删。
+  if (protectedNames === null && options.clientCount > (options.allowWithSingleClient ? 1 : 0)) {
+    return [];
+  }
+  return pruneStaleRuntimeCaches(options.cacheStorage, options.activeKeys, {
+    protectedNames: protectedNames ?? new Set(),
+  });
 };
