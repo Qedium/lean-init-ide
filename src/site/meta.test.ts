@@ -8,11 +8,16 @@ import {
 } from './meta';
 
 describe('swapLocalePath', () => {
-  it('互换语言前缀并保留其余路径，英文首页固定回根路径', () => {
+  it('互换语言前缀并保留其余路径，英文首页固定回根路径并归一化非首页尾斜杠', () => {
     expect(swapLocalePath('/zh/learn/simp', 'zh')).toBe('/en/learn/simp');
+    expect(swapLocalePath('/zh/learn/simp/', 'zh')).toBe('/en/learn/simp');
     expect(swapLocalePath('/en/privacy', 'en')).toBe('/zh/privacy');
+    expect(swapLocalePath('/en/privacy///', 'en')).toBe('/zh/privacy');
     expect(swapLocalePath('/zh/', 'zh')).toBe('/');
+    expect(swapLocalePath('/zh///', 'zh')).toBe('/');
     expect(swapLocalePath('/', 'en')).toBe('/zh/');
+    expect(localePathFor('/zh', 'zh')).toBe('/zh/');
+    expect(localePathFor('/zh/playground/', 'en')).toBe('/en/playground');
   });
 
   it('localePathFor 支持 3+ / 6 语种前缀替换且默认语种首页保持根路径', () => {
