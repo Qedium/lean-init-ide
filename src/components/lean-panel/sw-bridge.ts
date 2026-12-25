@@ -102,6 +102,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
   let reloadRequested = false;
   let reloadTimer: number | undefined;
   let cleanupRegistration: (() => void) | null = null;
+  let disposed = false;
 
   const triggerReload = () => {
     if (options.reloadPage) options.reloadPage();
@@ -160,7 +161,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     worker: ServiceWorker | null,
     bannerOptions?: { versionMismatch?: boolean },
   ) => {
-    if (typeof document === 'undefined') return;
+    if (disposed || typeof document === 'undefined') return;
     if (!worker && !bannerOptions?.versionMismatch) return;
     if (updateBannerEl) {
       if (bannerOptions?.versionMismatch) {
@@ -201,36 +202,59 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
   };
 
   const watchRegistration = (registration: ServiceWorkerRegistration | null | undefined) => {
-    if (!registration || typeof registration.addEventListener !== 'function') return;
+    if (disposed || !registration || typeof registration.addEventListener !== 'function') return;
     activeRegistration = registration;
+    const installingCleanups = new Set<() => void>();
     const onUpdateFound = () => {
+      if (disposed) return;
       const installing = registration.installing;
       if (!installing) return;
+      const detachInstalling = () => {
+        installing.removeEventListener?.('statechange', onStateChange);
+        installingCleanups.delete(detachInstalling);
+      };
       const onStateChange = () => {
+        if (disposed) {
+          detachInstalling();
+          return;
+        }
+        if (installing.state === 'redundant') {
+          detachInstalling();
+          return;
+        }
         if (installing.state !== 'installed') return;
+        detachInstalling();
         const hasExistingController = Boolean(sw?.controller || registration.active);
         if (hasExistingController && installing !== registration.active) {
           showUpdateBanner(registration.waiting ?? installing);
         }
       };
+      installingCleanups.add(detachInstalling);
       installing.addEventListener?.('statechange', onStateChange);
       onStateChange();
     };
     registration.addEventListener('updatefound', onUpdateFound);
-    cleanupRegistration = () => registration.removeEventListener('updatefound', onUpdateFound);
+    cleanupRegistration = () => {
+      registration.removeEventListener('updatefound', onUpdateFound);
+      for (const cleanup of [...installingCleanups]) cleanup();
+      installingCleanups.clear();
+    };
     if (registration.waiting) showUpdateBanner(registration.waiting);
   };
 
   const registerServiceWorker = async () => {
-    if (!sw) return;
+    if (!sw || disposed) return;
     const startedAt = perfNow();
     try {
       const registration = await sw.register('/sw.js', { updateViaCache: 'none' });
+      if (disposed) return;
       watchRegistration(registration as ServiceWorkerRegistration);
       await sw.ready;
+      if (disposed) return;
       log(t.logSwReady);
       trackEvent('sw', { ok: true, ms: perfNow() - startedAt });
     } catch (error) {
+      if (disposed) return;
       const message = error instanceof Error ? error.message : String(error);
       log(t.logSwFailed(message));
       trackEvent('sw', { ok: false, ms: perfNow() - startedAt, message });
@@ -306,6 +330,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
       lastAssetFallback = null;
     },
     dispose: () => {
+      disposed = true;
       sw?.removeEventListener('message', onMessage as EventListener);
       detachControllerChange();
       cleanupRegistration?.();

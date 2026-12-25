@@ -498,4 +498,149 @@ describe('createSwBridge', () => {
 
     bridge.dispose();
   });
+
+  it('dispose 后异步完成的 register / ready / 失败回调不再挂监听、打日志或弹出更新横幅', async () => {
+    let resolveRegister!: (reg: unknown) => void;
+    let resolveReady!: (reg: unknown) => void;
+    const registration = {
+      waiting: { state: 'installed', postMessage: vi.fn(), addEventListener: vi.fn() },
+      installing: null,
+      active: { state: 'activated' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const sw = {
+      controller: { state: 'activated' },
+      register: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveRegister = resolve;
+          }),
+      ),
+      ready: new Promise((resolve) => {
+        resolveReady = resolve;
+      }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const log = vi.fn();
+    const trackEvent = vi.fn();
+    const bridge = createSwBridge({
+      t: zh.playground,
+      locale: 'zh',
+      getSelectedArch: () => 'wasm32',
+      log,
+      setStatus: () => {},
+      setProgress: () => {},
+      trackEvent,
+      serviceWorker: sw as never,
+    });
+
+    bridge.dispose();
+    resolveRegister(registration);
+    resolveReady(registration);
+    await flush();
+
+    expect(registration.addEventListener).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(trackEvent).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[data-role="sw-update-banner"]')).toBeNull();
+
+    // register 异步 reject 且已 dispose 时也不应记日志或上报埋点。
+    let rejectRegister!: (err: Error) => void;
+    const swFail = {
+      controller: null,
+      register: vi.fn(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectRegister = reject;
+          }),
+      ),
+      ready: Promise.resolve(registration),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const bridge2 = createSwBridge({
+      t: zh.playground,
+      locale: 'zh',
+      getSelectedArch: () => 'wasm32',
+      log,
+      setStatus: () => {},
+      setProgress: () => {},
+      trackEvent,
+      serviceWorker: swFail as never,
+    });
+    bridge2.dispose();
+    rejectRegister(new Error('late register failure'));
+    await flush();
+    expect(log).not.toHaveBeenCalled();
+    expect(trackEvent).not.toHaveBeenCalled();
+  });
+
+  it('updatefound 的 installing statechange 监听在进入 installed/redundant 或 dispose 时均被解绑', async () => {
+    const regListeners = new Map<string, Set<() => void>>();
+    const workerListeners = new Map<string, Set<() => void>>();
+    const removeWorkerListener = vi.fn((type: string, listener: () => void) => {
+      workerListeners.get(type)?.delete(listener);
+    });
+    const installingWorker = {
+      state: 'installing',
+      postMessage: vi.fn(),
+      addEventListener: (type: string, listener: () => void) => {
+        if (!workerListeners.has(type)) workerListeners.set(type, new Set());
+        workerListeners.get(type)!.add(listener);
+      },
+      removeEventListener: removeWorkerListener,
+      emit: (type: string) => {
+        for (const listener of [...(workerListeners.get(type) ?? [])]) listener();
+      },
+    };
+    const registration = {
+      waiting: null as typeof installingWorker | null,
+      installing: installingWorker as typeof installingWorker | null,
+      active: { state: 'activated' },
+      addEventListener: (type: string, listener: () => void) => {
+        if (!regListeners.has(type)) regListeners.set(type, new Set());
+        regListeners.get(type)!.add(listener);
+      },
+      removeEventListener: (type: string, listener: () => void) => {
+        regListeners.get(type)?.delete(listener);
+      },
+      emit: (type: string) => {
+        for (const listener of [...(regListeners.get(type) ?? [])]) listener();
+      },
+    };
+    const sw = {
+      controller: { state: 'activated' },
+      register: vi.fn(async () => registration),
+      ready: Promise.resolve(registration),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const bridge = createSwBridge({
+      t: zh.playground,
+      locale: 'zh',
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    // 场景 1：redundant 自动解绑
+    registration.emit('updatefound');
+    expect(workerListeners.get('statechange')?.size).toBe(1);
+    installingWorker.state = 'redundant';
+    installingWorker.emit('statechange');
+    expect(workerListeners.get('statechange')?.size).toBe(0);
+
+    // 场景 2：安装中调用 dispose 主动解绑
+    installingWorker.state = 'installing';
+    registration.emit('updatefound');
+    expect(workerListeners.get('statechange')?.size).toBe(1);
+    bridge.dispose();
+    expect(workerListeners.get('statechange')?.size).toBe(0);
+    expect(removeWorkerListener).toHaveBeenCalledTimes(2);
+  });
 });
