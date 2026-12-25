@@ -1,18 +1,13 @@
 import './index.css';
 import { applySourcePreference } from './runtime/asset-source';
 import { isEmbedRequest } from './site/embed';
-import { loadChallengesMessages } from './i18n/challenges';
-import { loadChallengesContent } from './i18n/challenges-content';
-import { loadGamesContent } from './i18n/games-content';
+import { preloadRouteContent } from './i18n/route-preload';
 import {
   coreMessagesFor,
   detectLocale,
-  loadCoreMessages,
   readLocalePreference,
   shouldLocalizeRoot,
 } from './i18n/core';
-import { loadLessonMessages, loadLessons } from './i18n/lessons';
-import { loadNngMessages } from './i18n/nng';
 import { showBootFallback } from './site/boot-fallback';
 import { applyPageMeta } from './site/meta';
 import { renderNotFound, resolvePageMeta } from './site/page-meta-core';
@@ -46,33 +41,10 @@ if (isEmbedRequest(location.search)) {
   document.head.append(robots);
 }
 
-const loadRouteMessages = (route: Route): Promise<unknown> => {
-  const tasks: Promise<unknown>[] = [loadCoreMessages(route.locale)];
-  switch (route.page) {
-    case 'home':
-      tasks.push(loadLessonMessages(route.locale));
-      break;
-    case 'lesson':
-      tasks.push(loadLessonMessages(route.locale), loadLessons(route.locale));
-      break;
-    case 'challenges':
-    case 'challenge':
-      tasks.push(loadChallengesMessages(route.locale), loadChallengesContent(route.locale));
-      break;
-    case 'game':
-    case 'gameLevel':
-      tasks.push(loadNngMessages(route.locale), loadGamesContent(route.locale));
-      break;
-    case 'playground':
-      if (new URLSearchParams(location.search).has('challenge')) {
-        tasks.push(loadChallengesMessages(route.locale), loadChallengesContent(route.locale));
-      }
-      break;
-    default:
-      break;
-  }
-  return Promise.all(tasks);
-};
+const loadRouteMessages = (route: Route): Promise<void> =>
+  preloadRouteContent(route.locale, route.page, {
+    hasChallengeQuery: new URLSearchParams(location.search).has('challenge'),
+  });
 
 const boot = async (route: Route, root: HTMLElement) => {
   await loadRouteMessages(route);

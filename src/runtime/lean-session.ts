@@ -151,6 +151,7 @@ export class LeanSession {
   private lastRunCode: string | null = null;
   private lastRunDiagnostics: LspDiagnostic[] | null = null;
   private lastRunImports = '';
+  private lastNudgedImports = '';
   private readonly readyWaiters = new Set<ReadyWaiter>();
   private readonly uri: string;
   private readonly languageId: string;
@@ -199,6 +200,7 @@ export class LeanSession {
     this.lastRunCode = null;
     this.lastRunDiagnostics = null;
     this.lastRunImports = '';
+    this.lastNudgedImports = '';
     this.setState('idle');
   }
 
@@ -254,8 +256,8 @@ export class LeanSession {
     // 只输入一行 import 时 Lean 可能先发布空诊断，等下一个命令才解析模块依赖。
     // import 集合变化时补一次 documentSymbol 屏障，让 .olean 缺失错误立即出现。
     const imports = importLines(code);
-    if (imports !== this.lastRunImports) {
-      this.lastRunImports = imports;
+    if (imports !== this.lastNudgedImports) {
+      this.lastNudgedImports = imports;
       this.nudgeDocumentSymbol();
     }
   }
@@ -385,6 +387,7 @@ export class LeanSession {
       this.lastRunCode = null;
       this.lastRunDiagnostics = null;
       this.lastRunImports = importLines(code);
+      this.lastNudgedImports = this.lastRunImports;
       this.setState('ready');
       // 首屏代码可能只有一行 import；主动触发一次处理屏障，避免诊断要等用户再敲一行才出现。
       if (this.lastRunImports) this.nudgeDocumentSymbol();
@@ -492,6 +495,9 @@ export class LeanSession {
         this.version += 1;
         active.version = this.version;
         active.opened = true;
+        const reopenedImports = importLines(reopenCode);
+        this.lastRunImports = reopenedImports;
+        this.lastNudgedImports = reopenedImports;
         this.connection.sendNotification('textDocument/didOpen', {
           textDocument: {
             uri: this.uri,
@@ -573,6 +579,7 @@ export class LeanSession {
       this.lastRunCode = active.code;
       this.lastRunDiagnostics = diagnostics;
       this.lastRunImports = active.imports;
+      this.lastNudgedImports = active.imports;
     }
     active.resolve(diagnostics);
   }

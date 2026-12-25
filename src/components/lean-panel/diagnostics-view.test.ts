@@ -718,4 +718,63 @@ describe('createDiagnosticsView', () => {
     notReady.dispose();
     vi.useRealTimers();
   });
+
+  it('confirmRunSettled 在 documentSymbol 快速返回后立即清理 RUN_BARRIER_TIMEOUT_MS 定时器', async () => {
+    vi.useFakeTimers();
+    const host = buildHost();
+    const onRunPassed = vi.fn();
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => [{ name: 'demo' }],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed,
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+
+    const requestDocumentSymbol = vi.fn(async () => [{ name: 'demo' }]);
+    view.dispose();
+    const view2 = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'example : True := trivial',
+      t,
+      getCode: () => 'example : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol,
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed,
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+    view2.renderDiagnostics({ uri: URI, diagnostics: [] });
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(requestDocumentSymbol).toHaveBeenCalledTimes(1);
+    expect(onRunPassed).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    view2.dispose();
+  });
 });

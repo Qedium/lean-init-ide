@@ -1008,5 +1008,48 @@ describe('createWasm64Supervisor', () => {
       ).toEqual([2, 3]);
       server.dispose();
     });
+
+    it('clears bootstrap process even when initialize returns a falsy result', async () => {
+      const { processes, server, received, send } = await connect();
+      await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      expect(processes).toHaveLength(1);
+
+      processes[0]!.callbacks.onMessage({ jsonrpc: '2.0', id: 1, result: null as never });
+      await flush();
+
+      expect(processes[0]!.disposed).toBe(true);
+      expect(received.some((m) => m.id === 1 && 'result' in m && m.result === null)).toBe(true);
+      server.dispose();
+    });
+
+    it('forwards incremental didChange exactly once after exit-code-2 restart', async () => {
+      const { processes, server, send } = await connect({
+        cachedInitializeResult: { capabilities: {} },
+      });
+      await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await send(openMessage('abc'));
+      expect(processes).toHaveLength(1);
+
+      processes[0]!.callbacks.onExit(2);
+      await server.transport.writer.write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: {
+          textDocument: { uri: URI, version: 2 },
+          contentChanges: [
+            {
+              range: { start: { line: 0, character: 1 }, end: { line: 0, character: 2 } },
+              text: 'B',
+            },
+          ],
+        },
+      } as never);
+      await flush();
+
+      const restarted = processes[1]!;
+      expect(restarted.sent.filter((m) => m.method === 'textDocument/didOpen')).toHaveLength(1);
+      expect(restarted.sent.filter((m) => m.method === 'textDocument/didChange')).toHaveLength(1);
+      server.dispose();
+    });
   });
 });

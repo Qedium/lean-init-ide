@@ -141,16 +141,19 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       return;
     let barrierOk = !runBarrierDisabled;
     if (barrierOk) {
+      let barrierTimer: number | undefined;
       try {
         const result = await Promise.race([
           options.requestDocumentSymbol(),
-          new Promise<null>((resolve) =>
-            window.setTimeout(() => resolve(null), RUN_BARRIER_TIMEOUT_MS),
-          ),
+          new Promise<null>((resolve) => {
+            barrierTimer = window.setTimeout(() => resolve(null), RUN_BARRIER_TIMEOUT_MS);
+          }),
         ]);
         if (result === null) barrierOk = false;
       } catch {
         barrierOk = false;
+      } finally {
+        if (barrierTimer !== undefined) window.clearTimeout(barrierTimer);
       }
     }
     if (seq !== successSeq || !options.isSessionReady() || fileProcessing) return;

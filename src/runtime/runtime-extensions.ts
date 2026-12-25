@@ -8,7 +8,7 @@ import {
 } from './asset-loader-core';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import type { AssetSourcePreference } from './asset-source';
-import { browserAssetSources, type SourceMode } from './asset-sources.mjs';
+import { browserAssetSources, isR2DirectUrl, type SourceMode } from './asset-sources.mjs';
 import {
   parsePackIndexJson,
   parseRuntimeExtensionsManifest,
@@ -29,8 +29,12 @@ import {
 } from './opfs-pack-store';
 import {
   CN_MIRROR_TIMEOUT_MS,
+  getLocalTimeZone,
   invalidateCnMirrorUrl,
+  isCnMirrorFallbackEscalated,
+  markCnMirrorFallbackEscalated,
   readSourceModePreference,
+  resolveCnMirrorPolicy,
   resolveCnMirrorUrl,
 } from '../sw/cn-mirror';
 import { downloadRanges, downloadStream } from '../sw/sw-download';
@@ -204,74 +208,96 @@ const fetchAsset = async (
   fetchImpl?: typeof fetch,
   sourceMode?: SourceMode | null,
 ): Promise<Uint8Array> => {
-  const resolved = browserAssetSources(manifest, { ...asset, encoding: 'zstd' });
+  const resolved = browserAssetSources(manifest, { ...asset, encoding: 'zstd' }, undefined, {
+    preferCdn: sourceMode === 'cdn',
+  });
   const sources = resolved.map((source) =>
     source.url.startsWith(`/cdn/${asset.key}`)
       ? { ...source, url: withContentHash(source.url, asset.sha256) }
       : source,
   );
+  const cdnFallbackUrl = sources.find((source) => source.url.startsWith('/cdn/'))?.url;
+  const mirrorPolicy = resolveCnMirrorPolicy(
+    sourceMode,
+    getLocalTimeZone(),
+    isCnMirrorFallbackEscalated(),
+  );
+  let mirrorAttempted = false;
+
+  const tryCnMirror = async (controller: AbortController): Promise<Uint8Array | null> => {
+    if (!cdnFallbackUrl || asset.bytes <= RANGE_THRESHOLD_BYTES || mirrorAttempted) return null;
+    mirrorAttempted = true;
+    const mirrorUrl = await resolveCnMirrorUrl(cdnFallbackUrl, {
+      ...(fetchImpl ? { fetchImpl } : {}),
+      signal: controller.signal,
+      timeoutMs: CN_MIRROR_TIMEOUT_MS,
+      sourceMode,
+    });
+    if (!mirrorUrl) return null;
+    try {
+      const mirrorParts = await downloadStream({
+        url: mirrorUrl,
+        total: asset.bytes,
+        timeoutMs: 120_000,
+        stallTimeoutMs: 25_000,
+        retries: 1,
+        anonymousCors: true,
+        signal: controller.signal,
+        onProgress: (progress) => onChunkProgress?.(progress.loaded),
+        ...(fetchImpl ? { fetchImpl } : {}),
+      });
+      const mirrorBytes = mergeParts(mirrorParts, asset.bytes);
+      if ((await sha256Hex(mirrorBytes as BufferSource)) === asset.sha256) {
+        markCnMirrorFallbackEscalated();
+        return mirrorBytes;
+      }
+      invalidateCnMirrorUrl(cdnFallbackUrl);
+    } catch (mirrorError) {
+      if (controller.signal.aborted) throw mirrorError;
+      invalidateCnMirrorUrl(cdnFallbackUrl);
+      // 魔搭二跳直连不可用或校验失败时静默回退到 R2 直连 / 同源 /cdn/ 分片下载。
+    }
+    return null;
+  };
+
+  if (mirrorPolicy === 'eager') {
+    const mirrorBytes = await tryCnMirror(new AbortController());
+    if (mirrorBytes) return mirrorBytes;
+  }
+
   let primaryError: unknown;
   let lastError: unknown;
   for (const source of sources) {
     const controller = new AbortController();
     const isSameOrigin = source.url.startsWith('/');
+    const isDirectR2 = isR2DirectUrl(source.url);
+    const useRanges = (isSameOrigin || isDirectR2) && asset.bytes > RANGE_THRESHOLD_BYTES;
     try {
-      if (isSameOrigin && asset.bytes > RANGE_THRESHOLD_BYTES) {
-        const mirrorUrl = await resolveCnMirrorUrl(source.url, {
-          ...(fetchImpl ? { fetchImpl } : {}),
-          signal: controller.signal,
-          timeoutMs: CN_MIRROR_TIMEOUT_MS,
-          sourceMode,
-        });
-        if (mirrorUrl) {
-          try {
-            const mirrorParts = await downloadStream({
-              url: mirrorUrl,
-              total: asset.bytes,
-              timeoutMs: 120_000,
-              stallTimeoutMs: 25_000,
-              retries: 1,
-              anonymousCors: true,
-              signal: controller.signal,
-              onProgress: (progress) => onChunkProgress?.(progress.loaded),
-              ...(fetchImpl ? { fetchImpl } : {}),
-            });
-            const mirrorBytes = mergeParts(mirrorParts, asset.bytes);
-            if ((await sha256Hex(mirrorBytes as BufferSource)) === asset.sha256) {
-              return mirrorBytes;
-            }
-            invalidateCnMirrorUrl(source.url);
-          } catch (mirrorError) {
-            if (controller.signal.aborted) throw mirrorError;
-            invalidateCnMirrorUrl(source.url);
-            // 魔搭二跳直连不可用或校验失败时静默回退到同源 /cdn/ 分片下载。
-          }
-        }
-      }
-      const parts =
-        isSameOrigin && asset.bytes > RANGE_THRESHOLD_BYTES
-          ? await downloadRanges({
-              url: source.url,
-              total: asset.bytes,
-              chunkBytes: EXTENSION_CHUNK_BYTES,
-              parallel: 3,
-              timeoutMs: 45_000,
-              retries: 3,
-              minSplitBytes: 512 * 1024,
-              maxSplitDepth: 2,
-              signal: controller.signal,
-              onProgress: (progress) => onChunkProgress?.(progress.loaded),
-              ...(fetchImpl ? { fetchImpl } : {}),
-            })
-          : await downloadStream({
-              url: source.url,
-              total: asset.bytes,
-              timeoutMs: isSameOrigin ? 30_000 : 20_000,
-              retries: isSameOrigin ? 3 : 1,
-              signal: controller.signal,
-              onProgress: (progress) => onChunkProgress?.(progress.loaded),
-              ...(fetchImpl ? { fetchImpl } : {}),
-            });
+      const parts = useRanges
+        ? await downloadRanges({
+            url: source.url,
+            total: asset.bytes,
+            chunkBytes: EXTENSION_CHUNK_BYTES,
+            parallel: 3,
+            timeoutMs: 45_000,
+            retries: mirrorPolicy === 'on-failure' && isDirectR2 ? 1 : 3,
+            minSplitBytes: 512 * 1024,
+            maxSplitDepth: 2,
+            anonymousCors: isDirectR2,
+            signal: controller.signal,
+            onProgress: (progress) => onChunkProgress?.(progress.loaded),
+            ...(fetchImpl ? { fetchImpl } : {}),
+          })
+        : await downloadStream({
+            url: source.url,
+            total: asset.bytes,
+            timeoutMs: isSameOrigin ? 30_000 : 20_000,
+            retries: isSameOrigin ? 3 : 1,
+            anonymousCors: !isSameOrigin,
+            signal: controller.signal,
+            onProgress: (progress) => onChunkProgress?.(progress.loaded),
+            ...(fetchImpl ? { fetchImpl } : {}),
+          });
       const bytes = mergeParts(parts, asset.bytes);
       if ((await sha256Hex(bytes as BufferSource)) !== asset.sha256) {
         throw new Error('sha256 mismatch');
@@ -280,6 +306,10 @@ const fetchAsset = async (
     } catch (error) {
       if (isSameOrigin && primaryError === undefined) primaryError = error;
       lastError = error;
+      if (mirrorPolicy === 'on-failure' && !mirrorAttempted && !controller.signal.aborted) {
+        const mirrorBytes = await tryCnMirror(controller);
+        if (mirrorBytes) return mirrorBytes;
+      }
     }
   }
   const detail = primaryError ?? lastError;

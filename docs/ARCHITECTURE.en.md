@@ -24,8 +24,8 @@ Application layer   src/main.ts → views/ → components/lean-panel.ts
 Language layer      Monaco editor + self-built Lean Wasm runtime (Lean 4.36.0 inside Web Workers)
                     LSP over postMessage: diagnostics, hover, completion, go-to-definition, $/lean/plainGoal
                     ↓
-Asset layer         Service Worker → /cdn/<key> → Pages Functions → R2
-                    4 MiB range downloads in parallel → SHA-256 verification → zstd decode → backoff retry/static fallback
+Asset layer         Service Worker → R2 custom domain (assets.criticalthinking.de5.net) [fallback: /cdn/<key> → Pages Functions → R2]
+                    4 MiB range downloads in parallel → SHA-256 verification → zstd decode → on-demand CN mirror / backoff retry / static fallback
 ```
 
 Three main data flows:
@@ -34,30 +34,54 @@ Three main data flows:
 2. **Cursor**: `onDidChangeCursorPosition` → `$/lean/plainGoal` (250 ms debounce) → goal panel
 3. **Startup**: register the Service Worker → download 10 assets in ranges → verify each one → zstd decode → initialize LSP → `didOpen`
 
-## Runtime distribution (same-origin R2 gateway)
+## Runtime distribution (R2 custom domain + same-origin fallback)
 
 The roughly 102 MiB Lean 4.36.0 Init assets live in the R2 bucket `lean4-ide-releases`.
-The browser **only requests the site's own domain**: the Pages Functions `/cdn/<key>` route reads objects
-through the R2 binding inside Cloudflare's network, so no public R2 custom domain, certificate, DNS or
-cross-origin CORS is required.
+On the production origin (`https://criticalthinking.de5.net`), the browser preferentially fetches
+immutable objects directly from the R2 custom domain `https://assets.criticalthinking.de5.net/<key>`
+using anonymous CORS (configured with main-site CORS and `Range` preflight, a Transform Rule adding
+`Cross-Origin-Resource-Policy: cross-origin` and immutable `Cache-Control`, and a Cache Rule with
+`Ignore query string`), bringing healthy global cold-boot `/cdn/*` Pages Functions invocations down to
+**0**. The same-origin `/cdn/<key>` gateway (Pages Functions reading R2 via the `LEAN_ASSETS` binding)
+remains intact as the fallback path, `?source=cdn` diagnostic target, and default source for local
+development, `127.0.0.1` gateways, and `*.pages.dev` previews.
 
-- **Primary source**: the same-origin `/cdn/` gateway, with Range support; the Service Worker downloads
-  assets in 4 MiB ranges in parallel and assembles a same-origin response. Range requests across all
-  assets share a global in-flight cap (6); on `429/503` the client waits according to `Retry-After` or an
-  exponential backoff with jitter, and **never splits a range further** — splitting inside a rate-limit
-  window turns one failure into dozens of requests, so it fails fast and lets the main thread handle
-  exponential-backoff retries.
-- **Fallback and CN acceleration**: browser downloads center on the same-origin `/cdn/` gateway (R2 binding) with unified main-thread exponential-backoff retries, falling back to the same-origin `dist/wasm-lean4/` static copy if the gateway is unavailable.
-  Traffic from mainland China resolves signed Alibaba Cloud OSS two-hop URLs (`cdn-lfs-*.modelscope.cn`) via `resolveCnMirrorUrl` in `src/sw/cn-mirror.ts`, calling `GET /cdn/_cn-mirror-batch` (core packs) or `/cdn/<key>?mirror=1` (extensions). Non-CN clients circuit-break for the session after `{ reason: 'non-cn' }`, and timeouts, non-2xx responses, or hash mismatches return to the same-origin `/cdn/` R2 gateway. The manifest's `fallback` (GitHub Release) remains Node-only for build and probe scripts (`fetch:assets`); a release pipeline without `RELEASE_TOKEN` does not affect the primary R2 `/cdn/` source.
-- **Version key**: 4.36.0 object keys carry the `wasm-lean4/4.36.0-<cacheKey>/` prefix pinned in `config/lean4-runtime.json`; URLs still carry `?r=<cacheKey>` to bypass stale caches. The experimental wasm64 runtime
-  (`config/lean4-wasm64-runtime.json`, prefix `wasm-lean4/4.36.0-wasm64/`) shares the same `/cdn/` Pages
-  Function and R2 distribution path; it only loads when the user switches manually, and wasm32 remains
-  the default.
+- **Primary source**: on the production origin, `src/runtime/asset-sources.mjs` resolves to the R2
+  custom domain (`R2 Direct`, without `?r=`) with Range support; the Service Worker downloads 4 MiB
+  ranges in parallel using anonymous CORS (`mode: 'cors', credentials: 'omit'`) and assembles a
+  same-origin response while preserving COOP/COEP, `SharedArrayBuffer`, and mandatory byte-length plus
+  SHA-256 verification. Range requests across all assets share a global in-flight cap (6); on
+  `429/503` the client waits according to `Retry-After` or exponential backoff with jitter, and **never
+  splits a range further** — splitting inside a rate-limit window turns one failure into dozens of
+  requests, so it fails fast and lets upper layers switch sources or retry with exponential backoff.
+- **Fallback and on-demand CN acceleration**: failures on direct R2 fall back to the same-origin
+  `/cdn/` gateway (R2 binding), and then to the same-origin `dist/wasm-lean4/` static copy.
+  ModelScope acceleration no longer probes `/cdn/_cn-mirror-batch` unconditionally on every global cold
+  boot: `resolveCnMirrorPolicy` in `src/sw/cn-mirror.ts` triggers `GET /cdn/_cn-mirror-batch` (core
+  packs) or `/cdn/<key>?mirror=1` (extensions) only when (1) `?source=mirror` is explicitly set,
+  (2) the session already escalated after a primary failure/timeout/stall, or (3) a UTC+8 target-circle
+  timezone hits a direct-R2 failure/timeout/stall, obtaining signed Alibaba Cloud OSS two-hop URLs
+  (`cdn-lfs-*.modelscope.cn`). Non-CN clients make zero mirror probes by default and circuit-break for
+  the session after `{ reason: 'non-cn' }`; mirror timeouts, non-2xx responses, or hash mismatches
+  return to the same-origin `/cdn/` gateway. The manifest's `fallback` (GitHub Release) remains
+  Node-only for build and probe scripts (`fetch:assets`); a release pipeline without `RELEASE_TOKEN`
+  does not affect direct R2 or the `/cdn/` gateway.
+- **Version key**: 4.36.0 object keys carry the `wasm-lean4/4.36.0-<cacheKey>/` prefix pinned in
+  `config/lean4-runtime.json`; same-origin `/cdn/` fallback URLs still carry `?r=<cacheKey>` to bypass
+  stale caches, while direct R2 relies on immutable object paths plus the edge `Ignore query string`
+  cache rule. The experimental wasm64 runtime (`config/lean4-wasm64-runtime.json`, prefix
+  `wasm-lean4/4.36.0-wasm64/`) shares the same direct R2 + `/cdn/` Pages Function path; it only loads
+  when the user switches manually, and wasm32 remains the default.
 - **Integrity**: the manifest pins each asset's byte count and SHA-256; verification happens at build-time
   download, Service Worker assembly, and before/after upload.
-- **Extension distribution**: `Std`, `Batteries`, wasm32 on-demand packs (`InitReal`, `Teaching Tactics`, `Aesop`, `Plausible`), and wasm64 `Mathlib 4` chunks share the same same-origin `/cdn/` gateway (R2 binding) as Init. Extension pack chunks larger than 2 MiB are downloaded via 2 MiB Range chunks (`EXTENSION_CHUNK_BYTES` in `src/runtime/runtime-extensions.ts`) with unified main-thread verification and exponential-backoff retries.
-- **Single entry point**: `criticalthinking.de5.net` is the Pages custom domain, so pages and `/cdn/`
-  assets share one connection; `*.pages.dev` is only a fallback.
+- **Extension distribution**: `Std`, `Batteries`, wasm32 on-demand packs (`InitReal`, `Teaching Tactics`,
+  `Aesop`, `Plausible`), and wasm64 `Mathlib 4` chunks share the same direct R2 + same-origin `/cdn/`
+  fallback path as Init. Extension pack chunks larger than 2 MiB are downloaded via 2 MiB Range chunks
+  (`EXTENSION_CHUNK_BYTES` in `src/runtime/runtime-extensions.ts`) with unified main-thread verification
+  and exponential-backoff retries.
+- **Entry domains**: `criticalthinking.de5.net` is the Pages custom domain (the sole user document
+  origin), and `assets.criticalthinking.de5.net` is the static-asset-only R2 custom domain;
+  `*.pages.dev` serves only as preview/fallback via same-origin `/cdn/`.
 
 Init and wasm are recompressed with zstd (level 19), shrinking the runtime from 136.45 MiB to about
 102 MiB; at worker startup the same-origin wasm decoder in `public/vendor/zstddec.mjs` decompresses it,

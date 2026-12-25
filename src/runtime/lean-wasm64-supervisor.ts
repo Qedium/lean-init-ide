@@ -411,7 +411,11 @@ export const createWasm64Supervisor = async (
   const startBootstrap = (): LeanProcess => {
     const process = factory(['-j2', '--server'], {
       onMessage: (message) => {
-        if (!message.method && message.id === initializeId && (message.result || message.error)) {
+        if (
+          !message.method &&
+          message.id === initializeId &&
+          ('result' in message || 'error' in message)
+        ) {
           if (message.result) {
             // 这些能力属于原生 watchdog，不属于 FileWorker。
             const filteredResult = stripWatchdogCapabilities(message.result);
@@ -499,8 +503,10 @@ export const createWasm64Supervisor = async (
         active.text = nextText;
         const version = message.params.textDocument.version;
         if (typeof version === 'number') active.version = version;
-        forward(message);
-        if (fileProcess) armHealthCheck(healthSilenceMs, generation);
+        if (fileProcess) {
+          forward(message);
+          armHealthCheck(healthSilenceMs, generation);
+        }
         return;
       }
       case 'shutdown': {

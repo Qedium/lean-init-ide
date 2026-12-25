@@ -149,8 +149,8 @@ const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
     challenge: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
   },
   en: {
-    home: () => 'Lean Init IDE · Run Lean 4 in your browser',
-    playground: () => 'Lean 4 Playground · WebAssembly in your browser',
+    home: () => `Lean 4 Online Compiler · Lean Language | ${BRAND}`,
+    playground: () => 'Lean 4 Online Compiler & Playground · Lean Language',
     reference: () => `Lean 4 tactics and symbols reference · ${BRAND}`,
     privacy: () => `Privacy notice · ${BRAND}`,
     challenges: () => `Lean 4 math challenges for beginners · ${BRAND}`,

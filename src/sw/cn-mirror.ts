@@ -2,16 +2,18 @@
  * 中国大陆魔搭（ModelScope）二跳直连解析器（SW 与主线程共用）。
  *
  * 原理：
- * 1. 核心包下载时并发共享一次批量解析 `GET /cdn/_cn-mirror-batch?arch=wasm32|wasm64`，
- *    由边缘端并行拿到全部大文件的带签名阿里云 CDN 二跳直链（`cdn-lfs-*.modelscope.cn`），
- *    省去逐文件跨太平洋往返；扩展包或未命中的单文件按需走 `/cdn/<key>?mirror=1`。
+ * 1. 全局冷启动默认优先直连 R2 自定义域，不再无条件探测 `/cdn/_cn-mirror-batch`；
+ *    仅在诊断开关 `?source=mirror`、本会话已因主源失败/超时/卡死升级，或 UTC+8 目标圈
+ *    时区在直连 R2 失败/超时/卡死时，按需触发批量解析 `GET /cdn/_cn-mirror-batch?arch=wasm32|wasm64`
+ *    （扩展包或未命中单文件走 `/cdn/<key>?mirror=1`），拿到带签名阿里云 CDN 二跳直链（`cdn-lfs-*.modelscope.cn`）。
  * 2. 解析请求带 8–10s 有界超时并透传 AbortSignal，既避免跨洋握手无限挂起，
  *    也让正常握手慢的地区仍有机会拿到二跳地址；连不上二跳、返回非 2xx、
- *    读流彻底卡死或 SHA-256 不符时才回退同源 `/cdn/`。
- * 3. 海外用户首次收到 `{ reason: 'non-cn' }` 后在当前会话内熔断，后续零额外请求。
+ *    读流彻底卡死或 SHA-256 不符时回退同源 `/cdn/`。
+ * 3. 海外用户默认零镜像探针；若收到 `{ reason: 'non-cn' }` 则在当前会话内熔断，后续零额外请求。
  */
 import {
   isSourceMode,
+  prefersDomesticMirror,
   SOURCE_PREFERENCE_CACHE,
   SOURCE_PREFERENCE_KEY,
   type SourceMode,
@@ -37,18 +39,62 @@ type InflightBatchEntry = {
 };
 
 let cnMirrorDisabledForSession = false;
+let cnMirrorEscalatedForSession = false;
 const resolvedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 const inflightBatch = new Map<CnMirrorArch, InflightBatchEntry>();
 
 export const resetCnMirrorSessionState = (): void => {
   cnMirrorDisabledForSession = false;
+  cnMirrorEscalatedForSession = false;
   resolvedUrlCache.clear();
   inflightBatch.clear();
 };
 
-/** 仅清理已解析二跳 URL 缓存，不改变海外会话级熔断状态。 */
+/** 仅清理已解析二跳 URL 缓存并解除慢路径升级状态，不改变海外会话级熔断状态。 */
 export const clearCnMirrorUrlCache = (): void => {
+  cnMirrorEscalatedForSession = false;
   resolvedUrlCache.clear();
+};
+
+/** 读取当前会话是否已因主源失败/卡死而升级为优先走魔搭二跳镜像。 */
+export const isCnMirrorFallbackEscalated = (): boolean =>
+  cnMirrorEscalatedForSession && !cnMirrorDisabledForSession;
+
+/** 记录当前会话已触发按需魔搭镜像回退，后续大文件可直接复用已解析的批量直链。 */
+export const markCnMirrorFallbackEscalated = (): void => {
+  if (!cnMirrorDisabledForSession) {
+    cnMirrorEscalatedForSession = true;
+  }
+};
+
+/** 安全读取运行环境 IANA 时区，不可用时返回 null。 */
+export const getLocalTimeZone = (): string | null => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+};
+
+export type CnMirrorPolicy = 'off' | 'eager' | 'on-failure' | 'none';
+
+/**
+ * 决定当前下载的魔搭二跳镜像触发策略（全局零无条件冷启探针）：
+ * - `cdn` 诊断开关：`'off'`（完全跳过）；
+ * - `mirror` 诊断开关：`'eager'`（立刻走二跳解析）；
+ * - 本会话已因主源失败/超时/卡死升级：`'eager'`（复用已获得的批量直链，避免逐文件重复等超时）；
+ * - 自动模式且命中 UTC+8 目标圈时区：`'on-failure'`（先直连 R2，失败/超时/卡死时按需触发）；
+ * - 其他地区自动模式：`'none'`（仅走 R2 直连与同源 `/cdn/` 回退，零镜像探针）。
+ */
+export const resolveCnMirrorPolicy = (
+  mode?: SourceMode | string | null,
+  timeZone?: string | null,
+  escalated = false,
+): CnMirrorPolicy => {
+  if (mode === 'cdn') return 'off';
+  if (mode === 'mirror') return 'eager';
+  if (escalated) return 'eager';
+  return prefersDomesticMirror(timeZone) ? 'on-failure' : 'none';
 };
 
 /** 解析阿里云 OSS 签名 URL 的 `Expires`（秒级时间戳），缺失或非法时返回 null。 */

@@ -569,7 +569,7 @@ describe('loadExtensionPacks', () => {
     ).rejects.toThrow(/HTTP 500/);
   });
 
-  it('中国大陆大分片解析到魔搭二跳直链后走匿名 CORS 流式直连并校验 SHA-256', async () => {
+  it('显式 sourceMode 为 mirror 时大分片解析到魔搭二跳直链后走匿名 CORS 流式直连并校验 SHA-256', async () => {
     const opfs = createMockOpfs();
     const hop2 =
       'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/ab/cd/batteries?auth_key=1797088861-a-0-b';
@@ -595,12 +595,59 @@ describe('loadExtensionPacks', () => {
     const packs = await loadExtensionPacks(['batteries'], undefined, 'wasm32', {
       opfsStorage: opfs.storage,
       fetchImpl,
+      sourceMode: 'mirror',
       createDecoder: async () => ({ init: async () => {}, decode: () => rawLarge }),
     });
 
     expect(packs['lean-batteries-00.pack']).toBeDefined();
     const hop2Call = seen.find((entry) => entry.url === hop2);
     expect(hop2Call).toEqual({ url: hop2, mode: 'cors', credentials: 'omit' });
+  });
+
+  it('生产主站健康直连 R2 时扩展包零调用 /cdn/ 与魔搭镜像解析端点', async () => {
+    const opfs = createMockOpfs();
+    const seenUrls: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      seenUrls.push(url);
+      if (url.includes('lean-batteries.index.json')) {
+        return new Response(new Uint8Array(w32IndexBytes), { status: 200 });
+      }
+      if (url.startsWith('https://assets.criticalthinking.de5.net/')) {
+        const range = new Headers(init?.headers).get('Range') ?? '';
+        const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+        if (!match) return new Response('range required', { status: 400 });
+        const start = Number(match[1]);
+        const end = Number(match[2]);
+        return new Response(compLarge.subarray(start, end + 1), {
+          status: 206,
+          headers: { 'Content-Range': `bytes ${start}-${end}/${compLarge.byteLength}` },
+        });
+      }
+      return new Response('unexpected', { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const timeZoneSpy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: 'UTC' } as Intl.ResolvedDateTimeFormatOptions);
+    vi.stubGlobal('location', { origin: 'https://criticalthinking.de5.net' });
+    try {
+      const packs = await loadExtensionPacks(['batteries'], undefined, 'wasm32', {
+        opfsStorage: opfs.storage,
+        fetchImpl,
+        createDecoder: async () => ({ init: async () => {}, decode: () => rawLarge }),
+      });
+      expect(packs['lean-batteries-00.pack']).toBeDefined();
+    } finally {
+      timeZoneSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+
+    expect(seenUrls.some((url) => url.startsWith('/cdn/'))).toBe(false);
+    expect(seenUrls.some((url) => url.includes('mirror=1'))).toBe(false);
+    expect(
+      seenUrls.every((url) => url.startsWith('https://assets.criticalthinking.de5.net/')),
+    ).toBe(true);
   });
 
   it('wasm32 on-demand 扩展只预热 index 与 depIndex 并保留 depIndex 缓冲，不下载任何分片', async () => {

@@ -38,11 +38,11 @@ jobs:
   refresh-open-prs:
     name: Domino v2 并发调度并刷新在途 PR
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: Qedium/.github/.github/workflows/ci-refresh-open-prs.yml@975d25ae1218ac52f21ce06b45053b6fd1a5398c # main
+    uses: Qedium/.github/.github/workflows/ci-refresh-open-prs.yml@5a9329ecfe5721cf9fc326eb98cdf01f9e5f58f2 # main
     with:
       base_branch: main
       ci_workflow: ci.yml
-      control_plane_ref: 975d25ae1218ac52f21ce06b45053b6fd1a5398c
+      control_plane_ref: 5a9329ecfe5721cf9fc326eb98cdf01f9e5f58f2
     secrets:
       ci_bot_token: ${{ secrets.CI_BOT_TOKEN }}
     permissions:
