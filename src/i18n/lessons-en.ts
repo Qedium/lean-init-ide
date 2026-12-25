@@ -5,7 +5,7 @@ export const lessonsEn: LessonPage[] = [
     slug: 'what-is-lean',
     track: 'intro',
     navTitle: '01 · A compiler that does math',
-    title: 'A compiler that does math homework',
+    title: 'What Is Lean 4? A compiler that does math',
     lead: 'Forget proofs for a second: think of Lean as a math referee that never lets anything slide. It checks every step you submit.',
     blocks: [
       {
