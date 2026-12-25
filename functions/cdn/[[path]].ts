@@ -463,23 +463,33 @@ export const onRequest = async ({
 
   let object: R2ObjectMeta | null;
   let body: ReadableStream | null = null;
-  if (isHead && !range && typeof env.LEAN_ASSETS.head === 'function') {
-    object = await env.LEAN_ASSETS.head(asset.key);
-  } else {
-    const fetched = range
-      ? await env.LEAN_ASSETS.get(asset.key, {
-          range: { offset: range.start, length: range.end - range.start + 1 },
-        })
-      : await env.LEAN_ASSETS.get(asset.key);
-    object = fetched;
-    if (fetched) {
-      if (isHead) {
-        // HEAD 不下发响应体：显式释放底层流，避免 Workers 运行时挂起流句柄。
-        void fetched.body.cancel().catch(ignore);
-      } else {
-        body = fetched.body;
+  try {
+    if (isHead && !range && typeof env.LEAN_ASSETS.head === 'function') {
+      object = await env.LEAN_ASSETS.head(asset.key);
+    } else {
+      const fetched = range
+        ? await env.LEAN_ASSETS.get(asset.key, {
+            range: { offset: range.start, length: range.end - range.start + 1 },
+          })
+        : await env.LEAN_ASSETS.get(asset.key);
+      object = fetched;
+      if (fetched) {
+        if (isHead) {
+          // HEAD 不下发响应体：显式释放底层流，避免 Workers 运行时挂起流句柄。
+          void fetched.body.cancel().catch(ignore);
+        } else {
+          body = fetched.body;
+        }
       }
     }
+  } catch {
+    return new Response('Runtime asset storage unavailable', {
+      status: 502,
+      headers: withSecurityHeaders({
+        'Cache-Control': 'no-store',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      }),
+    });
   }
   if (!object) {
     return new Response('Runtime asset missing', {

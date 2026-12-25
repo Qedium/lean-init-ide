@@ -57,6 +57,7 @@ export const createRateLimiter = (options: RateLimiterOptions): RateLimiter => {
       if (global.count >= options.globalLimit) return false;
 
       if (!existing || existing.resetAt <= now) {
+        if (existing) buckets.delete(key);
         if (buckets.size >= options.maxKeys) prune(now);
         buckets.set(key, { count: 1, resetAt: now + options.windowMs });
       } else {

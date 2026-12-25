@@ -907,4 +907,34 @@ describe('边缘缓存', () => {
     expect(resolveRes.status).toBe(200);
     expect(cache.match.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('R2 get/head 抛出瞬时异常时返回 502 no-store 且不写入边缘缓存', async () => {
+    const cache = {
+      match: vi.fn(async () => undefined),
+      put: vi.fn(async () => undefined),
+    };
+    vi.stubGlobal('caches', { default: cache });
+
+    const failingGet = vi.fn(async () => {
+      throw new Error('R2 transient failure');
+    });
+    const getRes = await call(createEnv(failingGet));
+    expect(getRes.status).toBe(502);
+    expect(getRes.headers.get('Cache-Control')).toBe('no-store');
+    expect(getRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    expect(cache.put).not.toHaveBeenCalled();
+
+    const failingHead = vi.fn(async () => {
+      throw new Error('R2 head transient failure');
+    });
+    const headRes = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}`, { method: 'HEAD' }),
+      env: { LEAN_ASSETS: { get: failingGet, head: failingHead } },
+      params: { path: sample.key },
+    });
+    expect(headRes.status).toBe(502);
+    expect(headRes.headers.get('Cache-Control')).toBe('no-store');
+    expect(headRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    expect(cache.put).not.toHaveBeenCalled();
+  });
 });
