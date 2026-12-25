@@ -9,6 +9,7 @@ import { loadLessons, type LessonPage } from './lessons';
 import { DEFAULT_LOCALE, LOCALES, type Locale } from './locale-meta';
 import type { ChallengesContentPack, GamesContentPack } from './locale-content';
 import type { Messages } from './types';
+import { maskLeanComments } from '../lean/lean-lexer';
 
 type Shape = string | Shape[] | { [key: string]: Shape };
 
@@ -76,13 +77,16 @@ const placeholderTokens = (text: string): string[] =>
 
 const fencedBlockCount = (text: string): number => (text.match(/```/g) ?? []).length;
 
+/** 复用共享 Lean 词法遮罩器去掉 `--` / `/- ... -/` 注释，保留字符串与 `«...»` 字面量语义。 */
 const stripLeanComments = (code: string) =>
-  code
-    .replace(/\/-[\s\S]*?-\//g, '')
+  maskLeanComments(code)
     .split('\n')
-    .map((line) => line.replace(/--.*$/, '').trimEnd())
+    .map((line) => line.trimEnd())
     .join('\n')
     .trim();
+
+const fencedCodeBodies = (text: string): string[] =>
+  [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => stripLeanComments(match[1]!));
 
 const lessonCodeBlocks = (lesson: LessonPage) =>
   lesson.blocks.flatMap((block) => (block.kind === 'code' ? [block.code] : []));
@@ -246,49 +250,6 @@ describe('i18n 字典结构对齐', () => {
     expect(E2E_LESSON_SLUGS).toEqual(expectedSlugs);
   });
 
-  it('所有语种的 Lean 课程代码块与练习骨架保持一致', () => {
-    for (const bundle of bundles) {
-      expect(
-        bundle.lessons.map((lesson) => lesson.slug),
-        bundle.locale,
-      ).toEqual(baseBundle.lessons.map((lesson) => lesson.slug));
-      for (const [index, lesson] of bundle.lessons.entries()) {
-        const baseLesson = baseBundle.lessons[index]!;
-        expect(lessonCodeBlocks(lesson), `${bundle.locale}:${lesson.slug}`).toEqual(
-          lessonCodeBlocks(baseLesson),
-        );
-        if (!lesson.exercise || !baseLesson.exercise) {
-          expect(Boolean(lesson.exercise), `${bundle.locale}:${lesson.slug}`).toBe(
-            Boolean(baseLesson.exercise),
-          );
-          continue;
-        }
-        expect(stripLeanComments(lesson.exercise.starter), `${bundle.locale}:${lesson.slug}`).toBe(
-          stripLeanComments(baseLesson.exercise.starter),
-        );
-      }
-    }
-  });
-
-  it('所有语种的挑战题 Lean 代码骨架与解法保持 1:1 对齐', () => {
-    const slugs = Object.keys(baseBundle.challenges.challenges);
-    for (const bundle of bundles) {
-      for (const slug of slugs) {
-        const baseFields = challengeCodeFields(baseBundle.challenges, slug);
-        const fields = challengeCodeFields(bundle.challenges, slug);
-        expect(
-          fields.map((field) => field.path),
-          `${bundle.locale}:${slug}`,
-        ).toEqual(baseFields.map((field) => field.path));
-        for (const [index, field] of fields.entries()) {
-          expect(stripLeanComments(field.code), `${bundle.locale}:${slug}:${field.path}`).toBe(
-            stripLeanComments(baseFields[index]!.code),
-          );
-        }
-      }
-    }
-  });
-
   it('新增语种不出现误拷贝英文原文的漏译', () => {
     const baseStrings = collectStrings({
       messages: baseBundle.messages,
@@ -310,6 +271,97 @@ describe('i18n 字典结构对齐', () => {
         return strings.get(path) === baseText ? [`${path}: ${baseText.slice(0, 48)}`] : [];
       });
       expect(untranslated, bundle.locale).toEqual([]);
+    }
+  });
+});
+
+describe('Lean 代码体跨语种一致性', () => {
+  it('所有语种的课程 Lean 代码块与练习 starter 在剥离注释后完全一致', () => {
+    for (const bundle of bundles) {
+      expect(
+        bundle.lessons.map((lesson) => lesson.slug),
+        bundle.locale,
+      ).toEqual(baseBundle.lessons.map((lesson) => lesson.slug));
+      for (const [index, lesson] of bundle.lessons.entries()) {
+        const baseLesson = baseBundle.lessons[index]!;
+        expect(
+          lessonCodeBlocks(lesson).map(stripLeanComments),
+          `${bundle.locale}:${lesson.slug}`,
+        ).toEqual(lessonCodeBlocks(baseLesson).map(stripLeanComments));
+        if (!lesson.exercise || !baseLesson.exercise) {
+          expect(Boolean(lesson.exercise), `${bundle.locale}:${lesson.slug}`).toBe(
+            Boolean(baseLesson.exercise),
+          );
+          continue;
+        }
+        expect(stripLeanComments(lesson.exercise.starter), `${bundle.locale}:${lesson.slug}`).toBe(
+          stripLeanComments(baseLesson.exercise.starter),
+        );
+      }
+    }
+  });
+
+  it('所有语种的 games-content 围栏代码块在剥离注释后完全一致', () => {
+    // 既有上游 NNG4 中文译注中保留了 `·` 分支聚焦与 `assumption` 写法（英文为无 `·` + `exact h`）；
+    // 仅精确豁免该处差异并锁定双侧内容，其余代码块严格要求 1:1 一致，防止新增漂移。
+    const knownUpstreamVariants: Record<string, Record<string, string[]>> = {
+      'zh:games.levels.nng:advaddition-4.conclusion': {
+        en: [
+          'rw [add_comm]\nintro h\napply add_left_eq_self at h\nexact h',
+          'rw [add_comm]\nexact add_left_eq_self y x',
+          'induction x with d hd\nintro h\nrw [zero_add] at h\nexact h\nintro h\nrw [succ_add] at h\napply succ_inj at h\napply hd at h\nexact h',
+        ],
+        zh: [
+          'rw [add_comm]\nintro h\napply add_left_eq_self at h\nexact h',
+          'rw [add_comm]\nexact add_left_eq_self y x',
+          'induction x with d hd\n  · intro h\n    rw [zero_add] at h\n    assumption\n  · intro h\n    rw [succ_add] at h\n    apply succ_inj at h\n    apply hd at h\n    assumption',
+        ],
+      },
+    };
+    const baseStrings = collectStrings(baseBundle.games);
+    const diffs: string[] = [];
+    for (const bundle of bundles) {
+      if (bundle.locale === baseBundle.locale) continue;
+      const strings = collectStrings(bundle.games);
+      for (const [path, baseText] of baseStrings) {
+        const baseBlocks = fencedCodeBodies(baseText);
+        if (baseBlocks.length === 0) continue;
+        const localizedBlocks = fencedCodeBodies(strings.get(path) ?? '');
+        const key = `${bundle.locale}:games.${path}`;
+        const known = knownUpstreamVariants[key];
+        if (known) {
+          expect(baseBlocks, `${key} (en baseline changed)`).toEqual(known[baseBundle.locale]);
+          expect(localizedBlocks, `${key} (${bundle.locale} variant changed)`).toEqual(
+            known[bundle.locale],
+          );
+          continue;
+        }
+        if (JSON.stringify(localizedBlocks) !== JSON.stringify(baseBlocks)) {
+          diffs.push(
+            `${key}\n  en: ${JSON.stringify(baseBlocks)}\n  ${bundle.locale}: ${JSON.stringify(localizedBlocks)}`,
+          );
+        }
+      }
+    }
+    expect(diffs).toEqual([]);
+  });
+
+  it('所有语种的挑战题 Lean 代码骨架与解法保持 1:1 对齐', () => {
+    const slugs = Object.keys(baseBundle.challenges.challenges);
+    for (const bundle of bundles) {
+      for (const slug of slugs) {
+        const baseFields = challengeCodeFields(baseBundle.challenges, slug);
+        const fields = challengeCodeFields(bundle.challenges, slug);
+        expect(
+          fields.map((field) => field.path),
+          `${bundle.locale}:${slug}`,
+        ).toEqual(baseFields.map((field) => field.path));
+        for (const [index, field] of fields.entries()) {
+          expect(stripLeanComments(field.code), `${bundle.locale}:${slug}:${field.path}`).toBe(
+            stripLeanComments(baseFields[index]!.code),
+          );
+        }
+      }
     }
   });
 });

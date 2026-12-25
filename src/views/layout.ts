@@ -2,8 +2,9 @@ import { ghostButtonClass } from '../components/ui';
 import { REPO_URL } from '../site/feedback';
 import { coreMessagesFor, isLocale, otherLocale, rememberLocale, type Locale } from '../i18n/core';
 import { LOCALE_META, LOCALES, htmlLangFor } from '../i18n/locale-meta';
+import { preloadRouteContent, shouldSkipSpeculativePreload } from '../i18n/route-preload';
 import { localePathFor } from '../site/meta';
-import { FIRST_LESSON_SLUG, localeHomePath } from '../site/router';
+import { FIRST_LESSON_SLUG, localeHomePath, resolveRoute } from '../site/router';
 import { clearRuntimeCache } from '../runtime/runtime-cache';
 import { getAutoStart, setAutoStart } from '../site/settings';
 import { cycleThemePreference, getThemePreference } from '../site/theme';
@@ -222,6 +223,34 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
       const target = link.dataset.localeSwitch;
       if (isLocale(target)) rememberLocale(target);
     });
+  });
+
+  const preloadedRouteKeys = new Set<string>();
+  const hintRoutePreload = (link: HTMLAnchorElement) => {
+    if (shouldSkipSpeculativePreload() || typeof location === 'undefined') return;
+    let parsed: URL;
+    try {
+      parsed = new URL(link.getAttribute('href') ?? '', location.origin);
+    } catch {
+      return;
+    }
+    if (parsed.origin !== location.origin) return;
+    const resolution = resolveRoute(parsed.pathname, locale);
+    if (resolution.kind !== 'route') return;
+    const hasChallengeQuery = parsed.searchParams.has('challenge');
+    const key = `${resolution.route.locale}:${resolution.route.page}:${hasChallengeQuery ? '1' : '0'}`;
+    if (preloadedRouteKeys.has(key)) return;
+    preloadedRouteKeys.add(key);
+    // 悬停/聚焦预取仅作投机提示；真实跳转时的加载失败由 main.ts boot() 统一兜底并提示用户。
+    void preloadRouteContent(resolution.route.locale, resolution.route.page, {
+      hasChallengeQuery,
+    }).catch(() => {
+      preloadedRouteKeys.delete(key);
+    });
+  };
+  root.querySelectorAll<HTMLAnchorElement>('header nav a[href]').forEach((link) => {
+    link.addEventListener('pointerenter', () => hintRoutePreload(link), { once: true });
+    link.addEventListener('focusin', () => hintRoutePreload(link), { once: true });
   });
 
   const settingsToggle = root.querySelector<HTMLButtonElement>('#settings-toggle');

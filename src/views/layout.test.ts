@@ -3,6 +3,7 @@ import { messagesFor } from '../i18n';
 import { setAutoStart } from '../site/settings';
 import { getThemePreference, setThemePreference } from '../site/theme';
 import { bindLayout, renderLayout, resolveSwitchHref } from './layout';
+import * as routePreload from '../i18n/route-preload';
 
 const { clearRuntimeCache } = vi.hoisted(() => ({
   clearRuntimeCache: vi.fn(async () => undefined),
@@ -296,5 +297,30 @@ describe('骨架交互绑定', () => {
     expect(main?.getAttribute('tabindex')).toBe('-1');
     expect(activeLinks).toHaveLength(1);
     expect(activeLinks[0]?.getAttribute('href')).toBe('/zh/reference');
+  });
+
+  it('悬停或聚焦导航链接时去重触发路由预取，且省流模式下跳过投机预取', () => {
+    const preloadSpy = vi.spyOn(routePreload, 'preloadRouteContent').mockResolvedValue(undefined);
+    const skipSpy = vi.spyOn(routePreload, 'shouldSkipSpeculativePreload').mockReturnValue(false);
+    try {
+      mount('zh');
+      const lessonLink = document.body.querySelector<HTMLAnchorElement>(
+        'header nav a[href="/zh/learn/what-is-lean"]',
+      )!;
+      lessonLink.dispatchEvent(new Event('pointerenter'));
+      lessonLink.dispatchEvent(new Event('focusin'));
+      expect(preloadSpy).toHaveBeenCalledTimes(1);
+      expect(preloadSpy).toHaveBeenCalledWith('zh', 'lesson', { hasChallengeQuery: false });
+
+      skipSpy.mockReturnValue(true);
+      const gameLink = document.body.querySelector<HTMLAnchorElement>(
+        'header nav a[href="/zh/game"]',
+      )!;
+      gameLink.dispatchEvent(new Event('pointerenter'));
+      expect(preloadSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      preloadSpy.mockRestore();
+      skipSpy.mockRestore();
+    }
   });
 });
