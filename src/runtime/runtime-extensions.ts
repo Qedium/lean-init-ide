@@ -125,30 +125,34 @@ const toSharedBuffer = (bytes: Uint8Array): SharedArrayBuffer => {
 };
 
 /** 小并发执行器：先启动 limit 个 worker，任一失败后等待其余任务收尾再抛出首个错误。 */
-const runWithConcurrency = async <T>(
+export const runWithConcurrency = async <T>(
   items: readonly T[],
   limit: number,
   task: (item: T) => Promise<void>,
 ): Promise<void> => {
   if (items.length === 0) return;
   let next = 0;
+  let hasFailure = false;
   let failure: unknown;
   const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
     for (;;) {
-      if (failure !== undefined) return;
+      if (hasFailure) return;
       const index = next;
       next += 1;
       if (index >= items.length) return;
       try {
         await task(items[index]!);
       } catch (error) {
-        failure = error;
+        if (!hasFailure) {
+          hasFailure = true;
+          failure = error;
+        }
         return;
       }
     }
   });
   await Promise.all(workers);
-  if (failure !== undefined) throw failure;
+  if (hasFailure) throw failure;
 };
 
 /** 转移给 Worker 前确保拿到独立 ArrayBuffer；zstd 下载结果通常是整块缓冲。 */
