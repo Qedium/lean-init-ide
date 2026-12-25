@@ -1,0 +1,29 @@
+{
+  "prefixes": [".github/workflows/", ".github/actions/", "scripts/e2e/"],
+  "exact": [
+    ".trae/hooks.json",
+    "AGENTS.md",
+    "eslint.config.js",
+    "vitest.config.ts",
+    "tsconfig.json",
+    "tsconfig.sw.json",
+    "tsconfig.functions.json",
+    "config/perf-baseline.json",
+    "scripts/detect-changes.mjs",
+    "scripts/local-gateway.mjs",
+    "scripts/smoke.mjs",
+    "scripts/sync-issue-checklist.mjs",
+    "scripts/sync-perf-docs.mjs",
+    ".github/trae-hook-guard.json",
+    ".github/anti-tamper.json"
+  ],
+  "regexes": ["^scripts/verify-[^/]+\\.mjs$", "^scripts/e2e-[^/]+\\.mjs$", "(?:^|/)AGENTS\\.md$"],
+  "botExemptions": [
+    {
+      "author": "github-actions[bot]",
+      "branch": "chore/perf-baseline-sync",
+      "paths": ["config/perf-baseline.json"],
+      "reason": "perf-baseline-bot"
+    }
+  ]
+}

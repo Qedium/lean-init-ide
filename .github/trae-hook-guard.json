@@ -11,13 +11,13 @@
   "humanGateLabels": ["review:deep", "impact:tcb", "human:architecture", "needs-human-review"],
   "protectedExact": [
     ".github/trae-hook-guard.json",
-    ".trae/hooks.json",
-    "scripts/check-agent-guard.test.mjs"
+    ".github/anti-tamper.json",
+    ".trae/hooks.json"
   ],
   "protectedPrefixes": [".github/workflows/", ".github/actions/", "scripts/e2e/"],
   "protectedRegexes": [
     "^(?:eslint\\.config\\.js|vitest\\.config\\.ts|config/perf-baseline\\.json|tsconfig(?:\\.sw|\\.functions)?\\.json)$",
-    "^scripts/(?:(?:check|verify|e2e)-[^/]+|detect-changes|pr-refresh-policy|local-gateway|smoke|sync-issue-checklist|sync-perf-docs)\\.mjs$",
+    "^scripts/(?:(?:check|verify|e2e)-[^/]+|detect-changes|local-gateway|smoke|sync-issue-checklist|sync-perf-docs)\\.mjs$",
     "(?:^|/)AGENTS\\.md$"
   ],
   "localGates": [
