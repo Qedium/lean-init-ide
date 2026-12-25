@@ -26,7 +26,7 @@
 
 ## ADR-04：用自动刷新 + 新鲜度校验替代 GitHub `strict: true` {#adr-04}
 
-- **决定**：`main` 分支保护保持 `strict: false`，同时由 [pr-refresh-policy.mjs](../scripts/pr-refresh-policy.mjs) 统一驱动 [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) 与 [ci.yml](../.github/workflows/ci.yml) 的分级门禁新鲜度判定：只有当 `main` 升级了 PR 实际命中的 CI/CD 门禁且 PR 非草稿、无合并冲突时，才由 `CI_BOT_TOKEN` 自动同步（无 `CI_BOT_TOKEN` 时仅触发校验失效并评论提示），无关分类与非 PR 工作流改动互不打扰。
+- **决定**：`main` 分支保护保持 `strict: false`，同时由 `Qedium/.github` 控制的 `pr-refresh-policy.ts` 统一驱动 [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) 与 [pr-governance.yml](../.github/workflows/pr-governance.yml) 的分级门禁新鲜度判定：只有当 `main` 升级了 PR 实际命中的 CI/CD 门禁且 PR 非草稿、无合并冲突时，才由 `CI_BOT_TOKEN` 自动同步（无 `CI_BOT_TOKEN` 时仅触发校验失效并评论提示），无关分类与非 PR 工作流改动互不打扰。
 - **原因**：高频并发开发下 `strict: true` 会让毫不相关的 PR 连环重跑 10 分钟 E2E；而纯靠 `strict: false` 又无法阻止旧 PR 带着过时门禁的绿灯合入。
 - **禁止回退的方案**：禁止在关闭 `strict: true` 的同时移除 `ci-refresh-open-prs.yml` 或 `changes` 内的最新门禁祖先检查。
 

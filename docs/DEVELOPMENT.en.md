@@ -81,9 +81,6 @@ CI runs the following commands; any failure blocks the merge (local runs are onl
 | `pnpm run verify:lessons-lean` | Real Lean 4.36.0 verification of all 27 bilingual lesson snippets, exercises, and reference solutions |
 | `pnpm run verify:challenges-lean` | Real Lean 4.36.0 verification of all 11 classic proof challenge starters and reference solutions |
 | `pnpm run verify:teach-tactics-lean` | Real Lean 4.36.0 compilation, axiom audit, and `< 10 MiB` `.olean` size gate for the pure-`Init` `lean/TeachTactics/` pack |
-| `pnpm run check:anti-tamper` | CI anti-tamper gate blocking unauthorized edits to workflows, gate scripts, and `AGENTS.md` without `allow-gate-edit` |
-| `pnpm run check:agent-guard` | Zero-trust external `@`-mention triage and PR secret/privilege-escalation guard |
-| `pnpm run check:pr-body` | Bilingual PR body gate (enforces top-placed Chinese fold, non-empty summary, and verification checklist) |
 | `pnpm run sync:perf-docs` | Renders bilingual `PERF-FACTS` managed blocks from `config/perf-baseline.json` |
 | `pnpm run build:web` | Production build (skips runtime asset download) |
 | `pnpm run verify:build` | Artifact contract: `#app` mount point, `sw.js`, `_routes.json` allow-list (`/cdn/*` + `/api/telemetry`), COOP/COEP, JS size budget |

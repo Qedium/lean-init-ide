@@ -63,9 +63,6 @@ CI 跑下列命令，任一失败即阻断合并（本地仅作按需参考）�
 | `pnpm run verify:lessons-lean` | 用真实 Lean 4.36.0 逐课校验 27 节双语教程的全部代码片段、练习与参考解 |
 | `pnpm run verify:challenges-lean` | 用真实 Lean 4.36.0 校验 11 道经典证明挑战的起步代码与参考解 |
 | `pnpm run verify:teach-tactics-lean` | 用真实 Lean 4.36.0 编译并审计纯 `Init` 教学轻量包 `lean/TeachTactics/`（零自定义公理、零警告、`.olean` < 10 MiB） |
-| `pnpm run check:anti-tamper` | CI 防篡改门禁：拦截未经 `allow-gate-edit` 授权修改工作流、校验脚本与 `AGENTS.md` |
-| `pnpm run check:agent-guard` | 外部 `@` 提及零信任分诊与 PR 凭据/越权泄露守卫 |
-| `pnpm run check:pr-body` | PR 模板防摆设校验（强制顶置中文折叠块、非空摘要与验证复选框） |
 | `pnpm run sync:perf-docs` | 从 `config/perf-baseline.json` 渲染双语 `PERF-FACTS` 性能实测托管区块 |
 | `pnpm run build:web` | 生产构建（跳过运行时资产下载） |
 | `pnpm run verify:build` | 产物契约：`#app` 挂载点、`sw.js`、`_routes.json` 白名单（`/cdn/*` + `/api/telemetry`）、COOP/COEP、JS 体积预算 |
