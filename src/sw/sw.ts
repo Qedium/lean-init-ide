@@ -1,9 +1,10 @@
 /**
  * Lean 运行时资产下载器（Service Worker）。
  *
- * Cloudflare Pages 的静态资源不处理 Range，所以 Lean 运行时大文件统一走站点同源
- * `/cdn/` 网关（Pages Function → R2 binding），切成 4MiB 分片并发下载并按预期字节数
- * 校验后合成一个同源响应交还给 Lean 加载器；若网关异常则回退到同源静态副本。
+ * Cloudflare Pages 的静态资源不处理 Range，所以 Lean 运行时大文件优先由 Service Worker
+ * 直连 R2 自定义域（不可变对象路径，CORS + CORP + Ignore query string），
+ * 并保留同源 `/cdn/` 网关（Pages Function → R2 binding）与同源静态副本作为回退；
+ * 切成 4MiB 分片并发下载并按预期字节数校验后合成同源响应交还给 Lean 加载器。
  *
  * 资产清单与分发源来自 config/lean4-runtime.json + src/runtime/asset-sources.mjs，
  * 与 Pages Functions、构建脚本 scripts/fetch-assets.mjs 共用同一份定义。
@@ -14,6 +15,7 @@ import manifestJson from '../../config/lean4-runtime.json';
 import wasm64ManifestJson from '../../config/lean4-wasm64-runtime.json';
 import {
   browserAssetSources,
+  isR2DirectUrl,
   isSourceMode,
   rangedAssets,
   type AssetSource,
@@ -24,8 +26,12 @@ import { parseRuntimeManifest } from '../runtime/manifest-schema';
 import {
   clearCnMirrorUrlCache,
   CN_MIRROR_TIMEOUT_MS,
+  getLocalTimeZone,
   invalidateCnMirrorUrl,
+  isCnMirrorFallbackEscalated,
+  markCnMirrorFallbackEscalated,
   readSourceModePreference,
+  resolveCnMirrorPolicy,
   resolveCnMirrorUrl,
 } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
@@ -48,6 +54,10 @@ type RangeAsset = {
   sources: AssetSource[];
 };
 
+const sw = self as unknown as ServiceWorkerGlobalScope;
+
+const pageOrigin = typeof sw.location?.origin === 'string' ? sw.location.origin : undefined;
+
 const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
   new Map<string, RangeAsset>(
     rangedAssets(source).map((asset) => [
@@ -55,7 +65,7 @@ const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
       {
         bytes: asset.bytes,
         sha256: asset.sha256,
-        sources: browserAssetSources(source, asset),
+        sources: browserAssetSources(source, asset, undefined, { pageOrigin }),
       },
     ]),
   );
@@ -88,7 +98,14 @@ const SAME_ORIGIN_STALL_TIMEOUT_MS = 25_000;
 const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
 const MAX_SPLIT_DEPTH = 2;
 
-const sw = self as unknown as ServiceWorkerGlobalScope;
+const getOrderedSources = (sources: AssetSource[], mode: SourceMode | null): AssetSource[] => {
+  if (mode !== 'cdn') return sources;
+  return [...sources].sort((left, right) => {
+    const leftSameOrigin = left.url.startsWith('/') ? 0 : 1;
+    const rightSameOrigin = right.url.startsWith('/') ? 0 : 1;
+    return leftSameOrigin - rightSameOrigin;
+  });
+};
 
 // 诊断强制源开关：首次请求时从 CacheStorage 懒加载，页面通过 `lean-source-mode` 消息实时刷新。
 let sourceMode: SourceMode | null | undefined;
@@ -238,64 +255,101 @@ sw.addEventListener('fetch', (event) => {
 
   const mirrorLabel =
     (is64 ? wasm64Manifest.mirror?.label : manifest.mirror?.label) ?? 'ModelScope';
+  const cdnSourceUrl = asset.sources.find((source) => source.url.startsWith('/cdn/'))?.url;
+  const arch = is64 ? 'wasm64' : 'wasm32';
 
   event.respondWith(
-    loadRangedAsset({
-      request,
-      name,
-      bytes: asset.bytes,
-      sources: asset.sources,
-      origin: sw.location.origin,
-      download: async (sourceUrl, total, signal, onProgress) => {
-        const mode = await getSourceMode();
-        const mirrorUrl = await resolveCnMirrorUrl(sourceUrl, {
+    (async () => {
+      const mode = await getSourceMode();
+      const orderedSources = getOrderedSources(asset.sources, mode);
+      let mirrorAttempted = false;
+
+      const tryCnMirror = async (
+        signal: AbortSignal,
+        onProgress: (loaded: number, total: number, sourceLabel?: string) => void,
+      ): Promise<ArrayBuffer[] | null> => {
+        if (!cdnSourceUrl || mirrorAttempted) return null;
+        mirrorAttempted = true;
+        const mirrorUrl = await resolveCnMirrorUrl(cdnSourceUrl, {
           signal,
           timeoutMs: CN_MIRROR_TIMEOUT_MS,
           origin: sw.location.origin,
-          arch: is64 ? 'wasm64' : 'wasm32',
+          arch,
           sourceMode: mode,
         });
-        if (mirrorUrl) {
+        if (!mirrorUrl) return null;
+        try {
+          const parts = await downloadStream({
+            url: mirrorUrl,
+            total: asset.bytes,
+            timeoutMs: CHUNK_TIMEOUT_MS,
+            stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
+            retries: 1,
+            anonymousCors: true,
+            signal,
+            onProgress: ({ loaded }) => onProgress(loaded, asset.bytes, mirrorLabel),
+          });
+          markCnMirrorFallbackEscalated();
+          return parts;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          invalidateCnMirrorUrl(cdnSourceUrl, sw.location.origin);
+          notifyFallback(
+            is64,
+            name,
+            `CN mirror unavailable, falling back to R2/CDN: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return null;
+        }
+      };
+
+      return loadRangedAsset({
+        request,
+        name,
+        bytes: asset.bytes,
+        sources: orderedSources,
+        origin: sw.location.origin,
+        download: async (sourceUrl, total, signal, onProgress) => {
+          const policy = resolveCnMirrorPolicy(
+            mode,
+            getLocalTimeZone(),
+            isCnMirrorFallbackEscalated(),
+          );
+          const isDirectR2 = isR2DirectUrl(sourceUrl);
+          if (policy === 'eager') {
+            const mirrorParts = await tryCnMirror(signal, onProgress);
+            if (mirrorParts) return mirrorParts;
+          }
           try {
-            return await downloadStream({
-              url: mirrorUrl,
+            return await downloadRanges({
+              url: sourceUrl,
               total,
+              chunkBytes: CHUNK_BYTES,
+              parallel: MAX_PARALLEL,
               timeoutMs: CHUNK_TIMEOUT_MS,
               stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
-              retries: 1,
-              anonymousCors: true,
+              retries: policy === 'on-failure' && isDirectR2 ? 1 : RETRIES,
+              minSplitBytes: MIN_SPLIT_BYTES,
+              maxSplitDepth: MAX_SPLIT_DEPTH,
+              anonymousCors: isDirectR2,
               signal,
-              onProgress: ({ loaded }) => onProgress(loaded, total, mirrorLabel),
+              onProgress: ({ loaded }) => onProgress(loaded, total),
             });
           } catch (error) {
             if (signal.aborted) throw error;
-            invalidateCnMirrorUrl(sourceUrl, sw.location.origin);
-            notifyFallback(
-              is64,
-              name,
-              `CN mirror unavailable, falling back to /cdn/: ${error instanceof Error ? error.message : String(error)}`,
-            );
+            if (policy === 'on-failure' && !mirrorAttempted) {
+              const mirrorParts = await tryCnMirror(signal, onProgress);
+              if (mirrorParts) return mirrorParts;
+            }
+            throw error;
           }
-        }
-        return downloadRanges({
-          url: sourceUrl,
-          total,
-          chunkBytes: CHUNK_BYTES,
-          parallel: MAX_PARALLEL,
-          timeoutMs: CHUNK_TIMEOUT_MS,
-          stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
-          retries: RETRIES,
-          minSplitBytes: MIN_SPLIT_BYTES,
-          maxSplitDepth: MAX_SPLIT_DEPTH,
-          signal,
-          onProgress: ({ loaded }) => onProgress(loaded, total),
-        });
-      },
-      onProgress: (loaded, total, source) =>
-        void notify(tracker, is64, name, loaded, total, source.label),
-      onFallback: (assetName, message) => notifyFallback(is64, assetName, message),
-      fallbackFetch: (req) => fetch(req),
-    }),
+        },
+        onProgress: (loaded, total, source) =>
+          void notify(tracker, is64, name, loaded, total, source.label),
+        onFallback: (assetName, message) => notifyFallback(is64, assetName, message),
+        fallbackFetch: (req) => fetch(req),
+      });
+    })(),
   );
 });
 

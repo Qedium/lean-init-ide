@@ -8,9 +8,12 @@ import {
   extractCdnAssetKey,
   invalidateCnMirrorUrl,
   isAllowedCnMirrorUrl,
+  isCnMirrorFallbackEscalated,
+  markCnMirrorFallbackEscalated,
   parseOssExpiresAt,
   readSourceModePreference,
   resetCnMirrorSessionState,
+  resolveCnMirrorPolicy,
   resolveCnMirrorUrl,
   shouldSkipCnMirror,
 } from './cn-mirror';
@@ -98,6 +101,28 @@ describe('buildCnMirrorBatchUrl', () => {
     expect(buildCnMirrorBatchUrl('wasm32', 'https://criticalthinking.de5.net')).toBe(
       'https://criticalthinking.de5.net/cdn/_cn-mirror-batch?arch=wasm32',
     );
+  });
+});
+
+describe('resolveCnMirrorPolicy', () => {
+  it('默认不发全局冷启探针，仅按诊断开关、会话升级与时区按需启用魔搭二跳', () => {
+    expect(resolveCnMirrorPolicy('cdn', 'Asia/Shanghai', true)).toBe('off');
+    expect(resolveCnMirrorPolicy('mirror', 'UTC', false)).toBe('eager');
+    expect(resolveCnMirrorPolicy(null, 'UTC', true)).toBe('eager');
+    expect(resolveCnMirrorPolicy(null, 'Asia/Shanghai', false)).toBe('on-failure');
+    expect(resolveCnMirrorPolicy(null, 'UTC', false)).toBe('none');
+    expect(resolveCnMirrorPolicy(null, 'America/New_York', false)).toBe('none');
+  });
+
+  it('会话级升级状态可由失败回退置位，并在清理缓存或会话重置时复位', () => {
+    expect(isCnMirrorFallbackEscalated()).toBe(false);
+    markCnMirrorFallbackEscalated();
+    expect(isCnMirrorFallbackEscalated()).toBe(true);
+    clearCnMirrorUrlCache();
+    expect(isCnMirrorFallbackEscalated()).toBe(false);
+    markCnMirrorFallbackEscalated();
+    resetCnMirrorSessionState();
+    expect(isCnMirrorFallbackEscalated()).toBe(false);
   });
 });
 
