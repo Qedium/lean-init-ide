@@ -19,7 +19,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: Qedium/.github/.github/actions/node-pnpm@309c5eeb31e6b0029a1e72ef19c69bb10d4cf197
+    - uses: Qedium/.github/.github/actions/node-pnpm@5a9329ecfe5721cf9fc326eb98cdf01f9e5f58f2
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         name: dist
