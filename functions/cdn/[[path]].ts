@@ -381,19 +381,17 @@ const toCacheableResponse = (response: Response, range: ByteRange | null): Respo
   return new Response(cloned.body, { status: 200, headers });
 };
 
-const withCacheStatus = (response: Response, head: boolean, range: ByteRange | null): Response => {
+const withCacheStatus = (response: Response, head: boolean): Response => {
   if (head) {
     void response.body?.cancel().catch(ignore);
   }
   const headers = withSecurityHeaders(response.headers);
   const storedRange = headers.get(STORED_CONTENT_RANGE_HEADER);
   let status = response.status;
-  if (range || storedRange) {
+  if (storedRange) {
     status = 206;
-    if (storedRange) {
-      headers.set('Content-Range', storedRange);
-      headers.delete(STORED_CONTENT_RANGE_HEADER);
-    }
+    headers.set('Content-Range', storedRange);
+    headers.delete(STORED_CONTENT_RANGE_HEADER);
   }
   headers.set(CACHE_STATUS_HEADER, 'HIT');
   return new Response(head ? null : response.body, { status, headers });
@@ -458,7 +456,7 @@ export const onRequest = async ({
 
   if (cache && cacheKey) {
     const cached = await cache.match(cacheKey).catch(ignore);
-    if (cached) return withCacheStatus(cached, isHead, range);
+    if (cached) return withCacheStatus(cached, isHead);
   }
 
   let object: R2ObjectMeta | null;

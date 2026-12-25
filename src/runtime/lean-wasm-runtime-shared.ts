@@ -133,41 +133,45 @@ export const createRuntimePipelineSession = async <TAsset extends RuntimeAssetLi
   const fetchImpl = options.fetchImpl ?? fetch;
   const cache = await openRuntimeCache(arch, manifest.cacheKey);
   const opfsPrefix = `${arch}-`;
-  const opfsStore = await openOpfsPackStore(
-    `${opfsPrefix}${manifest.cacheKey}`,
-    options.opfsStorage,
-  );
-  const namespaceLease = opfsStore
-    ? await acquireOpfsNamespaceLock(opfsStore.dir, options.opfsStorage)
-    : null;
-  if (opfsStore) {
-    void pruneStaleNamespaces(opfsPrefix, opfsStore.dir, options.opfsStorage).catch(
-      () => undefined,
-    );
+  const namespace = `${opfsPrefix}${manifest.cacheKey}`;
+  let namespaceLease = await acquireOpfsNamespaceLock(namespace, options.opfsStorage);
+  try {
+    const opfsStore = await openOpfsPackStore(namespace, options.opfsStorage);
+    if (!opfsStore) {
+      await namespaceLease?.release();
+      namespaceLease = null;
+    } else {
+      void pruneStaleNamespaces(opfsPrefix, opfsStore.dir, options.opfsStorage).catch(
+        () => undefined,
+      );
+    }
+    const workerPool = createOptionalAssetWorkerPool(options);
+    const sourceMode =
+      options.sourceMode !== undefined
+        ? options.sourceMode
+        : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
+
+    const pipeline = createAssetPipeline<TAsset>({
+      arch,
+      label: arch,
+      cache,
+      opfsStore,
+      fetchImpl,
+      createZstd: options.createZstd,
+      workerPool,
+      timeoutMs: options.assetTimeoutMs,
+      sourceMode,
+      onStage: options.onStage,
+      candidateUrls: (asset) => [...options.candidateUrls(asset)],
+      cacheUrl: options.cacheUrl,
+      rawWasmCacheUrl: options.rawWasmCacheUrl,
+    });
+
+    return { opfsStore, namespaceLease, pipeline };
+  } catch (error) {
+    await namespaceLease?.release();
+    throw error;
   }
-  const workerPool = createOptionalAssetWorkerPool(options);
-  const sourceMode =
-    options.sourceMode !== undefined
-      ? options.sourceMode
-      : await readSourceModePreference(typeof caches !== 'undefined' ? caches : null);
-
-  const pipeline = createAssetPipeline<TAsset>({
-    arch,
-    label: arch,
-    cache,
-    opfsStore,
-    fetchImpl,
-    createZstd: options.createZstd,
-    workerPool,
-    timeoutMs: options.assetTimeoutMs,
-    sourceMode,
-    onStage: options.onStage,
-    candidateUrls: (asset) => [...options.candidateUrls(asset)],
-    cacheUrl: options.cacheUrl,
-    rawWasmCacheUrl: options.rawWasmCacheUrl,
-  });
-
-  return { opfsStore, namespaceLease, pipeline };
 };
 
 export const selectOnDemandChunkAssets = <TAsset extends RuntimeAssetLike>(

@@ -229,6 +229,38 @@ describe('边缘缓存', () => {
     expect(cache.put).not.toHaveBeenCalled();
   });
 
+  it('缓存命中 200 且无 X-Stored-Content-Range 时不伪造缺少 Content-Range 的 206', async () => {
+    const cached = new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
+    const cache = { match: vi.fn(async () => cached), put: vi.fn(async () => undefined) };
+    vi.stubGlobal('caches', { default: cache });
+    const get = vi.fn(() => hit(sample.bytes));
+
+    const response = await call(createEnv(get), { range: 'bytes=0-3' });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Range')).toBeNull();
+    expect(response.headers.get('X-Cdn-Cache')).toBe('HIT');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('缓存命中 200 且带 X-Stored-Content-Range 时还原 206 与 Content-Range', async () => {
+    const cached = new Response(new Uint8Array([1, 2, 3, 4]), {
+      status: 200,
+      headers: { 'X-Stored-Content-Range': 'bytes 0-3/100' },
+    });
+    const cache = { match: vi.fn(async () => cached), put: vi.fn(async () => undefined) };
+    vi.stubGlobal('caches', { default: cache });
+    const get = vi.fn(() => hit(sample.bytes));
+
+    const response = await call(createEnv(get), { range: 'bytes=0-3' });
+
+    expect(response.status).toBe(206);
+    expect(response.headers.get('Content-Range')).toBe('bytes 0-3/100');
+    expect(response.headers.get('X-Stored-Content-Range')).toBeNull();
+    expect(response.headers.get('X-Cdn-Cache')).toBe('HIT');
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it('Range 编进 cache key，不同分片不会互相覆盖', async () => {
     const cache = {
       match: vi.fn<(request: Request) => Promise<Response | undefined>>(async () => undefined),
