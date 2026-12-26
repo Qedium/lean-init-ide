@@ -12,6 +12,7 @@ import {
   readCompleted,
   readProgress,
 } from '../site/progress';
+import { setAutoStart } from '../site/settings';
 import { escapeHtml } from './html';
 import {
   bindLesson,
@@ -319,19 +320,32 @@ describe('bindLesson', () => {
   });
 
   describe('runner 挂载策略', () => {
-    it('以紧凑变体与空初始代码挂载隐藏 runner', async () => {
+    it('开启自动启动偏好时以紧凑变体与空初始代码挂载隐藏 runner', async () => {
+      setAutoStart(true);
+      try {
+        mountLesson('first-proof');
+        await flushTick();
+
+        expect(createLeanPanel).toHaveBeenCalledTimes(1);
+        const [, options] = createLeanPanel.mock.calls[0] as [
+          HTMLElement,
+          { variant: string; code: string; locale: string },
+        ];
+        expect(options.variant).toBe('compact');
+        expect(options.locale).toBe('zh');
+        // 预置代码会被语言服务器先声明一次，用户点同一块时就变成重复声明。
+        expect(options.code).toBe('');
+      } finally {
+        setAutoStart(false);
+      }
+    });
+
+    it('默认未开启自动启动偏好时不主动挂载隐藏 runner', async () => {
+      setAutoStart(false);
       mountLesson('first-proof');
       await flushTick();
 
-      expect(createLeanPanel).toHaveBeenCalledTimes(1);
-      const [, options] = createLeanPanel.mock.calls[0] as [
-        HTMLElement,
-        { variant: string; code: string; locale: string },
-      ];
-      expect(options.variant).toBe('compact');
-      expect(options.locale).toBe('zh');
-      // 预置代码会被语言服务器先声明一次，用户点同一块时就变成重复声明。
-      expect(options.code).toBe('');
+      expect(createLeanPanel).not.toHaveBeenCalled();
     });
 
     it('低内存设备上延迟挂载 runner，直到首次点击运行才按需启动并复用实例', async () => {

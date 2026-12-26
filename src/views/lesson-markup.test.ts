@@ -168,6 +168,11 @@ describe('lesson-markup 辅助函数', () => {
     expect(compatOutput.textContent).toContain(t.runIncompatible);
     expect(compatOutput.textContent).toContain(t.runIncompatibleDetail);
     expect(compatOutput.querySelector('button')).toBeNull();
+
+    const crashOutput = document.createElement('div');
+    renderRunFailure(crashOutput, 'boom-unique-msg', null, t, vi.fn(), 'crash');
+    const matches = (crashOutput.textContent ?? '').match(/boom-unique-msg/g) ?? [];
+    expect(matches).toHaveLength(1);
   });
 
   it('renderRunFailure 支持无面板时直接重跑以及重启失败/抛错回退', async () => {

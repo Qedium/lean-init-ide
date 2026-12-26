@@ -332,4 +332,57 @@ describe('createEditorBindings', () => {
 
     bindings.dispose();
   });
+
+  it('确认重置会取消待执行草稿保存定时器、清空草稿且不因 setValue 重新调度 saveDraft', () => {
+    const host = createHost();
+    const bindings = createEditorBindings({
+      host,
+      uri: 'file:///test-reset-draft.lean',
+      starterCode: 'def s := 1\n',
+      draftKey: 'lesson:reset-test',
+      t: messagesFor('en').playground,
+      log: vi.fn(),
+      onContentChange: vi.fn(),
+    });
+
+    // Edit to schedule a pending draft save timer
+    mocks.emitEdit('def s := 2\n');
+    const resetBtn = host.querySelector<HTMLButtonElement>('[data-role="reset"]')!;
+    resetBtn.click(); // arm
+    resetBtn.click(); // confirm reset
+
+    expect(mocks.clearDraft).toHaveBeenCalledTimes(1);
+    expect(mocks.clearDraft).toHaveBeenCalledWith('lesson:reset-test');
+
+    // Advance past debounce interval: neither old timer nor synchronous onDidChangeContent should save
+    vi.advanceTimersByTime(1000);
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+
+    // Subsequent normal edit should still persist draft
+    mocks.emitEdit('def s := 3\n');
+    vi.advanceTimersByTime(500);
+    expect(mocks.saveDraft).toHaveBeenCalledTimes(1);
+
+    bindings.dispose();
+  });
+
+  it('仅换行符 CRLF/LF 差异时不进入重置确认态', () => {
+    const host = createHost();
+    const bindings = createEditorBindings({
+      host,
+      uri: 'file:///test-eol.lean',
+      starterCode: 'def a := 1\ndef b := 2',
+      draftKey: 'lesson:eol-test',
+      t: messagesFor('en').playground,
+      log: vi.fn(),
+      onContentChange: vi.fn(),
+    });
+
+    mocks.setModelValue('def a := 1\r\ndef b := 2');
+    const resetBtn = host.querySelector<HTMLButtonElement>('[data-role="reset"]')!;
+    resetBtn.click();
+    expect(resetBtn.dataset.armed).toBeUndefined();
+
+    bindings.dispose();
+  });
 });

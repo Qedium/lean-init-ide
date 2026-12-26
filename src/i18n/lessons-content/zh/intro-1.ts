@@ -14,7 +14,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'p',
-        text: '右边 Goal 面板先不用管，本节只看输出区。把 `⊢` 想成裁判的记分牌：上面是你手里已经摸到的牌，下面是裁判要你交出的结论。',
+        text: '本节的 `#eval` 和 `#check` 会把结果打印在对应代码块下方；而运行 `example` 时，右侧固定的 Goal 面板会同步更新。把 `⊢` 想成裁判的记分牌：上面是你手里已经摸到的牌（局部假设），下面是裁判要你交出的结论（当前目标）。',
       },
       { kind: 'code', code: '#eval 2 + 3' },
       {
@@ -41,7 +41,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `#eval 2 + 3` 改成 `#eval 2 +`，故意少写一个数字。看 Lean 的红线拦在哪一行——它连表达式都没读完就会报错。',
+        text: '在编辑器中试改：点击「在编辑器中动手」，把开头的 `#eval 6 * 7` 改成 `#eval 6 *`（故意少写一个数字）。看 Lean 的红线拦在哪一行——它连表达式都没读完就会报错。',
         tone: 'warn',
       },
       {
@@ -117,7 +117,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `exact hp` 改成 `exact P`，看报错怎么区分「命题本身 (`P`)」与「命题成立的证据 (`hp`)」；再试着把 `n + 0` 改成 `0 + n`。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `exact hq` 改成 `exact Q`（对应上方的 `exact hp` 改成 `exact P`），看报错怎么区分「命题本身」与「命题成立的证据」；再试着把 `a + 0` 改成 `0 + a`。',
         tone: 'warn',
       },
       {
@@ -194,7 +194,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `trans_imp` 里的 `apply h2` 和 `apply h1` 调换顺序，看 Lean 怎么提示「目标要的是 `R`，但 `h1` 只能推出 `Q`」。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `trans_imp` 里的 `apply h2` 和 `apply h1` 调换顺序，看 Lean 怎么提示「目标要的是 `R`，但 `h1` 只能推出 `Q`」。',
         tone: 'warn',
       },
       {
@@ -269,7 +269,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `or_comm_demo` 里的 `Or.inr hp` 改成 `Or.inl hp`，看 Lean 报的类型错误——`hp` 是 `P` 的证据，不是 `Q` 的。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `or_comm_demo` 里的 `Or.inr hp` 改成 `Or.inl hp`，看 Lean 报的类型错误——`hp` 是 `P` 的证据，不是 `Q` 的。',
         tone: 'warn',
       },
       {
@@ -336,11 +336,11 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'goal',
-        text: 'induction a 前：⊢ a + b = b + a\nzero 分支：⊢ 0 + b = b + 0\n说明：先用 `simp` 消除 `+ 0` 与 `0 +` 的结构差。\nsucc 分支：ih : a + b = b + a\n目标：⊢ succ a + b = b + succ a\n说明：先靠两条结构引理把 `succ` 抽出来，再代换 `ih`。',
+        text: 'induction a 前：⊢ a + b = b + a\nzero 分支：⊢ 0 + b = b + 0\n说明：先预览 `simp` 消除 `+ 0` 与 `0 +` 的结构差（第 07 节详讲）。\nsucc 分支：ih : a + b = b + a\n目标：⊢ succ a + b = b + succ a\n说明：先靠两条结构引理把 `succ` 抽出来，再代换 `ih`。',
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `| zero => simp` 改成 `| zero => rfl`，看 Lean 是否还能通过；再把 `ih` 删掉，看 `simp` 少了哪条关键信息。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `| zero => simp` 改成 `| zero => rfl`，看 Lean 是否还能通过；再把 `ih` 删掉，看 `simp` 少了哪条关键信息。',
         tone: 'warn',
       },
       {
@@ -350,7 +350,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'p',
-        text: '写完后想逐步看证明状态，点「在编辑器中动手」，把光标移到 `by` 块内部：Goal 面板第一行始终是这条定理要证的目标，下面的行才是当前分支的局部假设。',
+        text: '写完后想逐步看证明状态，点「在编辑器中动手」，把光标移到 `by` 块内部：Goal 面板中 `⊢` 上方是当前分支的局部假设与变量，`⊢` 下方才是这条定理当前要证的目标。',
       },
       {
         kind: 'note',
@@ -363,7 +363,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       hint: '保持 `induction a with` 两个分支；`zero` 分支通常一行 `simp` 或 `rfl`，`succ` 分支记得用上 `ih`。',
       hints: [
         '思路方向：`add_zero` 可直接归约；`zero_add` 需要在第二个位置做加法，必须对 `a` 做结构归纳。',
-        '关键战术：`add_zero` 用 `rfl`；`zero_add` 用 `induction a with`，基例 `zero` 用 `rfl`，归纳步 `succ n ih` 用 `rw [Nat.add_succ, ih]` 或 `simp [ih]`。',
+        '关键战术：`add_zero` 用 `rfl`；`zero_add` 用 `induction a with`，基例 `zero` 用 `rfl`，归纳步 `succ n ih` 用 `rw [Nat.add_succ, ih]`（`rw` 按等式改写目标，第 06 节详讲）或 `simp [ih]`（第 07 节详讲）。',
         '完整写法：`add_zero` 填 `rfl`；`zero_add` 填 `induction a with`、`  | zero => rfl`、`  | succ n ih => simp [Nat.add_succ, ih]`。',
       ],
       cta: '在编辑器中动手',

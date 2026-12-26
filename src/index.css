@@ -24,6 +24,13 @@
   color: var(--accent);
 }
 
+/* 证明塔：当前选中楼层保持高亮对比度（含已通关楼层）。 */
+[data-tower-floor][aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
 :root {
   color-scheme: dark;
   --bg: #0d1016;

@@ -14,7 +14,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'p',
-        text: 'Ignore the Goal panel for now and watch the output. Think of `⊢` as the referee’s scoreboard: above the line are the cards in your hand, below it is the conclusion you must hand over.',
+        text: 'In this lesson, `#eval` and `#check` print their output below each code block, while running `example` updates the pinned Goal panel on the right. Think of `⊢` as the referee’s scoreboard: above the line are the cards in your hand (local assumptions), below it is the conclusion you must hand over (current target).',
       },
       { kind: 'code', code: '#eval 2 + 3' },
       {
@@ -41,7 +41,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `#eval 2 + 3` to `#eval 2 +`. Watch where Lean draws the red line: it fails before it can even finish reading the expression.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor” and change `#eval 6 * 7` to `#eval 6 *`. Watch where Lean draws the red line: it fails before it can even finish reading the expression.',
         tone: 'warn',
       },
       {
@@ -117,7 +117,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once: change `exact hp` to `exact P` to see Lean distinguish a statement (`Prop`) from evidence (`hp : P`), then try changing `n + 0` to `0 + n`.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor” and change `exact hq` to `exact Q` (or test `exact P` in place of `exact hp`) to see Lean distinguish a statement (`Prop`) from evidence, then try changing `a + 0` to `0 + a`.',
         tone: 'warn',
       },
       {
@@ -194,7 +194,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then swap `apply h2` and `apply h1` in `trans_imp` and watch Lean reject `h1` because the goal asks for `R`, not `Q`.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, swap `apply h2` and `apply h1` in `trans_imp`, and watch Lean reject `h1` because the goal asks for `R`, not `Q`.',
         tone: 'warn',
       },
       {
@@ -269,7 +269,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `Or.inr hp` to `Or.inl hp` in `or_comm_demo` and read the type error: `hp` is evidence for P, not Q.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `Or.inr hp` to `Or.inl hp` in `or_comm_demo`, and read the type error: `hp` is evidence for P, not Q.',
         tone: 'warn',
       },
       {
@@ -336,11 +336,11 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'goal',
-        text: 'Before induction a: ⊢ a + b = b + a\nzero branch: ⊢ 0 + b = b + 0\nNote: `simp` simplifies both `0 + b` and `b + 0`.\nsucc branch: ih : a + b = b + a\ngoal: ⊢ succ a + b = b + succ a\nNote: Pull `succ` to the outside with the helper lemmas, then close using `ih`.',
+        text: 'Before induction a: ⊢ a + b = b + a\nzero branch: ⊢ 0 + b = b + 0\nNote: Previewing `simp` (covered in Lesson 07) simplifies both `0 + b` and `b + 0`.\nsucc branch: ih : a + b = b + a\ngoal: ⊢ succ a + b = b + succ a\nNote: Pull `succ` to the outside with the helper lemmas, then close using `ih`.',
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `| zero => simp` to `| zero => rfl` and see whether it still passes; then delete `ih` and watch which key fact `simp` is missing.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `| zero => simp` to `| zero => rfl` to see whether it still passes; then delete `ih` and watch which key fact `simp` is missing.',
         tone: 'warn',
       },
       {
@@ -350,7 +350,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'p',
-        text: 'To inspect the proof state step by step, click “Try it in the editor” and put the cursor inside the `by` block: the first line of the Goal panel is always the theorem’s goal, and the lines below it are the local assumptions of the current branch.',
+        text: 'To inspect the proof state step by step, click “Try it in the editor” and put the cursor inside the `by` block: local assumptions and variables of the current branch sit above `⊢`, and the current target to prove sits below `⊢`.',
       },
       {
         kind: 'note',
@@ -363,7 +363,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       hint: 'Keep the two branches of `induction a with`; the `zero` branch is usually one `simp` or `rfl`, and the `succ` branch must use `ih`.',
       hints: [
         'Strategy: `add_zero` holds by definition; `zero_add` adds on the left, so induct on `a`.',
-        'Key tactic: `add_zero` uses `rfl`; `zero_add` uses `induction a with` with `rfl` for `zero` and `simp [Nat.add_succ, ih]` for `succ`.',
+        'Key tactic: `add_zero` uses `rfl`; `zero_add` uses `induction a with` with `rfl` for `zero` and `simp [Nat.add_succ, ih]` (a preview of `simp`, covered in Lesson 07) for `succ`.',
         'Full proof: `add_zero` takes `rfl`; `zero_add` takes `induction a with`, `  | zero => rfl`, `  | succ n ih => simp [Nat.add_succ, ih]`.',
       ],
       cta: 'Try it in the editor',

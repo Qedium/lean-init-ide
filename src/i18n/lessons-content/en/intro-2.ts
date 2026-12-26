@@ -43,7 +43,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `rw [Nat.add_comm]` to `rw [← Nat.add_comm]` and look at what the goal becomes—and why it no longer closes automatically.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `rw [Nat.add_comm]` to `rw [← Nat.add_comm]`, and look at what the goal becomes—and why it no longer closes automatically.',
         tone: 'warn',
       },
       {
@@ -116,7 +116,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `simp only [Nat.add_succ]` to plain `simp` and see if it still passes; then misspell the lemma name and read the “unknown lemma” error.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `simp only [Nat.add_succ]` to plain `simp` to see if it still passes; then misspell the lemma name and read the “unknown lemma” error.',
         tone: 'warn',
       },
       {
@@ -183,7 +183,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change the `2` in `⟨2, rfl⟩` to `3` and see why `rfl` cannot close `3 + 3 = 4`. A witness is not arbitrary.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change the `2` in `⟨2, rfl⟩` to `3`, and see why `rfl` cannot close `3 + 3 = 4`. A witness is not arbitrary.',
         tone: 'warn',
       },
       {
@@ -251,7 +251,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `Point.mk 3 4` to `Point.mk 3` and read the error saying a field is missing.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `Point.mk 3 4` to `Point.mk 3`, and read the error saying a field is missing.',
         tone: 'warn',
       },
       {

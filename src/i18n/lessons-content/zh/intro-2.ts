@@ -43,7 +43,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `rw [Nat.add_comm]` 改成 `rw [← Nat.add_comm]`，看目标被改成了什么，为什么这次没有自动关闭。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `rw [Nat.add_comm]` 改成 `rw [← Nat.add_comm]`，看目标被改成了什么，为什么这次没有自动关闭。',
         tone: 'warn',
       },
       {
@@ -110,7 +110,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `simp only [Nat.add_succ]` 改成 `simp`，看它是否还能过；再故意写错引理名，看 Lean 怎么提示「未知引理」。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `simp only [Nat.add_succ]` 改成 `simp`，看它是否还能过；再故意写错引理名，看 Lean 怎么提示「未知引理」。',
         tone: 'warn',
       },
       {
@@ -177,7 +177,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `⟨2, rfl⟩` 里的 `2` 改成 `3`，看 `rfl` 为什么关不掉 `3 + 3 = 4`。见证不是随便填的。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `⟨2, rfl⟩` 里的 `2` 改成 `3`，看 `rfl` 为什么关不掉 `3 + 3 = 4`。见证不是随便填的。',
         tone: 'warn',
       },
       {
@@ -245,7 +245,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `Point.mk 3 4` 改成 `Point.mk 3`，看 Lean 怎么提示「少了一个字段」。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `Point.mk 3 4` 改成 `Point.mk 3`，看 Lean 怎么提示「少了一个字段」。',
         tone: 'warn',
       },
       {
