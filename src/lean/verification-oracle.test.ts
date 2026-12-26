@@ -110,6 +110,48 @@ theorem with_inst_default [h : Inhabited Nat := ⟨0⟩] : h.default = h.default
     const targets = extractVerificationTargets(code);
     expect(targets.map((t) => t.qualifiedName)).toEqual(['Foo.bar_α', '«my thm»']);
   });
+
+  it('tracks named and anonymous sections without prematurely popping outer namespaces', () => {
+    const namedSection = `
+namespace Foo
+section Foo
+lemma helper : True := by sorry
+end Foo
+theorem t : True := by sorry
+end Foo
+`;
+    expect(extractVerificationTargets(namedSection).map((t) => t.qualifiedName)).toEqual([
+      'Foo.helper',
+      'Foo.t',
+    ]);
+
+    const anonymousSection = `
+namespace Foo
+section
+lemma helper : True := by sorry
+end
+theorem t : True := by sorry
+end Foo
+`;
+    expect(extractVerificationTargets(anonymousSection).map((t) => t.qualifiedName)).toEqual([
+      'Foo.helper',
+      'Foo.t',
+    ]);
+
+    const nestedNamespaceAndSection = `
+namespace A
+namespace B
+section B
+lemma helper : True := by sorry
+end B
+theorem t : True := by sorry
+end B
+end A
+`;
+    expect(
+      extractVerificationTargets(nestedNamespaceAndSection).map((t) => t.qualifiedName),
+    ).toEqual(['A.B.helper', 'A.B.t']);
+  });
 });
 
 describe('buildKernelVerificationSuffix', () => {
