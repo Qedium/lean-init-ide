@@ -24,7 +24,7 @@ const IDENT_PART = `(?:«[^»\\n]+»|[${IDENT_START_CLASS}][${IDENT_CHAR_CLASS}]
 const QUALIFIED_IDENT = `${IDENT_PART}(?:\\.${IDENT_PART})*`;
 
 const DECL_OR_NS_TOKEN = new RegExp(
-  `(?<![${IDENT_CHAR_CLASS}])(?:(namespace|end)\\s+(${QUALIFIED_IDENT})|(theorem|lemma)\\s+(${QUALIFIED_IDENT}))`,
+  `(?<![${IDENT_CHAR_CLASS}])(?:(namespace)\\s+(${QUALIFIED_IDENT})|(section|end)(?:[ \\t]+(${QUALIFIED_IDENT}))?(?![${IDENT_CHAR_CLASS}])|(theorem|lemma)\\s+(${QUALIFIED_IDENT}))`,
   'g',
 );
 
@@ -166,32 +166,53 @@ const stripBinderDefaults = (binders: string, maskedBinders: string = binders): 
   return out;
 };
 
+type ScopeFrame = {
+  readonly kind: 'namespace' | 'section';
+  readonly name?: string;
+};
+
 /**
  * 从 starterCode 中提取所有可验证的 `theorem` / `lemma` 目标，
- * 记录其完全限定名（跟踪 `namespace` / `end`）、binder、返回类型与 `∀` 检查类型。
+ * 记录其完全限定名（跟踪 `namespace` / `section` / `end`）、binder、返回类型与 `∀` 检查类型。
  */
 export const extractVerificationTargets = (starterCode: string): VerificationTarget[] => {
   const commentsMasked = maskLeanComments(starterCode);
   const nonCode = maskLeanNonCode(starterCode);
-  const nsStack: string[] = [];
+  const scopeStack: ScopeFrame[] = [];
   const targets: VerificationTarget[] = [];
   const seen = new Set<string>();
 
   for (const match of nonCode.matchAll(DECL_OR_NS_TOKEN)) {
     if (match[1] === 'namespace' && match[2]) {
-      nsStack.push(...match[2].split('.'));
+      scopeStack.push(
+        ...match[2].split('.').map((name): ScopeFrame => ({ kind: 'namespace', name })),
+      );
       continue;
     }
-    if (match[1] === 'end' && match[2]) {
-      const parts = match[2].split('.');
-      for (let i = parts.length - 1; i >= 0; i -= 1) {
-        if (nsStack[nsStack.length - 1] === parts[i]) nsStack.pop();
+    if (match[3] === 'section') {
+      if (match[4]) {
+        scopeStack.push(
+          ...match[4].split('.').map((name): ScopeFrame => ({ kind: 'section', name })),
+        );
+      } else {
+        scopeStack.push({ kind: 'section' });
+      }
+      continue;
+    }
+    if (match[3] === 'end') {
+      if (match[4]) {
+        const parts = match[4].split('.');
+        for (let i = parts.length - 1; i >= 0; i -= 1) {
+          if (scopeStack[scopeStack.length - 1]?.name === parts[i]) scopeStack.pop();
+        }
+      } else if (scopeStack.length > 0) {
+        scopeStack.pop();
       }
       continue;
     }
 
-    const kind = match[3] as 'theorem' | 'lemma' | undefined;
-    const rawName = match[4];
+    const kind = match[5] as 'theorem' | 'lemma' | undefined;
+    const rawName = match[6];
     if (!kind || !rawName) continue;
 
     const start = match.index ?? 0;
@@ -219,7 +240,14 @@ export const extractVerificationTargets = (starterCode: string): VerificationTar
     const returnType = normalizeWhitespace(sigRaw.slice(colonIdx + 1));
     if (!returnType) continue;
 
-    const qualifiedName = nsStack.length > 0 ? `${nsStack.join('.')}.${rawName}` : rawName;
+    const activeNamespaces = scopeStack
+      .filter(
+        (frame): frame is { readonly kind: 'namespace'; readonly name: string } =>
+          frame.kind === 'namespace' && Boolean(frame.name),
+      )
+      .map((frame) => frame.name);
+    const qualifiedName =
+      activeNamespaces.length > 0 ? `${activeNamespaces.join('.')}.${rawName}` : rawName;
     if (seen.has(qualifiedName)) continue;
     seen.add(qualifiedName);
 
