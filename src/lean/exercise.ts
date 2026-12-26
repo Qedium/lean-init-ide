@@ -27,9 +27,9 @@ const DECLARATION_START = new RegExp(
 );
 
 const CHEAT_TACTIC_OR_AXIOM =
-  /\b(?:sorry|sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local)\b/;
+  /(?<![A-Za-z0-9_'])(?:sorry|sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local|infix|infixl|infixr|prefix|postfix|scoped|attribute|set_option)(?![A-Za-z0-9_'])/;
 const GLOBAL_CHEAT_AXIOM =
-  /\b(?:sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local)\b/;
+  /(?<![A-Za-z0-9_'])(?:sorryAx|admit|axiom|unsafe|opaque|xyzzyAxiom|native_decide|extern|implemented_by|partial|macro|elab|syntax|notation|local|infix|infixl|infixr|prefix|postfix|scoped|attribute|set_option)(?![A-Za-z0-9_'])/;
 const SORRY_DIAGNOSTIC = /uses\s+'sorry'|sorryAx/i;
 
 /** 证明流派：同一个结论可以有完全不同的写法。 */
