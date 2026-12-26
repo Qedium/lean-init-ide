@@ -89,6 +89,18 @@ describe('isExerciseSolved', () => {
     expect(isExerciseSolved(starter, 'theorem my_thm : True := by\n  trivial\n', [])).toBe(false);
   });
 
+  it('拦截插值字符串 s!"{...}" / m!"{...}" 内部夹带的作弊关键字，且允许纯字面量文本', () => {
+    expect(
+      isExerciseSolved(STARTER, `${SOLVED}\ndef leak : String := s!"{by native_decide}"\n`, []),
+    ).toBe(false);
+    expect(isExerciseSolved(STARTER, `${SOLVED}\ndef leak := m!"prefix {by sorry}"\n`, [])).toBe(
+      false,
+    );
+    expect(
+      isExerciseSolved(STARTER, `${SOLVED}\ndef ok : String := s!"sorry \\{native_decide}"\n`, []),
+    ).toBe(true);
+  });
+
   it('拦截 admit / axiom / opaque / unsafe / sorry 警告诊断，以及篡改定理签名的作弊写法', () => {
     expect(isExerciseSolved(STARTER, SOLVED.replace('induction a with', 'admit'), [])).toBe(false);
     expect(isExerciseSolved(STARTER, SOLVED.replace('induction a with', 'opaque'), [])).toBe(false);

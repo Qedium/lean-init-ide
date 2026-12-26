@@ -1,6 +1,7 @@
 /**
  * Lean 4 单遍状态机词法遮罩器：
  * - 正确处理 `--` 行注释、任意深度的嵌套 `/- ... -/` 块注释、`"..."` 字符串、
+ *   `<ident>!"..."` 插值字符串（含嵌套 `{...}` 表达式与转义 `\{`）、
  *   `r#*"..."#*` 原始字符串、字符字面量以及 `«...»` 转义标识符；
  * - 输出与原源码等长且保留所有换行符，便于把匹配索引 1:1 映射回原始源码。
  */
@@ -8,6 +9,12 @@
 const IDENT_CHAR_RE = /[A-Za-z0-9_'\u00C0-\u024F\u0370-\u03FF\u1F00-\u1FFF\u4E00-\u9FFF]/;
 
 const isIdentChar = (ch: string | undefined): boolean => ch !== undefined && IDENT_CHAR_RE.test(ch);
+
+const isInterpolatedStringOpen = (code: string, quoteIdx: number): boolean => {
+  if (quoteIdx < 2 || code[quoteIdx - 1] !== '!') return false;
+  const prev = code[quoteIdx - 2];
+  return isIdentChar(prev) || prev === '»';
+};
 
 const maskChar = (ch: string): string => (ch === '\n' ? '\n' : ' ');
 
@@ -54,6 +61,8 @@ export type MaskLeanOptions = {
  * 单遍状态机遮罩 Lean 源码。
  * - 所有 `--` 与嵌套 `/- ... -/` 注释都会替换为空格（保留 `\n`）；
  * - 字符串、原始字符串、字符字面量与 `«...»` 内的 `--`/`/-` 不会误触发注释；
+ * - 插值字符串（`s!"..."` / `m!"..."` / `f!"..."` / `<ident>!"..."`）内部 `{...}`
+ *   按正常 Lean 代码词法递归处理，防止在插值表达式中夹带作弊关键字或注释；
  * - `maskStrings: true` 时字符串/字符字面量内部字符也会替换为空格。
  */
 export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): string => {
@@ -61,6 +70,8 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
   const out: string[] = [];
   let i = 0;
   let blockDepth = 0;
+  let inInterpString = false;
+  const interpBraceStack: number[] = [];
 
   while (i < code.length) {
     const ch = code[i]!;
@@ -79,6 +90,36 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
         continue;
       }
       out.push(maskChar(ch));
+      i += 1;
+      continue;
+    }
+
+    if (inInterpString) {
+      if (ch === '\\') {
+        if (i + 1 < code.length) {
+          const escaped = code[i + 1]!;
+          out.push(maskStrings ? ` ${maskChar(escaped)}` : `${ch}${escaped}`);
+          i += 2;
+        } else {
+          out.push(maskStrings ? ' ' : ch);
+          i += 1;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        out.push('"');
+        i += 1;
+        inInterpString = false;
+        continue;
+      }
+      if (ch === '{') {
+        out.push('{');
+        i += 1;
+        interpBraceStack.push(1);
+        inInterpString = false;
+        continue;
+      }
+      out.push(maskStrings ? maskChar(ch) : ch);
       i += 1;
       continue;
     }
@@ -138,8 +179,14 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
       }
     }
 
-    // 普通字符串 `"..."`
+    // 普通字符串 `"..."` 或插值字符串 `<ident>!"..."`
     if (ch === '"') {
+      if (isInterpolatedStringOpen(code, i)) {
+        out.push('"');
+        i += 1;
+        inInterpString = true;
+        continue;
+      }
       out.push('"');
       i += 1;
       while (i < code.length) {
@@ -190,6 +237,26 @@ export const maskLeanSource = (code: string, options: MaskLeanOptions = {}): str
       ) {
         out.push(maskStrings ? "' '" : code.slice(i, i + 3));
         i += 3;
+        continue;
+      }
+    }
+
+    if (interpBraceStack.length > 0) {
+      if (ch === '{') {
+        interpBraceStack[interpBraceStack.length - 1]! += 1;
+        out.push('{');
+        i += 1;
+        continue;
+      }
+      if (ch === '}') {
+        const nextDepth = interpBraceStack[interpBraceStack.length - 1]! - 1;
+        interpBraceStack[interpBraceStack.length - 1] = nextDepth;
+        out.push('}');
+        i += 1;
+        if (nextDepth === 0) {
+          interpBraceStack.pop();
+          inInterpString = true;
+        }
         continue;
       }
     }
