@@ -8,7 +8,7 @@ export const coreZh: CoreMessages = {
     playground: '编辑器',
     github: 'GitHub',
     reference: '速查表',
-    challenges: '开发中',
+    challenges: '拓展挑战',
     skipToContent: '跳到主内容',
   },
   theme: {
@@ -33,12 +33,12 @@ export const coreZh: CoreMessages = {
   },
   home: {
     eyebrow: '零安装 · 浏览器里的交互式数学证明',
-    title: '不用装环境，像打牌一样写出你的第一行数学证明',
-    lead: '不是模拟演示，也不是把代码发到云端：完整 Lean 4 证明检查器就在浏览器里运行。先看 5 秒示例或玩一把自然数游戏，随时切入第一课。',
+    title: '不用装环境，在浏览器里写出你的第一行数学证明',
+    lead: '它不是帮你算答案的计算器，而是像严格的数学助教一样逐行检验每一步推理。完整 Lean 4 证明检查器就在浏览器里运行，零后端、代码不会上传；先看 5 秒示例，随时进入第 1 课。',
     seoDescription:
-      '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init，按需加载 Std / Batteries 与实验性 wasm64 全量 Mathlib 4（10,035 模块），零后端，代码不会上传，同时提供双语课程、交互式证明游戏、速查表与在线编辑器。',
+      '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init、按需加载 Std / Batteries 与实验性 wasm64 全量 Mathlib 4（10,035 模块），零后端，代码不会上传，同时提供双语课程、交互式证明游戏、速查表与在线编辑器。',
     facts: (lessonCount) =>
-      `Qedium · Lean Init IDE · Lean 4.36.0 运行时 · 客户端 Web Worker · 内置 Init，Std / Batteries 与 wasm64 全量 Mathlib 4（10,035 模块）按需加载 · 零后端 · ${lessonCount} 节双语课程 · criticalthinking.de5.net`,
+      `Qedium · Lean Init IDE · Lean 4.36.0 运行时 · 客户端 Web Worker · 内置 Init（Std / Batteries 与 wasm64 全量 Mathlib 4（10,035 模块）按需加载） · 零后端 · ${lessonCount} 节双语课程 · criticalthinking.de5.net`,
     factsRepo: 'GitHub 仓库',
     heroNote:
       '单元测试只能测出你写到的那几个用例没错；Lean 能用数学逻辑把所有可能输入一次性证死，错一步编译器当场红线拦住。',
@@ -47,7 +47,7 @@ export const coreZh: CoreMessages = {
     continueCta: (lessonNumber) => `继续第 ${lessonNumber} 课`,
     ctaSecondary: '直接打开编辑器',
     ctaSecondarySub: '老手专用',
-    ctaArcade: '🎮 自然数游戏',
+    ctaArcade: '自然数游戏 · 实验版',
     ctaArcadeSub: 'NNG4 1:1 复刻 · 九大世界 79 关',
     featuresTitle: '底层架构拆解',
     featuresLead:
@@ -83,10 +83,10 @@ export const coreZh: CoreMessages = {
     gameBody:
       '1:1 复刻 Kevin Buzzard 的经典 Natural Number Game：九大世界 79 关全部跑在本地 Lean 4.36.0 Init 上，从 2 + 2 = 4 一路解锁到费马大定理的 NNG 版本！',
     gameCta: '进入自然数游戏',
-    challengesTitle: '开发中 · 实验原型与经典挑战',
+    challengesTitle: '拓展挑战 · 实验原型与经典题',
     challengesBody:
       '这里完整保留早期自制「证明爬塔」原型与 11 道经典趣味挑战，处于持续重构迭代中。',
-    challengesCta: '打开开发中原型',
+    challengesCta: '进入拓展挑战',
     demo: {
       title: '先看 5 秒：证明就是让目标一行行消失',
       body: '不用下载 102 MB 运行时。下面是一个真实目标，点「下一步」看 Lean 每走一步把 ⊢ 变成什么。',

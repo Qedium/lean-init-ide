@@ -72,9 +72,14 @@ describe('playground 页面', () => {
     expect(notice.dataset.lessonSlug).toBe('math-parity');
     expect(notice.textContent).toContain(messagesFor('en').playground.lessonNoticeTitle);
     expect(notice.textContent).toContain('even_plus_odd');
-    const hintSummaries = [...notice.querySelectorAll('details summary')].map(
-      (el) => el.textContent,
-    );
+    const hintsWrapper = notice.querySelector<HTMLDetailsElement>(
+      '[data-role="progressive-hints"]',
+    )!;
+    expect(hintsWrapper).not.toBeNull();
+    expect(hintsWrapper.querySelector(':scope > summary')?.textContent).toBe('Show hints (3)');
+    const hintSummaries = [
+      ...hintsWrapper.querySelectorAll(':scope > div > details > summary'),
+    ].map((el) => el.textContent);
     expect(hintSummaries).toEqual([
       messagesFor('en').playground.lessonNoticeHintStep(1, 3),
       messagesFor('en').playground.lessonNoticeHintStep(2, 3),

@@ -8,7 +8,7 @@ export const coreEn: CoreMessages = {
     playground: 'Playground',
     github: 'GitHub',
     reference: 'Reference',
-    challenges: 'In Dev',
+    challenges: 'Challenges',
     skipToContent: 'Skip to main content',
   },
   theme: {
@@ -36,7 +36,7 @@ export const coreEn: CoreMessages = {
   home: {
     eyebrow: 'Zero install · Interactive math proofs in the browser',
     title: 'Write your first zero-gap mathematical proof right in the browser',
-    lead: 'Not a regex toy, and not code sent to a cloud server: the full Lean 4 proof checker runs locally in your browser. Try the 5-second demo, play the Natural Number Game, or start Lesson 1.',
+    lead: 'Not a calculator that just spits out answers, but a strict math tutor that checks every step of reasoning. The full Lean 4 proof checker runs locally in your browser with zero backend—try the 5-second demo or start Lesson 1.',
     seoDescription:
       'Lean 4 Online Compiler for the Lean Language. Run Lean 4.36.0 via WebAssembly with zero backend, built-in Init, plus Std, Batteries & Mathlib 4.',
     facts: (lessonCount) =>
@@ -49,7 +49,7 @@ export const coreEn: CoreMessages = {
     continueCta: (lessonNumber) => `Continue Lesson ${lessonNumber}`,
     ctaSecondary: 'Open Playground',
     ctaSecondarySub: 'for Lean veterans',
-    ctaArcade: '🎮 Play Number Game',
+    ctaArcade: 'Natural Number Game · Beta',
     ctaArcadeSub: '1:1 NNG4 port · 9 worlds, 79 levels',
     featuresTitle: 'Under the hood',
     featuresLead:
@@ -85,10 +85,10 @@ export const coreEn: CoreMessages = {
     gameBody:
       'A 1:1 port of Kevin Buzzard’s classic Natural Number Game: all 9 worlds and 79 levels running locally on Lean 4.36.0 Init, from 2 + 2 = 4 all the way to the NNG version of Fermat’s Last Theorem!',
     gameCta: 'Play Number Game',
-    challengesTitle: 'In Development · Experimental Prototypes',
+    challengesTitle: 'Challenges · Experimental Prototypes',
     challengesBody:
       'Houses the early Proof Tower prototype and 11 free-form challenges preserved during active redesign.',
-    challengesCta: 'Open prototypes',
+    challengesCta: 'Explore challenges',
     demo: {
       title: 'Five seconds first: a proof makes the goal shrink, line by line',
       body: 'No 102 MB runtime download. This is a real goal; press Next to see what Lean does to ⊢ at each step.',

@@ -73,10 +73,10 @@ export const nngZh: NngMessages = {
   worldProgress: (cleared, total) => `${cleared} / ${total} 关`,
   clearedBadge: '✓ 已通关',
   recommendedBadge: '推荐下一关',
-  devSectionTitle: '开发中 · 实验原型',
+  devSectionTitle: '拓展挑战 · 实验原型',
   devSectionBody:
-    '早期自制「证明爬塔」原型与 11 道经典挑战已完整保留并迁入「开发中」二级入口，当前页面聚焦新版自然数游戏。',
-  devSectionCta: '查看开发中原型 →',
+    '早期自制「证明爬塔」原型与 11 道经典挑战已完整保留并迁入「拓展挑战」二级入口，当前页面聚焦新版自然数游戏。',
+  devSectionCta: '查看拓展挑战 →',
   attribution:
     '本模式 1:1 复刻经典 Natural Number Game（Kevin Buzzard 等 / Imperial College London，Apache-2.0 协议）的九大世界 79 关，并针对浏览器纯前端 Lean 4.36.0 Init WebAssembly 运行时重建全部关卡前导与交互体验。',
   backToMap: '← 返回世界地图',
