@@ -123,6 +123,11 @@ export const nngZh: NngMessages = {
   modeHint: '单步模式每步先由真 Lean 内核验证再落盘，连点或点错不会弄坏已有证明。',
   modeHintEditor:
     '自由编辑模式：直接修改完整 Lean 证明并手动运行校验，改动会立即写入编辑器，请留意语法与目标状态。',
+  modeSwitchConfirm: {
+    message: '自由编辑器中有未同步到单步模式的改动，切回单步模式将丢弃这些改动。',
+    confirmButton: '确认切回单步模式（丢弃自由编辑改动）',
+    cancelButton: '留在自由编辑器',
+  },
   liveGoalTitle: '当前待证目标（Live Goal）',
   subgoalCounter: (current, total) => `当前子目标 ${current} / ${total}`,
   pendingSubgoalsTitle: (count) => `待证子目标（还有 ${count} 个）`,

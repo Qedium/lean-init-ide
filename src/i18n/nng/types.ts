@@ -120,6 +120,11 @@ export type NngMessages = {
   modeEditor: string;
   modeHint: string;
   modeHintEditor: string;
+  modeSwitchConfirm: {
+    message: string;
+    confirmButton: string;
+    cancelButton: string;
+  };
   liveGoalTitle: string;
   subgoalCounter: (current: number, total: number) => string;
   pendingSubgoalsTitle: (count: number) => string;

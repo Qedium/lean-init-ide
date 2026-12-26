@@ -218,6 +218,23 @@ export const assembleProofFromSteps = (header: string, steps: readonly string[])
   return `${cleanHeader}\n${body}\n`;
 };
 
+const findFirstUnmaskedSorry = (code: string): RegExpExecArray | null =>
+  /\bsorry\b/.exec(maskLeanNonCode(code));
+
+const replaceUnmaskedSorry = (code: string, replacement: string): string => {
+  const masked = maskLeanNonCode(code);
+  if (!/\bsorry\b/.test(masked)) return code;
+  const re = /\bsorry\b/g;
+  let result = '';
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(masked)) !== null) {
+    result += code.slice(lastIndex, match.index) + replacement;
+    lastIndex = match.index + match[0].length;
+  }
+  return result + code.slice(lastIndex);
+};
+
 /** 将待验证的一步策略尝试并入现有步骤历史（支持填补 `induction` 分支里的 `sorry` 占位与防重复）。 */
 export const applyCandidateStep = (
   header: string,
@@ -229,12 +246,21 @@ export const applyCandidateStep = (
     return { nextSteps: [...steps], code: assembleProofFromSteps(header, steps), duplicate: true };
   }
 
-  // 如果已有某一步是 `induction ... sorry` 骨架，优先替换其中第一个未填的 `sorry`。
-  const sorryIndex = steps.findIndex((step) => /\bsorry\b/.test(step));
+  // 如果已有某一步是 `induction ... sorry` 骨架，优先替换其中第一个未屏蔽的 `sorry`。
+  const sorryIndex = steps.findIndex((step) => findFirstUnmaskedSorry(step) !== null);
   if (sorryIndex >= 0) {
-    const nextSteps = steps.map((step, idx) =>
-      idx === sorryIndex ? step.replace(/\bsorry\b/, trimmed) : step,
-    );
+    const nextSteps = steps.map((step, idx) => {
+      if (idx !== sorryIndex) return step;
+      const match = findFirstUnmaskedSorry(step);
+      if (!match) return step;
+      const lineStart = step.lastIndexOf('\n', match.index - 1) + 1;
+      const lineIndent = step.slice(lineStart, match.index).match(/^[ \t]*/)?.[0] ?? '';
+      const replacement = trimmed
+        .split(/\r?\n/)
+        .map((line, i) => (i === 0 ? line : `${lineIndent}${line}`))
+        .join('\n');
+      return step.slice(0, match.index) + replacement + step.slice(match.index + match[0].length);
+    });
     return {
       nextSteps,
       code: assembleProofFromSteps(header, nextSteps),
@@ -321,9 +347,7 @@ const hasForbiddenOrLocked = (
   locale: Locale,
 ): { reason: 'forbidden-tactic' | 'locked-tactic'; token?: string } | null => {
   // 传入空诊断数组复用 nng-validator 的纯文本白名单检查，不依赖目标是否已经全清。
-  const probe = candidateCode.includes('sorry')
-    ? candidateCode.replace(/\bsorry\b/g, 'skip')
-    : candidateCode;
+  const probe = replaceUnmaskedSorry(candidateCode, 'skip');
   const check = validateNngProof(level, probe, [], locale);
   if (!check.ok && (check.reason === 'forbidden-tactic' || check.reason === 'locked-tactic')) {
     return { reason: check.reason, token: check.token };
@@ -409,7 +433,7 @@ export const safeApplyEditorSnippet = (
     .join('\n');
   if (!indentedSnippet) return { code: currentCode, changed: false };
 
-  const sorryMatch = /\bsorry\b/.exec(maskLeanNonCode(currentCode));
+  const sorryMatch = findFirstUnmaskedSorry(currentCode);
   if (sorryMatch) {
     return {
       code:
