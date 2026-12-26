@@ -575,11 +575,14 @@ export const renderRunFailure = (
         ? t.runIncompatibleDetail
         : message;
 
-  const raw = document.createElement('p');
-  raw.className = 'mb-2 mt-0 break-words font-mono text-[11px] leading-normal text-muted/80';
-  raw.textContent = message;
-
-  card.append(title, detail, raw);
+  if (detail.textContent !== message) {
+    const raw = document.createElement('p');
+    raw.className = 'mb-2 mt-0 break-words font-mono text-[11px] leading-normal text-muted/80';
+    raw.textContent = message;
+    card.append(title, detail, raw);
+  } else {
+    card.append(title, detail);
+  }
   if (kind === 'compatibility') {
     output.append(card);
     return;

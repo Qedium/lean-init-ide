@@ -84,7 +84,7 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
   const runnerHost = root.querySelector<HTMLElement>('[data-role="runner"]');
   if (!runnerHost || codes[0] === undefined) return;
 
-  const autoStart = shouldAutoStartPanel({ respectUserPreference: false });
+  const autoStart = shouldAutoStartPanel({ respectUserPreference: true });
   const requiredExtensions: LessonLibrary[] =
     page.requires ?? (needsExtensionPacks(page) ? ['std', 'batteries'] : []);
   let reportProgress: ((progress: LeanPanelProgress) => void) | null = null;

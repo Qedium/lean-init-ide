@@ -292,6 +292,8 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     if (shouldFocus) editor.focus();
   };
 
+  const normalizeEol = (value: string) => value.replace(/\r\n/g, '\n');
+  let suppressDraftSave = false;
   let resetArmed = false;
   let resetArmTimer: number | undefined;
   cleanups.push(() => window.clearTimeout(resetArmTimer));
@@ -304,7 +306,12 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
   };
   resetEl?.addEventListener('click', () => {
     if (!resetArmed) {
-      if (model.getValue() === starterCode && !isSharedCodeHash(location.hash)) return;
+      if (
+        normalizeEol(model.getValue()) === normalizeEol(starterCode) &&
+        !isSharedCodeHash(location.hash)
+      ) {
+        return;
+      }
       resetArmed = true;
       resetEl.dataset.armed = 'true';
       resetEl.textContent = t.resetConfirmAction;
@@ -313,10 +320,17 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
       return;
     }
     disarmReset();
+    window.clearTimeout(draftTimer);
+    draftTimer = undefined;
     if (canPersistDraft && draftKey) clearDraft(draftKey);
     if (passedEl) passedEl.hidden = true;
     clearSharedCodeHash();
-    replaceContentAtStart(starterCode);
+    suppressDraftSave = true;
+    try {
+      replaceContentAtStart(starterCode);
+    } finally {
+      suppressDraftSave = false;
+    }
     onReset?.();
   });
   const onResetOutsideClick = (event: MouseEvent) => {
@@ -457,7 +471,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
           if (!composing) expandAbbreviation(1);
         }, 0);
       }
-      scheduleDraftSave();
+      if (!suppressDraftSave) scheduleDraftSave();
       disarmReset();
       onContentChange();
     }),
