@@ -288,17 +288,20 @@ const renderLessonNotice = (locale: Locale, lesson: LessonPage): HTMLElement | n
              <p class="mt-1 mb-0 text-xs leading-relaxed text-muted">${renderInlineCode(hintList[0])}</p>
            </details>`
         : ''
-      : `<div class="mt-2 flex max-w-[820px] flex-col gap-1.5" data-role="progressive-hints">
-           ${hintList
-             .map(
-               (item, idx) => `
-               <details class="rounded-lg border border-line bg-panel px-3 py-1.5">
-                 <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(t.lessonNoticeHintStep(idx + 1, hintList.length))}</summary>
-                 <p class="mt-1 mb-0 text-xs leading-relaxed text-muted">${renderInlineCode(item)}</p>
-               </details>`,
-             )
-             .join('')}
-         </div>`;
+      : `<details class="mt-2 max-w-[820px] rounded-lg border border-line bg-panel px-3 py-1.5" data-role="progressive-hints">
+           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(locale === 'zh' ? `查看渐进提示 (${hintList.length})` : `Show hints (${hintList.length})`)}</summary>
+           <div class="mt-1.5 flex flex-col gap-1.5 pb-1">
+             ${hintList
+               .map(
+                 (item, idx) => `
+                 <details class="rounded-lg border border-line bg-panel-soft px-3 py-1.5">
+                   <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(t.lessonNoticeHintStep(idx + 1, hintList.length))}</summary>
+                   <p class="mt-1 mb-0 text-xs leading-relaxed text-muted">${renderInlineCode(item)}</p>
+                 </details>`,
+               )
+               .join('')}
+           </div>
+         </details>`;
   notice.innerHTML = `
     <p class="m-0 text-xs uppercase tracking-[0.08em] text-accent">${escapeHtml(t.lessonNoticeTitle)} · ${escapeHtml(lesson.navTitle)}</p>
     <p class="mt-1 mb-0 text-[13px] font-[650]">${renderInlineCode(lesson.title)} — ${escapeHtml(lesson.exercise.title)}</p>

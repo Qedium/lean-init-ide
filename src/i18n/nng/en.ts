@@ -72,10 +72,10 @@ export const nngEn: NngMessages = {
   worldProgress: (cleared, total) => `${cleared} / ${total} levels`,
   clearedBadge: '✓ Cleared',
   recommendedBadge: 'Up Next',
-  devSectionTitle: 'In Development · Experimental Prototypes',
+  devSectionTitle: 'Challenges · Experimental Prototypes',
   devSectionBody:
-    'The earlier Proof Tower prototype and 11 classic challenges remain preserved under the secondary “In Dev” route.',
-  devSectionCta: 'View In-Dev prototypes →',
+    'The earlier Proof Tower prototype and 11 classic challenges remain preserved under the secondary “Challenges” route.',
+  devSectionCta: 'View Challenges →',
   attribution:
     'A 1:1 port of the classic Natural Number Game (Kevin Buzzard et al., Imperial College London, Apache-2.0 License) with all 9 worlds and 79 levels, rebuilt with a pure Init Lean 4.36.0 browser prelude.',
   backToMap: '← Back to World Map',

@@ -402,16 +402,12 @@ export const renderLeanMarkup = (
         ${
           heading
             ? `<div
-          class="flex items-end justify-between gap-4 border-b border-line gutter-x pb-3 pt-5 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-3"
+          class="flex items-end justify-between gap-4 border-b border-line gutter-x py-2.5 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-3"
         >
           <div data-embed-hide class="min-w-0 flex-1 max-w-[540px]">
-            <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
+            <p class="mt-0 mb-1 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
             <h1 class="m-0 text-[clamp(20px,2.6vw,26px)] font-bold">${t.title}</h1>
-            <p class="mt-1.5 mb-0 text-xs text-muted">${t.hint}</p>
-            <p data-role="seo-facts" class="mt-1 mb-0 text-xs leading-relaxed text-muted">
-              ${t.facts(LESSON_CATALOG.length)}
-              <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
-            </p>
+            <p class="mt-1 mb-0 text-xs text-muted">${t.hint}</p>
           </div>
           <div class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>
         </div>`
@@ -447,6 +443,14 @@ export const renderLeanMarkup = (
           ).join('')}
         </div>
         ${renderWorkspace(t, false)}
+        ${
+          heading
+            ? `<p data-role="seo-facts" data-embed-hide class="m-0 border-t border-line gutter-x py-2.5 text-xs leading-relaxed text-muted">
+          ${t.facts(LESSON_CATALOG.length)}
+          <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
+        </p>`
+            : ''
+        }
       </section>
     `;
   }

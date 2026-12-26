@@ -1,12 +1,12 @@
 import type { ChallengesMessages } from '../types';
 
 export const challengesEn: ChallengesMessages = {
-  eyebrow: 'In Development · Experimental Archive',
-  title: 'Proof Tower & Classic Challenges (In Development)',
+  eyebrow: 'Challenges · Experimental Archive',
+  title: 'Proof Tower & Classic Challenges',
   lead: 'The early Proof Tower prototype and 11 open-editor challenges are preserved here under active redesign. Visit Number Game for the main interactive progression.',
   devBanner: {
-    badge: 'In Development · Experimental Prototype',
-    title: 'Moved into the secondary “In Dev” section',
+    badge: 'Challenges · Experimental Prototype',
+    title: 'Moved into the secondary “Challenges” section',
     body: 'This page keeps the early Proof Tower prototype and 11 classic challenges intact during active redesign. Visit the Game Hub for NNG4 (9 worlds, 79 levels), Set Theory & Logic games, or open the Playground to try full Mathlib 4 (10,035 modules, wasm64 on-demand).',
     gameCta: 'Go to Number Game →',
   },

@@ -1,13 +1,13 @@
 import type { ChallengesMessages } from '../types';
 
 export const challengesZh: ChallengesMessages = {
-  eyebrow: '开发中 · 实验原型存档',
-  title: '证明爬塔天梯与经典挑战（开发中）',
+  eyebrow: '拓展挑战 · 实验原型存档',
+  title: '证明爬塔天梯与经典挑战',
   lead: '这里保留早期自制「证明爬塔」实验原型与 11 道自由编辑挑战题，供对照体验与持续迭代。正式游戏主线已迁移至「自然数游戏」。',
   devBanner: {
     badge: '实验中 · 实验原型',
-    title: '本页已收归至「开发中」二级入口',
-    body: '早期自制爬塔原型与 11 道经典趣味挑战均完整保留于此，持续重构中；体验 NNG4（9 大世界 79 关）/ 集合论 / 逻辑证明游戏请前往游戏大厅，体验全量 Mathlib 4（10,035 模块，wasm64 按需加载）请前往完整编辑器。',
+    title: '本页已收归至「拓展挑战」二级入口',
+    body: '早期自制爬塔原型与 11 道经典挑战均保留于此；体验 NNG4（9 大世界 79 关）、集合论与逻辑证明游戏请去游戏大厅，体验全量 Mathlib 4（10,035 模块，wasm64 按需）请进编辑器。',
     gameCta: '前往自然数游戏 →',
   },
   cardCta: '开始挑战',

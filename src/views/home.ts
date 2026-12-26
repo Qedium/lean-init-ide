@@ -129,27 +129,27 @@ export const renderHome = (
     >
       <div class="min-w-0">
         <p class="mt-0 mb-2.5 text-[13.5px] uppercase tracking-[0.12em] text-accent">${t.eyebrow}</p>
-        <h1 class="mt-0 mb-4 text-[clamp(32px,4.2vw,52px)] tracking-[-0.02em]">${t.title}</h1>
+        <h1 class="mt-0 mb-4 text-balance text-[clamp(30px,3.6vw,46px)] leading-[1.22] tracking-[-0.02em]">${t.title}</h1>
         <p class="mt-0 mb-3.5 max-w-[700px] text-[clamp(16px,1.5vw,19px)] leading-relaxed text-muted">${t.lead}</p>
-        <p class="mt-0 mb-3.5 max-w-[700px] text-[15px] leading-relaxed text-muted">${t.heroNote}</p>
-        <p data-role="seo-facts" class="mt-0 mb-6 max-w-[700px] text-[13.5px] leading-relaxed text-muted">
-          ${escapeHtml(t.facts(LESSON_CATALOG.length))}
-          <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
-        </p>
-        <div class="flex flex-wrap gap-3">
-          <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-game" href="/${locale}/game">
-            <span>${escapeHtml(t.ctaArcade)}</span>
-            <span class="text-xs font-normal opacity-85">${escapeHtml(t.ctaArcadeSub)}</span>
-          </a>
-          <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 border-accent/45 bg-accent-soft py-2.5 leading-tight text-fg hover:border-accent" data-home-cta="primary" href="/${locale}/learn/${target}">
+        <p class="mt-0 mb-6 max-w-[700px] text-[15px] leading-relaxed text-muted">${t.heroNote}</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <a class="${buttonClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="primary" href="/${locale}/learn/${target}">
             <span data-home-cta-label>${escapeHtml(cta)}</span>
-            <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaPrimarySub)}</span>
+            <span class="text-xs font-normal opacity-85">${escapeHtml(t.ctaPrimarySub)}</span>
           </a>
-          <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" href="/${locale}/playground">
+          <a class="${ghostButtonLgClass} h-auto flex-col items-start gap-0.5 py-2.5 leading-tight" data-home-cta="hero-game" href="/${locale}/game">
+            <span>${escapeHtml(t.ctaArcade)}</span>
+            <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaArcadeSub)}</span>
+          </a>
+          <a class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-[14.5px] font-medium leading-tight text-muted no-underline transition hover:bg-panel-soft hover:text-fg" href="/${locale}/playground">
             <span>${escapeHtml(t.ctaSecondary)}</span>
             <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaSecondarySub)}</span>
           </a>
         </div>
+        <p data-role="seo-facts" class="mt-5 mb-0 max-w-[700px] text-[13.5px] leading-relaxed text-muted">
+          ${escapeHtml(t.facts(LESSON_CATALOG.length))}
+          <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${escapeHtml(t.factsRepo)}</a>
+        </p>
       </div>
       <div class="min-w-0">${demoCard}</div>
     </section>
