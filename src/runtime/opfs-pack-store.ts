@@ -106,9 +106,73 @@ export const opfsPackFileName = (logicalName: string, sha256: string): string =>
 
 const TEMP_FILE_TTL_MS = 10 * 60 * 1000;
 const TEMP_SUFFIX_RE = /\.tmp\.([0-9a-z]+)\.[0-9a-z]+$/;
+const READY_MARKER_SUFFIX = '.ready';
 
 const makeTempFileName = (fileName: string): string =>
   `${fileName}.tmp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10) || '0'}`;
+
+const makeReadyMarkerName = (fileName: string): string => `${fileName}${READY_MARKER_SUFFIX}`;
+
+const isKeptFile = (name: string, keepFileNames: ReadonlySet<string>): boolean => {
+  if (keepFileNames.has(name)) return true;
+  if (name.endsWith(READY_MARKER_SUFFIX)) {
+    return keepFileNames.has(name.slice(0, -READY_MARKER_SUFFIX.length));
+  }
+  return false;
+};
+
+const hasReadyMarker = async (
+  dirHandle: OpfsDirectoryHandle,
+  fileName: string,
+): Promise<boolean> => {
+  try {
+    await dirHandle.getFileHandle(makeReadyMarkerName(fileName));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const writeReadyMarker = async (
+  dirHandle: OpfsDirectoryHandle,
+  fileName: string,
+): Promise<void> => {
+  const markerName = makeReadyMarkerName(fileName);
+  const markerHandle = await dirHandle.getFileHandle(markerName, { create: true });
+  if (typeof markerHandle.createSyncAccessHandle === 'function') {
+    let sync: SyncPackAccessHandle | undefined;
+    let syncClosed = false;
+    try {
+      sync = await markerHandle.createSyncAccessHandle();
+      if (typeof sync.truncate === 'function') {
+        sync.truncate(0);
+        sync.flush?.();
+      }
+      syncClosed = true;
+      sync.close();
+      return;
+    } catch {
+      if (!syncClosed) {
+        try {
+          sync?.close();
+        } catch {
+          // 忽略关闭异常，回退到 createWritable 或保留空标记文件。
+        }
+      }
+    }
+  }
+  if (typeof markerHandle.createWritable === 'function') {
+    const writable = await markerHandle.createWritable();
+    try {
+      await writable.write(new Uint8Array(0));
+      await writable.close();
+    } catch (error) {
+      await writable.abort?.(error).catch(() => undefined);
+      await dirHandle.removeEntry(markerName).catch(() => undefined);
+      throw error;
+    }
+  }
+};
 
 const isActiveTempFile = (name: string, now = Date.now()): boolean => {
   const match = TEMP_SUFFIX_RE.exec(name);
@@ -276,7 +340,11 @@ export const openOpfsPackStore = async (
         if (file.size === expectedBytes) {
           return { __opfsPack: true, dir: namespace, fileName, bytes: expectedBytes };
         }
-        await dirHandle.removeEntry(fileName).catch(() => undefined);
+        // 非原子回退写入期间目标文件尚无 `.ready` 标记，切勿误删正在写入的半成品文件。
+        if (await hasReadyMarker(dirHandle, fileName)) {
+          await dirHandle.removeEntry(fileName).catch(() => undefined);
+          await dirHandle.removeEntry(makeReadyMarkerName(fileName)).catch(() => undefined);
+        }
         return null;
       } catch {
         return null;
@@ -307,20 +375,26 @@ export const openOpfsPackStore = async (
         } else {
           moveSupported = false;
           await dirHandle.removeEntry(tmpName).catch(() => undefined);
+          await dirHandle.removeEntry(makeReadyMarkerName(fileName)).catch(() => undefined);
           handle = await dirHandle.getFileHandle(fileName, { create: true });
         }
       } else {
+        await dirHandle.removeEntry(makeReadyMarkerName(fileName)).catch(() => undefined);
         handle = await dirHandle.getFileHandle(fileName, { create: true });
       }
 
-      const commitAtomicMove = async (): Promise<void> => {
-        if (!useAtomicMove) return;
-        try {
-          await handle.move!(fileName);
-        } catch (error) {
-          await dirHandle.removeEntry(targetName).catch(() => undefined);
-          throw error;
+      const commitWrite = async (): Promise<void> => {
+        if (useAtomicMove) {
+          try {
+            await handle.move!(fileName);
+          } catch (error) {
+            await dirHandle.removeEntry(targetName).catch(() => undefined);
+            throw error;
+          }
+          return;
         }
+        // 回退模式仅在句柄 close() 成功后落盘 `.ready` 标记，供并发标签页区分在途写入与损坏残片。
+        await writeReadyMarker(dirHandle, fileName);
       };
 
       const cleanupTemp = async (): Promise<void> => {
@@ -366,7 +440,7 @@ export const openOpfsPackStore = async (
               .catch(() => undefined);
             throw error;
           }
-          await commitAtomicMove();
+          await commitWrite();
           return { __opfsPack: true, dir: namespace, fileName, bytes: bytes.byteLength };
         }
         try {
@@ -395,7 +469,7 @@ export const openOpfsPackStore = async (
         await dirHandle.removeEntry(useAtomicMove ? targetName : fileName).catch(() => undefined);
         throw error;
       }
-      await commitAtomicMove();
+      await commitWrite();
       return { __opfsPack: true, dir: namespace, fileName, bytes: bytes.byteLength };
     },
     async prune(keepFileNames) {
@@ -403,7 +477,7 @@ export const openOpfsPackStore = async (
       const stale: string[] = [];
       try {
         for await (const name of dirHandle.keys()) {
-          if (!keepFileNames.has(name) && !isActiveTempFile(name)) stale.push(name);
+          if (!isKeptFile(name, keepFileNames) && !isActiveTempFile(name)) stale.push(name);
         }
       } catch {
         return;
