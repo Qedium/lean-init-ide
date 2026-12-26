@@ -15,6 +15,7 @@ import {
 } from './lean-wasm32-runtime';
 import { OnDemandBudgetExceededError } from './mathlib-on-demand';
 import {
+  attachOpfsNamespaceLease,
   opfsPackFileName,
   type OpfsDirectoryHandle,
   type OpfsFileHandle,
@@ -934,5 +935,64 @@ describe('loadWasm32Runtime — schema-1 on-demand extensions & memory guardrail
     expect(runtime.library['teaching-tactics.index.json']).toBeDefined();
     expect(runtime.library['init-real.index.json']).toBeDefined();
     runtime.dispose();
+  });
+
+  it('扩展包接管租约后若 prune 抛错，catch 分支仍会释放 extensionLease', async () => {
+    createCacheStub();
+    const { fetchImpl } = fetchBySuffix(payloads());
+    const release = vi.fn(async () => undefined);
+    let fileNameReads = 0;
+    const badPackRef = {
+      __opfsPack: true as const,
+      dir: 'ext-wasm32-test',
+      bytes: 16,
+      get fileName(): string {
+        fileNameReads += 1;
+        if (fileNameReads <= 2) return 'lean-std-00.pack.bin';
+        throw new Error('prune keep boom');
+      },
+    };
+    const extensionPacks = {
+      'lean-std-00.pack': badPackRef,
+    };
+    attachOpfsNamespaceLease(extensionPacks, { release });
+
+    const packDir: OpfsDirectoryHandle = {
+      getDirectoryHandle: async () => packDir,
+      getFileHandle: async () => ({
+        getFile: async () => ({
+          size: packRaw.byteLength,
+          arrayBuffer: async () => packRaw.slice().buffer,
+        }),
+        createWritable: async () => ({
+          write: async () => undefined,
+          close: async () => undefined,
+        }),
+      }),
+      removeEntry: async () => undefined,
+      async *keys() {},
+    };
+    const rootDir: OpfsDirectoryHandle = {
+      getDirectoryHandle: async () => packDir,
+      getFileHandle: async () => {
+        throw new Error('unexpected root file');
+      },
+      removeEntry: async () => undefined,
+    };
+    const opfsStorage: OpfsStorageLike = {
+      getDirectory: async () => rootDir,
+    };
+
+    const manifest = makeManifest(zstdAssets(), 'zcov-lease-catch');
+    await expect(
+      loadWasm32Runtime({
+        manifest,
+        fetchImpl,
+        createZstd,
+        extensionPacks,
+        opfsStorage,
+      }),
+    ).rejects.toThrow(/prune keep boom/);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });
