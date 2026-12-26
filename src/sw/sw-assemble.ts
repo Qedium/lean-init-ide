@@ -51,29 +51,55 @@ export const assembleResponse = (
   return finalizeResponse(body, body.size);
 };
 
+const releaseReader = async (
+  reader: ReadableStreamDefaultReader<Uint8Array> | undefined,
+  reason: unknown,
+): Promise<void> => {
+  if (!reader) return;
+  try {
+    await reader.cancel(reason);
+  } catch {
+    // 忽略上游流已关闭或已取消时的重复错误
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // 忽略已释放锁的错误
+    }
+  }
+};
+
 /**
  * 分片直接以按需拉取的 `ReadableStream` 交还页面，而不是先拼成一个大 `Blob`
  * 或在 start() 中同步入队全部缓冲区：每拉取一片后即释放数组槽位引用。
  */
-const assemblePartsResponse = (
+export const assemblePartsResponse = (
   _request: Request,
   parts: readonly ArrayBuffer[],
   size: number,
   _fallbackFetch?: (request: Request) => Promise<Response>,
+  upstreamReader?: ReadableStreamDefaultReader<Uint8Array>,
 ): Promise<Response> => {
   void _fallbackFetch;
   const queue: Array<ArrayBuffer | undefined> = [...parts];
   let index = 0;
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
-      if (index >= queue.length) {
-        controller.close();
+      if (cancelled || index >= queue.length) {
+        if (!cancelled) controller.close();
         return;
       }
       const part = queue[index]!;
       queue[index] = undefined;
       index += 1;
       controller.enqueue(new Uint8Array(part));
+    },
+    async cancel(reason) {
+      cancelled = true;
+      queue.length = 0;
+      index = 0;
+      await releaseReader(upstreamReader, reason);
     },
   });
   return finalizeResponse(stream, size);
