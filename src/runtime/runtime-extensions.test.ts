@@ -771,6 +771,39 @@ describe('loadExtensionPacks', () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(released).toBe(true);
   });
+
+  it('加载扩展包时先获取命名空间锁再打开 OPFS，且 OPFS 不可用时立即释放锁', async () => {
+    const events: string[] = [];
+    let released = false;
+    const request = vi.fn((_name: string, _opts: unknown, cb: () => Promise<void>) => {
+      events.push('lock-acquired');
+      return new Promise<void>((resolve) => {
+        void Promise.resolve(cb()).finally(() => {
+          released = true;
+          events.push('lock-released');
+          resolve();
+        });
+      });
+    });
+    vi.stubGlobal('navigator', { locks: { request } });
+
+    const failingOpfsStorage: OpfsStorageLike = {
+      getDirectory: async () => {
+        events.push('open-opfs');
+        throw new Error('OPFS unavailable');
+      },
+    };
+
+    const packs = await loadExtensionPacks(['std'], undefined, 'wasm64', {
+      opfsStorage: failingOpfsStorage,
+      retainInMemory: false,
+      fetchImpl: vi.fn() as unknown as typeof fetch,
+    });
+
+    expect(packs).toEqual({});
+    expect(events).toEqual(['lock-acquired', 'open-opfs', 'lock-released']);
+    expect(released).toBe(true);
+  });
 });
 
 describe('runWithConcurrency', () => {

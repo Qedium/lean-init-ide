@@ -369,10 +369,7 @@ export const loadExtensionPacks = async (
 
   const opfsNamespace =
     arch === 'wasm64' ? `wasm64-${wasm64Manifest.cacheKey}` : `ext-wasm32-${manifest.cacheKey}`;
-  const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
-  const namespaceLease = opfsStore
-    ? await acquireOpfsNamespaceLock(opfsNamespace, options?.opfsStorage)
-    : null;
+  let namespaceLease = await acquireOpfsNamespaceLock(opfsNamespace, options?.opfsStorage);
   const state: { decoder?: ZstdDecoder } = {};
   let workerPool: AssetLoaderPool | null = null;
   let leaseTransferred = false;
@@ -380,6 +377,11 @@ export const loadExtensionPacks = async (
   let emitProgress: (ratio: number, label: string) => void = () => undefined;
   const packs: ExtensionPacks = {};
   try {
+    const opfsStore = await openOpfsPackStore(opfsNamespace, options?.opfsStorage);
+    if (!opfsStore && namespaceLease) {
+      await namespaceLease.release();
+      namespaceLease = null;
+    }
     if (arch === 'wasm32' && opfsStore) {
       void pruneStaleNamespaces('ext-wasm32', opfsNamespace, options?.opfsStorage).catch(
         () => undefined,
