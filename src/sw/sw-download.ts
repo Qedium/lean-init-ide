@@ -489,7 +489,8 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
         return await fetchOnce(start, end, remaining);
       } catch (error) {
         lastError = errorOf(error);
-        if (runSignal.aborted || isNonRetryableError(lastError)) throw lastError;
+        if (runSignal.aborted || isStallError(lastError) || isNonRetryableError(lastError))
+          throw lastError;
         if (attempt < retries) {
           const delay = retryDelay(lastError, attempt, random);
           // 等待时间超出预算时直接失败并交给上层换源，不把线程拖到超时。
