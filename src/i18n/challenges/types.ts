@@ -59,6 +59,11 @@ export type ChallengesMessages = {
     verifiedSeal: string;
     verifyingStatus: string;
     verifyErrorStatus: string;
+    defeatTitle: string;
+    defeatBody: string;
+    retryFloorButton: string;
+    ghostPreviewLabel: string;
+    ghostPreviewCleared: string;
   };
   archiveTitle: string;
   archiveLead: string;
@@ -177,6 +182,9 @@ export type ChallengesMessages = {
     verdictTrue: string;
     verdictFalse: string;
     verdictNoSpoiler: string;
+    verdictSwitchConfirmMessage: string;
+    verdictSwitchConfirmButton: string;
+    verdictSwitchCancelButton: string;
     copyLink: string;
     copyLinkDone: string;
     copyLinkFailed: string;

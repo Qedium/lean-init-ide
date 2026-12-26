@@ -149,7 +149,7 @@ export const challengesZhContent = {
       ],
       verdictBranches: {
         trueStarter:
-          '-- 自然数减法在「不够减」时会截断到 0\n-- 你判它为真：尝试证明它对所有自然数都成立\ntheorem verdict_true (a b : Nat) : (a - b) + b = a := by\n  sorry\n',
+          '-- 你判它为真：尝试证明它对所有自然数都成立\ntheorem verdict_true (a b : Nat) : (a - b) + b = a := by\n  sorry\n',
         falseStarter:
           '-- 填入你认为能让 (a - b) + b = a 翻车的两个自然数：\nabbrev counter_a : Nat := 5\nabbrev counter_b : Nat := 3\n\n-- 裁判机自动验算你的反例（无需修改下方代码）：\ntheorem verdict_false : (counter_a - counter_b) + counter_b ≠ counter_a := by\n  decide\n',
       },

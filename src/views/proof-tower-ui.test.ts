@@ -578,4 +578,131 @@ describe('证明爬塔天梯视图', () => {
     options.onDiagnostics([]);
     expect(new TowerProgressStore().snapshot().verified).toEqual([]);
   });
+
+  it('R2-6: 真实 Lean 编译进行中绝不闪现 verifyErrorStatus，仅在失败落定后提示错误', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    const tw = messagesFor('zh').challenges.tower;
+
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-verify-btn"]')!.click();
+    await vi.waitFor(() => expect(createLeanPanel).toHaveBeenCalledTimes(1));
+
+    const [, options] = createLeanPanel.mock.calls[0] as [
+      HTMLElement,
+      {
+        onDiagnostics: (
+          diagnostics: Array<{ severity?: number }>,
+          verdict?: { ok: boolean } | null,
+          meta?: { isProcessing: boolean },
+        ) => void;
+      },
+    ];
+    const statusEl = document.body.querySelector<HTMLElement>('[data-role="tower-verify-status"]')!;
+    expect(statusEl.textContent).toBe(tw.verifyingStatus);
+
+    // 编译中：即使带有错误诊断或 null 裁决，也不得闪现 verifyErrorStatus
+    options.onDiagnostics([{ severity: 1 }], null, { isProcessing: true });
+    expect(statusEl.textContent).toBe(tw.verifyingStatus);
+
+    // 编译结束且带错误诊断：应显示 verifyErrorStatus
+    options.onDiagnostics([{ severity: 1 }], null, { isProcessing: false });
+    expect(statusEl.textContent).toBe(tw.verifyErrorStatus);
+
+    // 重新发起验证，收到 oracleVerdict.ok === false 时同样显示错误
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-verify-btn"]')!.click();
+    expect(statusEl.textContent).toBe(tw.verifyingStatus);
+    options.onDiagnostics([], { ok: false }, { isProcessing: false });
+    expect(statusEl.textContent).toBe(tw.verifyErrorStatus);
+  });
+
+  it('R2-7: 切层保留 HP、pageshow 保留 HP/遗物、HP 归零显示失败横幅与重试按钮、通关冻结计时', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-26T00:00:00Z'));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+
+    const hpEl = document.body.querySelector<HTMLElement>('[data-role="tower-hp"]')!;
+    const defeatEl = document.body.querySelector<HTMLElement>('[data-role="tower-defeat"]')!;
+    expect(hpEl.textContent).toContain('3/3');
+    expect(defeatEl.hidden).toBe(true);
+
+    // 2F 出错扣 1 HP -> 切到 1F 应保留 2/3 HP（不静默回血）
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    expect(hpEl.textContent).toContain('2/3');
+
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f1"]')!.click();
+    expect(hpEl.textContent).toContain('2/3');
+
+    // pageshow 在未出牌状态也应保留 HP
+    window.dispatchEvent(new Event('pageshow'));
+    expect(hpEl.textContent).toContain('2/3');
+
+    // 在 1F 推进 5 秒后通关，再推进 60 秒复制战报，耗时应锁定为 00:05
+    await vi.advanceTimersByTimeAsync(5_000);
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    await vi.advanceTimersByTimeAsync(60_000);
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('00:05');
+
+    // 回到 2F 连续失误至 0 HP -> 显示失败横幅，点击重试恢复 3/3 HP
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]')!.click();
+    expect(hpEl.textContent).toContain('2/3');
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    expect(hpEl.textContent).toContain('0/3');
+    expect(defeatEl.hidden).toBe(false);
+
+    document.body.querySelector<HTMLButtonElement>('[data-role="tower-retry"]')!.click();
+    expect(defeatEl.hidden).toBe(true);
+    expect(hpEl.textContent).toContain('3/3');
+
+    vi.useRealTimers();
+  });
+
+  it('R2-11: 悬停/聚焦战术牌展示只读虚影预览并在移开/失焦/出牌后清空', () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+    const tw = messagesFor('zh').challenges.tower;
+
+    const previewEl = document.body.querySelector<HTMLElement>('[data-role="tower-goal-preview"]')!;
+    const goalEl = document.body.querySelector<HTMLElement>('[data-role="tower-goal"]')!;
+    const hpEl = document.body.querySelector<HTMLElement>('[data-role="tower-hp"]')!;
+
+    // 1F 悬停 rfl 应预览击破 Boss，但不改变真实状态
+    const rflBtn = document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!;
+    rflBtn.dispatchEvent(new Event('mouseenter'));
+    expect(previewEl.hidden).toBe(false);
+    expect(previewEl.textContent).toContain(tw.ghostPreviewCleared);
+    expect(goalEl.textContent).toContain('2 + 2 = 4');
+    expect(hpEl.textContent).toContain('3/3');
+
+    rflBtn.dispatchEvent(new Event('mouseleave'));
+    expect(previewEl.hidden).toBe(true);
+
+    // 2F 键盘 focus 预览下一步目标，blur 后清空
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]')!.click();
+    const hxBtn = document.body.querySelector<HTMLButtonElement>('[data-tower-card="rw_hx"]')!;
+    hxBtn.dispatchEvent(new Event('focus'));
+    expect(previewEl.hidden).toBe(false);
+    expect(previewEl.textContent).toContain('3 + y = 5');
+    expect(goalEl.textContent).toContain('x + y = 5');
+
+    hxBtn.dispatchEvent(new Event('blur'));
+    expect(previewEl.hidden).toBe(true);
+
+    // 点击出牌后预览应清空
+    hxBtn.dispatchEvent(new Event('pointerenter'));
+    expect(previewEl.hidden).toBe(false);
+    hxBtn.click();
+    expect(previewEl.hidden).toBe(true);
+  });
 });

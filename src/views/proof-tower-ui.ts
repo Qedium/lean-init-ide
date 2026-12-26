@@ -252,6 +252,7 @@ export const renderProofTower = (locale: Locale): string => {
         <div class="mt-3 min-w-0 rounded-xl border border-accent/40 bg-panel p-3.5">
           <p class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(tw.activeGoalLabel)}</p>
           <p data-role="tower-goal" class="m-0 mt-1 min-w-0 break-words font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-fg">⊢ ${escapeHtml(firstFloor.initialGoals[0]!.target)}</p>
+          <div data-role="tower-goal-preview" class="mt-2 rounded-lg border border-dashed border-accent/60 bg-accent/5 px-2.5 py-1.5 font-mono text-xs text-accent opacity-90" hidden></div>
           <div data-role="tower-queued-goals" class="mt-2 flex flex-wrap gap-2" hidden></div>
         </div>
 
@@ -280,6 +281,14 @@ export const renderProofTower = (locale: Locale): string => {
           </div>
           <div data-role="tower-poster-wrap" class="mt-3" hidden>
             <img data-role="tower-poster-img" alt="${escapeHtml(challengesMessagesFor(locale).detail.poster.previewAlt)}" class="max-h-[320px] w-auto rounded-xl border border-line" />
+          </div>
+        </div>
+
+        <div data-role="tower-defeat" class="mt-3 rounded-xl border border-err/45 bg-err/10 p-3.5 text-err" hidden>
+          <p data-role="tower-defeat-title" class="m-0 text-[15px] font-bold">${escapeHtml(tw.defeatTitle)}</p>
+          <p data-role="tower-defeat-body" class="m-0 mt-1 text-xs">${escapeHtml(tw.defeatBody)}</p>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" data-role="tower-retry" class="${buttonClass}">${escapeHtml(tw.retryFloorButton)}</button>
           </div>
         </div>
       </div>
@@ -335,6 +344,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   });
   let combo = 0;
   let floorStartedAt = Date.now();
+  let floorElapsedMs: number | null = null;
   let sfxEnabled = getSfxEnabled();
 
   const floorBtns = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-tower-floor]'));
@@ -358,6 +368,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const hypEl = host.querySelector<HTMLElement>('[data-role="tower-hypotheses"]');
   const inspectEl = host.querySelector<HTMLElement>('[data-role="tower-inspect"]');
   const goalEl = host.querySelector<HTMLElement>('[data-role="tower-goal"]');
+  const goalPreviewEl = host.querySelector<HTMLElement>('[data-role="tower-goal-preview"]');
   const queuedEl = host.querySelector<HTMLElement>('[data-role="tower-queued-goals"]');
   const logEl = host.querySelector<HTMLElement>('[data-role="tower-log"]');
   const errorEl = host.querySelector<HTMLElement>('[data-role="tower-error"]');
@@ -365,6 +376,8 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   const victoryEl = host.querySelector<HTMLElement>('[data-role="tower-victory"]');
   const victoryTitleEl = host.querySelector<HTMLElement>('[data-role="tower-victory-title"]');
   const victoryDropEl = host.querySelector<HTMLElement>('[data-role="tower-victory-drop"]');
+  const defeatEl = host.querySelector<HTMLElement>('[data-role="tower-defeat"]');
+  const retryBtn = host.querySelector<HTMLButtonElement>('[data-role="tower-retry"]');
   const nextBtn = host.querySelector<HTMLButtonElement>('[data-role="tower-next"]');
   const posterBtn = host.querySelector<HTMLButtonElement>('[data-role="tower-poster-btn"]');
   const copyTextBtn = host.querySelector<HTMLButtonElement>('[data-role="tower-copy-text"]');
@@ -558,6 +571,28 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     }
     if (undoBtn) undoBtn.disabled = state.played.length === 0;
 
+    const clearGoalPreview = () => {
+      if (!goalPreviewEl) return;
+      goalPreviewEl.hidden = true;
+      goalPreviewEl.textContent = '';
+    };
+    const showGoalPreview = (cardId: TowerTacticId) => {
+      if (!goalPreviewEl || state.cleared || state.defeated) {
+        clearGoalPreview();
+        return;
+      }
+      const preview = applyTowerCard(state, cardId);
+      if (!preview.lastEvent?.ok) {
+        clearGoalPreview();
+        return;
+      }
+      goalPreviewEl.textContent = preview.cleared
+        ? `${tw.ghostPreviewLabel} · ${tw.ghostPreviewCleared}`
+        : `${tw.ghostPreviewLabel} · ⊢ ${preview.goals[0]?.target ?? ''}`;
+      goalPreviewEl.hidden = false;
+    };
+    clearGoalPreview();
+
     if (deckEl) {
       const highlightRfl = state.relicId === 'reflex_lens' && isReflexLensReady(state);
       deckEl.innerHTML = renderDeckButtons(
@@ -569,7 +604,16 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       for (const btn of deckEl.querySelectorAll<HTMLButtonElement>('[data-tower-card]')) {
         const cardId = btn.dataset.towerCard as TowerTacticId | undefined;
         if (!cardId) continue;
-        btn.addEventListener('click', () => onPlayCard(cardId));
+        btn.addEventListener('click', () => {
+          clearGoalPreview();
+          onPlayCard(cardId);
+        });
+        btn.addEventListener('pointerenter', () => showGoalPreview(cardId));
+        btn.addEventListener('mouseenter', () => showGoalPreview(cardId));
+        btn.addEventListener('focus', () => showGoalPreview(cardId));
+        btn.addEventListener('pointerleave', clearGoalPreview);
+        btn.addEventListener('mouseleave', clearGoalPreview);
+        btn.addEventListener('blur', clearGoalPreview);
       }
     }
 
@@ -614,15 +658,22 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         }
       }
     }
+
+    if (defeatEl) {
+      defeatEl.hidden = !state.defeated;
+    }
   };
+
+  const currentElapsedMs = () => floorElapsedMs ?? Math.max(0, Date.now() - floorStartedAt);
 
   const switchFloor = (floorId: TowerFloorId) => {
     state = createInitialTowerState(floorId, {
-      hp: runHp > 0 ? runHp : 3,
+      hp: runHp,
       relicId: state.relicId,
       relicUsed: state.relicUsed,
     });
     floorStartedAt = Date.now();
+    floorElapsedMs = null;
     if (inspectEl) inspectEl.hidden = true;
     if (posterWrap) posterWrap.hidden = true;
     if (posterDl) posterDl.hidden = true;
@@ -645,6 +696,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     if (next.lastEvent?.ok) {
       combo += 1;
       if (next.cleared && !wasCleared) {
+        floorElapsedMs = Math.max(0, Date.now() - floorStartedAt);
         store.markCleared(next.floorId, next.played.length);
         playArcadeSound('victory', sfxEnabled);
         if (arenaEl) launchConfettiBurst(arenaEl);
@@ -674,12 +726,15 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     paintAll(false);
   });
 
-  resetBtn?.addEventListener('click', () => {
+  const retryCurrentFloor = () => {
     playArcadeSound('click', sfxEnabled);
     combo = 0;
     runHp = 3;
     switchFloor(state.floorId);
-  });
+  };
+
+  resetBtn?.addEventListener('click', retryCurrentFloor);
+  retryBtn?.addEventListener('click', retryCurrentFloor);
 
   nextBtn?.addEventListener('click', () => {
     const floor = towerFloorById(state.floorId);
@@ -707,7 +762,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       badgesText: `${snap.cleared.length} / ${TOWER_FLOORS.length}F · ${towerLadderRank(snap.cleared.length, locale).tier}`,
       tiersText: snap.verified.includes(floor.id) ? tw.verifiedSeal : '',
       bestChars: buildTowerLeanCode(floor, state.played, locale, state.cleared).length,
-      elapsedLabel: formatElapsedMs(Date.now() - floorStartedAt),
+      elapsedLabel: formatElapsedMs(currentElapsedMs()),
       nickname: getArcadeNickname(),
       siteUrl: `${location.origin}/${locale}/challenges`,
     });
@@ -782,16 +837,35 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
           locale,
           autoStart: false,
           startImmediately: true,
-          onDiagnostics: (diagnostics, oracleVerdict) => {
+          onDiagnostics: (diagnostics, oracleVerdict, meta) => {
             if (!verifyingFloorId || activeVerifySeq !== verifySeq) return;
             const targetFloor = towerFloorById(verifyingFloorId);
+            const isProcessing = meta?.isProcessing === true;
+            const hasErrorDiagnostic = diagnostics.some(
+              (d) => d.severity === 1 || d.severity === undefined,
+            );
+            const showVerifyError = () => {
+              if (verifyStatusEl) {
+                verifyStatusEl.textContent = tw.verifyErrorStatus;
+                verifyStatusEl.className = 'text-xs font-[650] text-warn';
+              }
+              playArcadeSound('alert', sfxEnabled);
+            };
+            if (oracleVerdict?.ok === false) {
+              showVerifyError();
+              return;
+            }
             if (
               extractVerificationTargets(targetFloor.starterCode).length > 0 &&
               oracleVerdict?.ok !== true
             ) {
+              if (!isProcessing && hasErrorDiagnostic) showVerifyError();
               return;
             }
-            if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) return;
+            if (!isExerciseSolved(targetFloor.starterCode, verifyingCode, diagnostics)) {
+              if (!isProcessing && hasErrorDiagnostic) showVerifyError();
+              return;
+            }
             store.markVerified(targetFloor.id);
             if (verifyStatusEl) {
               verifyStatusEl.textContent = tw.verifiedSeal;
@@ -821,7 +895,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   copyTextBtn?.addEventListener('click', async () => {
     const snap = store.snapshot();
     const rank = towerLadderRank(snap.cleared.length, locale);
-    const elapsed = formatElapsedMs(Date.now() - floorStartedAt);
+    const elapsed = formatElapsedMs(currentElapsedMs());
     const url = `${location.origin}/${locale}/challenges`;
     const summary = `${tw.shareTextSummary(snap.cleared.length, TOWER_FLOORS.length, rank.tier, elapsed)} ${url}`;
     try {
@@ -844,7 +918,11 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   // 浏览器后退命中 bfcache 时重新对齐顶部楼层按钮高亮与默认未通关层。
   window.addEventListener('pageshow', () => {
     if (state.played.length === 0) {
-      state = createInitialTowerState(store.firstPendingFloor());
+      state = createInitialTowerState(store.firstPendingFloor(), {
+        hp: runHp,
+        relicId: state.relicId,
+        relicUsed: state.relicUsed,
+      });
     }
     paintAll(false);
   });

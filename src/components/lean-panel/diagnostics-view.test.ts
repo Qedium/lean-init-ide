@@ -113,7 +113,7 @@ describe('createDiagnosticsView', () => {
     code = 'theorem t : True := trivial';
     view.renderDiagnostics({ uri: URI, diagnostics: [] });
     expect(host.querySelector<HTMLElement>('[data-role="passed"]')!.hidden).toBe(true);
-    expect(onDiagnostics).toHaveBeenLastCalledWith([], null);
+    expect(onDiagnostics).toHaveBeenLastCalledWith([], null, { isProcessing: false });
 
     // 拿到内核认证通过的 Oracle 裁决后，再点亮通关徽章并透传裁决。
     const okVerdict = {
@@ -129,7 +129,7 @@ describe('createDiagnosticsView', () => {
     view.setOracleVerdict(okVerdict);
     view.renderDiagnostics({ uri: URI, diagnostics: [] });
     expect(host.querySelector<HTMLElement>('[data-role="passed"]')!.hidden).toBe(false);
-    expect(onDiagnostics).toHaveBeenLastCalledWith([], okVerdict);
+    expect(onDiagnostics).toHaveBeenLastCalledWith([], okVerdict, { isProcessing: false });
     await vi.advanceTimersByTimeAsync(200);
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(150);
