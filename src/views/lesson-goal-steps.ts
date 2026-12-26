@@ -259,6 +259,8 @@ const findMatchingBranchLine = (
   return null;
 };
 
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const scoreLineForStep = (
   line: string,
   hints: readonly string[],
@@ -270,7 +272,8 @@ const scoreLineForStep = (
       score += hint.length + 6;
     } else {
       const keyword = hint.split(/\s+/)[0]!;
-      if (keyword.length >= 2 && new RegExp(`\\b${keyword.replace('#', '')}\\b`).test(line)) {
+      const cleaned = keyword.replace(/^#/, '');
+      if (cleaned.length >= 2 && new RegExp(`\\b${escapeRegExp(cleaned)}\\b`).test(line)) {
         score += 3;
       }
     }
