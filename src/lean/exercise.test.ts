@@ -341,7 +341,7 @@ theorem clamp_in_range : True := trivial`;
     ).toBe(false);
   });
 
-  it('拦截 native_decide / extern / implemented_by / partial / macro / elab / syntax / notation / local', () => {
+  it('拦截 native_decide / extern / implemented_by / partial / macro / elab / syntax / notation / local / infix / infixl / infixr / prefix / postfix / scoped / attribute / set_option', () => {
     for (const kw of [
       'native_decide',
       'extern',
@@ -352,9 +352,24 @@ theorem clamp_in_range : True := trivial`;
       'syntax',
       'notation',
       'local',
+      'infix',
+      'infixl',
+      'infixr',
+      'prefix',
+      'postfix',
+      'scoped',
+      'attribute',
+      'set_option',
     ]) {
       const code = `${SOLVED}\n${kw}`;
       expect(isExerciseSolved(STARTER, code, []), `should block ${kw}`).toBe(false);
+    }
+  });
+
+  it("不误伤带撇号的合法标识符（如 prefix' / attribute' / sorry'）", () => {
+    for (const ident of ["prefix'", "attribute'", "sorry'"]) {
+      const code = `${SOLVED}\nlet ${ident} := 1`;
+      expect(isExerciseSolved(STARTER, code, []), `should allow ${ident}`).toBe(true);
     }
   });
 
