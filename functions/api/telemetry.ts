@@ -128,10 +128,16 @@ const badRequest = (message: string): Response =>
 
 const isCrossOriginRequest = (request: Request): boolean => {
   const fetchSite = request.headers.get('Sec-Fetch-Site')?.trim().toLowerCase();
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+  const origin = request.headers.get('Origin')?.trim();
+
+  if (!fetchSite && !origin) {
     return true;
   }
-  const origin = request.headers.get('Origin')?.trim();
+
+  if (fetchSite && fetchSite !== 'same-origin') {
+    return true;
+  }
+
   if (origin) {
     try {
       const requestOrigin = new URL(request.url).origin;
@@ -140,6 +146,7 @@ const isCrossOriginRequest = (request: Request): boolean => {
       return true;
     }
   }
+
   return false;
 };
 

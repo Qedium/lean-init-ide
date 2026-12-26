@@ -6,7 +6,11 @@ type Context = Parameters<typeof onRequest>[0];
 const post = (body: string, headers: Record<string, string> = {}) =>
   new Request('https://example.test/api/telemetry', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: 'https://example.test',
+      ...headers,
+    },
     body,
   });
 
@@ -58,7 +62,11 @@ describe('POST /api/telemetry', () => {
   it('实际 body 超限时同样 413（没有 Content-Length 时）', async () => {
     const longBody = {
       method: 'POST',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
+      url: 'https://example.test/api/telemetry',
+      headers: new Headers({
+        'Content-Type': 'application/json',
+        Origin: 'https://example.test',
+      }),
       text: () => Promise.resolve('x'.repeat(9000)),
     } as unknown as Request;
     const response = await call(longBody);
@@ -69,7 +77,11 @@ describe('POST /api/telemetry', () => {
     // 4000 个汉字字符数 < 8192，但 UTF-8 占 12000 字节。
     const utf8Body = {
       method: 'POST',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
+      url: 'https://example.test/api/telemetry',
+      headers: new Headers({
+        'Content-Type': 'application/json',
+        Origin: 'https://example.test',
+      }),
       text: () => Promise.resolve('测'.repeat(4000)),
     } as unknown as Request;
     const response = await call(utf8Body);
@@ -85,7 +97,11 @@ describe('POST /api/telemetry', () => {
   it('body 读不出来时 400', async () => {
     const broken = {
       method: 'POST',
-      headers: new Headers({ 'Content-Type': 'application/json' }),
+      url: 'https://example.test/api/telemetry',
+      headers: new Headers({
+        'Content-Type': 'application/json',
+        Origin: 'https://example.test',
+      }),
       text: () => Promise.reject(new Error('stream broke')),
     } as unknown as Request;
     const response = await call(broken);
@@ -221,7 +237,11 @@ describe('POST /api/telemetry', () => {
   it('缺少 Content-Type 时返回 415，超量字段截断为 12 个并跳过非有限数值', async () => {
     const writeDataPoint = vi.fn();
     const noCt = await call(
-      new Request('https://example.com/api/telemetry', { method: 'POST', body: '{}' }),
+      new Request('https://example.com/api/telemetry', {
+        method: 'POST',
+        headers: { Origin: 'https://example.com' },
+        body: '{}',
+      }),
     );
     expect(noCt.status).toBe(415);
 
@@ -252,7 +272,10 @@ describe('POST /api/telemetry', () => {
     const spoofedCt = await call(
       new Request('https://example.com/api/telemetry', {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain; x=application/json' },
+        headers: {
+          'Content-Type': 'text/plain; x=application/json',
+          Origin: 'https://example.com',
+        },
         body: withEvents([{ name: 'boot' }]),
       }),
     );
@@ -270,6 +293,73 @@ describe('POST /api/telemetry', () => {
     );
     expect(crossSite.status).toBe(403);
     expect(crossSite.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(crossSite.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('严格执行同源策略：允许同源 Origin 或 Sec-Fetch-Site，拒绝缺失、不匹配、null 或非 same-origin 请求', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const body = withEvents([{ name: 'boot' }]);
+
+    const sameOriginHeader = await call(
+      new Request('https://example.test/api/telemetry', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://example.test',
+        },
+        body,
+      }),
+    );
+    expect(sameOriginHeader.status).toBe(204);
+
+    const sameOriginFetchSite = await call(
+      new Request('https://example.test/api/telemetry', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Sec-Fetch-Site': 'same-origin',
+        },
+        body,
+      }),
+    );
+    expect(sameOriginFetchSite.status).toBe(204);
+
+    const bothSameOrigin = await call(
+      new Request('https://example.test/api/telemetry', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://example.test',
+          'Sec-Fetch-Site': 'same-origin',
+        },
+        body,
+      }),
+    );
+    expect(bothSameOrigin.status).toBe(204);
+
+    const rejectedCases: Record<string, string>[] = [
+      { Origin: 'https://evil.test' },
+      { Origin: 'null' },
+      { 'Sec-Fetch-Site': 'cross-site' },
+      { 'Sec-Fetch-Site': 'same-site' },
+      { 'Sec-Fetch-Site': 'none' },
+      {},
+      { Origin: 'https://evil.test', 'Sec-Fetch-Site': 'same-origin' },
+      { Origin: 'https://example.test', 'Sec-Fetch-Site': 'cross-site' },
+    ];
+
+    for (const extraHeaders of rejectedCases) {
+      const response = await call(
+        new Request('https://example.test/api/telemetry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...extraHeaders },
+          body,
+        }),
+      );
+      expect(response.status).toBe(403);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    }
   });
 
   it('钳位异常时钟偏移时间戳并清除 Unicode 行分隔符与 bidi 控制字符', async () => {
@@ -293,7 +383,11 @@ describe('POST /api/telemetry', () => {
     const req = {
       method: 'POST',
       url: 'https://lean.example/api/telemetry',
-      headers: new Headers({ 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.0.0.88' }),
+      headers: new Headers({
+        'Content-Type': 'application/json',
+        Origin: 'https://lean.example',
+        'CF-Connecting-IP': '10.0.0.88',
+      }),
       body: {
         getReader: () => ({
           read: async () =>
@@ -315,7 +409,11 @@ describe('POST /api/telemetry', () => {
     const req = {
       method: 'POST',
       url: 'https://lean.example/api/telemetry',
-      headers: new Headers({ 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.0.0.89' }),
+      headers: new Headers({
+        'Content-Type': 'application/json',
+        Origin: 'https://lean.example',
+        'CF-Connecting-IP': '10.0.0.89',
+      }),
       body: {
         getReader: () => ({
           read: async () => {
