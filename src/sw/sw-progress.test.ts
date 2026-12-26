@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
+import { describe, expect, it, vi } from 'vitest';
+import { broadcastToClients, createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
 describe('跨资产下载进度', () => {
   it('累计多个资产的已下载字节，总字节固定为清单大小', () => {
@@ -49,5 +49,42 @@ describe('createAssetNotifyGate', () => {
     expect(shouldNotify('a.bin', 1050, true)).toBe(true);
     expect(shouldNotify('a.bin', 1101, false)).toBe(false);
     expect(shouldNotify('a.bin', 1151, false)).toBe(true);
+  });
+});
+
+describe('broadcastToClients', () => {
+  it('单个客户端 postMessage 抛错时仍向其余客户端投递消息且不reject', async () => {
+    const badClient = {
+      postMessage: vi.fn(() => {
+        throw new Error('client detached');
+      }),
+    };
+    const goodClientA = { postMessage: vi.fn() };
+    const goodClientB = { postMessage: vi.fn() };
+    const clientsApi = {
+      matchAll: vi.fn(async () => [goodClientA, badClient, goodClientB]),
+    };
+    const payload = { type: 'lean-asset-progress', loaded: 5, total: 10 };
+
+    await expect(broadcastToClients(clientsApi, payload)).resolves.toBeUndefined();
+    expect(clientsApi.matchAll).toHaveBeenCalledWith({
+      type: 'window',
+      includeUncontrolled: true,
+    });
+    expect(goodClientA.postMessage).toHaveBeenCalledWith(payload);
+    expect(badClient.postMessage).toHaveBeenCalledWith(payload);
+    expect(goodClientB.postMessage).toHaveBeenCalledWith(payload);
+  });
+
+  it('matchAll 抛错时静默吞掉且不产生未处理拒绝', async () => {
+    const clientsApi = {
+      matchAll: vi.fn(async () => {
+        throw new Error('clients unavailable');
+      }),
+    };
+
+    await expect(
+      broadcastToClients(clientsApi, { type: 'lean-asset-fallback' }),
+    ).resolves.toBeUndefined();
   });
 });

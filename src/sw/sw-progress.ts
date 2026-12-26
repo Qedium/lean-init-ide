@@ -55,3 +55,37 @@ export const createAssetNotifyGate = (intervalMs = 100) => {
     return true;
   };
 };
+
+export type BroadcastClient = {
+  postMessage: (message: unknown) => void;
+};
+
+export type BroadcastClientsApi = {
+  matchAll: (options: {
+    type: 'window';
+    includeUncontrolled: boolean;
+  }) => Promise<readonly BroadcastClient[]>;
+};
+
+/**
+ * 向所有受控/未受控窗口广播消息。
+ * 个别窗口在关闭或脱离时 postMessage 可能抛错；逐个捕获以免中断其余窗口或产生未处理拒绝。
+ */
+export const broadcastToClients = async (
+  clientsApi: BroadcastClientsApi,
+  payload: unknown,
+): Promise<void> => {
+  let clients: readonly BroadcastClient[];
+  try {
+    clients = await clientsApi.matchAll({ type: 'window', includeUncontrolled: true });
+  } catch {
+    return;
+  }
+  for (const client of clients) {
+    try {
+      client.postMessage(payload);
+    } catch {
+      // 忽略正在关闭或已脱离的客户端
+    }
+  }
+};

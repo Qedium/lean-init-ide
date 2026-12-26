@@ -41,7 +41,7 @@ import {
   pruneRuntimeCachesWithLocks,
   type LockManagerLike,
 } from './sw-cache-prune';
-import { createAssetNotifyGate, createProgressTracker } from './sw-progress';
+import { broadcastToClients, createAssetNotifyGate, createProgressTracker } from './sw-progress';
 
 const manifest = parseRuntimeManifest(manifestJson, 'wasm32 清单');
 const wasm64Manifest = parseRuntimeManifest(wasm64ManifestJson, 'wasm64 清单');
@@ -346,31 +346,23 @@ async function notify(
   const done = loaded >= total || overall.loaded >= overall.total;
   if (!shouldNotifyAsset(`${is64 ? '64:' : ''}${name}`, Date.now(), done)) return;
 
-  const clients = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  for (const client of clients) {
-    (client as WindowClient).postMessage({
-      type: 'lean-asset-progress',
-      arch: is64 ? 'wasm64' : 'wasm32',
-      name,
-      loaded,
-      total,
-      overallLoaded: overall.loaded,
-      overallTotal: overall.total,
-      source,
-    });
-  }
+  await broadcastToClients(sw.clients, {
+    type: 'lean-asset-progress',
+    arch: is64 ? 'wasm64' : 'wasm32',
+    name,
+    loaded,
+    total,
+    overallLoaded: overall.loaded,
+    overallTotal: overall.total,
+    source,
+  });
 }
 
 function notifyFallback(is64: boolean, name: string, message: string): void {
-  void (async () => {
-    const clients = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const client of clients) {
-      (client as WindowClient).postMessage({
-        type: 'lean-asset-fallback',
-        arch: is64 ? 'wasm64' : 'wasm32',
-        name,
-        message,
-      });
-    }
-  })();
+  void broadcastToClients(sw.clients, {
+    type: 'lean-asset-fallback',
+    arch: is64 ? 'wasm64' : 'wasm32',
+    name,
+    message,
+  });
 }

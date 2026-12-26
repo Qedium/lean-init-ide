@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { assembleResponse, loadRangedAsset, type AssembleOptions } from './sw-assemble';
+import {
+  assemblePartsResponse,
+  assembleResponse,
+  loadRangedAsset,
+  type AssembleOptions,
+} from './sw-assemble';
 
 const body = (length: number) =>
   Uint8Array.from({ length }, (_, index) => index % 251).buffer as ArrayBuffer;
@@ -266,5 +271,57 @@ describe('loadRangedAsset', () => {
     });
     const res = await loadRangedAsset(wsLenFallback);
     expect(res.status).toBe(200);
+  });
+});
+
+describe('assemblePartsResponse', () => {
+  it('提前取消组装流时会取消活跃上游 reader 并释放锁', async () => {
+    const cancel = vi.fn(async () => undefined);
+    const releaseLock = vi.fn();
+    const upstreamReader = {
+      cancel,
+      releaseLock,
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    const response = await assemblePartsResponse(
+      request(),
+      [body(2), body(2)],
+      4,
+      undefined,
+      upstreamReader,
+    );
+    const reader = response.body!.getReader();
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    expect(first.value).toEqual(new Uint8Array([0, 1]));
+
+    await reader.cancel('consumer stopped');
+
+    expect(cancel).toHaveBeenCalledWith('consumer stopped');
+    expect(releaseLock).toHaveBeenCalledTimes(1);
+  });
+
+  it('上游 reader 已关闭或 cancel 抛错时取消组装流仍正常完成并尝试释放锁', async () => {
+    const cancel = vi.fn(async () => {
+      throw new TypeError('stream already closed');
+    });
+    const releaseLock = vi.fn(() => {
+      throw new TypeError('lock already released');
+    });
+    const upstreamReader = {
+      cancel,
+      releaseLock,
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    const response = await assemblePartsResponse(
+      request(),
+      [body(3)],
+      3,
+      undefined,
+      upstreamReader,
+    );
+    await expect(response.body!.cancel('done')).resolves.toBeUndefined();
+    expect(cancel).toHaveBeenCalledWith('done');
+    expect(releaseLock).toHaveBeenCalledTimes(1);
   });
 });
