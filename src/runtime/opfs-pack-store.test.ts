@@ -476,8 +476,10 @@ describe('openOpfsPackStore', () => {
     );
 
     const ref = await store!.write('a.pack', SHA, new Uint8Array([4, 5]));
-    expect(close).toHaveBeenCalledTimes(1);
+    // 目标文件句柄与回退模式 `.ready` 标记句柄各关闭一次。
+    expect(close).toHaveBeenCalledTimes(2);
     expect([...(files.get(ref.fileName) ?? [])]).toEqual([4, 5]);
+    expect(files.has(`${ref.fileName}.ready`)).toBe(true);
   });
 
   it('SyncAccessHandle 写 0 字节时中止并清理残片', async () => {
@@ -504,12 +506,14 @@ describe('openOpfsPackStore', () => {
       }),
     );
 
+    const target = opfsPackFileName('a.pack', SHA);
     await expect(store!.write('a.pack', SHA, new Uint8Array([1]))).rejects.toThrow(
       /returned 0 bytes/,
     );
-    // 探测临时文件后清理一次，写失败后再清理残片一次。
-    expect(removeEntry).toHaveBeenCalledTimes(2);
-    expect(removeEntry).toHaveBeenCalledWith(opfsPackFileName('a.pack', SHA));
+    // 探测临时文件后清理一次，回退写前清理旧 `.ready` 标记一次，写失败后再清理残片一次。
+    expect(removeEntry).toHaveBeenCalledTimes(3);
+    expect(removeEntry).toHaveBeenCalledWith(`${target}.ready`);
+    expect(removeEntry).toHaveBeenCalledWith(target);
   });
 
   it('Dedicated Worker 存在 SyncAccessHandle + move() 时先写临时文件再原子重命名，失败时安全关闭并清理临时文件', async () => {
@@ -795,6 +799,104 @@ describe('openOpfsPackStore', () => {
     expect(nsFiles.has(futureTemp)).toBe(true);
     expect(nsFiles.has(expiredTemp)).toBe(false);
     expect(nsFiles.has(crashedTemp)).toBe(false);
+  });
+
+  it('并发标签页 has() 在无 move() 的回退 write() 进行中不会误删半写文件，完成后命中且损坏时连同标记一并清理', async () => {
+    const files = new Map<string, Uint8Array>();
+    const targetName = opfsPackFileName('lean-init-00.pack', SHA);
+    const markerName = `${targetName}.ready`;
+    // 预置旧的完成标记，验证新一轮回退写入启动前会先移除它。
+    files.set(markerName, new Uint8Array(0));
+
+    let releaseClose!: () => void;
+    const closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve;
+    });
+    let signalInFlight!: () => void;
+    const inFlightReady = new Promise<void>((resolve) => {
+      signalInFlight = resolve;
+    });
+    const removed: string[] = [];
+
+    const sharedStorage = packDirStorage({
+      async getFileHandle(name, opts) {
+        if (!opts?.create && !files.has(name)) {
+          throw new DOMException('Not found', 'NotFoundError');
+        }
+        if (opts?.create && !files.has(name)) {
+          files.set(name, new Uint8Array(0));
+        }
+        return {
+          getFile: async () => ({ size: files.get(name)?.byteLength ?? 0 }),
+          createWritable: async () => {
+            let pending = new Uint8Array(0);
+            return {
+              write: async (data: BufferSource) => {
+                const view =
+                  data instanceof ArrayBuffer
+                    ? new Uint8Array(data)
+                    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+                pending = new Uint8Array(view);
+                if (name === targetName) {
+                  // 模拟流式写入已落盘一半字节，但 writable.close() 尚未完成。
+                  files.set(name, pending.subarray(0, 2));
+                  signalInFlight();
+                }
+              },
+              close: async () => {
+                if (name === targetName) {
+                  await closeGate;
+                }
+                files.set(name, pending);
+              },
+            };
+          },
+        };
+      },
+      async removeEntry(name) {
+        removed.push(name);
+        files.delete(name);
+      },
+    });
+
+    const tabA = await openOpfsPackStore('ns-race', sharedStorage);
+    const tabB = await openOpfsPackStore('ns-race', sharedStorage);
+
+    const writePromise = tabA!.write('lean-init-00.pack', SHA, new Uint8Array([1, 2, 3, 4]));
+    await inFlightReady;
+
+    // 写入在途期间：旧标记已被移除，目标文件为半成品（2 字节），tabB.has() 不得误删。
+    expect(files.has(markerName)).toBe(false);
+    expect(files.get(targetName)?.byteLength).toBe(2);
+    expect(await tabB!.has('lean-init-00.pack', SHA, 4)).toBeNull();
+    expect(files.has(targetName)).toBe(true);
+    expect(removed).not.toContain(targetName);
+
+    releaseClose();
+    const ref = await writePromise;
+    expect(files.has(markerName)).toBe(true);
+    expect(await tabB!.has('lean-init-00.pack', SHA, 4)).toEqual(ref);
+
+    // 写入完成后若尺寸不符（有 `.ready` 标记），应同时清理目标文件与标记。
+    expect(await tabB!.has('lean-init-00.pack', SHA, 99)).toBeNull();
+    expect(files.has(targetName)).toBe(false);
+    expect(files.has(markerName)).toBe(false);
+  });
+
+  it('prune 保留被保留文件对应的 .ready 标记，并清理过期文件的 .ready 标记', async () => {
+    const { storage, dirs } = createFakeOpfs();
+    const store = await openOpfsPackStore('wasm64-prune-ready', storage);
+    const keep = await store!.write('keep.pack', SHA, new Uint8Array([1]));
+    const stale = await store!.write('stale.pack', SHA, new Uint8Array([2]));
+    const nsFiles = dirs.get('wasm64-prune-ready')!;
+    expect(nsFiles.has(`${keep.fileName}.ready`)).toBe(true);
+    expect(nsFiles.has(`${stale.fileName}.ready`)).toBe(true);
+
+    await store!.prune(new Set([keep.fileName]));
+    expect(nsFiles.has(keep.fileName)).toBe(true);
+    expect(nsFiles.has(`${keep.fileName}.ready`)).toBe(true);
+    expect(nsFiles.has(stale.fileName)).toBe(false);
+    expect(nsFiles.has(`${stale.fileName}.ready`)).toBe(false);
   });
 });
 
