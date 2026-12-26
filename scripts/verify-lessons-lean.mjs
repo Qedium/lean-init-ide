@@ -8,25 +8,19 @@
  *   node scripts/verify-lessons-lean.mjs
  *   node scripts/verify-lessons-lean.mjs --json=/tmp/lessons-report.json
  */
-import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-import { buildSync } from 'esbuild';
 import { maskLeanNonCode } from '../src/lean/lean-lexer.ts';
-import { resolveLeanBinary } from './verify-nng-lean.mjs';
-
-const execFileAsync = promisify(execFile);
-
-/** 从 Lean 诊断输出中提取第一条报错行。 */
-const extractFirstError = (combined) =>
-  combined
-    .split(/\r?\n/)
-    .find((line) => /\berror:|invalid atom|unknown identifier|type mismatch/i.test(line)) ??
-  combined.split(/\r?\n/)[0] ??
-  '';
+import {
+  compileLeanFile,
+  extractFirstLeanError,
+  loadTsModule,
+  parseLeanVerifierArgs,
+  resolveLeanBinary,
+  runConcurrentTasks,
+} from './lib/lean-verify-runner.mjs';
 
 /** 提取非 sorry 警告行（课程示例或练习骨架允许存在 sorry 警告，但不应有其他警告）。 */
 export const findUnexpectedWarning = (combined) =>
@@ -47,7 +41,7 @@ export const evaluateLessonCompilationResult = (
   { exitCode, stdout = '', stderr = '', source = '' },
 ) => {
   const combined = `${stdout}\n${stderr}`.trim();
-  const firstError = extractFirstError(combined);
+  const firstError = extractFirstLeanError(combined);
 
   if (kind === 'starter' && !/\bsorry\b/.test(maskLeanNonCode(source))) {
     return { ok: false, reason: `${id} [starter]: 骨架代码缺少 sorry` };
@@ -100,49 +94,13 @@ export const buildLessonCases = (lessonsByLocale) => {
   return cases;
 };
 
-const compileLeanFile = async (leanBin, filePath) => {
-  try {
-    const { stdout, stderr } = await execFileAsync(leanBin, [filePath], {
-      encoding: 'utf8',
-      timeout: 25_000,
-    });
-    return { exitCode: 0, stdout, stderr };
-  } catch (err) {
-    return {
-      exitCode: typeof err?.code === 'number' ? err.code : 1,
-      stdout: String(err?.stdout ?? ''),
-      stderr: String(err?.stderr ?? (err?.killed ? 'TIMEOUT' : (err?.message ?? ''))),
-    };
-  }
-};
-
-const parseArgs = (argv) => {
-  const options = { jsonPath: '', jsonStdout: false, includeStd: true };
-  for (const arg of argv) {
-    if (arg === '--json') options.jsonStdout = true;
-    else if (arg.startsWith('--json=')) options.jsonPath = arg.slice('--json='.length);
-    else if (arg === '--init-only') options.includeStd = false;
-  }
-  return options;
-};
-
 const main = async () => {
-  const options = parseArgs(process.argv.slice(2));
+  const options = parseLeanVerifierArgs(process.argv.slice(2), {
+    defaults: { includeStd: true },
+    booleanFlags: { '--init-only': { key: 'includeStd', value: false } },
+  });
   const leanBin = resolveLeanBinary();
   const repoRoot = resolve(process.cwd());
-  const bundled = buildSync({
-    stdin: {
-      contents:
-        "export { lessonsZh } from './src/i18n/lessons-zh.ts'; export { lessonsEn } from './src/i18n/lessons-en.ts';",
-      resolveDir: repoRoot,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    write: false,
-  }).outputFiles[0].text;
-
   const tempDir = mkdtempSync(join(tmpdir(), 'verify-lessons-lean-'));
   const report = {
     lean: leanBin,
@@ -160,9 +118,11 @@ const main = async () => {
   };
 
   try {
-    const bundlePath = join(tempDir, 'lessons-bundle.mjs');
-    writeFileSync(bundlePath, bundled);
-    const { lessonsZh, lessonsEn } = await import(pathToFileURL(bundlePath).href);
+    const { lessonsZh, lessonsEn } = await loadTsModule(
+      tempDir,
+      "export { lessonsZh } from './src/i18n/lessons-zh.ts'; export { lessonsEn } from './src/i18n/lessons-en.ts';",
+      { resolveDir: repoRoot, fileName: 'lessons-bundle.mjs' },
+    );
     report.totals.lessonsPerLocale = lessonsZh.length;
 
     const allCases = buildLessonCases({ zh: lessonsZh, en: lessonsEn });
@@ -174,34 +134,22 @@ const main = async () => {
     report.totals.codeTotal = cases.filter((item) => item.kind === 'code').length;
     report.totals.starterTotal = cases.filter((item) => item.kind === 'starter').length;
 
-    const concurrency = Math.max(
-      1,
-      Math.min(16, Number(process.env.LEAN_VERIFY_CONCURRENCY ?? 8) || 8),
-    );
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < cases.length) {
-        const item = cases[cursor];
-        cursor += 1;
-
-        const safeName = item.id.replace(/[^A-Za-z0-9_-]/g, '_');
-        const file = join(tempDir, `${safeName}.lean`);
-        writeFileSync(file, `${item.source}\n`);
-        const run = await compileLeanFile(leanBin, file);
-        const verdict = evaluateLessonCompilationResult(item.id, item.kind, {
-          ...run,
-          source: item.source,
-        });
-        if (!verdict.ok) {
-          report.failures.push(verdict.reason);
-          continue;
-        }
-        if (item.kind === 'starter') report.totals.starterPassed += 1;
-        else report.totals.codePassed += 1;
+    await runConcurrentTasks(cases, async (item) => {
+      const safeName = item.id.replace(/[^A-Za-z0-9_-]/g, '_');
+      const file = join(tempDir, `${safeName}.lean`);
+      writeFileSync(file, `${item.source}\n`);
+      const run = await compileLeanFile(leanBin, file, { timeoutMs: 25_000 });
+      const verdict = evaluateLessonCompilationResult(item.id, item.kind, {
+        ...run,
+        source: item.source,
+      });
+      if (!verdict.ok) {
+        report.failures.push(verdict.reason);
+        return;
       }
-    };
-
-    await Promise.all(Array.from({ length: concurrency }, worker));
+      if (item.kind === 'starter') report.totals.starterPassed += 1;
+      else report.totals.codePassed += 1;
+    });
 
     const { lessonsPerLocale, snippets, codePassed, codeTotal, starterPassed, starterTotal } =
       report.totals;

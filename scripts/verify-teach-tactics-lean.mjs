@@ -15,9 +15,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveLeanBinary } from './verify-nng-lean.mjs';
+import {
+  ALLOWED_AXIOMS,
+  findAxiomViolations,
+  parsePrintAxioms,
+  resolveLeanBinary,
+} from './lib/lean-verify-runner.mjs';
 
-export const ALLOWED_AXIOMS = new Set(['propext', 'Classical.choice', 'Quot.sound']);
+export { ALLOWED_AXIOMS, findAxiomViolations, parsePrintAxioms };
 export const MAX_OLEAN_BYTES = 10 * 1024 * 1024; // 10 MiB
 
 export const TEACH_TACTICS_MODULES = [
@@ -50,35 +55,6 @@ export function auditSourceText(src, label) {
       throw new Error(`静态审计失败：${label} 命中禁用模式 "${rule.name}"`);
     }
   }
-}
-
-export function parsePrintAxioms(output) {
-  const results = [];
-  const lineRegex =
-    /^'([^']+)'\s+(?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)$/gm;
-  let match;
-  while ((match = lineRegex.exec(output)) !== null) {
-    const name = match[1];
-    const axioms = match[2]
-      ? match[2]
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-    results.push({ name, axioms });
-  }
-  return results;
-}
-
-export function findAxiomViolations(entries) {
-  const violations = [];
-  for (const entry of entries) {
-    const bad = entry.axioms.filter((ax) => !ALLOWED_AXIOMS.has(ax));
-    if (bad.length > 0) {
-      violations.push(`${entry.name}: [${bad.join(', ')}]`);
-    }
-  }
-  return violations;
 }
 
 export function formatBytes(bytes) {

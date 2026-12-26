@@ -4,18 +4,22 @@
  * 遍历全部 NNG 关卡的 zh / en 双语版本，将每关的 `prelude + starter`（断言含真实代码 `sorry` 且可编译通过）与
  * `prelude + solution`（断言零报错、零 `sorry` 警告、通过战术白名单与 `#print axioms` 公理白名单）交由真实 Lean 编译器逐关校验。
  */
-import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-import { buildSync } from 'esbuild';
 import { maskLeanNonCode } from '../src/lean/lean-lexer.ts';
-import { findAxiomViolations, parsePrintAxioms } from './verify-teach-tactics-lean.mjs';
+import {
+  compileLeanFile,
+  extractFirstLeanError,
+  findAxiomViolations,
+  loadTsModule,
+  parsePrintAxioms,
+  resolveLeanBinary,
+  runConcurrentTasks,
+} from './lib/lean-verify-runner.mjs';
 
-const execFileAsync = promisify(execFile);
-
+export { resolveLeanBinary };
 export const NNG_LOCALES = ['zh', 'en'];
 
 /** 将 NNG 关卡展开为待编译的双语 starter 与 solution 片段清单。 */
@@ -133,12 +137,7 @@ export const evaluateLevelCompilationResult = (
 ) => {
   const combined = `${stdout}\n${stderr}`.trim();
   const hasSorry = /\bsorry\b/.test(maskLeanNonCode(source));
-  const firstError =
-    combined
-      .split(/\r?\n/)
-      .find((line) => /\berror:|invalid atom|unknown identifier|type mismatch/i.test(line)) ??
-    combined.split(/\r?\n/)[0] ??
-    '';
+  const firstError = extractFirstLeanError(combined);
 
   if (kind === 'starter') {
     if (!hasSorry) {
@@ -168,142 +167,56 @@ export const evaluateLevelCompilationResult = (
   return { ok: true };
 };
 
-/** 定位本地或 CI 中的 Lean 4.36.0 可执行文件。 */
-export const resolveLeanBinary = () => {
-  const envBin = (process.env.LEAN_BIN ?? '').trim();
-  if (envBin) {
-    if (!existsSync(envBin)) {
-      throw new Error(`LEAN_BIN 指向的可执行文件不存在：${envBin}`);
-    }
-    return envBin;
-  }
-
-  try {
-    const elanBin = execFileSync('elan', ['which', 'lean'], {
-      env: {
-        ...process.env,
-        ELAN_TOOLCHAIN: process.env.ELAN_TOOLCHAIN || 'leanprover/lean4:v4.36.0',
-      },
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 5_000,
-    }).trim();
-    if (elanBin && existsSync(elanBin)) return elanBin;
-  } catch {
-    // 回退到 PATH 中的 lean
-  }
-
-  try {
-    const cmd = process.platform === 'win32' ? 'where' : 'which';
-    const found = execFileSync(cmd, ['lean'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 5_000,
-    })
-      .trim()
-      .split(/\r?\n/)[0];
-    if (found && existsSync(found)) return found;
-  } catch {
-    // 找不到时由下方统一抛错
-  }
-
-  throw new Error(
-    '未找到真实 Lean 编译器：请设置 LEAN_BIN 或通过 elan 安装 leanprover/lean4:v4.36.0',
-  );
-};
-
-const compileLeanFile = async (leanBin, filePath) => {
-  try {
-    const { stdout, stderr } = await execFileAsync(leanBin, [filePath], {
-      encoding: 'utf8',
-      timeout: 15_000,
-    });
-    return { exitCode: 0, stdout, stderr };
-  } catch (err) {
-    const execErr = err;
-    const stdout = String(execErr?.stdout ?? '');
-    const stderr = String(
-      execErr?.stderr ?? (execErr?.killed ? 'TIMEOUT' : (execErr?.message ?? '')),
-    );
-    const exitCode = typeof execErr?.code === 'number' ? execErr.code : 1;
-    return { exitCode, stdout, stderr };
-  }
-};
-
 const main = async () => {
   const leanBin = resolveLeanBinary();
   const repoRoot = resolve(process.cwd());
-  const bundled = buildSync({
-    stdin: {
-      contents:
-        "export * from './src/games/nng-levels.ts'; export * from './src/games/nng-validator.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
-      resolveDir: repoRoot,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    write: false,
-  }).outputFiles[0].text;
-
   const tempDir = mkdtempSync(join(tmpdir(), 'verify-nng-lean-'));
   try {
-    const bundlePath = join(tempDir, 'nng-bundle.mjs');
-    writeFileSync(bundlePath, bundled);
     const { NNG_LEVELS, buildLevelPrelude, extractVerificationTargets, validateNngProof } =
-      await import(pathToFileURL(bundlePath).href);
+      await loadTsModule(
+        tempDir,
+        "export * from './src/games/nng-levels.ts'; export * from './src/games/nng-validator.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
+        { resolveDir: repoRoot, fileName: 'nng-bundle.mjs' },
+      );
 
-    const concurrency = Math.max(
-      1,
-      Math.min(16, Number(process.env.LEAN_VERIFY_CONCURRENCY ?? 8) || 8),
-    );
     const starterFailures = [];
     const solutionFailures = [];
     const whitelistFailures = [];
 
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < NNG_LEVELS.length) {
-        const level = NNG_LEVELS[cursor];
-        cursor += 1;
-        const prelude = buildLevelPrelude(level.slug);
-        const preludeAxioms = extractPreludeAxiomNames(prelude);
+    await runConcurrentTasks(NNG_LEVELS, async (level) => {
+      const prelude = buildLevelPrelude(level.slug);
+      const preludeAxioms = extractPreludeAxiomNames(prelude);
 
-        for (const lang of NNG_LOCALES) {
-          const verdict = validateNngProof(level, level.solution[lang], [], lang);
-          if (!verdict.ok) {
-            whitelistFailures.push(`${level.slug} [${lang}]: ${verdict.reason}`);
-          }
-        }
-
-        for (const item of buildNngLevelCases([level], NNG_LOCALES)) {
-          const filePath = join(tempDir, item.fileName);
-          const expectedTargets =
-            item.kind === 'solution'
-              ? extractVerificationTargets(item.source).map((target) => target.qualifiedName)
-              : undefined;
-          const sourceToCompile =
-            item.kind === 'solution'
-              ? appendPrintAxioms(item.source, expectedTargets)
-              : item.source;
-          writeFileSync(filePath, `${prelude}\n${sourceToCompile}\n`);
-          const run = await compileLeanFile(leanBin, filePath);
-          const verdict = evaluateLevelCompilationResult(item.slug, item.kind, {
-            ...run,
-            source: item.source,
-            expectedTargets,
-            allowedExtraAxioms: item.kind === 'solution' ? preludeAxioms : undefined,
-          });
-          if (!verdict.ok) {
-            const failure = `${verdict.reason} · ${item.lang}`;
-            if (item.kind === 'starter') starterFailures.push(failure);
-            else solutionFailures.push(failure);
-          }
+      for (const lang of NNG_LOCALES) {
+        const verdict = validateNngProof(level, level.solution[lang], [], lang);
+        if (!verdict.ok) {
+          whitelistFailures.push(`${level.slug} [${lang}]: ${verdict.reason}`);
         }
       }
-    };
 
-    await Promise.all(Array.from({ length: concurrency }, worker));
+      for (const item of buildNngLevelCases([level], NNG_LOCALES)) {
+        const filePath = join(tempDir, item.fileName);
+        const expectedTargets =
+          item.kind === 'solution'
+            ? extractVerificationTargets(item.source).map((target) => target.qualifiedName)
+            : undefined;
+        const sourceToCompile =
+          item.kind === 'solution' ? appendPrintAxioms(item.source, expectedTargets) : item.source;
+        writeFileSync(filePath, `${prelude}\n${sourceToCompile}\n`);
+        const run = await compileLeanFile(leanBin, filePath, { timeoutMs: 15_000 });
+        const verdict = evaluateLevelCompilationResult(item.slug, item.kind, {
+          ...run,
+          source: item.source,
+          expectedTargets,
+          allowedExtraAxioms: item.kind === 'solution' ? preludeAxioms : undefined,
+        });
+        if (!verdict.ok) {
+          const failure = `${verdict.reason} · ${item.lang}`;
+          if (item.kind === 'starter') starterFailures.push(failure);
+          else solutionFailures.push(failure);
+        }
+      }
+    });
 
     const total = NNG_LEVELS.length;
     const localizedTotal = total * NNG_LOCALES.length;

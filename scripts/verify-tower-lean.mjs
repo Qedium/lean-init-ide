@@ -8,20 +8,18 @@
  *   node scripts/verify-tower-lean.mjs
  *   node scripts/verify-tower-lean.mjs --json=/tmp/tower-report.json
  */
-import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-import { buildSync } from 'esbuild';
 import {
-  appendPrintAxioms,
-  evaluateLevelCompilationResult,
+  compileLeanFile,
+  loadTsModule,
+  parseLeanVerifierArgs,
   resolveLeanBinary,
-} from './verify-nng-lean.mjs';
-
-const execFileAsync = promisify(execFile);
+  runConcurrentTasks,
+} from './lib/lean-verify-runner.mjs';
+import { appendPrintAxioms, evaluateLevelCompilationResult } from './verify-nng-lean.mjs';
 
 /** 每层通关所需的最小出牌序列，与爬塔规则和单元测试保持一致。 */
 export const TOWER_WINNING_RUNS = Object.freeze({
@@ -68,48 +66,10 @@ export const buildTowerFloorCases = (floors, buildTowerLeanCode) => {
   });
 };
 
-const compileLeanFile = async (leanBin, filePath) => {
-  try {
-    const { stdout, stderr } = await execFileAsync(leanBin, [filePath], {
-      encoding: 'utf8',
-      timeout: 20_000,
-    });
-    return { exitCode: 0, stdout, stderr };
-  } catch (err) {
-    return {
-      exitCode: typeof err?.code === 'number' ? err.code : 1,
-      stdout: String(err?.stdout ?? ''),
-      stderr: String(err?.stderr ?? (err?.killed ? 'TIMEOUT' : (err?.message ?? ''))),
-    };
-  }
-};
-
-const parseArgs = (argv) => {
-  const options = { jsonPath: '', jsonStdout: false };
-  for (const arg of argv) {
-    if (arg === '--json') options.jsonStdout = true;
-    else if (arg.startsWith('--json=')) options.jsonPath = arg.slice('--json='.length);
-  }
-  return options;
-};
-
 const main = async () => {
-  const options = parseArgs(process.argv.slice(2));
+  const options = parseLeanVerifierArgs(process.argv.slice(2));
   const leanBin = resolveLeanBinary();
   const repoRoot = resolve(process.cwd());
-  const bundled = buildSync({
-    stdin: {
-      contents:
-        "export { TOWER_FLOORS } from './src/challenges/proof-tower-floors.ts'; export { buildTowerLeanCode } from './src/challenges/proof-tower.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
-      resolveDir: repoRoot,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    write: false,
-  }).outputFiles[0].text;
-
   const tempDir = mkdtempSync(join(tmpdir(), 'verify-tower-lean-'));
   const report = {
     lean: leanBin,
@@ -118,62 +78,50 @@ const main = async () => {
   };
 
   try {
-    const bundlePath = join(tempDir, 'tower-bundle.mjs');
-    writeFileSync(bundlePath, bundled);
-    const { TOWER_FLOORS, buildTowerLeanCode, extractVerificationTargets } = await import(
-      pathToFileURL(bundlePath).href
+    const { TOWER_FLOORS, buildTowerLeanCode, extractVerificationTargets } = await loadTsModule(
+      tempDir,
+      "export { TOWER_FLOORS } from './src/challenges/proof-tower-floors.ts'; export { buildTowerLeanCode } from './src/challenges/proof-tower.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
+      { resolveDir: repoRoot, fileName: 'tower-bundle.mjs' },
     );
     const cases = buildTowerFloorCases(TOWER_FLOORS, buildTowerLeanCode);
     report.totals.floors = cases.length;
     report.totals.theorems = cases.length * 2;
 
-    const concurrency = Math.max(
-      1,
-      Math.min(16, Number(process.env.LEAN_VERIFY_CONCURRENCY ?? 8) || 8),
-    );
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < cases.length) {
-        const item = cases[cursor];
-        cursor += 1;
-
-        for (const kind of ['starter', 'solution']) {
-          const source = kind === 'starter' ? item.starter : item.solution;
-          const expectedTargets =
-            kind === 'solution'
-              ? extractVerificationTargets(source).map((target) => target.qualifiedName)
-              : undefined;
-          const sourceToCompile =
-            kind === 'solution' ? appendPrintAxioms(source, expectedTargets) : source;
-          const file = join(tempDir, `tower_${item.id}_${kind}.lean`);
-          writeFileSync(file, `${sourceToCompile}\n`);
-          const run = await compileLeanFile(leanBin, file);
-          const verdict = evaluateTowerCompilationResult(item.id, kind, {
-            ...run,
-            source,
-            expectedTargets,
-          });
-          if (!verdict.ok) {
-            report.failures.push(verdict.reason);
+    await runConcurrentTasks(cases, async (item) => {
+      for (const kind of ['starter', 'solution']) {
+        const source = kind === 'starter' ? item.starter : item.solution;
+        const expectedTargets =
+          kind === 'solution'
+            ? extractVerificationTargets(source).map((target) => target.qualifiedName)
+            : undefined;
+        const sourceToCompile =
+          kind === 'solution' ? appendPrintAxioms(source, expectedTargets) : source;
+        const file = join(tempDir, `tower_${item.id}_${kind}.lean`);
+        writeFileSync(file, `${sourceToCompile}\n`);
+        const run = await compileLeanFile(leanBin, file, { timeoutMs: 20_000 });
+        const verdict = evaluateTowerCompilationResult(item.id, kind, {
+          ...run,
+          source,
+          expectedTargets,
+        });
+        if (!verdict.ok) {
+          report.failures.push(verdict.reason);
+          continue;
+        }
+        if (kind === 'solution') {
+          const warningLine = `${run.stdout}\n${run.stderr}`
+            .split(/\r?\n/)
+            .find((line) => /^\s*warning:/i.test(line));
+          if (warningLine) {
+            report.failures.push(`${item.id} [solution]: Lean 警告 (${warningLine.trim()})`);
             continue;
           }
-          if (kind === 'solution') {
-            const warningLine = `${run.stdout}\n${run.stderr}`
-              .split(/\r?\n/)
-              .find((line) => /^\s*warning:/i.test(line));
-            if (warningLine) {
-              report.failures.push(`${item.id} [solution]: Lean 警告 (${warningLine.trim()})`);
-              continue;
-            }
-            report.totals.solutionPassed += 1;
-          } else {
-            report.totals.starterPassed += 1;
-          }
+          report.totals.solutionPassed += 1;
+        } else {
+          report.totals.starterPassed += 1;
         }
       }
-    };
-
-    await Promise.all(Array.from({ length: concurrency }, worker));
+    });
 
     const { floors, theorems, starterPassed, solutionPassed } = report.totals;
     console.log(`Lean 编译器：${leanBin}`);

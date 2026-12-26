@@ -8,20 +8,19 @@
  *   node scripts/verify-challenges-lean.mjs
  *   node scripts/verify-challenges-lean.mjs --json=/tmp/challenges-report.json
  */
-import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
-import { buildSync } from 'esbuild';
 import {
-  appendPrintAxioms,
-  evaluateLevelCompilationResult,
+  compileLeanFile,
+  extractFirstLeanError,
+  loadTsModule,
+  parseLeanVerifierArgs,
   resolveLeanBinary,
-} from './verify-nng-lean.mjs';
-
-const execFileAsync = promisify(execFile);
+  runConcurrentTasks,
+} from './lib/lean-verify-runner.mjs';
+import { appendPrintAxioms, evaluateLevelCompilationResult } from './verify-nng-lean.mjs';
 
 /** 判假分支里故意预填“尚未翻车的示例数值”，`decide` 报错代表模板未剧透答案。 */
 const INTENTIONAL_DECIDE_PLACEHOLDERS = new Set([
@@ -58,12 +57,7 @@ export const evaluateChallengeCompilationResult = (
   }
 
   const combined = `${stdout}\n${stderr}`.trim();
-  const firstError =
-    combined
-      .split(/\r?\n/)
-      .find((line) => /\berror:|invalid atom|unknown identifier|type mismatch/i.test(line)) ??
-    combined.split(/\r?\n/)[0] ??
-    '';
+  const firstError = extractFirstLeanError(combined);
 
   if (
     kind === 'verdict-branch' &&
@@ -142,48 +136,10 @@ export const buildChallengeCases = (challenges, locales = ['zh', 'en']) => {
   return cases;
 };
 
-const compileLeanFile = async (leanBin, filePath) => {
-  try {
-    const { stdout, stderr } = await execFileAsync(leanBin, [filePath], {
-      encoding: 'utf8',
-      timeout: 25_000,
-    });
-    return { exitCode: 0, stdout, stderr };
-  } catch (err) {
-    return {
-      exitCode: typeof err?.code === 'number' ? err.code : 1,
-      stdout: String(err?.stdout ?? ''),
-      stderr: String(err?.stderr ?? (err?.killed ? 'TIMEOUT' : (err?.message ?? ''))),
-    };
-  }
-};
-
-const parseArgs = (argv) => {
-  const options = { jsonPath: '', jsonStdout: false };
-  for (const arg of argv) {
-    if (arg === '--json') options.jsonStdout = true;
-    else if (arg.startsWith('--json=')) options.jsonPath = arg.slice('--json='.length);
-  }
-  return options;
-};
-
 const main = async () => {
-  const options = parseArgs(process.argv.slice(2));
+  const options = parseLeanVerifierArgs(process.argv.slice(2));
   const leanBin = resolveLeanBinary();
   const repoRoot = resolve(process.cwd());
-  const bundled = buildSync({
-    stdin: {
-      contents:
-        "export { CHALLENGES } from './src/challenges/challenges.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
-      resolveDir: repoRoot,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    write: false,
-  }).outputFiles[0].text;
-
   const tempDir = mkdtempSync(join(tmpdir(), 'verify-challenges-lean-'));
   const report = {
     lean: leanBin,
@@ -203,9 +159,11 @@ const main = async () => {
   };
 
   try {
-    const bundlePath = join(tempDir, 'challenges-bundle.mjs');
-    writeFileSync(bundlePath, bundled);
-    const { CHALLENGES, extractVerificationTargets } = await import(pathToFileURL(bundlePath).href);
+    const { CHALLENGES, extractVerificationTargets } = await loadTsModule(
+      tempDir,
+      "export { CHALLENGES } from './src/challenges/challenges.ts'; export { extractVerificationTargets } from './src/lean/verification-oracle.ts';",
+      { resolveDir: repoRoot, fileName: 'challenges-bundle.mjs' },
+    );
     const cases = buildChallengeCases(CHALLENGES, ['zh', 'en']);
 
     report.totals.challenges = CHALLENGES.length;
@@ -215,43 +173,31 @@ const main = async () => {
     report.totals.branchTotal = cases.filter((item) => item.kind === 'verdict-branch').length;
     report.totals.tacticTotal = cases.filter((item) => item.kind === 'tactic').length;
 
-    const concurrency = Math.max(
-      1,
-      Math.min(16, Number(process.env.LEAN_VERIFY_CONCURRENCY ?? 8) || 8),
-    );
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < cases.length) {
-        const item = cases[cursor];
-        cursor += 1;
-
-        const safeName = item.id.replace(/[^A-Za-z0-9_-]/g, '_');
-        const file = join(tempDir, `${safeName}.lean`);
-        const expectedTargets =
-          item.kind === 'solution'
-            ? extractVerificationTargets(item.source).map((target) => target.qualifiedName)
-            : undefined;
-        const sourceToCompile =
-          item.kind === 'solution' ? appendPrintAxioms(item.source, expectedTargets) : item.source;
-        writeFileSync(file, `${sourceToCompile}\n`);
-        const run = await compileLeanFile(leanBin, file);
-        const verdict = evaluateChallengeCompilationResult(item.id, item.kind, {
-          ...run,
-          source: item.source,
-          expectedTargets,
-        });
-        if (!verdict.ok) {
-          report.failures.push(verdict.reason);
-          continue;
-        }
-        if (item.kind === 'starter') report.totals.starterPassed += 1;
-        else if (item.kind === 'solution') report.totals.solutionPassed += 1;
-        else if (item.kind === 'verdict-branch') report.totals.branchPassed += 1;
-        else if (item.kind === 'tactic') report.totals.tacticPassed += 1;
+    await runConcurrentTasks(cases, async (item) => {
+      const safeName = item.id.replace(/[^A-Za-z0-9_-]/g, '_');
+      const file = join(tempDir, `${safeName}.lean`);
+      const expectedTargets =
+        item.kind === 'solution'
+          ? extractVerificationTargets(item.source).map((target) => target.qualifiedName)
+          : undefined;
+      const sourceToCompile =
+        item.kind === 'solution' ? appendPrintAxioms(item.source, expectedTargets) : item.source;
+      writeFileSync(file, `${sourceToCompile}\n`);
+      const run = await compileLeanFile(leanBin, file, { timeoutMs: 25_000 });
+      const verdict = evaluateChallengeCompilationResult(item.id, item.kind, {
+        ...run,
+        source: item.source,
+        expectedTargets,
+      });
+      if (!verdict.ok) {
+        report.failures.push(verdict.reason);
+        return;
       }
-    };
-
-    await Promise.all(Array.from({ length: concurrency }, worker));
+      if (item.kind === 'starter') report.totals.starterPassed += 1;
+      else if (item.kind === 'solution') report.totals.solutionPassed += 1;
+      else if (item.kind === 'verdict-branch') report.totals.branchPassed += 1;
+      else if (item.kind === 'tactic') report.totals.tacticPassed += 1;
+    });
 
     const t = report.totals;
     console.log(`Lean 编译器：${leanBin}`);
