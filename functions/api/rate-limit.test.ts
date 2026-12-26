@@ -70,4 +70,20 @@ describe('createRateLimiter', () => {
     limiter.allow('b', 0);
     expect(limiter.allow('c', 10)).toBe(true);
   });
+
+  it('刷新过期 key 时重置插入顺序，避免新活跃 key 被后续 prune 过早淘汰', () => {
+    const limiter = createRateLimiter({
+      ...options,
+      maxKeys: 2,
+      windowMs: 10,
+      perKeyLimit: 1,
+      globalLimit: 100,
+    });
+    expect(limiter.allow('a', 0)).toBe(true);
+    expect(limiter.allow('b', 5)).toBe(true);
+    // t=10 时 a 已过期并刷新到 [10, 20)，应排在 b 之后；t=11 插入 c 时应淘汰较旧的 b 而非刚刷新的 a。
+    expect(limiter.allow('a', 10)).toBe(true);
+    expect(limiter.allow('c', 11)).toBe(true);
+    expect(limiter.allow('a', 11)).toBe(false);
+  });
 });
