@@ -377,7 +377,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
       if (disposed || epoch !== currentEpoch || sampled === null) return;
       reportBytes(sampled, 'poll');
     } catch (error: unknown) {
-      onPollError?.(error);
+      if (!disposed && epoch === currentEpoch) onPollError?.(error);
     } finally {
       if (pollInflightEpoch === currentEpoch) pollInflightEpoch = null;
     }

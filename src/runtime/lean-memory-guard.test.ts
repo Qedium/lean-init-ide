@@ -274,6 +274,39 @@ describe('createLeanMemoryGuard', () => {
     });
     await failingGuard.pollOnce();
     expect(errors).toHaveLength(1);
+
+    let rejectStale: ((err: unknown) => void) | undefined;
+    const staleErrors: unknown[] = [];
+    const staleGuard = createLeanMemoryGuard({
+      maxBytes: 1000 * MIB,
+      sampleMemoryBytes: () =>
+        new Promise<number | null>((_resolve, reject) => {
+          rejectStale = reject;
+        }),
+      onPollError: (err) => staleErrors.push(err),
+      onHardLimit: () => {},
+    });
+    const staleReject = staleGuard.pollOnce();
+    staleGuard.reset();
+    rejectStale?.(new Error('stale worker error'));
+    await staleReject;
+    expect(staleErrors).toHaveLength(0);
+
+    let rejectDisposed: ((err: unknown) => void) | undefined;
+    const disposedGuard = createLeanMemoryGuard({
+      maxBytes: 1000 * MIB,
+      sampleMemoryBytes: () =>
+        new Promise<number | null>((_resolve, reject) => {
+          rejectDisposed = reject;
+        }),
+      onPollError: (err) => staleErrors.push(err),
+      onHardLimit: () => {},
+    });
+    const disposedReject = disposedGuard.pollOnce();
+    disposedGuard.dispose();
+    rejectDisposed?.(new Error('disposed worker error'));
+    await disposedReject;
+    expect(staleErrors).toHaveLength(0);
   });
 
   it('校验编辑阈值与冷却参数并按累积短编辑+冷却期补采', async () => {
