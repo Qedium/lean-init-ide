@@ -109,6 +109,14 @@ export const coreEn: CoreMessages = {
       stepLabel: (current, total) => `Step ${current} / ${total}`,
       next: 'Next step',
       reset: 'Reset',
+      wrong: {
+        toggle: 'Try a wrong step',
+        title: 'Looks right, but the kernel rejects it',
+        code: 'theorem zero_add_wrong (n : Nat) : 0 + n = n := by\n  rfl',
+        error: "tactic 'rfl' failed, equality lhs '0 + n' is not definitionally equal to rhs 'n'",
+        note: '“Zero plus anything is itself” is true, but `0 + n` does not reduce to `n` by definition because `Nat.add` recurses on its second argument, and `rfl` only accepts definitional equality. Flip it to `n + 0 = n`, or use `Nat.zero_add n`.',
+        cta: 'Open it in the Playground',
+      },
     },
   },
   playground: {

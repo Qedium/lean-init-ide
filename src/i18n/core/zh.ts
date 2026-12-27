@@ -107,6 +107,14 @@ export const coreZh: CoreMessages = {
       stepLabel: (current, total) => `第 ${current} / ${total} 步`,
       next: '下一步',
       reset: '重来',
+      wrong: {
+        toggle: '试一步错的',
+        title: '直觉对，但内核不认这一步',
+        code: 'theorem zero_add_wrong (n : Nat) : 0 + n = n := by\n  rfl',
+        error: "tactic 'rfl' failed, equality lhs '0 + n' is not definitionally equal to rhs 'n'",
+        note: '「零加任何数等于原数」本身没错，但 `0 + n` 不会按定义化成 `n`（`Nat.add` 按第二个参数递归），`rfl` 只认定义相等。改成 `n + 0 = n` 就能过，或者用 `Nat.zero_add n`。',
+        cta: '到 Playground 亲手改对',
+      },
     },
   },
   playground: {
