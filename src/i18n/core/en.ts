@@ -318,6 +318,8 @@ end
     logSwReady: 'Service worker ready; Lean assets stream in parallel chunks',
     logSwFailed: (message) =>
       `Service worker registration failed, falling back to Pages: ${message}`,
+    swVersionMismatchFallback: 'Runtime asset version mismatch; reload to upgrade.',
+    assetFallbackUnknown: 'unknown error',
     logCacheCleared: 'Cleared the Lean asset cache (fresh=1)',
     logDraftRestored: 'Restored the local draft from your last visit',
     logRuntimeReady: 'Runtime assets ready',

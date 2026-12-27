@@ -302,6 +302,8 @@ end
     diagnosticsUnconfirmed: 'Lean 仍在深度处理中或响应较慢，可继续等待，或点击「关闭 Lean」中断',
     logSwReady: 'Service Worker 就绪，Lean 运行时将按当前源策略分片下发',
     logSwFailed: (message) => `Service Worker 注册失败，回退 Pages：${message}`,
+    swVersionMismatchFallback: '运行时资源版本不匹配，请刷新页面完成升级。',
+    assetFallbackUnknown: '未知错误',
     logCacheCleared: '已清空 Lean 资产缓存（fresh=1）',
     logDraftRestored: '已恢复上次未提交的本地草稿',
     logRuntimeReady: '运行时资源就绪',

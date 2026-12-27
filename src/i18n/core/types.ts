@@ -296,6 +296,10 @@ export type CoreMessages = {
     diagnosticsUnconfirmed: string;
     logSwReady: string;
     logSwFailed: (message: string) => string;
+    /** Service Worker 版本不匹配消息缺失时的兜底提示。 */
+    swVersionMismatchFallback: string;
+    /** 资产分片回退消息缺失时的兜底原因。 */
+    assetFallbackUnknown: string;
     logCacheCleared: string;
     logDraftRestored: string;
     logRuntimeReady: string;
