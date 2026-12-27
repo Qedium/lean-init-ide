@@ -51,6 +51,14 @@ describe('game verification compilation result evaluation (verify-games-lean)', 
     expect(withWarning.ok).toBe(false);
     expect(withWarning.reason).toContain('Lean 警告');
 
+    const withFileWarning = evaluateGameCompilationResult('logic-mp', 'solution', {
+      exitCode: 0,
+      stderr: "logic-mp.lean:3:4: warning: unused variable 'x'",
+      source: 'theorem logic_mp (x : Nat) : True := trivial\n',
+    });
+    expect(withFileWarning.ok).toBe(false);
+    expect(withFileWarning.reason).toContain("logic-mp.lean:3:4: warning: unused variable 'x'");
+
     const withError = evaluateGameCompilationResult('logic-mp', 'solution', {
       exitCode: 1,
       stderr: 'logic-mp.lean:1:0: error: type mismatch',

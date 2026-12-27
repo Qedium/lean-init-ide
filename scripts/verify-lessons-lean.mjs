@@ -16,6 +16,7 @@ import { maskLeanNonCode } from '../src/lean/lean-lexer.ts';
 import {
   compileLeanFile,
   extractFirstLeanError,
+  findLeanWarningLine,
   loadTsModule,
   parseLeanVerifierArgs,
   resolveLeanBinary,
@@ -23,12 +24,7 @@ import {
 } from './lib/lean-verify-runner.mjs';
 
 /** 提取非 sorry 警告行（课程示例或练习骨架允许存在 sorry 警告，但不应有其他警告）。 */
-export const findUnexpectedWarning = (combined) =>
-  combined
-    .split(/\r?\n/)
-    .find(
-      (line) => /^\s*[^:\n]+:\d+:\d+:\s*warning:|^\s*warning:/i.test(line) && !/sorry/i.test(line),
-    );
+export const findUnexpectedWarning = (combined) => findLeanWarningLine(combined, /sorry/i);
 
 /**
  * 判定单个课程 Lean 片段的编译输出是否合规。

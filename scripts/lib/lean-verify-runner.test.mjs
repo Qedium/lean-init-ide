@@ -12,6 +12,7 @@ import {
   compileLeanFile,
   extractFirstLeanError,
   findAxiomViolations,
+  findLeanWarningLine,
   loadTsModule,
   parseLeanVerifierArgs,
   parsePrintAxioms,
@@ -61,6 +62,22 @@ describe('lean-verify-runner shared utilities', () => {
     ).toBe('foo.lean:3:2: error: type mismatch');
     expect(extractFirstLeanError('first line only\nsecond line')).toBe('first line only');
     expect(extractFirstLeanError('')).toBe('');
+  });
+
+  it('finds Lean warning lines in bare and file:line:col formats', () => {
+    expect(findLeanWarningLine("foo.lean:3:4: warning: unused variable 'x'\n")).toBe(
+      "foo.lean:3:4: warning: unused variable 'x'",
+    );
+    expect(findLeanWarningLine('info: loading\nwarning: declaration uses sorry')).toBe(
+      'warning: declaration uses sorry',
+    );
+    expect(findLeanWarningLine('foo.lean:1:0: error: type mismatch')).toBeUndefined();
+    expect(
+      findLeanWarningLine(
+        "foo.lean:1:0: warning: declaration uses 'sorry'\nfoo.lean:2:0: warning: unused variable",
+        /sorry/i,
+      ),
+    ).toBe('foo.lean:2:0: warning: unused variable');
   });
 
   it('parses common verifier CLI flags alongside script-specific flags', () => {

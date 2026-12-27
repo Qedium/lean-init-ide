@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   compileLeanFile,
+  findLeanWarningLine,
   loadTsModule,
   parseLeanVerifierArgs,
   resolveLeanBinary,
@@ -38,8 +39,15 @@ export const TOWER_WINNING_RUNS = Object.freeze({
 });
 
 /** 判定单个爬塔片段（starter 或 solution）的真实 Lean 编译输出是否合规。 */
-export const evaluateTowerCompilationResult = (floorId, kind, result) =>
-  evaluateLevelCompilationResult(floorId, kind, result);
+export const evaluateTowerCompilationResult = (floorId, kind, result) => {
+  const verdict = evaluateLevelCompilationResult(floorId, kind, result);
+  if (!verdict.ok || kind !== 'solution') return verdict;
+  const warningLine = findLeanWarningLine(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
+  if (warningLine) {
+    return { ok: false, reason: `${floorId} [solution]: Lean 警告 (${warningLine.trim()})` };
+  }
+  return { ok: true };
+};
 
 /** 把 12 层爬塔元数据展开为待编译的 starter / solution 源码清单。 */
 export const buildTowerFloorCases = (floors, buildTowerLeanCode) => {
@@ -108,18 +116,8 @@ const main = async () => {
           report.failures.push(verdict.reason);
           continue;
         }
-        if (kind === 'solution') {
-          const warningLine = `${run.stdout}\n${run.stderr}`
-            .split(/\r?\n/)
-            .find((line) => /^\s*warning:/i.test(line));
-          if (warningLine) {
-            report.failures.push(`${item.id} [solution]: Lean 警告 (${warningLine.trim()})`);
-            continue;
-          }
-          report.totals.solutionPassed += 1;
-        } else {
-          report.totals.starterPassed += 1;
-        }
+        if (kind === 'solution') report.totals.solutionPassed += 1;
+        else report.totals.starterPassed += 1;
       }
     });
 
