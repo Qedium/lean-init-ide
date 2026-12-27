@@ -215,6 +215,8 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     const actionsEl = byAlertRole<HTMLElement>('load-failure-actions');
     const retryEl = byAlertRole<HTMLButtonElement>('retry-load');
     const reloadEl = byAlertRole<HTMLButtonElement>('reload-page');
+    const clearCacheEl = byAlertRole<HTMLButtonElement>('load-failure-clear-cache');
+    const exportEl = byAlertRole<HTMLButtonElement>('load-failure-export-diagnostics');
     if (!loadFailureEl || !titleEl || !detailEl || !errorEl) return;
     const staleChunk = !compatibility && isStaleChunkError(message);
     const assetRelated = !compatibility && !staleChunk && isAssetRelatedError(message);
@@ -240,9 +242,11 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
         : fallback
           ? `${message}\n${t.assetFallbackLabel(fallback.name, fallback.message)}`
           : message;
-    if (actionsEl) actionsEl.hidden = compatibility;
-    if (retryEl) retryEl.hidden = staleChunk;
-    if (reloadEl) reloadEl.hidden = !staleChunk;
+    if (actionsEl) actionsEl.hidden = false;
+    if (retryEl) retryEl.hidden = compatibility || staleChunk;
+    if (reloadEl) reloadEl.hidden = compatibility || !staleChunk;
+    if (clearCacheEl) clearCacheEl.hidden = compatibility;
+    if (exportEl) exportEl.hidden = false;
     loadFailureEl.hidden = false;
   };
 

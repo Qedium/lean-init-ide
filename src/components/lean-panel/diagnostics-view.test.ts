@@ -24,6 +24,8 @@ const buildHost = () => {
       <div data-role="load-failure-actions">
         <button data-role="retry-load"></button>
         <button data-role="reload-page" hidden></button>
+        <button data-role="load-failure-clear-cache"></button>
+        <button data-role="load-failure-export-diagnostics"></button>
       </div>
     </div>
     <span data-role="passed" hidden></span>
@@ -196,6 +198,18 @@ describe('createDiagnosticsView', () => {
     expect(host.querySelector<HTMLElement>('[data-role="load-failure-title"]')!.textContent).toBe(
       t.compatibilityTitle,
     );
+    expect(host.querySelector<HTMLElement>('[data-role="load-failure-actions"]')!.hidden).toBe(
+      false,
+    );
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-role="load-failure-export-diagnostics"]')!
+        .hidden,
+    ).toBe(false);
+    expect(host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.hidden).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.hidden).toBe(true);
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-role="load-failure-clear-cache"]')!.hidden,
+    ).toBe(true);
     view.showLoadFailure(
       'TypeError: Failed to fetch dynamically imported module: https://site/assets/lean.js',
       false,
@@ -211,6 +225,13 @@ describe('createDiagnosticsView', () => {
     ).not.toContain('VPN');
     expect(host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.hidden).toBe(false);
     expect(host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.hidden).toBe(true);
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-role="load-failure-clear-cache"]')!.hidden,
+    ).toBe(false);
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-role="load-failure-export-diagnostics"]')!
+        .hidden,
+    ).toBe(false);
 
     view.showLoadFailure('fetch HTTP 503', false);
     expect(host.querySelector<HTMLElement>('[data-role="load-failure-title"]')!.textContent).toBe(
@@ -218,6 +239,13 @@ describe('createDiagnosticsView', () => {
     );
     expect(host.querySelector<HTMLButtonElement>('[data-role="reload-page"]')!.hidden).toBe(true);
     expect(host.querySelector<HTMLButtonElement>('[data-role="retry-load"]')!.hidden).toBe(false);
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-role="load-failure-clear-cache"]')!.hidden,
+    ).toBe(false);
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-role="load-failure-export-diagnostics"]')!
+        .hidden,
+    ).toBe(false);
     expect(
       host.querySelector<HTMLElement>('[data-role="load-failure-error"]')!.textContent,
     ).toContain('init-00.pack');
