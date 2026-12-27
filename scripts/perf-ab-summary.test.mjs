@@ -70,4 +70,26 @@ describe('perf-ab-summary', () => {
       }),
     ).toThrow(/缺少 wasm64/);
   });
+
+  it('coldStartMs 或 hotStartMs 为 0、负数、null、NaN 或 Infinity 时 fail-closed 抛错而非 NaN% 放行', () => {
+    for (const invalid of [0, -10, null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        buildSummary({
+          baseSamples: [sample(invalid, 500)],
+          headSamples: [sample(invalid, 500)],
+          threshold: 0.15,
+          runs: 1,
+        }),
+      ).toThrow(/coldStartMs/);
+
+      expect(() =>
+        buildSummary({
+          baseSamples: [sample(1000, 500)],
+          headSamples: [sample(1000, invalid)],
+          threshold: 0.15,
+          runs: 1,
+        }),
+      ).toThrow(/hotStartMs/);
+    }
+  });
 });
