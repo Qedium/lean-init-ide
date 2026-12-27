@@ -328,11 +328,21 @@ await check('/api/telemetry 路由已接管', async () => {
   );
   const postResp = await request(`${origin}/api/telemetry`, {
     method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: origin,
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    body: '{}',
+  });
+  assert(postResp.status === 400, `同源空负载 POST 期望 400，实际 ${postResp.status}`);
+  const crossOriginResp = await request(`${origin}/api/telemetry`, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: '{}',
   });
-  assert(postResp.status === 400, `空负载 POST 期望 400，实际 ${postResp.status}`);
-  return 'GET 405 / 空负载 POST 400（Functions 正常接管）';
+  assert(crossOriginResp.status === 403, `无同源头 POST 期望 403，实际 ${crossOriginResp.status}`);
+  return 'GET 405 / 同源空负载 POST 400 / 无同源头 POST 403（Functions 正常接管）';
 });
 
 // 魔搭是第三方镜像，波动不应阻断发布：记录结果但不计入失败。

@@ -215,6 +215,30 @@ describe('i18n 不变量', () => {
     expect(actualRootImporters.length).toBeLessThanOrEqual(allowedRootImporters.size);
   });
 
+  it('高阶课程的试改提示统一引导至可编辑 Playground 且不再要求直接改只读代码块', () => {
+    for (const entry of loaded) {
+      const isZh = entry.locale === 'zh';
+      for (const lesson of entry.lessons) {
+        if (!lesson.track || lesson.track === 'intro') continue;
+        const notes = lesson.blocks
+          .filter((block): block is Extract<LessonBlock, { kind: 'note' }> => block.kind === 'note')
+          .map((block) => block.text);
+        expect(
+          notes.filter((text) => /动手跑一次|^Run it once|^Try it once/.test(text)),
+          `${entry.locale}:${lesson.slug}`,
+        ).toEqual([]);
+        for (const text of notes.filter((note) =>
+          isZh ? note.includes('在编辑器中试改') : note.includes('Try it in the editor'),
+        )) {
+          expect(text, `${entry.locale}:${lesson.slug}`).toContain(
+            isZh ? '点击「在编辑器中动手」' : 'click “Try it in the editor”',
+          );
+          if (isZh) expect(text, `${entry.locale}:${lesson.slug}`).toContain('上方代码块只读');
+        }
+      }
+    }
+  });
+
   it('英文词典无英式拼写漂移，非 CJK 语种无中文残留，中文核心速查与 NNG 统一使用「策略」', () => {
     const collectStrings = (value: unknown, path = ''): Array<{ path: string; text: string }> => {
       if (typeof value === 'string') return [{ path, text: value }];

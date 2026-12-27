@@ -138,6 +138,38 @@ describe('首页渲染', () => {
     expect(next.disabled).toBe(false);
   });
 
+  it('零下载演示可一键展开错误策略分支并直达 Playground', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const t = messagesFor(locale).home.demo;
+      expect(t.steps, locale).toHaveLength(3);
+
+      document.body.innerHTML = renderHome(locale);
+      hydrateHome(document.body, locale);
+      const toggle = document.body.querySelector<HTMLButtonElement>('[data-role="demo-wrong"]')!;
+      const panel = document.body.querySelector<HTMLElement>('[data-role="demo-wrong-panel"]')!;
+      const error = document.body.querySelector<HTMLElement>('[data-role="demo-wrong-error"]')!;
+      const link = document.body.querySelector<HTMLAnchorElement>('[data-role="demo-wrong-cta"]')!;
+      const reset = document.body.querySelector<HTMLButtonElement>('[data-role="demo-reset"]')!;
+
+      expect(panel.hidden, locale).toBe(true);
+      expect(error.textContent, locale).toBe(t.wrong.error);
+      expect(link.getAttribute('href'), locale).toBe(`/${locale}/playground`);
+
+      toggle.click();
+      expect(panel.hidden, locale).toBe(false);
+      expect(toggle.getAttribute('aria-expanded'), locale).toBe('true');
+
+      toggle.click();
+      expect(panel.hidden, locale).toBe(true);
+      expect(toggle.getAttribute('aria-expanded'), locale).toBe('false');
+
+      toggle.click();
+      reset.click();
+      expect(panel.hidden, locale).toBe(true);
+      expect(toggle.getAttribute('aria-expanded'), locale).toBe('false');
+    }
+  });
+
   it('renderHome 嵌入静态演示步骤数据，hydrateHome 接管时保留加载前已点到的步骤', () => {
     document.body.innerHTML = renderHome('zh');
     const demo = document.body.querySelector<HTMLElement>('[data-role="home-demo"]')!;

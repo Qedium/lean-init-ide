@@ -28,6 +28,20 @@ export const extractFirstLeanError = (combined) =>
   String(combined ?? '').split(/\r?\n/)[0] ??
   '';
 
+/**
+ * Extract the first Lean `warning:` diagnostic line from combined stdout/stderr.
+ * Matches both bare `warning: ...` and `<file>:<line>:<col>: warning: ...` forms;
+ * pass an optional `exclude` regex (e.g. `/sorry/i`) to ignore matching lines.
+ */
+export const findLeanWarningLine = (combined, exclude) =>
+  String(combined ?? '')
+    .split(/\r?\n/)
+    .find(
+      (line) =>
+        /^\s*(?:.+:\d+:\d+:\s*)?warning:/i.test(line) &&
+        !(exclude instanceof RegExp && exclude.test(line)),
+    );
+
 /** Parse Lean `#print axioms` output lines into `{ name, axioms }` entries. */
 export function parsePrintAxioms(output) {
   const results = [];

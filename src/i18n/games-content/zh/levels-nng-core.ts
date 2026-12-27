@@ -3,7 +3,7 @@ export const gamesZhLevelsNngCore = {
     title: 'rfl 策略',
     story:
       '\n# 先读这里\n\n本游戏的每一关都要证明一个数学定理（即“目标”）。\n目标会是关于*数字*的陈述。游戏中的一些数字有已知的值，\n它们有像 $37$ 这样的名字。另一些数字则是未知的，\n叫作 $x$、$q$ 之类。我们知道 $x$ 是数字，但不知道具体是哪一个。\n\n在第一关，我们要证明定理 $37x + q = 37x + q$。\n你可以在下方的*对象*中看到 `x q : ℕ`，这表示 `x` 与 `q`\n都是数字。\n\n在 Lean 中，我们用*策略*（tactic）来解目标，第一个要学的策略\n叫 `rfl`，它能证明所有形如 $X = X$ 的定理。\n这个名字是“reflexivity”（自反性）的缩写。\n\n请执行 `rfl` 策略，证明 $37x+q=37x+q$。\n',
-    hints: ['要使用策略 "rfl"，您可以在目标下的文本框中输入它，然后点击 "执行"。'],
+    hints: ['要使用策略 "rfl"，您可以在目标下的文本框中输入它，然后点击 "执行这一步"。'],
     conclusion:
       '恭喜你！你已经完成了第一个证明！\n\n请记得，`rfl` 是一种*策略*。如果你对 `rfl` 策略有更多的兴趣想要深入了解，可以尝试点击右侧策略列表中的 `rfl` 查看详情。\n\n现在，请点击“下一关”，继续学习 `rw`（重写）策略。',
     unlocksTactics: [
@@ -141,7 +141,7 @@ export const gamesZhLevelsNngCore = {
   'nng:tutorial-7': {
     title: '后继加法',
     story:
-      'Lean 中的每个数字要么是 $0$ 要么是后继数。我们已经知道如何加 $0$，\n我们还需要弄清楚如何添加后继数。假设我们已经知道\n`37 + d = q`。 `37 + succ d` 的答案应该是什么？\n`succ d` 比 `d` 大1，因此 `37 + succ d` 应该是 `succ q`，\n也就是比 `q` 大1。更一般地说，`x + succ d` 应该\n为 `succ (x + d)`。让我们将其添加为定理。\n\n* `add_succ x d : x + succ d = succ (x + d)`\n\n如果您在证明目标中看到 `... + succ ...`，那么用 `rw [add_succ]` 改写\n通常是个好主意。\n\n现在让我们证明 `succ n = n + 1`。弄清楚如何引入 `+ succ` \n，然后再 `rw [add_succ]`。在右侧“定理”下的 `+`（加法）和\n `012`（数字）选项卡里\n看看你可以用哪些证明重写目标。\n\n在 Lean 中，每个数字要么是 $0$，要么是某个数字的后继数。我们已经掌握了如何加上 $0$，下一步需要明白如何加上后继数。设想我们已经知道 `37 + d = q`。那么 `37 + succ d` 应该是什么呢？由于 `succ d` 比 `d` 多 $1$，所以 `37 + succ d` 应该等于 `succ q`，也就是 `q` 加 $1$。更一般地，`x + succ d` 应等于 `succ (x + d)`。我们把这个规则加为一个引理：\n\n- `add_succ x d : x + succ d = succ (x + d)`\n\n当你在证明目标中遇到 `... + succ ...` 形式时，使用 `rw [add_succ]` 来重写通常是一个好策略。\n\n现在，让我们来证明 `succ n = n + 1`。思考如何先引入 `+ succ` 形式，然后再应用 `rw [add_succ]` 策略。请在右侧“定理”部分的 `+`（代表加法）和 `012`（代表数字）标签页中查找可以用来重写目标的定理。',
+      'Lean 中的每个数字要么是 $0$ 要么是后继数。我们已经知道如何加 $0$，\n我们还需要弄清楚如何添加后继数。假设我们已经知道\n`37 + d = q`。 `37 + succ d` 的答案应该是什么？\n`succ d` 比 `d` 大1，因此 `37 + succ d` 应该是 `succ q`，\n也就是比 `q` 大1。更一般地说，`x + succ d` 应该\n为 `succ (x + d)`。让我们将其添加为定理。\n\n* `add_succ x d : x + succ d = succ (x + d)`\n\n如果您在证明目标中看到 `... + succ ...`，那么用 `rw [add_succ]` 改写\n通常是个好主意。\n\n现在让我们证明 `succ n = n + 1`。弄清楚如何引入 `+ succ` \n，然后再 `rw [add_succ]`。在右侧“定理”下的 `+`（加法）和\n `012`（数字）选项卡里\n看看你可以用哪些证明重写目标。',
     hints: [
       '从展开 "1 "开始。',
       '`rw [one_eq_succ_zero]` 能这样做。',
@@ -429,8 +429,7 @@ export const gamesZhLevelsNngCore = {
   },
   'nng:multiplication-8': {
     title: '乘法右分配律',
-    story:
-      '用归纳法证明 `add_mul` 也很麻烦，但有个小窍门可以避免这个问题。\n可以避免这个问题。你能发现吗？',
+    story: '用归纳法证明 `add_mul` 也很麻烦，但有个小窍门可以避免这个问题。你能发现吗？',
     hints: [],
     conclusion: '这是我的证明：\n```\nrw [mul_comm, mul_add]\nrepeat rw [mul_comm c]\nrfl\n```',
     unlocksTactics: [],

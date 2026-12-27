@@ -173,13 +173,12 @@ export const pickClientLanguages = (headerValue, navigatorLanguages, navigatorLa
 };
 
 /**
- * 自动选源时优先走国内镜像的时区白名单（UTC+8 圈）：
- * 中国大陆 + 港澳台 + 新加坡 / 马来西亚。
+ * 自动选源时启用国内镜像回退的时区白名单（仅中国大陆）：
+ * 与边缘 `/cdn/_cn-mirror-batch` 的 `request.cf.country === 'CN'` 门禁对齐，
+ * 避免港澳台、新加坡、马来西亚等非大陆 UTC+8 用户在主源抖动时白跑注定返回 `non-cn` 的探测请求。
  *
- * 不直接用 `getTimezoneOffset() === -480`，因为 UTC+8 还包含
- * `Australia/Perth`、`Asia/Manila`、`Asia/Irkutsk` 等不在目标区域的流量。
- * 其余时区（欧美、日韩、澳新等）一律默认 R2 优先，避免先撞魔搭再回退。
- * 只调整源顺序，不做硬路由：两个方向都保留完整回退。
+ * 不直接用 `getTimezoneOffset() === -480`，因为 UTC+8 还包含非中国大陆流量。
+ * 其余时区一律默认 R2 优先，两个方向都保留完整回退。
  */
 const MIRROR_FIRST_TIMEZONES = new Set([
   // 中国大陆（含历史/别名时区）
@@ -189,15 +188,6 @@ const MIRROR_FIRST_TIMEZONES = new Set([
   'Asia/Harbin',
   'Asia/Urumqi',
   'Asia/Kashgar',
-  // 港澳台
-  'Asia/Hong_Kong',
-  'Asia/Macau',
-  'Asia/Macao',
-  'Asia/Taipei',
-  // 新加坡 / 马来西亚
-  'Asia/Singapore',
-  'Asia/Kuala_Lumpur',
-  'Asia/Kuching',
 ]);
 
 export const prefersDomesticMirror = (timeZone) =>

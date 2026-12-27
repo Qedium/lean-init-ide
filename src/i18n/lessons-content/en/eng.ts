@@ -55,7 +55,7 @@ export const lessonsEnEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then replace `HashMap.mem_insert` with `HashMap.getElem?_insert_self` and read why the lemma type does not match. Membership and lookup results are different statements.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, fill `mem_after_insert` with `HashMap.mem_insert`, then try using `HashMap.mem_insert` in place of `HashMap.getElem?_insert_self` in `lookup_after_insert` and read why the lemma types do not match. Membership and lookup results are different statements.',
         tone: 'warn',
       },
       {
@@ -137,7 +137,7 @@ export const lessonsEnEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change the overflow hypothesis `h` to `a.toNat + b.toNat < 2^16` and see whether the proof still passes; then switch `UInt32` to `UInt8` and feel how width changes the boundary.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change the overflow hypothesis `h` in `no_overflow` to `a.toNat + b.toNat < 2^16` and see whether the proof still passes; then switch `UInt32` to `UInt8` and feel how width changes the boundary.',
         tone: 'warn',
       },
       {
@@ -210,7 +210,7 @@ export const lessonsEnEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `k` in `t.insert k v` to `k + 1` and see why the lookup now returns `none` or an old value.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `t.erase k` to `t.insert k k` in `tree_erase_self` and see why `(t.insert k k)[k]?` is no longer `none` but `some k`.',
         tone: 'warn',
       },
       {
@@ -275,7 +275,7 @@ export const lessonsEnEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `h : i < arr.size` to `h : i ≤ arr.size` and see where the proof stops working. Relaxing the boundary by one kills the proof.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `h : i < arr.size` to `h : i ≤ arr.size` in `getElem?_isSome` and see where the proof stops working. Relaxing the boundary by one kills the proof.',
         tone: 'warn',
       },
       {
@@ -364,7 +364,7 @@ export const lessonsEnEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then delete `hbal : amt ≤ balance m src` and see where conservation breaks; then switch `Nat` to `Int` and check whether “balance is non-negative” still comes for free.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, delete `hs : other ≠ src` in `balance_other_after_transfer` and see where conservation breaks; then change the return type of `balance` from `Nat` to `Int` and check whether “balance is non-negative” still needs an extra proof.',
         tone: 'warn',
       },
       {

@@ -74,9 +74,14 @@ export const createNngAutocompleteController = (options: NngAutocompleteControll
   const applyAutocomplete = (index: number) => {
     const item = acItems[index];
     if (!item || !stepInputEl) return;
+    const isExactMatch = item.nextValue.trim() === stepInputEl.value.trim();
     stepInputEl.value = item.nextValue;
     stepInputEl.focus();
     stepInputEl.setSelectionRange(item.nextCaret, item.nextCaret);
+    if (isExactMatch) {
+      hideAutocomplete();
+      return;
+    }
     refreshAutocomplete();
   };
 
@@ -139,7 +144,16 @@ export const createNngAutocompleteController = (options: NngAutocompleteControll
       hideAutocomplete();
       return;
     }
-    if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey)) {
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+      if (stepInputEl && acItems[acIndex]?.nextValue.trim() === stepInputEl.value.trim()) {
+        hideAutocomplete();
+        return;
+      }
+      event.preventDefault();
+      applyAutocomplete(acIndex);
+      return;
+    }
+    if (event.key === 'Tab') {
       event.preventDefault();
       applyAutocomplete(acIndex);
     }

@@ -125,11 +125,18 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 不需要等到部署后才发现。
 
 `sitemap.xml` 与 `robots.txt` 不再保存在 `public/` 里：`scripts/generate-seo.mjs` 在
-`build` / `build:web` 时写入 `dist/`。路由来自 `src/site/prerender.ts` 的 `allStaticRoutes`
-（课程数据源是 `src/i18n/*.ts`），`lastmod` 取对应源文件的最后一次 git 提交日期，
-浅克隆或无 git 历史时才退到文件 mtime。新增课程或路由不需要再手工改 sitemap。
-`public/_redirects` 必须在 `/* /index.html 200` 之前显式放行这两个文件，
-否则 Pages 的 SPA 回退会把它们改写成 HTML。
+`build` / `build:web` 时写入 `dist/`。sitemap 路由来自 `src/site/seo.ts` 的 `sitemapRoutes`
+（与 `src/site/prerender.ts` 的 `allStaticRoutes` 同源，但排除 `gameLevel` 游戏单关与
+`notFound`，只保留核心页、课程页、挑战页与游戏总入口），课程数据源是 `src/i18n/*.ts`；
+`lastmod` 取对应源文件的最后一次 git 提交日期，浅克隆或无 git 历史时才退到文件 mtime。
+新增课程或路由不需要再手工改 sitemap。游戏单关仍会完整 SSG 预渲染并可从站内直达，
+只是不进入 `sitemap.xml` 与 `llms.txt`，避免薄内容页面稀释抓取预算。
+
+全站合法路由均已静态预渲染，因此 `public/_redirects` 不再提供 `/* /index.html 200` 的
+SPA 兜底：它只为 sitemap/robots/llms/ai-catalog 等发现文件提供 200 直出别名，并把旧
+`/en`、`/en/` 永久重定向到 `/`。未知路径由 Cloudflare Pages 原生返回构建期生成的
+`dist/404.html`（带 `noindex, nofollow`，真实 HTTP 404）。`scripts/prerender.mjs` 还会为
+课程页与挑战页注入 `LearningResource` + `BreadcrumbList` JSON-LD 结构化数据。
 
 ## 部署前一次性配置
 

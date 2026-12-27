@@ -109,6 +109,11 @@ describe('提示抽屉 / 参考解法 / 显示模式与布局切换', () => {
     expect(q<HTMLElement>('[data-role="nng-editor-panel"]').hidden).toBe(false);
     expect(modeHint.textContent).toBe(g.modeHintEditor);
     q<HTMLButtonElement>('[data-role="nng-mode-typewriter"]').click();
+    expect(controller.getActiveMode()).toBe('editor');
+    const confirmBanner = q<HTMLElement>('[data-role="nng-mode-confirm"]');
+    expect(confirmBanner.hidden).toBe(false);
+    q<HTMLButtonElement>('[data-role="nng-mode-confirm-discard"]').click();
+    expect(confirmBanner.hidden).toBe(true);
     expect(controller.getActiveMode()).toBe('typewriter');
     expect(q<HTMLElement>('[data-role="nng-editor-panel"]').hidden).toBe(true);
     expect(modeHint.textContent).toBe(g.modeHint);
@@ -501,6 +506,11 @@ describe('右侧图鉴说明书、编辑区片段与符号条', () => {
 
     // 符号条在单步与编辑模式分别写入输入框与编辑器
     const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const expectedCode = assembleProofFromSteps(
+      extractTheoremHeader(gameLevelBySlug('addition-2')!.starter.zh),
+      [],
+    );
+    shell.getCode.mockReturnValue(expectedCode);
     q<HTMLButtonElement>('[data-role="nng-mode-typewriter"]').click();
     input.value = 'ab';
     input.setSelectionRange(1, 1);
@@ -938,5 +948,96 @@ describe('时间线回退、重置、晚到诊断 reconcile 与快捷键', () =>
     expect(controller.reconcileLateDiagnostics([])).not.toBeDefined();
     expect(controller.getActiveMode()).toBe('typewriter');
     expect(controller.isBusy()).toBe(false);
+  });
+
+  it('R2-1：自由编辑与单步代码一致时直接切回；有差异时弹出内联确认条并支持取消或放弃改动', () => {
+    const { controller, shell } = mountController('tutorial-1', 'zh');
+    const expected = assembleProofFromSteps(
+      extractTheoremHeader(gameLevelBySlug('tutorial-1')!.starter.zh),
+      [],
+    );
+    shell.getCode.mockReturnValue(`${expected.replace(/\n/g, '\r\n')}   `);
+    q<HTMLButtonElement>('[data-role="nng-mode-editor"]').click();
+    q<HTMLButtonElement>('[data-role="nng-mode-typewriter"]').click();
+    expect(controller.getActiveMode()).toBe('typewriter');
+    expect(document.body.querySelector('[data-role="nng-mode-confirm"]')).toBeNull();
+
+    q<HTMLButtonElement>('[data-role="nng-mode-editor"]').click();
+    shell.getCode.mockReturnValue('theorem edited : True := by\n  trivial\n');
+    shell.setCode.mockClear();
+    q<HTMLButtonElement>('[data-role="nng-mode-typewriter"]').click();
+    const banner = q<HTMLElement>('[data-role="nng-mode-confirm"]');
+    expect(banner.hidden).toBe(false);
+    expect(controller.getActiveMode()).toBe('editor');
+    expect(shell.setCode).not.toHaveBeenCalled();
+
+    q<HTMLButtonElement>('[data-role="nng-mode-confirm-cancel"]').click();
+    expect(banner.hidden).toBe(true);
+    expect(controller.getActiveMode()).toBe('editor');
+    expect(shell.setCode).not.toHaveBeenCalled();
+
+    q<HTMLButtonElement>('[data-role="nng-mode-typewriter"]').click();
+    expect(banner.hidden).toBe(false);
+    q<HTMLButtonElement>('[data-role="nng-mode-confirm-discard"]').click();
+    expect(banner.hidden).toBe(true);
+    expect(controller.getActiveMode()).toBe('typewriter');
+    expect(shell.setCode).toHaveBeenCalledWith(expected);
+  });
+
+  it('R2-4：自动补全精确匹配当前输入时按 Enter 关闭下拉并放行提交，点击采纳后不再重开', () => {
+    mountController('tutorial-1', 'zh');
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const acList = q<HTMLUListElement>('[data-role="nng-step-autocomplete"]');
+
+    input.value = 'rfl';
+    input.setSelectionRange(3, 3);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(acList.hidden).toBe(false);
+
+    const enterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(false);
+    expect(acList.hidden).toBe(true);
+
+    // 精确匹配点击采纳后关闭而不重开
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(acList.hidden).toBe(false);
+    const firstOpt = acList.querySelector<HTMLButtonElement>('[data-nng-ac-index="0"]')!;
+    firstOpt.click();
+    expect(acList.hidden).toBe(true);
+  });
+
+  it('R2-5：挂载前 Undo/Reset 保持禁用，空表单提交不覆盖已排队的非空步骤', async () => {
+    const key = 'lean-init-ide:nng-timeline:v1:addition-2';
+    localStorage.setItem(key, '');
+    const starter = gameLevelBySlug('addition-2')!.starter.zh;
+    const { saveNngTimeline } = await import('../games/nng-typewriter-progress');
+    saveNngTimeline('addition-2', starter, [
+      { tactic: 'induction b with d hd', goalAfter: 'a b : ℕ\n⊢ succ a + b = succ (a + b)' },
+    ]);
+
+    const { controller, shell } = mountController('addition-2', 'zh', { preserveTimeline: true });
+    const undoBtn = q<HTMLButtonElement>('[data-role="nng-undo"]');
+    const resetBtn = q<HTMLButtonElement>('[data-role="nng-reset"]');
+    expect(undoBtn.disabled).toBe(true);
+    expect(resetBtn.disabled).toBe(true);
+
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const form = q<HTMLFormElement>('[data-role="nng-step-form"]');
+    input.value = 'rfl';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    input.value = '   ';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    shell.run.mockResolvedValue([]);
+    controller.attachPanelInteractions();
+    await flush();
+    expect(shell.run).toHaveBeenCalledTimes(1);
+    expect(undoBtn.disabled).toBe(false);
+    expect(resetBtn.disabled).toBe(false);
   });
 });

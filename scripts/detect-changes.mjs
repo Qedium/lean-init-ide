@@ -81,6 +81,8 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/verify-manifest.mjs',
   'scripts/verify-nng-lean.mjs',
   'scripts/verify-games-lean.mjs',
+  'scripts/verify-tower-lean.mjs',
+  'scripts/lib/lean-verify-runner.mjs',
   'scripts/detect-changes.mjs',
   'scripts/sync-issue-checklist.mjs',
   'scripts/probe-sources.mjs',
@@ -207,8 +209,14 @@ export const classifyFiles = (paths) => {
   for (const file of files) {
     if (
       file.startsWith('src/games/') ||
+      file.startsWith('src/challenges/proof-tower') ||
+      file === 'src/lean/lean-lexer.ts' ||
+      file === 'src/lean/verification-oracle.ts' ||
       file === 'scripts/verify-nng-lean.mjs' ||
-      file === 'scripts/verify-games-lean.mjs'
+      file === 'scripts/verify-games-lean.mjs' ||
+      file === 'scripts/verify-tower-lean.mjs' ||
+      file === 'scripts/lib/lean-verify-runner.mjs' ||
+      file === '.github/workflows/ci.yml'
     ) {
       flags.nng = true;
     }

@@ -54,7 +54,7 @@ export const lessonsEnMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `by_cases h : n = 0` to `by_cases h : n = 1` and see how the two branch goals change, and why the old proof no longer applies.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, replace `sorry` in `even_eight` with `exact ⟨4, rfl⟩` to see it pass, then change `Even 8` to `Even 7` and see how the goal changes and why the old witness no longer applies.',
         tone: 'warn',
       },
       {
@@ -124,7 +124,7 @@ export const lessonsEnMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change the `3` in `⟨3, rfl⟩` to `4` and see why `rfl` cannot close `6 = 2 * 4`.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `b * c` to `b + c` in the conclusion of `dvd_mul_right`, and see why `rfl` cannot close the new goal `∃ k, b + c = a * k`.',
         tone: 'warn',
       },
       {
@@ -203,7 +203,7 @@ export const lessonsEnMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change the witness in `even_add_even` from `x + y` to `x + y + 1` and see why `grind` stops closing the goal.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, start `even_plus_odd` with `rcases ha with ⟨x, hx⟩`, `rcases hb with ⟨y, hy⟩` and `refine ⟨x + y, ?_⟩`, then change the witness from `x + y` to `x + y + 1` and see why `grind` stops closing the goal.',
         tone: 'warn',
       },
       {
@@ -275,7 +275,7 @@ export const lessonsEnMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `Nat.gcd_dvd_left` in `gcd_is_gcd` to `Nat.gcd_dvd_right` and see why the first goal no longer matches.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, unpack `hd` with `rcases hd with ⟨hda, hdb, hdmax⟩` inside `gcd_swap`, try `exact hda` first, and see why the first goal does not match (it wants `d ∣ b`, not `d ∣ a`), then switch to `hdb`.',
         tone: 'warn',
       },
       {
