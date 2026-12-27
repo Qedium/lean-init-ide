@@ -168,7 +168,10 @@ describe('createSwBridge', () => {
     sw.emit({ type: 'other' });
     sw.emit({ type: 'lean-asset-fallback' });
     sw.emit({ type: 'lean-asset-fallback', name: 'x.pack' });
-    expect(bridge.getLastAssetFallback()).toEqual({ name: 'x.pack', message: 'unknown error' });
+    expect(bridge.getLastAssetFallback()).toEqual({
+      name: 'x.pack',
+      message: t.assetFallbackUnknown,
+    });
     sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 0, total: 100 });
     sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 10, total: 0 });
     sw.emit({ type: 'lean-asset-progress', name: 'a', loaded: 10, total: 100, overallTotal: 0 });
@@ -497,6 +500,42 @@ describe('createSwBridge', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
 
     bridge.dispose();
+  });
+
+  it('回退与版本不匹配消息缺失时按语种使用 i18n 兜底文案', async () => {
+    const run = async (locale: 'zh' | 'en') => {
+      const messages = locale === 'en' ? en.playground : zh.playground;
+      const sw = createFakeSw();
+      const logs: string[] = [];
+      const bridge = createSwBridge({
+        t: messages,
+        locale,
+        getSelectedArch: () => 'wasm32',
+        log: (m) => logs.push(m),
+        setStatus: () => {},
+        setProgress: () => {},
+        serviceWorker: sw as never,
+      });
+      await flush();
+
+      sw.emit({ type: 'lean-asset-fallback', name: 'x.pack' });
+      expect(bridge.getLastAssetFallback()).toEqual({
+        name: 'x.pack',
+        message: messages.assetFallbackUnknown,
+      });
+
+      logs.length = 0;
+      sw.emit({ type: 'lean-runtime-version-mismatch' });
+      expect(logs).toEqual([messages.swVersionMismatchFallback]);
+      expect(
+        document.body.querySelector('[data-role="sw-update-banner"]')?.getAttribute('role'),
+      ).toBe('alert');
+      bridge.dispose();
+    };
+
+    await run('zh');
+    expect(zh.playground.assetFallbackUnknown).not.toBe(en.playground.assetFallbackUnknown);
+    await run('en');
   });
 
   it('dispose 后异步完成的 register / ready / 失败回调不再挂监听、打日志或弹出更新横幅', async () => {

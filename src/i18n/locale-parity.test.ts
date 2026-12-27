@@ -215,6 +215,19 @@ describe('i18n 字典结构对齐', () => {
     expect(en.playground.logImportFailed('x')).toBe('Import failed: x');
   });
 
+  it('playground 为 Service Worker 兜底提示提供中英成对文案', () => {
+    const zh = bundles.find((bundle) => bundle.locale === 'zh')!.messages;
+    const en = bundles.find((bundle) => bundle.locale === 'en')!.messages;
+    expect(zh.playground.swVersionMismatchFallback.trim()).not.toBe('');
+    expect(en.playground.swVersionMismatchFallback.trim()).not.toBe('');
+    expect(zh.playground.assetFallbackUnknown.trim()).not.toBe('');
+    expect(en.playground.assetFallbackUnknown.trim()).not.toBe('');
+    expect(zh.playground.swVersionMismatchFallback).not.toBe(
+      en.playground.swVersionMismatchFallback,
+    );
+    expect(zh.playground.assetFallbackUnknown).not.toBe(en.playground.assetFallbackUnknown);
+  });
+
   it('每节课都有 slug、标题和内容块', () => {
     for (const bundle of bundles) {
       expect(bundle.lessons.length, bundle.locale).toBeGreaterThan(0);
