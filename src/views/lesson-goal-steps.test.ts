@@ -342,6 +342,32 @@ describe('extractStructuredGoalSteps', () => {
       document.querySelector('[data-role="lesson-goal-panel"]')!.getAttribute('data-goal-step'),
     ).toBe('2');
   });
+
+  it('反引号中包含正则元字符或单字符 # 提示时不抛出 SyntaxError', () => {
+    const lesson: LessonPage = {
+      slug: 'regex-meta',
+      navTitle: 'RegexMeta',
+      title: 'RegexMeta',
+      lead: 'Lead',
+      blocks: [
+        {
+          kind: 'code',
+          code: 'theorem demo (xs : List Nat) : xs = xs := by\n  rfl\n  done',
+        },
+        {
+          kind: 'goal',
+          text: [
+            '证明开始：⊢ xs = xs',
+            '执行 `++` 与 `(hp : P)` 及 `[]` 与 `#x`：⊢ xs = xs',
+            '执行 `rfl`：没有剩余目标',
+          ].join('\n'),
+        },
+      ],
+    };
+    const steps = extractStructuredGoalSteps(lesson);
+    expect(steps).toHaveLength(3);
+    expect(steps[2]?.lineIndex).toBe(1);
+  });
 });
 
 const minimalLesson = (): LessonPage => ({
