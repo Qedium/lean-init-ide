@@ -17,6 +17,7 @@ Lean Init IDE docs are organized by "what to read first", so you do not have to 
 | [DECISIONS](DECISIONS.en.md) | Architecture decision records (ADR-01 to ADR-08: why the system is designed this way and which alternatives must not come back) | [中文](DECISIONS.md) |
 | [MATHLIB-SUBSET](MATHLIB-SUBSET.en.md) | Full wasm64 Mathlib 4 (10,035 modules) on-demand support matrix, closure costs and memory guard | [中文](MATHLIB-SUBSET.md) |
 | [BROWSER-QA](BROWSER-QA.en.md) | Executable Browser Agent QA playbook (Game Hub / NNG4 / bilingual / zero-error checks) | [中文](BROWSER-QA.md) |
+| [TRAE-CLOUD-AGENT](TRAE-CLOUD-AGENT.en.md) | Trae Cloud continuous multi-issue queue playbook (GOV-01 §7), skip rules, and lightweight local gates | [中文](TRAE-CLOUD-AGENT.md) |
 
 Other entry points:
 

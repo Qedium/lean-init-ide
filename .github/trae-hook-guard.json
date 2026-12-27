@@ -8,47 +8,22 @@
     "4. Queue Continuation / 连续推进: After opening a PR with clean working tree and green local gates, do NOT stop idle after 1 PR—immediately return to `origin/main` and claim the next eligible issue in your lane queue; stop and summarize only when the queue is drained."
   ],
   "allowTestFiles": true,
-  "humanGateLabels": [
-    "review:deep",
-    "impact:tcb",
-    "human:architecture",
-    "needs-human-review"
-  ],
+  "humanGateLabels": ["review:deep", "impact:tcb", "human:architecture", "needs-human-review"],
   "protectedExact": [
     ".github/trae-hook-guard.json",
     ".github/anti-tamper.json",
     ".trae/hooks.json"
   ],
-  "protectedPrefixes": [
-    ".github/workflows/",
-    ".github/actions/",
-    "scripts/e2e/"
-  ],
+  "protectedPrefixes": [".github/workflows/", ".github/actions/", "scripts/e2e/"],
   "protectedRegexes": [
     "^(?:eslint\\.config\\.js|vitest\\.config\\.ts|config/perf-baseline\\.json|tsconfig(?:\\.sw|\\.functions)?\\.json)$",
     "^scripts/(?:(?:check|verify|e2e)-[^/]+|detect-changes|local-gateway|smoke|sync-issue-checklist|sync-perf-docs)\\.mjs$",
     "(?:^|/)AGENTS\\.md$"
   ],
   "localGates": [
-    [
-      "pnpm",
-      "run",
-      "format:check"
-    ],
-    [
-      "pnpm",
-      "run",
-      "lint"
-    ],
-    [
-      "pnpm",
-      "run",
-      "typecheck"
-    ],
-    [
-      "pnpm",
-      "run",
-      "verify:docs"
-    ]
+    ["pnpm", "run", "format:check"],
+    ["pnpm", "run", "lint"],
+    ["pnpm", "run", "typecheck"],
+    ["pnpm", "run", "verify:docs"]
   ]
 }

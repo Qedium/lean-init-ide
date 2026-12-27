@@ -1,0 +1,36 @@
+**何时读我**：在 Trae 云端容器执行自动化连续领单、处理 `agent:ready` 队列或排查云端沙箱门禁边界时阅读。
+**单一事实来源**：仓库硬红线见 [AGENTS.md](../AGENTS.md)，本地门禁与保护路径清单见 [.github/trae-hook-guard.json](../.github/trae-hook-guard.json)。
+**维护边界**：只承载 Trae 云端连续领单与自律执行规范，不复制 `AGENTS.md` 中的八条红线、SSOT 索引或课程细节。
+
+简体中文 | [English](TRAE-CLOUD-AGENT.en.md)
+
+# Trae 云端 Agent 连续领单执行指南
+
+Trae 云端容器开局会自动加载根目录 [AGENTS.md](../AGENTS.md)，但**不会执行本地桌面端可选的钩子脚本**。云端任务依赖本指南自律执行，并由 GitHub Actions CI、防篡改检查与 `pr-governance` 兜底。
+
+## 1. 连续领单队列（GOV-01 §7）
+
+1. **每单开工前先同步基线**：执行 `git fetch origin main`，从最新 `origin/main` 切出独立分支（`agent/<topic>` 或 `fix/<topic>`），严禁在旧分支上叠加第二单。
+2. **先查队列再认领**：用 `gh issue list` / `gh issue view` 检查目标 Issue；遇到以下情况**必须自动跳过**：
+   - 带 `status:deferred` 标签；
+   - 已有开放中的关联 PR；
+   - 已有其他车道正在进行的 `status:in-progress` 认领；
+   - 带 `review:deep`、`impact:tcb`、`human:architecture`、`needs-human-review` 等人工门禁标签，或需改动受防篡改保护路径且未获维护者明确授权。
+3. **认领与范围锁**：认领单子时同步打上车道标签（`lane:agent-1..4`）与 `status:in-progress`；严格遵守 **1 Issue = 1 分支 = 1 PR**，严禁直推 `main`，严禁创建根目录 `TODO.md`。
+
+## 2. 本地轻门禁与提 PR 规范
+
+1. **提 PR 前必跑本地轻门禁**：
+   ```bash
+   pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run verify:docs
+   ```
+   并运行受影响模块的目标单测（零 swap 环境限制 `--maxWorkers=2 --no-coverage`）；重型 E2E 与全量覆盖率交由 CI 执行。
+2. **双语 PR 格式与自动合并**：
+   - 英文单范围 Conventional Commits 标题（不要出现逗号或 `*`）；
+   - 正文顶部放 `<details><summary>简体中文</summary>...</details>`，其后紧跟英文 `## Summary`、`Closes #<N>` 与勾选完成的 `## Verification` 复选框 `- [x]`；
+   - 推送并创建 PR 后，在仓库允许时启用 `gh pr merge --auto --squash`。
+
+## 3. 连续推进与停机条件
+
+- **不要干完一单就停机**：当前 PR 创建完成、本地门禁全绿且工作区干净后，立即切回最新 `origin/main` 认领下一张可用 Issue（除非用户本轮明确要求「单单停机」）。
+- **何时停机汇报**：仅当指定队列已全部处理完毕（或剩余单子均被跳过/阻塞）时停机，并输出每张单子的 PR 链接、跳过原因与本地门禁实跑结果。

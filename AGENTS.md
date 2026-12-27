@@ -11,7 +11,7 @@
 5. **进度与基线**：禁根目录 `TODO.md`（维护在 GitHub Issue/Discussion，commit 用 `Check: #<id> <词>`）；禁手改 `config/perf-baseline.json` 与 `PERF-FACTS` 数字。
 6. **隐私底线**：禁采用户 Lean 代码、cookie、设备指纹；遥测失败静默降级，改字段同步 `src/views/privacy.ts` 与 `src/i18n/`。
 7. **门禁与范围**：改门禁需 `allow-gate-edit`；`edge-sw-runtime` 与 `ui-curriculum` 禁混改（豁免 `human:fast-track`）；爆炸半径超限仅作非阻塞提示。
-8. **四车道与双语**：按四车道并发模型认领（`lane:agent-1..4` + `status:in-progress`），1 Issue = 1 分支 = 1 PR，从最新 `origin/main` 拉分支（自动化 `agent/*`），禁直推/代合 `main`；PR 已 OPEN 且 CI 全绿且工作区干净已推送后立即停机释放车道槽位；前端文案、课程与 `docs/` 严格双语同步。
+8. **四车道与双语**：按四车道并发模型认领（`lane:agent-1..4` + `status:in-progress`），1 Issue = 1 分支 = 1 PR，从最新 `origin/main` 拉分支（自动化 `agent/*`），禁直推/代合 `main`；Trae 云端执行连续领单前必读 [TRAE-CLOUD-AGENT](docs/TRAE-CLOUD-AGENT.md)（默认按 GOV-01 §7 连续领单至队列清空，严禁新建 `TODO.md`，桌面端可选钩子在云端不生效，以文档自律与 CI 兜底为准）；前端文案、课程与 `docs/` 严格双语同步。
 
 ## 2. SSOT 索引
 
