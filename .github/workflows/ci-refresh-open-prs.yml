@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - '.github/ci-routes.json'
+      - '.github/anti-tamper.json'
       - '.github/workflows/ci.yml'
       - '.github/workflows/codeql.yml'
       - '.github/workflows/pr-governance.yml'
@@ -15,10 +16,17 @@ on:
       - 'scripts/e2e-*.mjs'
       - 'scripts/verify-*.mjs'
       - 'scripts/check-*.mjs'
+      - 'scripts/lib/lean-verify-runner.mjs'
+      - 'scripts/lib/e2e-common.mjs'
+      - 'package.json'
+      - '.prettierrc'
+      - '.prettierignore'
       - 'eslint.config.js'
       - 'vitest.config.ts'
+      - 'src/test-setup.ts'
       - 'src/curriculum-invariants.test.ts'
       - 'src/architecture-invariants.test.ts'
+      - 'src/i18n/i18n-invariants.test.ts'
   pull_request:
     types: [ready_for_review, unlabeled]
   schedule:
