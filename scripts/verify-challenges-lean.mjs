@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import {
   compileLeanFile,
   extractFirstLeanError,
+  findLeanWarningLine,
   loadTsModule,
   parseLeanVerifierArgs,
   resolveLeanBinary,
@@ -38,9 +39,7 @@ export const evaluateChallengeCompilationResult = (
 ) => {
   if (kind === 'solution') {
     const combined = `${stdout}\n${stderr}`;
-    const warningLine = combined
-      .split(/\r?\n/)
-      .find((line) => /^\s*[^:\n]+:\d+:\d+:\s*warning:|^\s*warning:/i.test(line));
+    const warningLine = findLeanWarningLine(combined);
     const base = evaluateLevelCompilationResult(id, 'solution', {
       exitCode,
       stdout,

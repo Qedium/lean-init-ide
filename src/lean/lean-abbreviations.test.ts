@@ -45,6 +45,13 @@ describe('matchAbbreviation', () => {
     expect(matchAbbreviation('\\C', 3)).toEqual({ startColumn: 1, symbol: 'ℂ' });
   });
 
+  it('忽略 Object.prototype 继承属性名，避免返回原型方法', () => {
+    expect(matchAbbreviation('\\constructor', 13)).toBeNull();
+    expect(matchAbbreviation('\\toString', 10)).toBeNull();
+    expect(matchAbbreviation('\\valueOf', 9)).toBeNull();
+    expect(matchAbbreviation('\\hasOwnProperty', 16)).toBeNull();
+  });
+
   it('忽略不认识的缩写、正文中的缩写和行尾空格', () => {
     expect(matchAbbreviation('\\foo', 5)).toBeNull();
     expect(matchAbbreviation('x \\to y', 8)).toBeNull();

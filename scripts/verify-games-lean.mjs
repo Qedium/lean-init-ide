@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   compileLeanFile,
+  findLeanWarningLine,
   loadTsModule,
   parseLeanVerifierArgs,
   resolveLeanBinary,
@@ -30,9 +31,7 @@ import {
 export const evaluateGameCompilationResult = (slug, kind, result) => {
   const verdict = evaluateLevelCompilationResult(slug, kind, result);
   if (!verdict.ok || kind !== 'solution') return verdict;
-  const warningLine = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
-    .split(/\r?\n/)
-    .find((line) => /^\s*warning:/i.test(line));
+  const warningLine = findLeanWarningLine(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
   if (warningLine) {
     return { ok: false, reason: `${slug} [solution]: Lean 警告 (${warningLine.trim()})` };
   }

@@ -183,4 +183,41 @@ describe('lean-lexer 单遍状态机词法遮罩器', () => {
       expect(masked).toContain('sorry');
     }
   });
+
+  it('按模式栈处理插值字符串 s!"{...}"/m!"{...}"/f!"{...}"，保留表达式代码并遮罩字面量与内部注释', () => {
+    const code = [
+      'def a := s!"sorry \\{not_code} {by native_decide}"',
+      'def b := m!"outer {s!"inner {by sorry}"}"',
+      'def c := f!"\\\\{by admit}"',
+      'def d := «myInterp»!"{-- }\n  let _ := \x27}\x27; let _ := "}"; let _ := «}»; (fun _ => by { unsafe })}"',
+      'def e := if x != "sorry" then !"unsafe" else ""',
+    ].join('\n');
+
+    const nonCode = maskLeanNonCode(code);
+    expect(nonCode).toHaveLength(code.length);
+    expect(nonCode.split('\n')).toHaveLength(code.split('\n').length);
+    expect(nonCode).toContain('{by native_decide}');
+    expect(nonCode).toContain('{by sorry}');
+    expect(nonCode).toContain('{by admit}');
+    expect(nonCode).toContain('by { unsafe }');
+    expect(nonCode).not.toContain('not_code');
+    expect(nonCode).not.toContain('outer');
+    expect(nonCode).not.toContain('inner');
+    expect(nonCode).not.toContain('-- }');
+    // 非插值字符串（!= "..." 与独立 !"..."）仍被完全遮罩
+    expect(nonCode.match(/\bsorry\b/g)).toHaveLength(1);
+    expect(nonCode.match(/\bunsafe\b/g)).toHaveLength(1);
+
+    const commentsOnly = maskLeanComments(code);
+    expect(commentsOnly).toHaveLength(code.length);
+    expect(commentsOnly).not.toContain('-- }');
+    expect(commentsOnly).toContain('outer');
+    expect(commentsOnly).toContain('{by native_decide}');
+
+    // 未闭合插值字符串或未闭合花括号均安全结束且保持等长
+    for (const unterminated of ['def u1 := s!"unclosed', 'def u2 := s!"{by sorry']) {
+      const masked = maskLeanNonCode(unterminated);
+      expect(masked).toHaveLength(unterminated.length);
+    }
+  });
 });

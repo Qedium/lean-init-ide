@@ -139,7 +139,7 @@ export type AbbreviationMatch = {
 export const matchAbbreviation = (lineText: string, column: number): AbbreviationMatch | null => {
   const before = lineText.slice(0, Math.max(0, column - 1));
   const match = /\\+([A-Za-z<>]+)$/.exec(before);
-  if (!match?.[1]) return null;
+  if (!match?.[1] || !Object.hasOwn(LEAN_ABBREVIATIONS, match[1])) return null;
   const symbol = LEAN_ABBREVIATIONS[match[1]];
   if (!symbol) return null;
   return { startColumn: column - match[0].length, symbol };
