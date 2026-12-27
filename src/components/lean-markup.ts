@@ -146,7 +146,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       class="${
         compact
           ? 'relative flex min-h-[130px] flex-col overflow-hidden rounded-xl border border-line bg-editor-bg'
-          : 'relative flex h-[calc(100svh-292px)] min-h-[420px] flex-col overflow-hidden rounded-xl border border-line bg-editor-bg max-[1024px]:h-[52svh] max-[1024px]:min-h-[360px]'
+          : 'relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-xl border border-line bg-editor-bg max-[1024px]:h-[52svh] max-[1024px]:min-h-[360px]'
       }"
     >
       ${
@@ -217,7 +217,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       class="${
         compact
           ? 'contents'
-          : 'flex h-[calc(100svh-292px)] flex-col gap-4 max-[1024px]:h-auto min-[1025px]:min-h-[420px]'
+          : 'flex h-full flex-col gap-4 max-[1024px]:h-auto min-[1025px]:min-h-[420px]'
       }"
     >
       <section data-panel="goal" aria-labelledby="lean-goal-title" class="${panelClass(compact)} shrink-0">

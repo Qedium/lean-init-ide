@@ -24,6 +24,20 @@ describe('renderLeanMarkup', () => {
     expect(html).not.toContain('52dvh');
   });
 
+  it('全屏左右栏以 flex 自适应高度对齐且不再硬编码视口扣减值', () => {
+    const html = renderLeanMarkup('zh', 'full', messagesFor('zh').playground);
+    document.body.innerHTML = html;
+    const editorWrap = document.body.querySelector('[data-role="workspace"] > section')!;
+    const aside = document.body.querySelector('[data-role="aside"]')!;
+    expect(html).not.toContain('100svh-292px');
+    expect(editorWrap.className).toContain('h-full');
+    expect(editorWrap.className).toContain('min-h-[420px]');
+    expect(editorWrap.className).toContain('max-[1024px]:h-[52svh]');
+    expect(aside.className).toContain('h-full');
+    expect(aside.className).toContain('max-[1024px]:h-auto');
+    expect(aside.className).toContain('min-[1025px]:min-h-[420px]');
+  });
+
   it('全屏变体带触控全选/复制/粘贴工具栏，紧凑变体不渲染', () => {
     const full = renderLeanMarkup('zh', 'full', messagesFor('zh').playground);
     expect(full).toContain('data-role="mobile-actions"');
