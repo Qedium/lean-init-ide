@@ -57,6 +57,12 @@ describe('matchAbbreviation', () => {
     expect(matchAbbreviation('x \\to y', 8)).toBeNull();
     expect(matchAbbreviation('\\to ', 5)).toBeNull();
   });
+
+  it('按连续反斜杠奇偶性区分转义反斜杠与数学缩写', () => {
+    expect(matchAbbreviation('\\\\to', 5)).toBeNull();
+    expect(matchAbbreviation('"\\\\to', 6)).toBeNull();
+    expect(matchAbbreviation('\\\\\\to', 6)).toEqual({ startColumn: 3, symbol: '→' });
+  });
 });
 
 describe('findAbbreviationQuery', () => {
@@ -70,6 +76,13 @@ describe('findAbbreviationQuery', () => {
   it('只认行尾且不跨过空格', () => {
     expect(findAbbreviationQuery('x \\to y', 8)).toBeNull();
     expect(findAbbreviationQuery('\\to ', 5)).toBeNull();
+  });
+
+  it('偶数个连续反斜杠不触发候选，奇数个仅替换最后一个反斜杠及其前缀', () => {
+    expect(findAbbreviationQuery('\\\\', 3)).toBeNull();
+    expect(findAbbreviationQuery('\\\\for', 6)).toBeNull();
+    expect(findAbbreviationQuery('\\\\\\', 4)).toEqual({ startColumn: 3, query: '' });
+    expect(findAbbreviationQuery('\\\\\\for', 7)).toEqual({ startColumn: 3, query: 'for' });
   });
 });
 
