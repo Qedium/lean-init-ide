@@ -212,7 +212,7 @@ export const gamesZhTacticDocs = {
     examples: ['关闭 `True` 或显然等价的目标', '改写后顺手收尾'],
   },
   contrapose: {
-    summary: '把 `h : P ⊢ Q` 转成逆否命题 `¬Q → ¬P` 来证（加 `!` 自动化简双重否定）。',
+    summary: '把 `h : P → Q` 转成逆否命题 `¬Q → ¬P` 来证（加 `!` 自动化简双重否定）。',
     examples: ['对假设 `h` 取逆否并自动推入否定号', '把当前蕴含目标转为逆否命题'],
   },
   tauto: {

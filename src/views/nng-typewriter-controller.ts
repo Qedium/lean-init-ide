@@ -178,8 +178,10 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
         goalMode,
       });
     }
-    if (undoBtn) undoBtn.disabled = isBusy || timelineEntries.length === 0;
-    if (resetBtn) resetBtn.disabled = isBusy || (timelineEntries.length === 0 && !solved);
+    if (undoBtn) undoBtn.disabled = !shellAttached || isBusy || timelineEntries.length === 0;
+    if (resetBtn) {
+      resetBtn.disabled = !shellAttached || isBusy || (timelineEntries.length === 0 && !solved);
+    }
     if (stepSubmitBtn) {
       stepSubmitBtn.disabled = isBusy || solved;
       stepSubmitBtn.textContent = isBusy ? g.stepChecking : g.stepSubmit;
@@ -198,6 +200,73 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     syncControls();
   });
 
+  const normalizeProofForCompare = (code: string): string =>
+    code
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .join('\n')
+      .trim();
+
+  const expectedTypewriterCode = () =>
+    assembleProofFromSteps(
+      header,
+      timelineEntries.map((entry) => entry.tactic),
+    );
+
+  let modeConfirmBannerEl: HTMLElement | null = byRole('nng-mode-confirm');
+  const hideModeConfirmBanner = () => {
+    if (modeConfirmBannerEl) modeConfirmBannerEl.hidden = true;
+  };
+  const showModeConfirmBanner = () => {
+    if (!modeConfirmBannerEl) {
+      const banner = document.createElement('div');
+      banner.dataset.role = 'nng-mode-confirm';
+      banner.setAttribute('role', 'alert');
+      banner.className =
+        'mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/50 bg-warn/10 px-3 py-2 text-xs leading-relaxed text-fg';
+
+      const msg = document.createElement('span');
+      msg.textContent = g.modeSwitchConfirm.message;
+
+      const actions = document.createElement('div');
+      actions.className = 'flex flex-wrap items-center gap-2';
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.dataset.role = 'nng-mode-confirm-discard';
+      confirmBtn.className = `${buttonClass} min-h-8 px-2.5 py-1 text-xs`;
+      confirmBtn.textContent = g.modeSwitchConfirm.confirmButton;
+      confirmBtn.addEventListener('click', () => {
+        hideModeConfirmBanner();
+        const shell = getShell();
+        if (shell) shell.setCode(expectedTypewriterCode());
+        syncModeUi('typewriter');
+        syncControls();
+      });
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.dataset.role = 'nng-mode-confirm-cancel';
+      cancelBtn.className = `${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs`;
+      cancelBtn.textContent = g.modeSwitchConfirm.cancelButton;
+      cancelBtn.addEventListener('click', () => {
+        hideModeConfirmBanner();
+      });
+
+      actions.append(confirmBtn, cancelBtn);
+      banner.append(msg, actions);
+      const anchor = modeHintEl ?? typewriterPanelEl ?? editorPanelEl;
+      if (anchor?.parentElement) {
+        anchor.parentElement.insertBefore(banner, anchor.nextSibling);
+      } else {
+        root.append(banner);
+      }
+      modeConfirmBannerEl = banner;
+    }
+    modeConfirmBannerEl.hidden = false;
+  };
+
   const syncModeUi = (mode: 'typewriter' | 'editor') => {
     activeMode = mode;
     const isTw = mode === 'typewriter';
@@ -213,8 +282,25 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       modeEditorBtn.className = `${!isTw ? buttonClass : ghostButtonClass} min-h-9 px-3 py-1.5 text-xs`;
     }
   };
-  modeTypewriterBtn?.addEventListener('click', () => syncModeUi('typewriter'));
-  modeEditorBtn?.addEventListener('click', () => syncModeUi('editor'));
+  modeTypewriterBtn?.addEventListener('click', () => {
+    if (activeMode === 'editor') {
+      const shell = getShell();
+      if (
+        shell &&
+        normalizeProofForCompare(shell.getCode()) !==
+          normalizeProofForCompare(expectedTypewriterCode())
+      ) {
+        showModeConfirmBanner();
+        return;
+      }
+    }
+    hideModeConfirmBanner();
+    syncModeUi('typewriter');
+  });
+  modeEditorBtn?.addEventListener('click', () => {
+    hideModeConfirmBanner();
+    syncModeUi('editor');
+  });
 
   // Lean 符号辅助条
   const insertLeanSymbol = (symbol: string) => {
@@ -356,7 +442,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       void submitStep(snippet);
       return;
     }
-    queuedStep = snippet;
+    if (snippet.trim()) queuedStep = snippet;
   };
 
   stepFormEl?.addEventListener('submit', (event) => {
@@ -367,7 +453,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       void submitStep(stepInputEl.value);
       return;
     }
-    queuedStep = stepInputEl.value;
+    if (stepInputEl.value.trim()) queuedStep = stepInputEl.value;
   });
 
   const rewindToLength = async (targetLength: number) => {
@@ -582,6 +668,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       if (timelineEntries.length > 0) void rewindToLength(timelineEntries.length - 1);
     });
     resetBtn?.addEventListener('click', resetLevel);
+    syncControls();
   };
 
   return {

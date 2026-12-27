@@ -458,4 +458,36 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
         .code,
     ).toBe('theorem t : True := by\n  trivial\n  have : True\n    exact trivial\n');
   });
+
+  it('R2-3：applyCandidateStep 仅替换首个未屏蔽 sorry 且多行替换保留行首缩进', () => {
+    const header = 'theorem t (n : ℕ) : 0 + n = n := by';
+    const withComments = [
+      '-- 不要动注释里的 sorry\n/- 块注释 sorry -/\nhave s := "sorry"\ninduction n with\n  | zero => sorry\n  | succ d hd => sorry',
+    ];
+    const replaced = applyCandidateStep(header, withComments, 'rw [add_zero]\nrfl');
+    expect(replaced.duplicate).toBe(false);
+    expect(replaced.nextSteps[0]).toContain('-- 不要动注释里的 sorry');
+    expect(replaced.nextSteps[0]).toContain('/- 块注释 sorry -/');
+    expect(replaced.nextSteps[0]).toContain('have s := "sorry"');
+    expect(replaced.nextSteps[0]).toContain('  | zero => rw [add_zero]\n  rfl');
+    expect(replaced.nextSteps[0]).toContain('  | succ d hd => sorry');
+
+    // 行内 sorry 在 `=> sorry` 时首行不双倍缩进
+    const inlineSorry = ['  | succ d hd => sorry'];
+    const inlineReplaced = applyCandidateStep(header, inlineSorry, 'rw [add_succ]\nexact hd');
+    expect(inlineReplaced.nextSteps[0]).toBe('  | succ d hd => rw [add_succ]\n  exact hd');
+
+    // 注释里的 sorry 不会被 hasForbiddenOrLocked 误替换或误判
+    const commentOnly = `${extractTheoremHeader(lvl1.starter.zh)}\n  -- comment mentioning sorry\n  rfl\n`;
+    const ok = evaluateTypewriterStep(
+      lvl1,
+      'rfl',
+      commentOnly,
+      [],
+      'zh',
+      (t) => `forbidden:${t}`,
+      (t) => `locked:${t}`,
+    );
+    expect(ok.kind).toBe('cleared');
+  });
 });
