@@ -448,6 +448,34 @@ describe('downloadRanges', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('配置 retries > 0 时触发 stallTimeoutMs 仍立即抛 DownloadStallError 且不重试', async () => {
+    const fetchImpl = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason ?? new Error('aborted'));
+          });
+        }),
+    );
+
+    const err = await downloadRanges(
+      base({
+        fetchImpl,
+        total: 8,
+        chunkBytes: 8,
+        retries: 2,
+        timeoutMs: 5_000,
+        stallTimeoutMs: 25,
+        minSplitBytes: 2,
+        maxSplitDepth: 2,
+      }),
+    ).catch((e: unknown) => e);
+
+    expect(isStallError(err)).toBe(true);
+    expect(err).toBeInstanceOf(DownloadStallError);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('Content-Range 与请求区间不一致时取消响应体并抛错', async () => {
     const body = bytes(4);
     const cancel = vi.fn();
