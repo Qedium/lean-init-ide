@@ -134,7 +134,7 @@ const PREC: Record<Expr['k'], number> = {
   mul: 8,
   not: 9,
   app: 10,
-  succ: 10,
+  succ: 7,
   len: 10,
   var: 11,
   nat: 11,

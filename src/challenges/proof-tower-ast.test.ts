@@ -102,6 +102,12 @@ describe('printExpr', () => {
     expect(printExpr(n(42))).toBe('42');
     expect(printExpr(nil)).toBe('[]');
     expect(printExpr(succ(v('n')))).toBe('n + 1');
+    expect(printExpr(succ(succ(v('n'))))).toBe('n + 1 + 1');
+    expect(printExpr(add(v('a'), succ(v('b'))))).toBe('a + (b + 1)');
+    expect(printExpr(sub(v('a'), succ(v('b'))))).toBe('a - (b + 1)');
+    expect(printExpr(mul(succ(v('a')), v('b')))).toBe('(a + 1) * b');
+    expect(printExpr(not(succ(v('a'))))).toBe('¬ (a + 1)');
+    expect(printExpr(app('f', succ(v('a'))))).toBe('f (a + 1)');
     expect(printExpr(add(v('a'), v('b')))).toBe('a + b');
     expect(printExpr(add(v('a'), add(v('b'), v('c'))))).toBe('a + (b + c)');
     expect(printExpr(sub(v('a'), v('b')))).toBe('a - b');
