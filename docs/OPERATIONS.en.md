@@ -145,12 +145,21 @@ Local E2E reads the same `_headers` through `scripts/local-gateway.mjs`, so a ba
 browser tests before deployment.
 
 `sitemap.xml` and `robots.txt` are no longer kept in `public/`: `scripts/generate-seo.mjs` writes them
-into `dist/` during `build` / `build:web`. Routes come from `allStaticRoutes` in `src/site/prerender.ts`
-(lesson data comes from `src/i18n/*.ts`), and `lastmod` uses the last git commit date of the corresponding
-source file, falling back to the file mtime on a shallow clone or without git history. Adding lessons or
-routes no longer requires editing the sitemap by hand.
-`public/_redirects` must explicitly allow these two files before `/* /index.html 200`; otherwise the Pages
-SPA fallback rewrites them into HTML.
+into `dist/` during `build` / `build:web`. Sitemap routes come from `sitemapRoutes` in
+`src/site/seo.ts` (sharing the same source as `allStaticRoutes` in `src/site/prerender.ts` but
+excluding `gameLevel` game levels and `notFound`, keeping only core pages, lessons, challenges and the
+game hub), and lesson data comes from `src/i18n/*.ts`. `lastmod` uses the last git commit date of the
+corresponding source file, falling back to the file mtime on a shallow clone or without git history.
+Adding lessons or routes no longer requires editing the sitemap by hand. Game levels are still fully
+prerendered and reachable from internal links, but stay out of `sitemap.xml` and `llms.txt` so thin
+pages do not dilute crawl budget.
+
+All valid routes are statically prerendered, so `public/_redirects` no longer has a `/* /index.html 200`
+SPA fallback: it only provides 200 pass-through aliases for discovery files such as sitemap, robots,
+llms.txt and ai-catalog, and permanently redirects legacy `/en` and `/en/` to `/`. Unknown paths get the
+build-time `dist/404.html` from Cloudflare Pages natively (with `noindex, nofollow`, a real HTTP 404).
+`scripts/prerender.mjs` also injects `LearningResource` and `BreadcrumbList` JSON-LD into lesson and
+challenge pages.
 
 ## One-time pre-deployment setup
 

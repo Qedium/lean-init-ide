@@ -130,7 +130,9 @@ wrangler.toml             Pages 项目配置与 R2 binding
 
 仓库不保留生成的 JS 产物：`src/sw/sw.ts` 由 `pnpm run build:sw` 编译成 `public/sw.js`（不入库）；
 `sitemap.xml` 与 `robots.txt` 也只在构建时由 `scripts/generate-seo.mjs` 写入 `dist/`，
-路由直接来自 `src/site/prerender.ts` 的 `allStaticRoutes`，课程数据源仍是 `src/i18n/*.ts`。
+sitemap 路由来自 `src/site/seo.ts` 的 `sitemapRoutes`（从 `allStaticRoutes` 过滤掉 `gameLevel`
+与 `notFound`），课程数据源仍是 `src/i18n/*.ts`；`scripts/prerender.mjs` 同时输出
+`dist/404.html`，并为课程与挑战页注入 `LearningResource` + `BreadcrumbList` JSON-LD。
 仓库采用双清单结构：`config/lean4-runtime.json` 登记默认 wasm32 运行时（`assets` 为启动必需的 Init，`extensions`
 含 `Std`、`Batteries` 以及按需扩展 `InitReal`、`Teaching Tactics`、`Aesop`、`Plausible`），
 `config/lean4-wasm64-runtime.json` 登记实验性 wasm64 运行时与全量按需 Mathlib 4（`mathlib-full`）。
