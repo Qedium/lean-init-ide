@@ -36,6 +36,14 @@ describe('证明爬塔真 Lean 编译结果判定（verify-tower-lean）', () =>
     });
     expect(warning.ok).toBe(false);
     expect(warning.reason).toContain('sorry');
+
+    const fileWarning = evaluateTowerCompilationResult('f1', 'solution', {
+      exitCode: 0,
+      stderr: "tower_f1.lean:1:0: warning: unused variable 'x'",
+      source: 'theorem tower_f1 : 2 + 2 = 4 := by\n  rfl\n',
+    });
+    expect(fileWarning.ok).toBe(false);
+    expect(fileWarning.reason).toContain("tower_f1.lean:1:0: warning: unused variable 'x'");
   });
 
   it('启用 expectedTargets 时校验 #print axioms 公理白名单并拒收 sorryAx/自定义公理', () => {
