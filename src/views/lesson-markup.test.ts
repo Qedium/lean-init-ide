@@ -206,6 +206,12 @@ describe('lesson-markup 辅助函数', () => {
     expect(onRestarted).toHaveBeenCalledTimes(1);
   });
 
+  it('renderLesson 仅约束正文段落行宽，保留代码块 920px 宽幅', () => {
+    const html = renderLesson('zh', 'math-divisibility');
+    expect(html).toContain('<p class="mt-0 mb-4 max-w-[660px] text-[16px] leading-[1.8] text-fg">');
+    expect(html).toContain('<article class="min-w-0 max-w-[920px]">');
+  });
+
   it('renderLesson 覆盖无练习课时、多种提示形态与依赖扩展提示', () => {
     for (const locale of ['zh', 'en'] as const) {
       const lessons = lessonsFor(locale);

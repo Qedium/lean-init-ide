@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import manifest from '../config/lean4-runtime.json';
 import wasm64Manifest from '../config/lean4-wasm64-runtime.json';
@@ -13,6 +15,8 @@ import { CHALLENGES } from './challenges/challenges';
 import { LESSON_CATALOG } from './i18n/lesson-catalog';
 import { lessonsEn } from './i18n/lessons-en';
 import { lessonsZh } from './i18n/lessons-zh';
+
+const indexCssSource = readFileSync(fileURLToPath(new URL('./index.css', import.meta.url)), 'utf8');
 
 const EXPECTED_COVERAGE_EXCLUDE = [
   'src/**/*.test.ts',
@@ -61,6 +65,19 @@ describe('架构与 CI 防呆不变量', () => {
     expect(blockMatch).not.toBeNull();
     const actual = Array.from(blockMatch![1]!.matchAll(/'([^']+)'/g), (m) => m[1]!);
     expect(actual).toEqual(EXPECTED_COVERAGE_EXCLUDE);
+  });
+
+  it('主题字体栈覆盖简繁中文与数学符号回退字体', () => {
+    for (const family of [
+      "'PingFang HK'",
+      "'Noto Sans TC'",
+      "'DejaVu Sans Mono'",
+      "'Cambria Math'",
+      "'STIX Two Math'",
+      "'Noto Sans Math'",
+    ]) {
+      expect(indexCssSource).toContain(family);
+    }
   });
 
   it('仅依赖 Init 的课程和挑战不得出现 ring/linarith 等幽灵战术，正文代码块除第 21 课外不得留 sorry', () => {

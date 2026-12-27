@@ -67,6 +67,15 @@ describe('CI 变更分类', () => {
     const gamesGate = flags(['scripts/verify-games-lean.mjs']);
     expect(gamesGate.nng).toBe(true);
     expect(gamesGate.deployable).toBe(false);
+    const towerGate = flags(['scripts/verify-tower-lean.mjs']);
+    expect(towerGate.nng).toBe(true);
+    expect(towerGate.deployable).toBe(false);
+    expect(flags(['src/challenges/proof-tower-floors.ts']).nng).toBe(true);
+    expect(flags(['src/lean/verification-oracle.ts']).nng).toBe(true);
+    expect(flags(['scripts/lib/lean-verify-runner.mjs']).nng).toBe(true);
+    const uiOnly = flags(['src/views/home.ts']);
+    expect(uiOnly.build).toBe(true);
+    expect(uiOnly.nng).toBe(false);
   });
 
   it('改动 scripts/e2e/ 子模块与 scripts/e2e-lean.mjs 同等触发运行时冒烟且不触发部署', () => {

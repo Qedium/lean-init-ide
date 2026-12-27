@@ -46,7 +46,7 @@ export const lessonsZhMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `sorted_insert` 第三个分支里的 `have hyx : y ≤ x := by grind` 删掉，看为什么必须交出 `¬ x ≤ y` 推出的反方向不等式。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `mem_insertNat` 的 `cons` 分支里把 `by_cases h : x ≤ z` 改成 `by_cases h : z ≤ x`，看两个分支分别要交出什么不等式，为什么方向信息一变就卡住。',
         tone: 'warn',
       },
       {
@@ -107,7 +107,7 @@ export const lessonsZhMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `induction xs` 改成 `induction ys`，看归纳假设还够不够用。递归发生在哪个参数上，就归纳哪个。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `sum_append` 里的 `induction xs` 改成 `induction ys`，看归纳假设还够不够用。递归发生在哪个参数上，就归纳哪个。',
         tone: 'warn',
       },
       {
@@ -165,7 +165,7 @@ export const lessonsZhMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `cheat` 里的 `sorry` 换成 `rfl`，看 `1 = 2` 为什么证不出来。这个错误正是 `sorry` 帮你掩盖的东西。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `my_em` 里的 `sorry` 换成 `rfl`，看 `P ∨ ¬ P` 为什么不能由 `rfl` 直接证出；这正是 `sorry` 掩盖的空缺。',
         tone: 'warn',
       },
       {
@@ -228,7 +228,7 @@ export const lessonsZhMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：默认 `wasm32` 下 `#check Nat.Prime` 会提示未定义；在完整编辑器里切到实验性 `wasm64` 并启用 Mathlib 后 `import Mathlib.Data.Nat.Prime.Basic` 即可在线按需加载体验，再对比本地 Lake 项目的工作流。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `#check Nat.gcd_dvd_left` 换成 `#check Nat.Prime`：默认 `wasm32` 下会提示未定义；在 Playground 里切到实验性 `wasm64` 并启用 Mathlib 后 `import Mathlib.Data.Nat.Prime.Basic` 即可在线按需加载体验，再对比本地 Lake 项目的工作流。',
         tone: 'warn',
       },
       {

@@ -260,8 +260,8 @@ describe('assetSources', () => {
       expect(resolveSourceGroup('cdn', 'zh-CN', 'Asia/Shanghai')).toBe('overseas');
       expect(resolveSourceGroup('github', 'zh-CN', 'Asia/Shanghai')).toBe('github');
       expect(resolveSourceGroup(null, 'zh-CN', 'Asia/Shanghai')).toBe('domestic');
-      expect(resolveSourceGroup(null, 'en-US', 'Asia/Hong_Kong')).toBe('domestic');
-      expect(resolveSourceGroup(null, 'en-US', 'Asia/Singapore')).toBe('domestic');
+      expect(resolveSourceGroup(null, 'en-US', 'Asia/Hong_Kong')).toBe('overseas');
+      expect(resolveSourceGroup(null, 'en-US', 'Asia/Singapore')).toBe('overseas');
       expect(resolveSourceGroup(null, 'zh-CN', 'UTC')).toBe('overseas');
       expect(resolveSourceGroup(null, 'en-US', 'Asia/Tokyo')).toBe('overseas');
       expect(resolveSourceGroup(null, 'en-US', 'UTC')).toBe('overseas');
@@ -280,11 +280,22 @@ describe('pickClientLanguages', () => {
 });
 
 describe('prefersDomesticMirror', () => {
-  it('UTC+8 目标圈（中国大陆 + 港澳台 + 新马）走镜像', () => {
+  it('仅中国大陆时区（与服务端 country === CN 对齐）启用国内镜像回退', () => {
     for (const timeZone of [
       'Asia/Shanghai',
       'Asia/Chongqing',
+      'Asia/Chungking',
+      'Asia/Harbin',
       'Asia/Urumqi',
+      'Asia/Kashgar',
+    ]) {
+      expect(prefersDomesticMirror(timeZone)).toBe(true);
+    }
+    expect(prefersDomesticMirror(' Asia/Shanghai ')).toBe(true);
+  });
+
+  it('其他时区（含港澳台、新马等非中国大陆 UTC+8 地区）一律默认 R2', () => {
+    for (const timeZone of [
       'Asia/Hong_Kong',
       'Asia/Macau',
       'Asia/Macao',
@@ -292,14 +303,6 @@ describe('prefersDomesticMirror', () => {
       'Asia/Singapore',
       'Asia/Kuala_Lumpur',
       'Asia/Kuching',
-    ]) {
-      expect(prefersDomesticMirror(timeZone)).toBe(true);
-    }
-    expect(prefersDomesticMirror(' Asia/Shanghai ')).toBe(true);
-  });
-
-  it('其他时区（含同为 UTC+8 但不在目标圈的地区）一律默认 R2', () => {
-    for (const timeZone of [
       'UTC',
       'America/New_York',
       'Europe/London',

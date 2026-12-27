@@ -91,8 +91,12 @@
   --color-warn: var(--warn);
   --color-err: var(--err);
   --color-editor-bg: var(--editor-bg);
-  --font-sans: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'PingFang HK', 'Noto Sans TC',
+    'Microsoft YaHei', sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Cambria Math',
+    'STIX Two Math', 'Noto Sans Math', monospace;
 }
 
 /*

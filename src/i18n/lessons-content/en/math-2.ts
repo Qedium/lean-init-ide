@@ -47,7 +47,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `2 ∣ 4` in `not_prime_four` to `3 ∣ 4` and see whether `grind` still finds a contradiction. Contradiction is only as good as its evidence.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, start `not_prime_six` with `intro h`, then change `Prime 6` to `Prime 5` and see whether `grind` still finds a contradiction: 5 is prime, so the contradiction assumption no longer contradicts itself.',
         tone: 'warn',
       },
       {
@@ -124,7 +124,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `exact h2 x (h1 x hx)` in `subset_trans` to `exact h1 x (h2 x hx)` and see why the types no longer match.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, `intro x hx` in `subset_union_left`, then change `exact Or.inl hx` to `exact Or.inr hx` and see why the types no longer match.',
         tone: 'warn',
       },
       {
@@ -196,7 +196,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then swap `hg` and `hf` in `injective_comp` and see where Lean refuses: the inner function must be unpacked first.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, start `surjective_comp` with `intro b`, then reverse the order of `hg b` and `hf` and see where Lean refuses: the outer surjection must provide the intermediate value first.',
         tone: 'warn',
       },
       {
@@ -260,7 +260,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `h.symm` in `same_length_symm` to `h` and see how Lean complains when the goal direction and the hypothesis direction disagree.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, in the `symm` field of `mod_two_equiv` try using the hypothesis `h : ModTwo x y` directly as `h` and see how Lean complains about the direction, then compare with `h.symm`.',
         tone: 'warn',
       },
       {
@@ -324,7 +324,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `ih (k + 1)` to `ih k` and see whether `omega` or `simp` can still prove the bound; missing one earlier step usually gets you stuck.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, induct on `n` in `coin_2_3` and change the call to the strong induction hypothesis from `ih (k + 1)` to `ih k` to see whether `omega` or `simp` can still prove the bound; missing one earlier step usually gets you stuck.',
         tone: 'warn',
       },
       {

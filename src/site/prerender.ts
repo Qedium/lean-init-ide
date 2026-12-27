@@ -365,8 +365,10 @@ export const injectPrerenderedHtml = (
       () => `<meta name="description" content="${escapeHtml(description)}" />`,
     )
     .replace(
-      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
-      () => `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+      isNotFound
+        ? /[ \t]*<meta\s+property="og:url"\s+content="[^"]*"\s*\/>\r?\n?/
+        : /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
+      () => (isNotFound ? '' : `<meta property="og:url" content="${escapeHtml(canonical)}" />`),
     )
     .replace(
       /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,

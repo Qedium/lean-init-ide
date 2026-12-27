@@ -398,6 +398,70 @@ describe('loadExtensionPacks', () => {
     expect(seenUrls.some((u) => u.includes('lean-std-64-00.pack.zst.bin'))).toBe(false);
   });
 
+  it('wasm64 传入自定义 options.manifest 时按 manifest.cacheKey 隔离 OPFS 命名空间', async () => {
+    const opfs = createMockOpfs();
+    const customManifest = {
+      revision: 'w64-custom-rev',
+      runtime: 'Lean 4.36.0 wasm64',
+      cacheKey: 'w64-custom-override',
+      bucket: 'test-bucket',
+      primary: { label: 'R2', baseUrl: '/cdn/' },
+      fallback: { label: 'CDN', baseUrl: '/cdn/' },
+      assets: [],
+      extensions: [
+        {
+          id: 'std' as const,
+          label: 'Std',
+          requires: [],
+          assets: [
+            {
+              name: 'lean-std-64.index.json',
+              key: 'wasm64/lean-std-64.index.json',
+              contentType: 'application/json',
+              bytes: w64StdIndexBytes.byteLength,
+              sha256: await sha256(w64StdIndexBytes),
+            },
+            {
+              name: 'lean-std-64-00.pack.zst.bin',
+              key: 'wasm64/lean-std-64-00.pack.zst.bin',
+              contentType: 'application/octet-stream',
+              bytes: compSmall.byteLength,
+              sha256: await sha256(compSmall),
+              encoding: 'zstd' as const,
+              uncompressedBytes: rawSmall.byteLength,
+              uncompressedSha256: await sha256(rawSmall),
+            },
+          ],
+        },
+      ],
+    };
+    const table: Record<string, Uint8Array> = {
+      'lean-std-64.index.json': w64StdIndexBytes,
+      'lean-std-64-00.pack.zst.bin': compSmall,
+    };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const name = Object.keys(table).find((k) => url.includes(k));
+      if (!name) return new Response('not found', { status: 404 });
+      return new Response(new Uint8Array(table[name]!), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const decoder = { init: async () => {}, decode: () => rawSmall };
+    const packs = await loadExtensionPacks(['std'], undefined, 'wasm64', {
+      manifest: customManifest,
+      opfsStorage: opfs.storage,
+      fetchImpl,
+      createDecoder: async () => decoder,
+    });
+    const smallPrefix = (await sha256(rawSmall)).slice(0, 16);
+    expect(packs['lean-std-64-00.pack']).toEqual({
+      __opfsPack: true,
+      dir: 'wasm64-w64-custom-override',
+      fileName: `lean-std-64-00.pack.${smallPrefix}.bin`,
+      bytes: rawSmall.byteLength,
+    });
+  });
+
   it('wasm32 扩展 OPFS 按 cacheKey 分区并清理旧 ext-wasm32 命名空间', async () => {
     const opfs = createMockOpfs({
       namespaces: ['ext-wasm32', 'ext-wasm32-old', 'wasm64-current'],

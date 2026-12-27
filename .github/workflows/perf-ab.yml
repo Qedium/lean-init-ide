@@ -1,33 +1,27 @@
 name: Perf · wasm32 + wasm64 A/B
-run-name: Perf · wasm32 + wasm64 · ${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || github.ref_name }}
+run-name: Perf · wasm32 + wasm64 · ${{ github.ref_name }}
 
-# 只在手动触发或 PR 打上 `perf-ab` 标签时运行，避免占用普通 PR 的并发槽位。
+# 只在手动触发（workflow_dispatch）时运行，避免占用普通 PR 的并发槽位。
 on:
   workflow_dispatch:
-  pull_request:
-    types: [labeled]
 
 concurrency:
-  group: perf-ab-${{ github.event.pull_request.number || github.ref }}
+  group: perf-ab-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   ab:
     name: wasm32 + wasm64 冷热启动 A/B（main vs 当前分支）
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && github.event.label.name == 'perf-ab')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: 检出待测分支
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+          ref: ${{ github.ref }}
           path: head
           fetch-depth: 1
           persist-credentials: false

@@ -109,6 +109,14 @@ export const coreEn: CoreMessages = {
       stepLabel: (current, total) => `Step ${current} / ${total}`,
       next: 'Next step',
       reset: 'Reset',
+      wrong: {
+        toggle: 'Try a wrong step',
+        title: 'Looks right, but the kernel rejects it',
+        code: 'theorem zero_add_wrong (n : Nat) : 0 + n = n := by\n  rfl',
+        error: "tactic 'rfl' failed, equality lhs '0 + n' is not definitionally equal to rhs 'n'",
+        note: '“Zero plus anything is itself” is true, but `0 + n` does not reduce to `n` by definition because `Nat.add` recurses on its second argument, and `rfl` only accepts definitional equality. Flip it to `n + 0 = n`, or use `Nat.zero_add n`.',
+        cta: 'Open it in the Playground',
+      },
     },
   },
   playground: {
@@ -156,6 +164,9 @@ end
     templatesHint:
       'Click to load a runnable template (Mathlib templates enable wasm64 automatically)',
     templateLoaded: (name) => `Loaded template: ${name}`,
+    misconceptionsTitle: 'Classroom misconceptions',
+    misconceptionsHint: 'Click to load a #codez= snapshot showing “kernel error → one-step fix”',
+    misconceptionLoaded: (name) => `Loaded classroom snapshot: ${name}`,
     diagnosticsTitle: 'Diagnostics',
     diagnosticsPlaceholder: 'Diagnostics appear after Lean starts',
     runPassed: 'Run passed',
@@ -318,6 +329,8 @@ end
     logSwReady: 'Service worker ready; Lean assets stream in parallel chunks',
     logSwFailed: (message) =>
       `Service worker registration failed, falling back to Pages: ${message}`,
+    swVersionMismatchFallback: 'Runtime asset version mismatch; reload to upgrade.',
+    assetFallbackUnknown: 'unknown error',
     logCacheCleared: 'Cleared the Lean asset cache (fresh=1)',
     logDraftRestored: 'Restored the local draft from your last visit',
     logRuntimeReady: 'Runtime assets ready',

@@ -44,7 +44,8 @@ const summarizeArch = (samples, arch) => {
   if (values.length !== samples.length) {
     throw new Error(`采样缺少 ${arch} 数据（可能未安装支持 Memory64 的 Chrome 或运行被裁剪）`);
   }
-  const numbers = (pick) => values.map(pick).filter((value) => typeof value === 'number');
+  const numbers = (pick) =>
+    values.map(pick).filter((value) => typeof value === 'number' && Number.isFinite(value));
   const dirs = (value, scope) =>
     (value?.[scope]?.dirs ?? []).filter((entry) => typeof entry.files === 'number');
   return {
@@ -78,14 +79,33 @@ export const buildSummary = ({ baseSamples, headSamples, threshold, runs }) => {
   let doubleStored = false;
   let opfsMissing = false;
 
+  const isPositiveFinite = (value) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const requirePositiveMetric = (value, branch, arch, metric) => {
+    if (!isPositiveFinite(value)) {
+      throw new Error(`${branch} ${arch} 缺少有效的正数 ${metric} 指标（收到 ${String(value)}）`);
+    }
+    return value;
+  };
+
   const rows = [];
   for (const arch of ARCHES) {
     const b = base[arch];
     const h = head[arch];
-    const coldDelta = (h.cold - b.cold) / b.cold;
-    const hotDelta = (h.hot - b.hot) / b.hot;
-    const coldDiagDelta = b.coldDiag && h.coldDiag ? (h.coldDiag - b.coldDiag) / b.coldDiag : null;
-    const hotDiagDelta = b.hotDiag && h.hotDiag ? (h.hotDiag - b.hotDiag) / b.hotDiag : null;
+    const bCold = requirePositiveMetric(b.cold, 'base', arch, 'coldStartMs');
+    const hCold = requirePositiveMetric(h.cold, 'head', arch, 'coldStartMs');
+    const bHot = requirePositiveMetric(b.hot, 'base', arch, 'hotStartMs');
+    const hHot = requirePositiveMetric(h.hot, 'head', arch, 'hotStartMs');
+    const coldDelta = (hCold - bCold) / bCold;
+    const hotDelta = (hHot - bHot) / bHot;
+    const coldDiagDelta =
+      isPositiveFinite(b.coldDiag) && isPositiveFinite(h.coldDiag)
+        ? (h.coldDiag - b.coldDiag) / b.coldDiag
+        : null;
+    const hotDiagDelta =
+      isPositiveFinite(b.hotDiag) && isPositiveFinite(h.hotDiag)
+        ? (h.hotDiag - b.hotDiag) / b.hotDiag
+        : null;
     regressed ||= coldDelta > threshold || hotDelta > threshold;
     doubleStored ||= h.packEntries > 0;
     opfsMissing ||= !h.opfsHit;

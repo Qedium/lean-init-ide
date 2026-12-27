@@ -350,6 +350,7 @@ export const loadWasm32Runtime = async (
     clearRecord(library);
     clearRecord(opfsPacks);
     void namespaceLease?.release();
+    void extensionLease?.release();
     throw error;
   } finally {
     pipeline.dispose();

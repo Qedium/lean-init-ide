@@ -214,6 +214,24 @@ describe('SSG 预渲染', () => {
     expect(renderStaticApp({ page: 'privacy', locale: 'en' })).toContain('/en/');
   });
 
+  it('模板已含 og:url 时，404 页移除 og:url 且保留 noindex，非 404 页正常改写 og:url', () => {
+    const templateWithOgUrl = BASE_TEMPLATE.replace(
+      '    <meta property="og:title" content="placeholder" />',
+      '    <meta property="og:url" content="https://criticalthinking.de5.net/" />\n    <meta property="og:title" content="placeholder" />',
+    );
+
+    const html404 = injectPrerenderedHtml(templateWithOgUrl, { page: 'notFound', locale: 'en' });
+    expect(html404).toContain('<meta name="robots" content="noindex, nofollow" />');
+    expect(html404).not.toContain('property="og:url"');
+    expect(html404).not.toContain('rel="canonical"');
+    expect(html404).not.toContain('\n\n    <meta property="og:title"');
+
+    const htmlLearn = injectPrerenderedHtml(templateWithOgUrl, { page: 'privacy', locale: 'en' });
+    expect(htmlLearn).toContain(
+      '<meta property="og:url" content="https://criticalthinking.de5.net/en/privacy" />',
+    );
+  });
+
   it('inlineStylesheet 内联主样式表并保留 CSS 中的 $ 字符，找不到匹配链接时原样返回', () => {
     const withCss = `${BASE_TEMPLATE.replace(
       '</head>',

@@ -17,6 +17,7 @@ Lean Init IDE 的文档按「先读什么」组织，避免在 README、运维�
 | [DECISIONS](DECISIONS.md) | 架构决策记录（ADR-01~08：为什么这样设计、禁止回退哪些方案） | [EN](DECISIONS.en.md) |
 | [MATHLIB-SUBSET](MATHLIB-SUBSET.md) | wasm64 全量 Mathlib 4（10,035 模块）按需加载支持范围、闭包开销与内存护栏 | [EN](MATHLIB-SUBSET.en.md) |
 | [BROWSER-QA](BROWSER-QA.md) | 面向浏览器 Agent 的端到端 QA 验收清单（游戏大厅 / NNG4 / 双语 / 零报错） | [EN](BROWSER-QA.en.md) |
+| [TRAE-CLOUD-AGENT](TRAE-CLOUD-AGENT.md) | Trae 云端 Agent 连续领单队列（GOV-01 §7）、自动跳过与本地轻门禁执行指南 | [EN](TRAE-CLOUD-AGENT.en.md) |
 
 其他入口：
 
