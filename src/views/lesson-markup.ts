@@ -183,7 +183,7 @@ const renderBlocks = (
   const html = page.blocks
     .map((block) => {
       if (block.kind === 'p') {
-        return `<p class="mt-0 mb-4 text-[16px] leading-[1.8] text-fg">${renderInlineCode(block.text)}</p>`;
+        return `<p class="mt-0 mb-4 max-w-[660px] text-[16px] leading-[1.8] text-fg">${renderInlineCode(block.text)}</p>`;
       }
 
       if (block.kind === 'goal') {
