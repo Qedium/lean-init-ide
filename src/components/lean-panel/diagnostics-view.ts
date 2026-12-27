@@ -68,6 +68,7 @@ export type DiagnosticsViewOptions = {
   readonly onDiagnostics?: (
     diagnostics: LspDiagnostic[],
     oracleVerdict?: VerificationVerdict | null,
+    meta?: { isProcessing: boolean },
   ) => void;
   readonly trackEvent?: typeof track;
   readonly perfNow?: () => number;
@@ -344,7 +345,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     options.setModelMarkers(diagnostics);
     updatePassedBadge(diagnostics);
     lastDiagnostics = diagnostics;
-    options.onDiagnostics?.(diagnostics, lastOracleVerdict);
+    options.onDiagnostics?.(diagnostics, lastOracleVerdict, { isProcessing: fileProcessing });
 
     resetRunOk();
     const { errors, warnings } = countBy(diagnostics);

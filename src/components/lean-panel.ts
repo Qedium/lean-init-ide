@@ -56,6 +56,7 @@ export type LeanPanelOptions = {
   onDiagnostics?: (
     diagnostics: LspDiagnostic[],
     oracleVerdict?: VerificationVerdict | null,
+    meta?: { isProcessing: boolean },
   ) => void;
   onReset?: () => void;
   requiredExtensions?: RuntimeExtensionId[];

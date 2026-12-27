@@ -663,6 +663,63 @@ describe('挑战页挂载', () => {
     expect(buttons[0]!.className).toContain('border-warn');
   });
 
+  it('R2-8: nat-sub-trap trueStarter 移除截断剧透注释（中英文）', () => {
+    const trap = CHALLENGES.find((item) => item.slug === 'nat-sub-trap')!;
+    expect(trap.verdictBranches?.trueStarter.zh).not.toContain('截断');
+    expect(trap.verdictBranches?.trueStarter.en.toLowerCase()).not.toContain('truncat');
+  });
+
+  it('R2-8: 真假审判庭切换立场在用户改过代码时弹出页内非阻塞确认条（不使用 window.confirm）', async () => {
+    const trap = CHALLENGES.find((item) => item.slug === 'nat-sub-trap')!;
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    document.body.innerHTML = renderChallenge('zh', trap.slug);
+    await mountChallenge(document.body, 'zh', trap.slug);
+
+    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
+    const trueBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="verdict-branch"][data-branch="true"]',
+    )!;
+    const falseBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="verdict-branch"][data-branch="false"]',
+    )!;
+
+    // 仅空白差异时视为未修改，直接切换不弹确认条
+    panel.getCode.mockReturnValue(`${trap.starter.zh}\n   \n`);
+    trueBtn.click();
+    expect(panel.setCode).toHaveBeenCalledTimes(1);
+    expect(panel.setCode).toHaveBeenLastCalledWith(trap.verdictBranches!.trueStarter.zh, {
+      focus: true,
+    });
+    expect(document.body.querySelector('[data-role="verdict-switch-confirm"]')).toBeNull();
+
+    // 用户编辑过代码后切换立场：弹出页内确认条，绝不调用 window.confirm
+    const userCode = `${trap.verdictBranches!.trueStarter.zh}\n-- my draft`;
+    panel.getCode.mockReturnValue(userCode);
+    falseBtn.click();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(panel.setCode).toHaveBeenCalledTimes(1);
+    const banner = document.body.querySelector<HTMLElement>(
+      '[data-role="verdict-switch-confirm"]',
+    )!;
+    expect(banner.hidden).toBe(false);
+
+    // 点击取消保留用户代码
+    document.body.querySelector<HTMLButtonElement>('[data-role="verdict-switch-no"]')!.click();
+    expect(banner.hidden).toBe(true);
+    expect(panel.setCode).toHaveBeenCalledTimes(1);
+
+    // 再次切换并点击确认才覆盖代码
+    falseBtn.click();
+    expect(banner.hidden).toBe(false);
+    document.body.querySelector<HTMLButtonElement>('[data-role="verdict-switch-yes"]')!.click();
+    expect(banner.hidden).toBe(true);
+    expect(panel.setCode).toHaveBeenCalledTimes(2);
+    expect(panel.setCode).toHaveBeenLastCalledWith(trap.verdictBranches!.falseStarter.zh, {
+      focus: true,
+    });
+    confirmSpy.mockRestore();
+  });
+
   it('主包加载前点击启动 Lean 会传递 startImmediately，并在加载失败时支持重试', async () => {
     document.body.innerHTML = renderChallenge('zh', challenge.slug);
     const pending = mountChallenge(document.body, 'zh', challenge.slug);

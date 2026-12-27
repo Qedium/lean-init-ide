@@ -159,7 +159,7 @@ export const challengesEnContent = {
       ],
       verdictBranches: {
         trueStarter:
-          '-- Natural subtraction truncates at 0 when there is "not enough to subtract"\n-- You judge it TRUE: try to prove it for all natural numbers\ntheorem verdict_true (a b : Nat) : (a - b) + b = a := by\n  sorry\n',
+          '-- You judge it TRUE: try to prove it for all natural numbers\ntheorem verdict_true (a b : Nat) : (a - b) + b = a := by\n  sorry\n',
         falseStarter:
           '-- Fill in two natural numbers that you think break (a - b) + b = a:\nabbrev counter_a : Nat := 5\nabbrev counter_b : Nat := 3\n\n-- The judge checks your counterexample automatically (do not edit below):\ntheorem verdict_false : (counter_a - counter_b) + counter_b ≠ counter_a := by\n  decide\n',
       },

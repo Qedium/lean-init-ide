@@ -217,15 +217,89 @@ export const mountChallenge = async (
     if (/\btheorem\s+verdict_true\b/.test(initialCode)) syncVerdictButtons('true');
     else if (/\btheorem\s+verdict_false\b/.test(initialCode)) syncVerdictButtons('false');
 
+    const normalizeCode = (code: string) => code.replace(/\s+/g, '');
+    const isUnmodifiedStarter = (code: string) => {
+      const normalized = normalizeCode(code);
+      const candidates = [
+        challenge.starter[locale],
+        challenge.verdictBranches?.trueStarter[locale],
+        challenge.verdictBranches?.falseStarter[locale],
+      ];
+      return candidates.some((item) => item !== undefined && normalizeCode(item) === normalized);
+    };
+
+    const applyBranch = (branchKey: 'true' | 'false', starterCode: string) => {
+      panel.setCode(starterCode, { focus: true });
+      panelHost.dataset.mode = 'starter';
+      syncVerdictButtons(branchKey);
+    };
+
+    let confirmBanner: HTMLElement | null = null;
+    let pendingSwitch: { branchKey: 'true' | 'false'; starterCode: string } | null = null;
+    const hideConfirmBanner = () => {
+      pendingSwitch = null;
+      if (confirmBanner) confirmBanner.hidden = true;
+    };
+    const showConfirmBanner = (branchKey: 'true' | 'false', starterCode: string) => {
+      pendingSwitch = { branchKey, starterCode };
+      if (!confirmBanner) {
+        confirmBanner = document.createElement('div');
+        confirmBanner.dataset.role = 'verdict-switch-confirm';
+        confirmBanner.setAttribute('role', 'alert');
+        confirmBanner.className =
+          'mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/45 bg-warn/10 px-3 py-2 text-xs text-fg';
+
+        const msg = document.createElement('span');
+        msg.textContent = t.detail.verdictSwitchConfirmMessage;
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-2';
+
+        const yesBtn = document.createElement('button');
+        yesBtn.type = 'button';
+        yesBtn.dataset.role = 'verdict-switch-yes';
+        yesBtn.className =
+          'cursor-pointer rounded-md bg-warn px-2.5 py-1 text-xs font-bold text-bg transition hover:opacity-90';
+        yesBtn.textContent = t.detail.verdictSwitchConfirmButton;
+        yesBtn.addEventListener('click', () => {
+          const pending = pendingSwitch;
+          hideConfirmBanner();
+          if (pending) applyBranch(pending.branchKey, pending.starterCode);
+        });
+
+        const noBtn = document.createElement('button');
+        noBtn.type = 'button';
+        noBtn.dataset.role = 'verdict-switch-no';
+        noBtn.className = ghostButtonClass;
+        noBtn.textContent = t.detail.verdictSwitchCancelButton;
+        noBtn.addEventListener('click', hideConfirmBanner);
+
+        actions.append(yesBtn, noBtn);
+        confirmBanner.append(msg, actions);
+
+        const anchor = branchButtons[0]?.parentElement;
+        if (anchor?.parentElement) {
+          anchor.parentElement.insertBefore(confirmBanner, anchor.nextSibling);
+        } else {
+          panelHost.parentElement?.insertBefore(confirmBanner, panelHost);
+        }
+      }
+      confirmBanner.hidden = false;
+    };
+
     for (const button of branchButtons) {
       const branchKey = button.dataset.branch === 'false' ? 'false' : 'true';
       const branch = branchKey === 'false' ? 'falseStarter' : 'trueStarter';
       button.addEventListener('click', () => {
         const starter = challenge.verdictBranches?.[branch];
         if (!starter) return;
-        panel.setCode(starter[locale], { focus: true });
-        panelHost.dataset.mode = 'starter';
-        syncVerdictButtons(branchKey);
+        const starterCode = starter[locale];
+        if (isUnmodifiedStarter(panel.getCode())) {
+          hideConfirmBanner();
+          applyBranch(branchKey, starterCode);
+          return;
+        }
+        showConfirmBanner(branchKey, starterCode);
       });
     }
 

@@ -65,6 +65,11 @@ export const challengesEn: ChallengesMessages = {
     verifyingStatus: 'Waking up the Lean 4.36.0 kernel and compiling this floor…',
     verifyErrorStatus:
       'Finish clearing the floor (no remaining goals) before running kernel verification.',
+    defeatTitle: '💔 Shield Counterattack · Floor Failed',
+    defeatBody: 'Your HP hit 0. Click below to restore 3/3 HP and retry this floor.',
+    retryFloorButton: '↺ Retry Floor (Restore 3/3 HP)',
+    ghostPreviewLabel: 'Preview',
+    ghostPreviewCleared: '✓ Boss defeated · floor cleared',
   },
   archiveTitle: 'Free Challenge Archive (11 full-editor puzzles)',
   archiveLead:
@@ -207,6 +212,10 @@ export const challengesEn: ChallengesMessages = {
     verdictTrue: '⚖️ I judge it TRUE: try to prove it',
     verdictFalse: '🔨 I judge it FALSE: build a counterexample',
     verdictNoSpoiler: 'Both stances are clickable; Lean’s green light decides the truth.',
+    verdictSwitchConfirmMessage:
+      'Switching stances will replace your current edited code with the new template. Continue?',
+    verdictSwitchConfirmButton: 'Switch & replace',
+    verdictSwitchCancelButton: 'Cancel',
     copyLink: 'Copy share link',
     copyLinkDone: 'Link copied',
     copyLinkFailed: 'Copy failed—please copy from the address bar',
