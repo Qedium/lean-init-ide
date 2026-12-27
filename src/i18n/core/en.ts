@@ -156,6 +156,9 @@ end
     templatesHint:
       'Click to load a runnable template (Mathlib templates enable wasm64 automatically)',
     templateLoaded: (name) => `Loaded template: ${name}`,
+    misconceptionsTitle: 'Classroom misconceptions',
+    misconceptionsHint: 'Click to load a #codez= snapshot showing “kernel error → one-step fix”',
+    misconceptionLoaded: (name) => `Loaded classroom snapshot: ${name}`,
     diagnosticsTitle: 'Diagnostics',
     diagnosticsPlaceholder: 'Diagnostics appear after Lean starts',
     runPassed: 'Run passed',
@@ -318,6 +321,8 @@ end
     logSwReady: 'Service worker ready; Lean assets stream in parallel chunks',
     logSwFailed: (message) =>
       `Service worker registration failed, falling back to Pages: ${message}`,
+    swVersionMismatchFallback: 'Runtime asset version mismatch; reload to upgrade.',
+    assetFallbackUnknown: 'unknown error',
     logCacheCleared: 'Cleared the Lean asset cache (fresh=1)',
     logDraftRestored: 'Restored the local draft from your last visit',
     logRuntimeReady: 'Runtime assets ready',

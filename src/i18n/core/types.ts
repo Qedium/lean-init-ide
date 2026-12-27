@@ -127,6 +127,12 @@ export type CoreMessages = {
     templatesHint: string;
     /** 点击载入模板后的状态反馈。 */
     templateLoaded: (name: string) => string;
+    /** Playground 课堂典型误区 #codez= 快照栏标题。 */
+    misconceptionsTitle: string;
+    /** Playground 课堂典型误区快照栏说明。 */
+    misconceptionsHint: string;
+    /** 点击载入课堂误区快照后的状态反馈。 */
+    misconceptionLoaded: (name: string) => string;
     diagnosticsTitle: string;
     diagnosticsPlaceholder: string;
     /** 诊断批次没有错误时，在诊断面板顶部显示的成功提示。 */
@@ -296,6 +302,10 @@ export type CoreMessages = {
     diagnosticsUnconfirmed: string;
     logSwReady: string;
     logSwFailed: (message: string) => string;
+    /** Service Worker 版本不匹配消息缺失时的兜底提示。 */
+    swVersionMismatchFallback: string;
+    /** 资产分片回退消息缺失时的兜底原因。 */
+    assetFallbackUnknown: string;
     logCacheCleared: string;
     logDraftRestored: string;
     logRuntimeReady: string;
