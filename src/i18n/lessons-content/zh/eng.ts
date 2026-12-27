@@ -55,7 +55,7 @@ export const lessonsZhEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `HashMap.mem_insert` 换成 `HashMap.getElem?_insert_self`，看 Lean 为什么说这条引理的类型对不上。成员关系和查找结果不是同一回事。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），先给 `mem_after_insert` 填上 `HashMap.mem_insert`，再在 `lookup_after_insert` 里误用 `HashMap.mem_insert` 代替 `HashMap.getElem?_insert_self`，看 Lean 为什么说类型对不上。成员关系和查找结果不是同一回事。',
         tone: 'warn',
       },
       {
@@ -137,7 +137,7 @@ export const lessonsZhEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把溢出条件 `h` 改成 `a.toNat + b.toNat < 2^16`，看证明是否还能过；再把 `UInt32` 换成 `UInt8`，体会宽度对边界的影响。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `no_overflow` 里的溢出条件 `h` 改成 `a.toNat + b.toNat < 2^16`，看证明是否还能过；再把 `UInt32` 换成 `UInt8`，体会宽度对边界的影响。',
         tone: 'warn',
       },
       {
@@ -210,7 +210,7 @@ export const lessonsZhEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `t.insert k v` 里的 `k` 改成 `k + 1`，看查找结果为什么变成 `none` 或旧值。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `tree_erase_self` 里的 `t.erase k` 换成 `t.insert k k`，看 `(t.insert k k)[k]?` 为什么从 `none` 变成了 `some k`。',
         tone: 'warn',
       },
       {
@@ -275,7 +275,7 @@ export const lessonsZhEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `h : i < arr.size` 改成 `h : i ≤ arr.size`，看哪一步开始过不去。边界放宽一格，证明立刻失效。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `getElem?_isSome` 里的 `h : i < arr.size` 改成 `h : i ≤ arr.size`，看哪一步开始过不去。边界放宽一格，证明立刻失效。',
         tone: 'warn',
       },
       {
@@ -364,7 +364,7 @@ export const lessonsZhEng: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `hbal : amt ≤ balance m src` 删掉，看守恒证明在哪一步断掉；再把 `Nat` 换成 `Int`，观察「余额非负」是否还需要额外证明。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），删掉 `balance_other_after_transfer` 里的 `hs : other ≠ src`，看守恒证明在哪一步断掉；再把 `balance` 的返回类型从 `Nat` 换成 `Int`，观察「余额非负」是否还需要额外证明。',
         tone: 'warn',
       },
       {
