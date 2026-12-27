@@ -156,6 +156,9 @@ end
     templatesHint:
       'Click to load a runnable template (Mathlib templates enable wasm64 automatically)',
     templateLoaded: (name) => `Loaded template: ${name}`,
+    misconceptionsTitle: 'Classroom misconceptions',
+    misconceptionsHint: 'Click to load a #codez= snapshot showing “kernel error → one-step fix”',
+    misconceptionLoaded: (name) => `Loaded classroom snapshot: ${name}`,
     diagnosticsTitle: 'Diagnostics',
     diagnosticsPlaceholder: 'Diagnostics appear after Lean starts',
     runPassed: 'Run passed',
