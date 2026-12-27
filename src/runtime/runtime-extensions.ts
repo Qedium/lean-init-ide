@@ -368,7 +368,7 @@ export const loadExtensionPacks = async (
   }, 0);
 
   const opfsNamespace =
-    arch === 'wasm64' ? `wasm64-${wasm64Manifest.cacheKey}` : `ext-wasm32-${manifest.cacheKey}`;
+    arch === 'wasm64' ? `wasm64-${manifest.cacheKey}` : `ext-wasm32-${manifest.cacheKey}`;
   let namespaceLease = await acquireOpfsNamespaceLock(opfsNamespace, options?.opfsStorage);
   const state: { decoder?: ZstdDecoder } = {};
   let workerPool: AssetLoaderPool | null = null;
