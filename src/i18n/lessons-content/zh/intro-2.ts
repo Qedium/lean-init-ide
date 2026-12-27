@@ -69,13 +69,13 @@ export const lessonsZhIntro2: LessonPage[] = [
   {
     slug: 'simp',
     track: 'intro',
-    navTitle: '07 · 一键扫尾',
-    title: '一键扫尾：别手算了，交给 `simp`',
-    lead: '`simp` 像 Prettier + ESLint --fix：按规则表反复化简，直到不能再简。',
+    navTitle: '07 · 按规则化简',
+    title: '按规则化简：交给 `simp` 把目标化到最简',
+    lead: '`simp` 像合并同类项：按一组基本等式反复化简，直到目标不能再简。',
     blocks: [
       {
         kind: 'p',
-        text: '你写完代码会跑格式化工具，让它按一套规则自动改。`simp` 也是这样：它反复应用库里标了 `@[simp]` 的等式，把目标化到最简。',
+        text: '化简代数式时，你会反复套用 `x + 0 = x`、`(x + y) + z = x + (y + z)` 这类基本等式。`simp` 也是这样：它反复应用库里标了 `@[simp]` 的等式，把目标化到最简。',
       },
       {
         kind: 'p',
@@ -89,7 +89,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       { kind: 'goal', text: '证明开始：⊢ a + 0 = a\n执行 simp：化简到两边相同，没有剩余目标' },
       {
         kind: 'p',
-        text: '`simp only` 只使用你列出的引理，不额外展开任何东西，行为更可预测。生产代码里更推荐这种写法。',
+        text: '`simp only` 只使用你列出的引理，不额外展开任何东西，每一步用了哪条等式都清楚可见。写较长的证明时更推荐这种写法。',
       },
       {
         kind: 'code',
@@ -115,7 +115,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '一句话带走：`simp` 是终结技；它不动的时候，说明目标需要 `intro`、`cases` 或 `induction`。',
+        text: '一句话带走：`simp` 按规则把目标化简到最简形式；它不动的时候，说明目标需要 `intro`、`cases` 或 `induction`。',
       },
     ],
     exercise: {
@@ -135,12 +135,12 @@ export const lessonsZhIntro2: LessonPage[] = [
     slug: 'quantifiers',
     track: 'intro',
     navTitle: '08 · ∀ 和 ∃',
-    title: '全称 ∀ 和存在 ∃：一个像传参，一个像交样本',
-    lead: '遇到 `∀` 就当普通函数接参数；遇到 `∃` 就必须交出一个具体数值加一段证明。',
+    title: '全称 ∀ 和存在 ∃：一个像函数参数，一个要给出见证',
+    lead: '遇到 `∀` 就当普通函数接参数；遇到 `∃` 就必须给出一个具体数值（见证）加一段证明。',
     blocks: [
       {
         kind: 'p',
-        text: '`∀ n, P n` 就是一个普通函数：调用者给你 `n`，你返回 `P n` 的证明。`∃ n, P n` 像提交测试样本：你必须交出一个具体的 `n`，再附上它满足 `P` 的证明。',
+        text: '`∀ n, P n` 就是一个普通函数：调用者给你 `n`，你返回 `P n` 的证明。`∃ n, P n` 像举出一个具体例子：你必须交出一个具体的 `n`，再附上它满足 `P` 的证明。',
       },
       {
         kind: 'p',
@@ -187,7 +187,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '一句话带走：`∀` 当函数接参，`∃` 交具体样本；一个 `intro`，一个 `⟨⟩`。',
+        text: '一句话带走：`∀` 当函数接参，`∃` 交具体见证；一个 `intro`，一个 `⟨⟩`。',
       },
     ],
     exercise: {

@@ -72,13 +72,13 @@ export const lessonsEnIntro2: LessonPage[] = [
   {
     slug: 'simp',
     track: 'intro',
-    navTitle: '07 · Let simp clean up',
-    title: 'Let `simp` clean up',
-    lead: '`simp` is like Prettier + `eslint --fix`: it repeatedly applies a rule set until nothing is left to simplify.',
+    navTitle: '07 · Simplify by rules',
+    title: 'Simplify by rules: let `simp` reduce the goal',
+    lead: '`simp` works like combining like terms: it repeatedly applies a set of basic equalities until nothing is left to simplify.',
     blocks: [
       {
         kind: 'p',
-        text: 'You run a formatter after writing code and let it apply a fixed rule set. `simp` does the same for proofs: it applies lemmas tagged `@[simp]` over and over until the goal is as simple as it gets.',
+        text: 'When simplifying an algebraic expression, you repeatedly use basic identities such as `x + 0 = x` and `(x + y) + z = x + (y + z)`. `simp` does the same for proofs: it applies lemmas tagged `@[simp]` over and over until the goal is as simple as it gets.',
       },
       {
         kind: 'p',
@@ -95,7 +95,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'p',
-        text: '`simp only` uses exactly the lemmas you list and nothing else, which makes behavior predictable. Prefer it in production proofs.',
+        text: '`simp only` uses exactly the lemmas you list and nothing else, so every step is easy to check. Prefer it when writing longer proofs.',
       },
       {
         kind: 'code',
@@ -121,7 +121,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'One takeaway: `simp` is a finisher; when it refuses to move, the goal needs `intro`, `cases` or `induction`.',
+        text: 'One takeaway: `simp` reduces the goal to its simplest form by applying rules; when it makes no progress, the goal needs `intro`, `cases` or `induction`.',
       },
     ],
     exercise: {
@@ -141,12 +141,12 @@ export const lessonsEnIntro2: LessonPage[] = [
     slug: 'quantifiers',
     track: 'intro',
     navTitle: '08 · ∀ and ∃',
-    title: '∀ passes an argument, ∃ hands in a sample',
-    lead: 'Treat `∀` as an ordinary function parameter; `∃` requires a concrete value plus a proof.',
+    title: '∀ takes an argument, ∃ provides a witness',
+    lead: 'Treat `∀` as an ordinary function parameter; `∃` requires a concrete value (a witness) plus a proof.',
     blocks: [
       {
         kind: 'p',
-        text: '`∀ n, P n` is an ordinary function: the caller gives you `n`, and you return a proof of `P n`. `∃ n, P n` is like submitting a test sample: you must hand over a concrete `n` and a proof that it satisfies `P`.',
+        text: '`∀ n, P n` is an ordinary function: the caller gives you `n`, and you return a proof of `P n`. `∃ n, P n` is like exhibiting an example: you must hand over a concrete `n` and a proof that it satisfies `P`.',
       },
       {
         kind: 'p',
@@ -193,7 +193,7 @@ export const lessonsEnIntro2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'One takeaway: `∀` is a function parameter, `∃` is a concrete sample; one uses `intro`, the other uses `⟨⟩`.',
+        text: 'One takeaway: `∀` is a function parameter, `∃` is a concrete witness; one uses `intro`, the other uses `⟨⟩`.',
       },
     ],
     exercise: {
