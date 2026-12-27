@@ -21,8 +21,6 @@ on:
       - 'src/architecture-invariants.test.ts'
   pull_request:
     types: [ready_for_review, unlabeled]
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
