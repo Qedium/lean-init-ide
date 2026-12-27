@@ -54,7 +54,7 @@ export const lessonsZhMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `by_cases h : n = 0` 改成 `by_cases h : n = 1`，看两个分支的目标怎么变，为什么原来的证明不再适用。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），先把 `even_eight` 里的 `sorry` 换成 `exact ⟨4, rfl⟩` 看它通过，再把结论里的 `Even 8` 改成 `Even 7`，看目标怎么变、为什么原来的见证者不再适用。',
         tone: 'warn',
       },
       {
@@ -124,7 +124,7 @@ export const lessonsZhMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `⟨3, rfl⟩` 里的 `3` 改成 `4`，看 `rfl` 为什么关不掉 `6 = 2 * 4`。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `dvd_mul_right` 结论里的 `b * c` 改成 `b + c`，看 `rfl` 为什么关不掉新目标 `∃ k, b + c = a * k`。',
         tone: 'warn',
       },
       {
@@ -197,7 +197,7 @@ export const lessonsZhMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `even_add_even` 里的 witness 从 `x + y` 改成 `x + y + 1`，看 `grind` 为什么不再通过。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `even_plus_odd` 里先写出 `rcases ha with ⟨x, hx⟩`、`rcases hb with ⟨y, hy⟩` 和 `refine ⟨x + y, ?_⟩`，再把 witness 从 `x + y` 改成 `x + y + 1`，看 `grind` 为什么不再通过。',
         tone: 'warn',
       },
       {
@@ -269,7 +269,7 @@ export const lessonsZhMath1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `gcd_is_gcd` 里的 `Nat.gcd_dvd_left` 改成 `Nat.gcd_dvd_right`，看第一个目标为什么变得对不上。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `gcd_swap` 里先 `rcases hd with ⟨hda, hdb, hdmax⟩`，试着先写 `exact hda`，看第一个目标为什么对不上（它要的是 `d ∣ b` 而不是 `d ∣ a`），再换成 `hdb`。',
         tone: 'warn',
       },
       {

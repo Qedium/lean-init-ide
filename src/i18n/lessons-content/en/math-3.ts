@@ -46,7 +46,7 @@ export const lessonsEnMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then delete `have hyx : y ≤ x := by grind` in the third branch of `sorted_insert` to see why `¬ x ≤ y` must explicitly provide the flipped inequality `y ≤ x`.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `by_cases h : x ≤ z` to `by_cases h : z ≤ x` in the `cons` branch of `mem_insertNat` and see what inequality each branch must provide, and why flipping the direction stalls the proof.',
         tone: 'warn',
       },
       {
@@ -110,7 +110,7 @@ export const lessonsEnMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then change `induction xs` to `induction ys` and see whether the induction hypothesis is still enough. Induct on the argument that the function recurses on.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `induction xs` to `induction ys` in `sum_append` and see whether the induction hypothesis is still enough. Induct on the argument that the function recurses on.',
         tone: 'warn',
       },
       {
@@ -171,7 +171,7 @@ export const lessonsEnMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Run it once, then replace `sorry` in `cheat` with `rfl` and see why `1 = 2` cannot be proved. That error is exactly what `sorry` was hiding.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, replace `sorry` in `my_em` with `rfl` and see why `P ∨ ¬ P` cannot be closed by `rfl`; that gap is exactly what `sorry` was hiding.',
         tone: 'warn',
       },
       {
@@ -234,7 +234,7 @@ export const lessonsEnMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it once: `#check Nat.Prime` is undefined on default `wasm32`; in the full Playground, enable Mathlib on experimental `wasm64` and `import Mathlib.Data.Nat.Prime.Basic` to test on-demand loading, then compare with a local Lake project.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, replace `#check Nat.gcd_dvd_left` with `#check Nat.Prime`: on default `wasm32` it is undefined; switch to experimental `wasm64` in the Playground and enable Mathlib, then `import Mathlib.Data.Nat.Prime.Basic` to test on-demand loading, and compare with a local Lake project.',
         tone: 'warn',
       },
       {

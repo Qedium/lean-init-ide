@@ -44,7 +44,7 @@ export const lessonsZhMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `not_prime_four` 里的 `2 ∣ 4` 改成 `3 ∣ 4`，看 `grind` 还能不能找到矛盾。反证法最怕证据本身不成立。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `not_prime_six` 里先 `intro h`，再把 `Prime 6` 改成 `Prime 5`，看 `grind` 还能不能找到矛盾——5 是素数，反证假设不再自相矛盾。',
         tone: 'warn',
       },
       {
@@ -121,7 +121,7 @@ export const lessonsZhMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `subset_trans` 里的 `exact h2 x (h1 x hx)` 改成 `exact h1 x (h2 x hx)`，看类型为什么对不上。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `subset_union_left` 里先 `intro x hx`，再把 `exact Or.inl hx` 换成 `exact Or.inr hx`，看类型为什么对不上。',
         tone: 'warn',
       },
       {
@@ -190,7 +190,7 @@ export const lessonsZhMath2: LessonPage[] = [
       { kind: 'p', text: '恒等函数既单又满，所以是双射。' },
       {
         kind: 'note',
-        text: '动手跑一次：把 `injective_comp` 里的 `hg` 和 `hf` 调换顺序，看 Lean 在哪一步拒绝——内层函数必须先拆。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `surjective_comp` 里先 `intro b`，再把 `hg b` 与 `hf` 的拆解顺序调换，看 Lean 在哪一步拒绝——外层满射要先给出中间值。',
         tone: 'warn',
       },
       {
@@ -245,7 +245,7 @@ export const lessonsZhMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `same_length_symm` 里的 `h.symm` 改成 `h`，看目标方向和假设方向不一致时 Lean 怎么报错。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `mod_two_equiv` 的 `symm` 分支里把假设 `h : ModTwo x y` 当成 `h` 直接用，看方向不一致时 Lean 怎么报错；再改成 `h.symm` 对比。',
         tone: 'warn',
       },
       {
@@ -306,7 +306,7 @@ export const lessonsZhMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '动手跑一次：把 `ih (k + 1)` 改成 `ih k`，看 `omega` 或 `simp` 是否还能证明上界；少借一步通常就会卡住。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `coin_2_3` 里对 `n` 做强归纳，把强归纳假设的调用从 `ih (k + 1)` 改成 `ih k`，看 `omega` 或 `simp` 是否还能证明上界；少借一步通常就会卡住。',
         tone: 'warn',
       },
       {
