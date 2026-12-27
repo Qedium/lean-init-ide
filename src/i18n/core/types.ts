@@ -88,6 +88,15 @@ export type CoreMessages = {
       stepLabel: (current: number, total: number) => string;
       next: string;
       reset: string;
+      /** 零下载“错一步看看”分支：静态展示直觉正确但内核拒绝的策略与直达 Playground 链接。 */
+      wrong: {
+        toggle: string;
+        title: string;
+        code: string;
+        error: string;
+        note: string;
+        cta: string;
+      };
     };
   };
   playground: {

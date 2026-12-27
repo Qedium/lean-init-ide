@@ -119,6 +119,14 @@ export const renderHome = (
         <div class="flex flex-wrap gap-2">
           <button class="${buttonClass}" type="button" data-role="demo-next">${demo.next}</button>
           <button class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line bg-panel px-3.5 text-[14.5px] text-muted hover:text-fg" type="button" data-role="demo-reset">${demo.reset}</button>
+          <button class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line bg-panel px-3.5 text-[14.5px] text-muted hover:text-fg" type="button" data-role="demo-wrong" aria-expanded="false">${escapeHtml(demo.wrong.toggle)}</button>
+        </div>
+        <div data-role="demo-wrong-panel" class="mt-4 rounded-lg border border-line bg-panel p-4" hidden>
+          <p class="mt-0 mb-2 text-[14.5px] font-bold text-fg">${escapeHtml(demo.wrong.title)}</p>
+          <pre class="m-0 overflow-auto rounded-lg border border-line bg-panel-soft px-3.5 py-3 font-mono text-[14px] leading-[1.7] text-fg">${escapeHtml(demo.wrong.code)}</pre>
+          <pre data-role="demo-wrong-error" role="status" aria-live="polite" class="m-0 mt-3 overflow-auto rounded-lg border border-line bg-panel-soft px-3.5 py-3 font-mono text-[13.5px] leading-[1.7] text-fg">${escapeHtml(demo.wrong.error)}</pre>
+          <p class="mt-3 mb-3 text-[14.5px] leading-relaxed text-muted">${escapeHtml(demo.wrong.note)}</p>
+          <a class="${buttonClass}" data-role="demo-wrong-cta" href="/${locale}/playground">${escapeHtml(demo.wrong.cta)}</a>
         </div>
       </div>`;
 
@@ -232,6 +240,8 @@ export const hydrateHome = (
   const noteEl = demo.querySelector<HTMLElement>('[data-role="demo-note"]');
   const nextEl = demo.querySelector<HTMLButtonElement>('[data-role="demo-next"]');
   const resetEl = demo.querySelector<HTMLButtonElement>('[data-role="demo-reset"]');
+  const wrongEl = demo.querySelector<HTMLButtonElement>('[data-role="demo-wrong"]');
+  const wrongPanel = demo.querySelector<HTMLElement>('[data-role="demo-wrong-panel"]');
   const parsedStep = Number(demo.dataset.demoStep ?? 0);
   let step = Number.isFinite(parsedStep)
     ? Math.max(0, Math.min(steps.length - 1, Math.trunc(parsedStep)))
@@ -246,6 +256,11 @@ export const hydrateHome = (
     if (nextEl) nextEl.disabled = step >= steps.length - 1;
   };
 
+  const setWrongOpen = (open: boolean) => {
+    if (wrongPanel) wrongPanel.hidden = !open;
+    wrongEl?.setAttribute('aria-expanded', String(open));
+  };
+
   nextEl?.addEventListener('click', () => {
     step = Math.min(step + 1, steps.length - 1);
     paint();
@@ -253,6 +268,10 @@ export const hydrateHome = (
   resetEl?.addEventListener('click', () => {
     step = 0;
     paint();
+    setWrongOpen(false);
+  });
+  wrongEl?.addEventListener('click', () => {
+    setWrongOpen(Boolean(wrongPanel?.hidden));
   });
   paint();
 };
