@@ -500,7 +500,7 @@ describe('mountGameLevel', () => {
       expect(docPanel.hidden).toBe(false);
       expect(docPanel.textContent).toContain('rw [h]');
       expect(docPanel.textContent).toContain('rw [← h]');
-      expect(docPanel.textContent).toContain('rw [add_comm b c]');
+      expect(docPanel.textContent).not.toContain('rw [add_comm b c]');
       const stepInput = document.body.querySelector<HTMLInputElement>(
         '[data-role="nng-step-input"]',
       )!;
@@ -516,6 +516,12 @@ describe('mountGameLevel', () => {
       expect(hiddenHint?.hidden).toBe(true);
       document.body.querySelector<HTMLButtonElement>('[data-role="nng-next-hint"]')?.click();
       expect(hiddenHint?.hidden).toBe(false);
+
+      await mountLevel('addition-4');
+      openInventoryAndAct('[data-nng-tactic="rw"]', 'inspect');
+      expect(
+        document.body.querySelector<HTMLElement>('[data-role="nng-inventory-doc"]')?.textContent,
+      ).toContain('rw [add_comm b c]');
 
       const { level: lvl1, panel: panel1 } = await mountLevel('tutorial-1');
       document.body.querySelector<HTMLButtonElement>('[data-role="nng-mode-editor"]')?.click();
