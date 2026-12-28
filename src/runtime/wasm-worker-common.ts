@@ -185,8 +185,6 @@ export const SERVER_PTHREAD_POOL_SIZE = 8;
 export const WORKER_PTHREAD_POOL_MIN = 8;
 export const WORKER_PTHREAD_POOL_MAX = 16;
 
-export const IOS_PTHREAD_POOL_MAX = 8;
-
 export type PthreadPoolOptions = {
   readonly isServerBootstrap?: boolean;
   readonly hardwareConcurrency?: number;
@@ -222,17 +220,12 @@ export const resolveLeanNumThreads = (
 };
 
 /**
- * 计算安全的 Emscripten pthread 预热池大小（防止 Lean 4 FileWorker 派生 dedicated 线程时饿死线程池）：
- * - iOS / iPadOS 固定预热 8 线程（搭配 `-j2` / `-j1` 算力上限，既防 Jetsam 又不致死锁）；
- * - 非 iOS `--server` 固定预热 8 线程（搭配 `-j2`）；
- * - 非 iOS `--worker` 固定预热 16 线程（搭配 wasm32 最高 `-j4` / wasm64 最高 `-j8`），
- *   为 Lean 4 task_manager 与 LSP FileWorker dedicated 线程留足余量。
+ * 计算安全的 Emscripten pthread 预热池大小（全平台统一 8 / 16 底线，防止 Lean 4 FileWorker 派生 dedicated 线程时饿死线程池）：
+ * - `--server` 固定预热 8 线程（非 iOS `-j2`，iOS `-j1`）；
+ * - `--worker` 固定预热 16 线程（wasm32 最高 `-j4`、wasm64 最高 `-j8`、iOS `-j2`），
+ *   所有 pthread 共享同一块 Wasm 线性内存，iOS 的 Jetsam 保护由内存上限、护栏阈值、缓存预算与 `-j2` 算力上限承担。
  */
 export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
-  const ios = options.isIOS ?? isIOSDevice();
-  if (ios) {
-    return IOS_PTHREAD_POOL_MAX;
-  }
   if (options.isServerBootstrap === true) {
     return SERVER_PTHREAD_POOL_SIZE;
   }

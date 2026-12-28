@@ -202,7 +202,7 @@ describe('wasm-worker-common', () => {
     expect(iosEnv.LEAN_NUM_THREADS).toBe('2');
   });
 
-  it('resolveWasmPthreadPoolSize keeps safe 8/16 pools on non-iOS and 8 on iOS', () => {
+  it('resolveWasmPthreadPoolSize keeps safe 8/16 pools across all platforms including iOS', () => {
     // Non-iOS --server stays at 8 (matches historical safe headroom for Lean --server).
     expect(
       resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 2, isIOS: false }),
@@ -254,7 +254,7 @@ describe('wasm-worker-common', () => {
       }),
     ).toBe(16);
 
-    // iOS/iPadOS clamps pool to 8 (halving desktop RSS while avoiding pthread starvation) and compute threads to 2.
+    // iOS/iPadOS also keeps 8/16 pthread pools to avoid FileWorker deadlock while clamping compute threads to 2.
     expect(
       resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 10, isIOS: true }),
     ).toBe(8);
@@ -265,7 +265,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: true,
       }),
-    ).toBe(8);
+    ).toBe(16);
     expect(resolveLeanNumThreads(10, 8, true)).toBe(2);
   });
 });

@@ -277,15 +277,15 @@ describe('createWasm32ProcessFactory', () => {
     expect(overflow.failures).toEqual(['Unexpected Lean pthread allocation.']);
     expect(FakePthreadWorker.instances.every((worker) => worker.terminated)).toBe(true);
 
-    const iosClamped = createHarness({
+    const iosWorkerPool = createHarness({
       hooks: { startupTimeoutMs: 60_000, hardwareConcurrency: 10, isIOS: true },
     });
-    for (let id = 1; id <= 8; id += 1) {
-      iosClamped.host.emit({ thread: { type: 'create', id, url: 'blob:wasm32-glue-test' } });
+    for (let id = 1; id <= 16; id += 1) {
+      iosWorkerPool.host.emit({ thread: { type: 'create', id, url: 'blob:wasm32-glue-test' } });
     }
-    expect(iosClamped.failures).toEqual([]);
-    iosClamped.host.emit({ thread: { type: 'create', id: 9, url: 'blob:wasm32-glue-test' } });
-    expect(iosClamped.failures).toEqual(['Unexpected Lean pthread allocation.']);
+    expect(iosWorkerPool.failures).toEqual([]);
+    iosWorkerPool.host.emit({ thread: { type: 'create', id: 17, url: 'blob:wasm32-glue-test' } });
+    expect(iosWorkerPool.failures).toEqual(['Unexpected Lean pthread allocation.']);
   });
 
   it('代理 pthread 消息与终止，崩溃时展开堆栈并清理，dispose 后停止转发', () => {
