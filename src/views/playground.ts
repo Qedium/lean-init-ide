@@ -361,7 +361,9 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
       host.insertAdjacentHTML('afterend', renderStarterTemplatesMarkup(locale));
       bar =
         root.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
-        host.parentElement?.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
+        host.parentElement?.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
+        null;
+      if (!bar) return;
     }
     const statusEl = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]');
     const misconceptionStatusEl = bar.querySelector<HTMLElement>(
