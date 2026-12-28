@@ -165,7 +165,8 @@ jobs:
   indexnow:
     name: 提交 IndexNow
     needs: deploy
-    if: success()
+    # PR 合并会跳过直接 push 的 ci 任务；必须显式判断 needs.deploy.result == 'success'，否则会被祖先 skipped 连带跳过。
+    if: always() && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
