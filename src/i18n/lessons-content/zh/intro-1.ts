@@ -68,7 +68,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       hint: '`#eval` 看值，`#check` 看类型；`six_seven` 用 `rfl` 就能关闭。把 6 改成 5，Lean 会立刻报错，改回来又通过。',
       hints: [
         '思路方向：`#eval` 和 `#check` 只是查询命令，真正需要补全的只有 `six_seven` 的等式证明。',
-        '关键战术：等号两边 `6 * 7` 和 `42` 都是具体自然数计算，交给 `rfl` 让内核直接归约核对即可。',
+        '关键策略：等号两边 `6 * 7` 和 `42` 都是具体自然数计算，交给 `rfl` 让内核直接归约核对即可。',
         '完整写法：把 `six_seven` 中的 `sorry` 替换为 `rfl`。',
       ],
       cta: '在编辑器中动手',
@@ -136,7 +136,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       hint: '`nat_add_zero` 等号两边按定义化简相等，填 `rfl`；`return_given` 已有前提 `hq : Q`，填 `exact hq` 即可。',
       hints: [
         '思路方向：两道定理各考一种最基本的关闭方式——「计算相等」与「直接交出现成前提」。',
-        '关键战术：`nat_add_zero` 用 `rfl`（`a + 0` 按定义等于 `a`）；`return_given` 用 `exact hq` 把上下文里的 `hq` 原样交出去。',
+        '关键策略：`nat_add_zero` 用 `rfl`（`a + 0` 按定义等于 `a`）；`return_given` 用 `exact hq` 把上下文里的 `hq` 原样交出去。',
         '完整写法：`nat_add_zero` 填 `rfl`，`return_given` 填 `exact hq`。',
       ],
       cta: '在编辑器中动手',
@@ -213,7 +213,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       hint: '先用 `intro h1 h2 hp` 把三条条件一次收进上下文；接着照正文顺序 `apply h2`、`apply h1`、`exact hp`（也可以直接写 `exact h2 (h1 hp)`）。',
       hints: [
         '思路方向：目标是一串箭头 `→`，先逐个把前提收进上下文，再沿着蕴含链把证据送到 `R`。',
-        '关键战术：用 `intro h1 h2 hp` 引入三条前提，再按倒推顺序 `apply h2`、`apply h1`、`exact hp`。',
+        '关键策略：用 `intro h1 h2 hp` 引入三条前提，再按倒推顺序 `apply h2`、`apply h1`、`exact hp`。',
         '完整写法：`intro h1 h2 hp`，换行依次写 `apply h2`、`apply h1`、`exact hp`（或一行 `exact h2 (h1 hp)`）。',
       ],
       cta: '在编辑器中动手',
@@ -288,7 +288,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       hint: '先 `intro h`，再 `cases h with` 分成 `inl` 和 `inr` 两支；每支只需要用 `Or.inl` 或 `Or.inr` 把证据换到另一边。',
       hints: [
         '思路方向：前提是析取 `P ∨ Q`，要分两种情况各自构造出 `Q ∨ P` 的相反侧证据。',
-        '关键战术：先 `intro h`，再用 `cases h with` 分出 `inl hp` 和 `inr hq` 两支，分别使用 `Or.inr` 与 `Or.inl`。',
+        '关键策略：先 `intro h`，再用 `cases h with` 分出 `inl hp` 和 `inr hq` 两支，分别使用 `Or.inr` 与 `Or.inl`。',
         '完整写法：`intro h` 换行 `cases h with`，两支分别写 `| inl hp => exact Or.inr hp` 与 `| inr hq => exact Or.inl hq`。',
       ],
       cta: '在编辑器中动手',
@@ -363,7 +363,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       hint: '保持 `induction a with` 两个分支；`zero` 分支通常一行 `simp` 或 `rfl`，`succ` 分支记得用上 `ih`。',
       hints: [
         '思路方向：`add_zero` 可直接归约；`zero_add` 需要在第二个位置做加法，必须对 `a` 做结构归纳。',
-        '关键战术：`add_zero` 用 `rfl`；`zero_add` 用 `induction a with`，基例 `zero` 用 `rfl`，归纳步 `succ n ih` 用 `rw [Nat.add_succ, ih]`（`rw` 按等式改写目标，第 06 节详讲）或 `simp [ih]`（第 07 节详讲）。',
+        '关键策略：`add_zero` 用 `rfl`；`zero_add` 用 `induction a with`，基例 `zero` 用 `rfl`，归纳步 `succ n ih` 用 `rw [Nat.add_succ, ih]`（`rw` 按等式改写目标，第 06 节详讲）或 `simp [ih]`（第 07 节详讲）。',
         '完整写法：`add_zero` 填 `rfl`；`zero_add` 填 `induction a with`、`  | zero => rfl`、`  | succ n ih => simp [Nat.add_succ, ih]`。',
       ],
       cta: '在编辑器中动手',

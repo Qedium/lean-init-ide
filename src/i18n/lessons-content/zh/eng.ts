@@ -82,7 +82,7 @@ export const lessonsZhEng: LessonPage[] = [
       hint: '成员关系用 `simp [HashMap.mem_insert]`；查找结果用 `simp` 就能关闭。注意两条定理说的不是同一件事。',
       hints: [
         '思路方向：第一条定理关心键是否存在（`∈`），第二条关心查找返回值（`[k]?`），分别调用对应的插入引理。',
-        '关键战术：`mem_after_insert` 用 `simp [HashMap.mem_insert]`；`lookup_after_insert` 直接 `simp`。',
+        '关键策略：`mem_after_insert` 用 `simp [HashMap.mem_insert]`；`lookup_after_insert` 直接 `simp`。',
         '完整写法：`mem_after_insert` 填 `simp [HashMap.mem_insert]`，`lookup_after_insert` 填 `simp`。',
       ],
       cta: '在编辑器中动手',
@@ -156,7 +156,7 @@ export const lessonsZhEng: LessonPage[] = [
       hint: '`rw [UInt32.toNat_add, Nat.mod_eq_of_lt h]`；先确认 `h` 的方向和 `Nat.mod_eq_of_lt` 需要的条件一致。',
       hints: [
         '思路方向：`UInt32` 加法会对 `2^32` 取模，条件 `h` 正好保证取模不改变结果。',
-        '关键战术：先用 `UInt32.toNat_add` 把加法转为自然数加法取模，再用 `Nat.mod_eq_of_lt h` 去掉取模。',
+        '关键策略：先用 `UInt32.toNat_add` 把加法转为自然数加法取模，再用 `Nat.mod_eq_of_lt h` 去掉取模。',
         '完整写法：`rw [UInt32.toNat_add, Nat.mod_eq_of_lt h]`。',
       ],
       cta: '在编辑器中动手',
@@ -229,7 +229,7 @@ export const lessonsZhEng: LessonPage[] = [
       hint: '直接 `simp` 就会自动调用 `TreeMap.getElem?_erase_self` 化简成 `none = none`。',
       hints: [
         '思路方向：从 `TreeMap` 删除键 `k` 后再查询同一个键 `k`，结果必然为 `none`。',
-        '关键战术：`simp` 会自动命中 `TreeMap.getElem?_erase_self` 引理。',
+        '关键策略：`simp` 会自动命中 `TreeMap.getElem?_erase_self` 引理。',
         '完整写法：`simp`。',
       ],
       cta: '在编辑器中动手',
@@ -383,7 +383,7 @@ export const lessonsZhEng: LessonPage[] = [
       hint: '展开 `transfer`、`balance` 与 `HashMap.getD_insert`，用 `hs.symm` 和 `hd.symm` 排除掉 `src` 与 `dst` 即可：`simp [transfer, balance, HashMap.getD_insert, hs.symm, hd.symm]`。',
       hints: [
         '思路方向：账户 `other` 既不是转出方 `src` 也不是转入方 `dst`，连续两次 `insert` 都不会覆盖它的余额。',
-        '关键战术：展开 `transfer` 与 `balance`，借助 `HashMap.getD_insert` 以及不等前提 `hs.symm`、`hd.symm` 简化。',
+        '关键策略：展开 `transfer` 与 `balance`，借助 `HashMap.getD_insert` 以及不等前提 `hs.symm`、`hd.symm` 简化。',
         '完整写法：`simp [transfer, balance, HashMap.getD_insert, hs.symm, hd.symm]`。',
       ],
       cta: '在编辑器中动手',

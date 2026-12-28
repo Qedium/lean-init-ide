@@ -65,7 +65,7 @@ export const lessonsZhMath3: LessonPage[] = [
       hint: '对 `xs` 做列表归纳：`nil` 分支用 `simp [sort]`；`cons` 分支把 `sort (y :: ys)` 展开后用上现成的 `mem_insertNat` 和归纳假设 `ih`。',
       hints: [
         '思路方向：对输入列表 `xs` 做结构归纳，借助已经证明好的 `mem_insertNat` 把插入操作化简为成员关系。',
-        '关键战术：`nil` 分支用 `simp [sort]`；`cons y ys ih` 分支展开 `sort` 后用 `rw [mem_insertNat, ih]` 收尾。',
+        '关键策略：`nil` 分支用 `simp [sort]`；`cons y ys ih` 分支展开 `sort` 后用 `rw [mem_insertNat, ih]` 收尾。',
         '完整写法：`induction xs with | nil => simp [sort] | cons y ys ih => simp [sort, mem_insertNat, ih]`。',
       ],
       cta: '在编辑器中动手',
@@ -123,7 +123,7 @@ export const lessonsZhMath3: LessonPage[] = [
       hint: '先 `rw [sum_append]`，再用 `Nat.add_comm` 交换右边两项；`sum_append` 已经在上方证好，不用重证。',
       hints: [
         '思路方向：题面已经给出了 `sum_append`，只需要把等式右边两项交换位置即可。',
-        '关键战术：先 `rw [sum_append]`，再用 `Nat.add_comm` 交换 `sum xs` 与 `sum ys`。',
+        '关键策略：先 `rw [sum_append]`，再用 `Nat.add_comm` 交换 `sum xs` 与 `sum ys`。',
         '完整写法：`rw [sum_append, Nat.add_comm]`。',
       ],
       cta: '在编辑器中动手',
@@ -184,7 +184,7 @@ export const lessonsZhMath3: LessonPage[] = [
       hint: '`my_em` 就是排中律；把 `sorry` 换成 `Classical.em P`，再跑 `#print axioms my_em` 看公理清单。',
       hints: [
         '思路方向：排中律 `P ∨ ¬ P` 不能在纯构造性核心里直接推导，需要引入经典公理。',
-        '关键战术：直接使用 Lean 核心库提供的 `Classical.em P`。',
+        '关键策略：直接使用 Lean 核心库提供的 `Classical.em P`。',
         '完整写法：`exact Classical.em P`（然后查看下方 `#print axioms my_em` 的输出）。',
       ],
       cta: '在编辑器中动手',
@@ -247,7 +247,7 @@ export const lessonsZhMath3: LessonPage[] = [
       hint: '`even_four` 的 witness 取 2；`#check` 只查名字，不会产生证明目标。',
       hints: [
         '思路方向：把 `4 = 2 * k` 写成存在命题，交出见证者 `k = 2` 即可闭合。',
-        '关键战术：用 `exact ⟨2, rfl⟩` 同时提供见证者和等式证明。',
+        '关键策略：用 `exact ⟨2, rfl⟩` 同时提供见证者和等式证明。',
         '完整写法：`exact ⟨2, rfl⟩`。',
       ],
       cta: '在编辑器中动手',

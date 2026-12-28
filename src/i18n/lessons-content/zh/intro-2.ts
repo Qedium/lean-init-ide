@@ -59,7 +59,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       hint: '`rw [h]` 会把目标里的 `a` 换成 `b`；如果目标没动，检查等式左右是不是和目标里的表达式完全一致。',
       hints: [
         '思路方向：手里有等式 `h : a = b`，想把目标 `b = a` 的两边对齐，需要改写其中一个位置。',
-        '关键战术：用 `rw [h]` 把目标里的 `a` 替换成 `b`，目标就变成 `b = b`。',
+        '关键策略：用 `rw [h]` 把目标里的 `a` 替换成 `b`，目标就变成 `b = b`。',
         '完整写法：`rw [h]`（此时目标自动闭合；或直接写 `exact h.symm`）。',
       ],
       cta: '在编辑器中动手',
@@ -124,7 +124,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       hint: '`simp` 会自动选规则；`simp only [Nat.add_zero]` 只允许这一条。引理名写错时，Lean 会直接报「unknown identifier」。',
       hints: [
         '思路方向：目标里的两个 `+ 0` 都能用同一条加法单位元引理消除。',
-        '关键战术：用 `simp` 自动简化，或显式限定 `simp only [Nat.add_zero]` 保持证明可控。',
+        '关键策略：用 `simp` 自动简化，或显式限定 `simp only [Nat.add_zero]` 保持证明可控。',
         '完整写法：把 `sorry` 替换为 `simp only [Nat.add_zero]`。',
       ],
       cta: '在编辑器中动手',
@@ -196,7 +196,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       hint: '存在命题先想 witness（这里 3 就行），再证等式；全称命题用 `intro` 接参数，或者像 `forall_apply` 那样直接调用。',
       hints: [
         '思路方向：存在量词 `∃` 需要先交出一个具体数值再验算；全称量词 `∀` 可以直接代入参数 `3`。',
-        '关键战术：`exists_six` 用 `exact ⟨3, rfl⟩`（或 `refine ⟨3, ?_⟩`）；`forall_three` 用 `exact h 3`。',
+        '关键策略：`exists_six` 用 `exact ⟨3, rfl⟩`（或 `refine ⟨3, ?_⟩`）；`forall_three` 用 `exact h 3`。',
         '完整写法：`exists_six` 填 `exact ⟨3, rfl⟩`，`forall_three` 填 `exact h 3`。',
       ],
       cta: '在编辑器中动手',
@@ -268,7 +268,7 @@ export const lessonsZhIntro2: LessonPage[] = [
       hint: '`p.scale 1` 展开后是 `⟨p.x * 1, p.y * 1⟩`；分别化简两个字段即可。加 `z` 字段后，`⟨...⟩` 要多填一个分量。',
       hints: [
         '思路方向：把 `p.scale 1` 展开成结构体字面量后，与 `p` 逐字段比较相等。',
-        '关键战术：用 `cases p with | mk x y =>` 拆开结构体，再用 `simp [Point.scale]` 化简 `x * 1` 和 `y * 1`。',
+        '关键策略：用 `cases p with | mk x y =>` 拆开结构体，再用 `simp [Point.scale]` 化简 `x * 1` 和 `y * 1`。',
         '完整写法：`cases p; simp [Point.scale]`。',
       ],
       cta: '在编辑器中动手',

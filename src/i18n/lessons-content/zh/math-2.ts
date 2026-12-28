@@ -68,7 +68,7 @@ export const lessonsZhMath2: LessonPage[] = [
       hint: '用 `not_prime_four` 的套路：假设 `Prime 6`，找到因子 2 或 3，再用 `grind` 推出它既不是 1 也不是 6。',
       hints: [
         '思路方向：用反证法假设 `Prime 6`，把 `d = 2` 代入素数定义中的全称条件得出矛盾。',
-        '关键战术：先 `intro ⟨_, h⟩`，再对 `2 ∣ 6` 调用 `h 2 (by decide)`（或 `⟨3, rfl⟩`）。',
+        '关键策略：先 `intro ⟨_, h⟩`，再对 `2 ∣ 6` 调用 `h 2 (by decide)`（或 `⟨3, rfl⟩`）。',
         '完整写法：`intro ⟨_, h⟩; have := h 2 ⟨3, rfl⟩; grind`。',
       ],
       cta: '在编辑器中动手',
@@ -140,7 +140,7 @@ export const lessonsZhMath2: LessonPage[] = [
       hint: '`Subset` 展开后先 `intro x hx`，然后直接 `exact hx`，或者用 `Or.inl hx` 进入并集的左边。',
       hints: [
         '思路方向：把 `Subset` 展开成 `∀ x, A x → B x` 后，两道题都只需要把元素所属关系直接传递或包进左分支。',
-        '关键战术：`subset_self` 用 `intro x hx; exact hx`；`subset_union_left` 用 `intro x hx; exact Or.inl hx`。',
+        '关键策略：`subset_self` 用 `intro x hx; exact hx`；`subset_union_left` 用 `intro x hx; exact Or.inl hx`。',
         '完整写法：`subset_self` 填 `intro x hx; exact hx`；`subset_union_left` 填 `intro x hx; exact Or.inl hx`。',
       ],
       cta: '在编辑器中动手',
@@ -206,7 +206,7 @@ export const lessonsZhMath2: LessonPage[] = [
       hint: '先 `intro c`；依次用 `rcases hg c with ⟨b, hb⟩` 和 `rcases hf b with ⟨a, ha⟩` 找出原像，再用 `exact ⟨a, by rw [ha, hb]⟩` 收尾。',
       hints: [
         '思路方向：要证明复合函数 `g ∘ f` 满射，对任意目标元素 `c` 依次通过 `g` 和 `f` 逆推原像。',
-        '关键战术：先 `intro c`，再用 `rcases hg c with ⟨b, hb⟩` 和 `rcases hf b with ⟨a, ha⟩` 找原像。',
+        '关键策略：先 `intro c`，再用 `rcases hg c with ⟨b, hb⟩` 和 `rcases hf b with ⟨a, ha⟩` 找原像。',
         '完整写法：`intro c; rcases hg c with ⟨b, hb⟩; rcases hf b with ⟨a, ha⟩; exact ⟨a, by rw [ha, hb]⟩`。',
       ],
       cta: '在编辑器中动手',
@@ -264,7 +264,7 @@ export const lessonsZhMath2: LessonPage[] = [
       hint: '把 `ModTwo x y` 定义成 `x % 2 = y % 2`；三条性质分别用 `rfl`、`h.symm`、`h1.trans h2`。',
       hints: [
         '思路方向：`ModTwo` 定义为取模相等，只需逐条满足自反、对称、传递三条公理。',
-        '关键战术：用 `constructor`（或匿名构造器 `⟨...⟩`），三条分别对应 `rfl`、`h.symm`、`h1.trans h2`。',
+        '关键策略：用 `constructor`（或匿名构造器 `⟨...⟩`），三条分别对应 `rfl`、`h.symm`、`h1.trans h2`。',
         '完整写法：`exact ⟨fun _ => rfl, fun h => h.symm, fun h1 h2 => h1.trans h2⟩`。',
       ],
       cta: '在编辑器中动手',
@@ -325,7 +325,7 @@ export const lessonsZhMath2: LessonPage[] = [
       hint: '套用 `induction n using Nat.strongRecOn with | ind n ih => match n with`：`0 => exact ⟨1, 0, rfl⟩`，`1 => exact ⟨0, 1, rfl⟩`，`k + 2 =>` 借用更小一步的 `ih k (by grind)`，再多加一枚 2 元硬币（`⟨a + 1, b, by grind⟩`）。',
       hints: [
         '思路方向：普通归纳只能回退一步，这里需要一次回退两步，因此对 `n` 使用强归纳 `Nat.strongRecOn`。',
-        '关键战术：基例 `n = 0` 取 `(1, 0)`，`n = 1` 取 `(0, 1)`；`n = k + 2` 时调用 `ih k (by grind)` 再把 `a` 加 1。',
+        '关键策略：基例 `n = 0` 取 `(1, 0)`，`n = 1` 取 `(0, 1)`；`n = k + 2` 时调用 `ih k (by grind)` 再把 `a` 加 1。',
         '完整写法：`induction n using Nat.strongRecOn with | ind n ih => match n with | 0 => exact ⟨1, 0, rfl⟩ | 1 => exact ⟨0, 1, rfl⟩ | k + 2 => rcases ih k (by grind) with ⟨a, b, hab⟩; exact ⟨a + 1, b, by grind⟩`。',
       ],
       cta: '在编辑器中动手',
