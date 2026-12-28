@@ -445,6 +445,12 @@ describe('fetchVerifiedAsset', () => {
       const url = typeof input === 'string' ? input : input.toString();
       overseasSeen.push(url);
       if (url === directUrl) throw new TypeError('Failed to fetch');
+      if (url === '/cdn/_cn-mirror-batch?arch=wasm64') {
+        return new Response(JSON.stringify({ url: null, reason: 'non-cn' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url === cdnUrl) return new Response(payload, { status: 200 });
       return new Response('unexpected', { status: 500 });
     });
@@ -460,7 +466,7 @@ describe('fetchVerifiedAsset', () => {
       sleep: async () => {},
     });
     expect(overseas).toEqual(payload);
-    expect(overseasSeen).toEqual([directUrl, cdnUrl]);
+    expect(overseasSeen).toEqual([directUrl, '/cdn/_cn-mirror-batch?arch=wasm64', cdnUrl]);
   });
 
   it('sourceMode 为 cdn 时大文件跳过国内镜像解析并优先请求同源候选', async () => {

@@ -105,13 +105,13 @@ describe('buildCnMirrorBatchUrl', () => {
 });
 
 describe('resolveCnMirrorPolicy', () => {
-  it('国内时区默认优先魔搭二跳，海外时区默认零探针并按诊断开关/会话升级控制', () => {
+  it('国内时区默认优先魔搭二跳，其他时区默认 on-failure 容灾并按诊断开关/会话升级控制', () => {
     expect(resolveCnMirrorPolicy('cdn', 'Asia/Shanghai', true)).toBe('off');
     expect(resolveCnMirrorPolicy('mirror', 'UTC', false)).toBe('eager');
     expect(resolveCnMirrorPolicy(null, 'UTC', true)).toBe('eager');
     expect(resolveCnMirrorPolicy(null, 'Asia/Shanghai', false)).toBe('eager');
-    expect(resolveCnMirrorPolicy(null, 'UTC', false)).toBe('none');
-    expect(resolveCnMirrorPolicy(null, 'America/New_York', false)).toBe('none');
+    expect(resolveCnMirrorPolicy(null, 'UTC', false)).toBe('on-failure');
+    expect(resolveCnMirrorPolicy(null, 'America/New_York', false)).toBe('on-failure');
   });
 
   it('会话级升级状态可由失败回退置位，并在清理缓存或会话重置时复位', () => {
@@ -603,5 +603,46 @@ describe('resolveCnMirrorUrl', () => {
     await expect(p2).resolves.toBe(hop2);
     await expect(p3).resolves.toBe(hop3);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('resolveCnMirrorUrl onUnavailable', () => {
+  it('返回 null 时通过 onUnavailable 报告具体原因（forced-cdn / non-cn / disabled-session / resolve-failed）', async () => {
+    const reasons: string[] = [];
+    const onUnavailable = (r: string) => reasons.push(r);
+
+    expect(await resolveCnMirrorUrl('/cdn/a.bin', { sourceMode: 'cdn', onUnavailable })).toBeNull();
+    expect(reasons).toEqual(['forced-cdn']);
+
+    const fetchNonCn = vi.fn(async () =>
+      jsonResponse({ url: null, reason: 'non-cn' }),
+    ) as unknown as typeof fetch;
+    expect(
+      await resolveCnMirrorUrl('/cdn/b.bin', {
+        fetchImpl: fetchNonCn,
+        arch: 'wasm32',
+        onUnavailable,
+      }),
+    ).toBeNull();
+    expect(
+      await resolveCnMirrorUrl('/cdn/c.bin', {
+        fetchImpl: fetchNonCn,
+        onUnavailable,
+      }),
+    ).toBeNull();
+    expect(reasons).toEqual(['forced-cdn', 'non-cn', 'disabled-session']);
+
+    resetCnMirrorSessionState();
+    const fetchFail = vi.fn(
+      async () => new Response('err', { status: 502 }),
+    ) as unknown as typeof fetch;
+    const failReasons: string[] = [];
+    expect(
+      await resolveCnMirrorUrl('/cdn/d.bin', {
+        fetchImpl: fetchFail,
+        onUnavailable: (r) => failReasons.push(r),
+      }),
+    ).toBeNull();
+    expect(failReasons).toEqual(['resolve-failed']);
   });
 });

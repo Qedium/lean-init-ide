@@ -33,6 +33,11 @@ export type CoreMessages = {
     title: string;
     autoStart: string;
     autoStartHint: string;
+    downloadSource: string;
+    downloadSourceAuto: string;
+    downloadSourceMirror: string;
+    downloadSourceCdn: string;
+    downloadSourceHint: string;
     clearCache: string;
     clearCacheHint: string;
     clearCacheBusy: string;

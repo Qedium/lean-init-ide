@@ -259,6 +259,10 @@ sw.addEventListener('fetch', (event) => {
           origin: sw.location.origin,
           arch,
           sourceMode: mode,
+          onUnavailable: (reason) => {
+            if (reason === 'aborted' || reason === 'forced-cdn') return;
+            notifyFallback(is64, name, `CN mirror skipped (${reason}), using R2/CDN`);
+          },
         });
         if (!mirrorUrl) return null;
         try {

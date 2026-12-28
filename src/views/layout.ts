@@ -5,6 +5,11 @@ import { LOCALE_META, LOCALES, htmlLangFor } from '../i18n/locale-meta';
 import { preloadRouteContent, shouldSkipSpeculativePreload } from '../i18n/route-preload';
 import { localePathFor } from '../site/meta';
 import { FIRST_LESSON_SLUG, localeHomePath, resolveRoute } from '../site/router';
+import {
+  readSourcePreference,
+  setSourcePreference,
+  type AssetSourcePreference,
+} from '../runtime/asset-source';
 import { clearRuntimeCache } from '../runtime/runtime-cache';
 import { getAutoStart, setAutoStart } from '../site/settings';
 import { cycleThemePreference, getThemePreference } from '../site/theme';
@@ -160,6 +165,18 @@ export const renderLayout = (
                   <small class="mt-1 block text-xs leading-normal text-muted">${t.settings.autoStartHint}</small>
                 </span>
               </label>
+              <div class="mt-4 border-t border-line pt-3">
+                <label for="download-source" class="block text-[13px] font-semibold">${t.settings.downloadSource}</label>
+                <select
+                  id="download-source"
+                  class="mt-1.5 w-full min-h-9 rounded-lg border border-line bg-bg px-2.5 text-[13px] text-fg focus:border-accent focus:outline-none"
+                >
+                  <option value="">${t.settings.downloadSourceAuto}</option>
+                  <option value="mirror">${t.settings.downloadSourceMirror}</option>
+                  <option value="cdn">${t.settings.downloadSourceCdn}</option>
+                </select>
+                <small class="mt-1.5 block text-xs leading-normal text-muted">${t.settings.downloadSourceHint}</small>
+              </div>
               <div class="mt-4 border-t border-line pt-3">
                 <button
                   id="clear-cache"
@@ -405,6 +422,18 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
 
   if (autoStart) autoStart.checked = getAutoStart();
   autoStart?.addEventListener('change', () => setAutoStart(autoStart.checked));
+
+  const downloadSource = root.querySelector<HTMLSelectElement>('#download-source');
+  if (downloadSource) {
+    void readSourcePreference().then((pref) => {
+      downloadSource.value = pref === 'mirror' || pref === 'cdn' ? pref : '';
+    });
+    downloadSource.addEventListener('change', () => {
+      const value = downloadSource.value;
+      const mode: AssetSourcePreference = value === 'mirror' || value === 'cdn' ? value : null;
+      void setSourcePreference(mode);
+    });
+  }
 
   const clearCache = root.querySelector<HTMLButtonElement>('#clear-cache');
   const clearCacheStatus = root.querySelector<HTMLElement>('#clear-cache-status');

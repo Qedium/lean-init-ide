@@ -85,7 +85,7 @@ export type CnMirrorPolicy = 'off' | 'eager' | 'on-failure' | 'none';
  * - `mirror` 诊断开关：`'eager'`（立刻走二跳解析）；
  * - 本会话已因主源失败/超时/卡死升级：`'eager'`（复用已获得的批量直链，避免逐文件重复等超时）；
  * - 自动模式且命中 UTC+8 目标圈时区：`'eager'`（优先走魔搭二跳，不可用时再回退 R2 直连 / 同源 `/cdn/`）；
- * - 其他地区自动模式：`'none'`（仅走 R2 直连与同源 `/cdn/` 回退，零镜像探针）。
+ * - 其他地区自动模式：`'on-failure'`（先直连 R2，避免冷启动额外探针；若 R2 失败或卡死则按需尝试一次魔搭，服务端若回 `non-cn` 则会话级熔断并直退同源 `/cdn/`）。
  */
 export const resolveCnMirrorPolicy = (
   mode?: SourceMode | string | null,
@@ -95,7 +95,7 @@ export const resolveCnMirrorPolicy = (
   if (mode === 'cdn') return 'off';
   if (mode === 'mirror') return 'eager';
   if (escalated) return 'eager';
-  return prefersDomesticMirror(timeZone) ? 'eager' : 'none';
+  return prefersDomesticMirror(timeZone) ? 'eager' : 'on-failure';
 };
 
 /** 解析阿里云 OSS 签名 URL 的 `Expires`（秒级时间戳），缺失或非法时返回 null。 */
@@ -217,6 +217,9 @@ export const invalidateCnMirrorUrl = (cdnUrl: string, origin?: string): void => 
   if (key) resolvedUrlCache.delete(key);
 };
 
+export type CnMirrorUnavailableReason =
+  'disabled-session' | 'forced-cdn' | 'aborted' | 'invalid-key' | 'non-cn' | 'resolve-failed';
+
 export type ResolveCnMirrorOptions = {
   readonly fetchImpl?: typeof fetch;
   readonly signal?: AbortSignal;
@@ -228,6 +231,8 @@ export type ResolveCnMirrorOptions = {
   /** 诊断强制源模式；`'cdn'` 时直接跳过国内镜像解析。 */
   readonly sourceMode?: SourceMode | null;
   readonly now?: () => number;
+  /** 可选回调：解析返回 null 时报告具体原因，便于 SW 输出诊断日志。 */
+  readonly onUnavailable?: (reason: CnMirrorUnavailableReason) => void;
 };
 
 const boundedTimeoutMs = (timeoutMs?: number): number => {
@@ -384,36 +389,65 @@ export const resolveCnMirrorUrl = async (
   cdnUrl: string,
   options: ResolveCnMirrorOptions = {},
 ): Promise<string | null> => {
-  if (cnMirrorDisabledForSession || shouldSkipCnMirror(options.sourceMode)) return null;
+  const { onUnavailable } = options;
+  if (shouldSkipCnMirror(options.sourceMode)) {
+    onUnavailable?.('forced-cdn');
+    return null;
+  }
+  if (cnMirrorDisabledForSession) {
+    onUnavailable?.('disabled-session');
+    return null;
+  }
 
   const { fetchImpl = fetch, signal, timeoutMs, origin, arch, now = Date.now } = options;
-  if (signal?.aborted) return null;
+  if (signal?.aborted) {
+    onUnavailable?.('aborted');
+    return null;
+  }
 
   const assetKey = extractCdnAssetKey(cdnUrl, origin);
-  if (!assetKey) return null;
+  if (!assetKey) {
+    onUnavailable?.('invalid-key');
+    return null;
+  }
 
   const cached = getCachedUrl(assetKey, now());
   if (cached) return cached;
 
   if (arch) {
     await prefetchBatchForArch(arch, fetchImpl, origin, now, timeoutMs, signal);
-    if (cnMirrorDisabledForSession || signal?.aborted) return null;
+    if (cnMirrorDisabledForSession) {
+      onUnavailable?.('non-cn');
+      return null;
+    }
+    if (signal?.aborted) {
+      onUnavailable?.('aborted');
+      return null;
+    }
     const fromBatch = getCachedUrl(assetKey, now());
     if (fromBatch) return fromBatch;
   }
 
   const resolveUrl = buildCnMirrorResolveUrl(cdnUrl, origin);
-  if (!resolveUrl) return null;
+  if (!resolveUrl) {
+    onUnavailable?.('invalid-key');
+    return null;
+  }
 
   const payload = await fetchJsonWithOptionalTimeout(resolveUrl, fetchImpl, signal, timeoutMs);
-  if (!payload) return null;
+  if (!payload) {
+    onUnavailable?.(signal?.aborted ? 'aborted' : 'resolve-failed');
+    return null;
+  }
 
   if (payload.reason === 'non-cn') {
     cnMirrorDisabledForSession = true;
+    onUnavailable?.('non-cn');
     return null;
   }
   if (typeof payload.url === 'string' && isAllowedCnMirrorUrl(payload.url)) {
     return cacheResolvedUrl(assetKey, payload.url, now);
   }
+  onUnavailable?.('resolve-failed');
   return null;
 };
