@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHALLENGES } from '../challenges/challenges';
 import { analyzeProofStyle } from '../lean/exercise';
 import { messagesFor } from '../i18n';
-import { escapeHtml } from './html';
+import { escapeHtml, renderInlineCode } from './html';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 
@@ -165,7 +165,7 @@ describe('挑战详情渲染', () => {
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain(challenge.title.zh);
     expect(html).toContain(challenge.body.zh);
-    expect(html).toContain(challenge.hint.zh);
+    expect(html).toContain(renderInlineCode(challenge.hint.zh));
     expect(html).toContain(escapeHtml(challenge.solution.zh));
     expect(html).toContain('data-ssr-markup="full"');
     expect(html).not.toContain('data-role="share"');
@@ -175,8 +175,9 @@ describe('挑战详情渲染', () => {
     );
     expect(html).toContain('data-role="challenge-panel"');
     expect(html).toContain('data-role="goal-progress"');
-    expect(html).toContain('data-role="challenge-intro"');
-    expect(html).not.toContain('data-role="challenge-intro" open');
+    expect(html).toContain('data-role="challenge-onboarding"');
+    expect(html).not.toContain('data-role="runtime-notice"');
+    expect(html).not.toContain('data-role="challenge-intro"');
     expect(html).toContain('data-role="challenge-tactics"');
     expect(html).not.toContain('data-role="verdict-tactics-disclosure"');
     expect(html).toContain('data-role="load-solution"');
@@ -485,9 +486,11 @@ describe('挑战页挂载', () => {
     expect(document.body.querySelector<HTMLElement>('[data-role="status"]')?.dataset.state).toBe(
       'idle',
     );
-    expect(document.body.querySelector('[data-role="runtime-notice"]')?.textContent).toContain(
-      '102 MB',
-    );
+    expect(document.body.querySelector('[data-role="runtime-notice"]')).toBeNull();
+    expect(document.body.querySelector('[data-role="challenge-intro"]')).toBeNull();
+    expect(
+      document.body.querySelector('[data-role="challenge-onboarding"]')?.textContent,
+    ).toContain('102 MB');
   });
 
   it('全站挑战页与列表页英文渲染不含任何中文字符，且列表页挂载 12 层爬塔天梯', () => {

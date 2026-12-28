@@ -17,7 +17,7 @@ import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { renderNotFound } from '../site/page-meta';
 import { renderProgressBackup } from './challenge-progress-ui';
-import { escapeHtml } from './html';
+import { escapeHtml, renderInlineCode } from './html';
 import { renderProofTower } from './proof-tower-ui';
 
 /** 每道题一份独立草稿，避免不同题目的骨架互相覆盖。 */
@@ -248,34 +248,23 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
       </div>
       <div class="mt-3 max-w-[760px]">
         <p class="m-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${escapeHtml(detail.modeEyebrow(t.modes[challenge.mode]))}</p>
-        <h1 class="mt-0 mb-3 text-[clamp(26px,4vw,38px)] tracking-[-0.02em]">${escapeHtml(challenge.title[locale])}</h1>
+        <h1 class="mt-0 mb-3 text-balance text-[clamp(26px,4vw,38px)] tracking-[-0.02em]">${escapeHtml(challenge.title[locale])}</h1>
         <p class="m-0 text-[15px] leading-relaxed text-muted">${escapeHtml(challenge.body[locale])}</p>
         <p data-role="challenge-record" class="mt-2 mb-0 text-xs font-[650] text-ok" hidden></p>
       </div>
 
-      <p data-role="runtime-notice" class="mt-4 mb-0 max-w-[760px] rounded-xl border border-line bg-panel px-3.5 py-2 text-xs leading-relaxed text-muted">${escapeHtml(detail.runtimeNotice)}</p>
-
-      <aside data-role="challenge-onboarding" class="mt-3 max-w-[960px] rounded-xl border border-accent/40 bg-accent-soft p-3.5">
+      <aside data-role="challenge-onboarding" class="mt-3 max-w-[960px] rounded-xl border border-accent/35 bg-accent-soft px-3.5 py-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="m-0 text-[13.5px] font-bold text-accent">${escapeHtml(detail.onboardingTitle)}</p>
-          <button type="button" data-role="dismiss-onboarding" class="${toolbarButtonClass}">${escapeHtml(detail.onboardingDismiss)}</button>
+          <p class="m-0 min-w-0 flex-1 text-xs leading-relaxed text-fg">
+            <strong class="font-[650] text-accent">${escapeHtml(detail.onboardingTitle)}</strong>
+            <span class="mx-1.5 text-muted">·</span>
+            <span class="text-muted">${escapeHtml(detail.runtimeNotice)}</span>
+          </p>
+          <button type="button" data-role="dismiss-onboarding" class="${toolbarButtonClass} shrink-0">${escapeHtml(detail.onboardingDismiss)}</button>
         </div>
-        <ol class="m-0 mt-2.5 grid list-none grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2.5 p-0">
-          ${detail.onboardingSteps
-            .map(
-              (step) => `
-              <li class="rounded-lg border border-line bg-panel px-3 py-2">
-                <p class="m-0 text-[13.5px] font-[650] text-fg">${escapeHtml(step.title)}</p>
-                <p class="mt-1 mb-0 text-[13px] leading-relaxed text-muted">${escapeHtml(step.text)}</p>
-              </li>`,
-            )
-            .join('')}
-        </ol>
       </aside>
 
       ${verdictSwitch}
-
-      <div class="mt-4 max-w-[760px]">${renderIntro(locale, false)}</div>
 
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <a class="${ghostButtonClass}" href="${playgroundLink(locale, challenge.slug)}">${detail.openInPlayground}</a>
@@ -333,7 +322,7 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
       <div class="mt-6 grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3.5">
         <details data-role="hint" class="rounded-xl border border-line bg-panel p-4">
           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-[13px] font-[650]">${detail.hintLabel}</summary>
-          <p class="mt-2 mb-0 text-sm leading-relaxed text-muted">${escapeHtml(challenge.hint[locale])}</p>
+          <p class="mt-2 mb-0 text-sm leading-relaxed text-muted">${renderInlineCode(challenge.hint[locale])}</p>
         </details>
         <details data-role="solution" class="rounded-xl border border-line bg-panel p-4">
           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-[13px] font-[650]">${detail.solutionTitle}</summary>

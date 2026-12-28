@@ -1,7 +1,10 @@
 /**
  * NNG4 关卡故事/结论使用的轻量 Markdown 与行内代码/LaTeX 渲染器（零 XSS）。
  */
-import { escapeHtml } from './html';
+import { escapeHtml, renderInlineCode as renderBaseInlineCode } from './html';
+
+const GAME_INLINE_CODE_CLASS =
+  'rounded bg-panel-soft px-1 py-0.5 font-mono text-[0.9em] text-accent';
 
 const formatInlineLatex = (escapedMath: string): string =>
   escapedMath
@@ -26,27 +29,13 @@ const renderMathSpans = (escapedSegment: string): string =>
 
 /**
  * 先转义 HTML，再安全渲染行内反引号 `` `...` `` 与行内 LaTeX `$...$`，零 XSS。
- * 反引号片段按分段切分保护，避免代码示例中的 `$` 被误当成数学公式。
+ * 复用 html.ts 的分段切分逻辑，避免代码示例中的 `$` 被误当成数学公式。
  */
-export const renderInlineCode = (text: string): string => {
-  const escaped = escapeHtml(text);
-  const out: string[] = [];
-  let cursor = 0;
-  for (const match of escaped.matchAll(/`([^`\n]+)`/g)) {
-    const start = match.index ?? 0;
-    if (start > cursor) {
-      out.push(renderMathSpans(escaped.slice(cursor, start)));
-    }
-    out.push(
-      `<code class="rounded bg-panel-soft px-1 py-0.5 font-mono text-[0.9em] text-accent">${match[1] ?? ''}</code>`,
-    );
-    cursor = start + match[0].length;
-  }
-  if (cursor < escaped.length) {
-    out.push(renderMathSpans(escaped.slice(cursor)));
-  }
-  return out.join('');
-};
+export const renderInlineCode = (text: string): string =>
+  renderBaseInlineCode(text, {
+    codeClass: GAME_INLINE_CODE_CLASS,
+    transformText: renderMathSpans,
+  });
 
 const inlineMarkdown = (text: string): string =>
   renderInlineCode(text)
