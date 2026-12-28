@@ -1,5 +1,5 @@
 /**
- * 运行时架构（wasm32 / 实验性 wasm64）与扩展库按需加载控制器：
+ * 运行时架构（wasm32 / wasm64）与扩展库按需加载控制器：
  * 负责扩展依赖展开、按架构隔离的默认勾选偏好、队列防重入、
  * sessionStorage/localStorage 持久化、缓存释放生命周期以及架构切换同步。
  */
@@ -91,7 +91,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       ? 'wasm64'
       : DEFAULT_RUNTIME_ARCH;
 
-  // 课程声明 requires 但 wasm64 尚未发布对应扩展时，先把实验性 wasm64 退回稳定版。
+  // 课程声明 requires 但 wasm64 尚未发布对应扩展时，先把 wasm64 退回稳定版 wasm32。
   const resolveForArch = options.resolveIds ?? resolveExtensionIds;
   const extensionAvailableOn =
     options.hasExtensionOnArch ??

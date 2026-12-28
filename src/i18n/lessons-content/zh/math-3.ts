@@ -200,7 +200,7 @@ export const lessonsZhMath3: LessonPage[] = [
     blocks: [
       {
         kind: 'p',
-        text: '本站默认（wasm32）预装了轻量的 Init，外加可选的 Std 与 Batteries；如果你在编辑器切到实验性 wasm64，还可以按具体模块 `import` 按需加载全量 Mathlib 4（10,035 模块）。当项目成长为多文件 Lake 工程或需要一次全量导入时，就该把代码搬到本地工具链。',
+        text: '本站默认（wasm32）预装了轻量的 Init，外加可选的 Std 与 Batteries；如果你在编辑器切到 wasm64（64 位），还可以按需加载全量 Mathlib 4（10,035 模块，含 `import Mathlib.Tactic`）。当项目成长为多文件 Lake 工程或需要裸全量 `import Mathlib` 时，就该把代码搬到本地工具链。',
       },
       {
         kind: 'p',
@@ -228,7 +228,7 @@ export const lessonsZhMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `#check Nat.gcd_dvd_left` 换成 `#check Nat.Prime`：默认 `wasm32` 下会提示未定义；在 Playground 里切到实验性 `wasm64` 并启用 Mathlib 后 `import Mathlib.Data.Nat.Prime.Basic` 即可在线按需加载体验，再对比本地 Lake 项目的工作流。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `#check Nat.gcd_dvd_left` 换成 `#check Nat.Prime`：默认 `wasm32` 下会提示未定义；在 Playground 里切到 `wasm64`（64 位）并启用 Mathlib 后 `import Mathlib.Data.Nat.Prime.Basic` 即可在线按需加载体验，再对比本地 Lake 项目的工作流。',
         tone: 'warn',
       },
       {

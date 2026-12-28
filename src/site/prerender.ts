@@ -26,14 +26,14 @@ const JSON_LD_FEATURES: Readonly<
   en: [
     'Browser-native Lean 4.36.0 IDE',
     'Real Lean language server in a Web Worker (pure WebAssembly, zero backend)',
-    'Init, Std, and Batteries on wasm32 plus on-demand Mathlib 4 (10,035 modules) on experimental wasm64',
+    'Init, Std, and Batteries on wasm32 plus on-demand Mathlib 4 (10,035 modules) on wasm64 (64-bit)',
     `${LESSON_CATALOG.length} bilingual interactive lessons, ${ALL_GAME_WORLDS.length} proof-game worlds (${ALL_GAME_LEVELS.length} levels), and ${CHALLENGES.length} challenges`,
     'Zero install, code never leaves the browser',
   ],
   zh: [
     '浏览器原生 Lean 4.36.0 IDE',
     'Web Worker 中的真实 Lean 语言服务器（纯 WebAssembly、零后端）',
-    'wasm32 按需加载 Init、Std 与 Batteries，实验性 wasm64 按模块加载完整 Mathlib 4（10,035 个模块）',
+    'wasm32 按需加载 Init、Std 与 Batteries，wasm64（64 位）按模块加载完整 Mathlib 4（10,035 个模块）',
     `${LESSON_CATALOG.length} 节中英双语交互课程、${ALL_GAME_WORLDS.length} 个证明游戏世界（${ALL_GAME_LEVELS.length} 关）与 ${CHALLENGES.length} 道数学挑战`,
     '零安装，代码不离开浏览器',
   ],

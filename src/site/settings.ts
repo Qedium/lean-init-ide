@@ -4,12 +4,8 @@ const DEFAULT_EXTENSIONS_KEY = 'lean:default-extensions';
 const RUNTIME_ARCH_KEY = 'lean:runtime-arch';
 
 /**
- * ============================================================================
- * EXPERIMENTAL OPT-IN ONLY: 运行时架构持久化配置
- * ----------------------------------------------------------------------------
- * 默认永远回落为稳定的 `wasm32`。`wasm64` 当前为实验性选项，可能不稳定，
- * 不要作为生产默认配置，仅在用户主动切换试用时写入 localStorage。
- * ============================================================================
+ * 运行时架构持久化配置：
+ * 默认回落为轻量的 `wasm32`；用户切换到 `wasm64`（64 位）时持久化到 localStorage。
  */
 export const getRuntimeArch = (): 'wasm32' | 'wasm64' => {
   try {

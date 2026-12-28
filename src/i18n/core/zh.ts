@@ -41,7 +41,7 @@ export const coreZh: CoreMessages = {
     title: '不用装环境，在浏览器里写出你的第一行数学证明',
     lead: '它不是帮你算答案的计算器，而是像严格的数学助教一样逐行检验每一步推理。完整 Lean 4 证明检查器就在浏览器里运行，零后端、代码不会上传；先看 5 秒示例，随时进入第 1 课。',
     seoDescription:
-      '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init、按需加载 Std / Batteries 与实验性 wasm64 全量 Mathlib 4（10,035 模块），零后端，代码不会上传，同时提供双语课程、交互式证明游戏、速查表与在线编辑器。',
+      '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init、按需加载 Std / Batteries 与 wasm64（64 位）全量 Mathlib 4（10,035 模块），零后端，代码不会上传，同时提供双语课程、交互式证明游戏、速查表与在线编辑器。',
     facts: (lessonCount) =>
       `Qedium · Lean Init IDE · Lean 4.36.0 运行时 · 客户端 Web Worker · 内置 Init（Std / Batteries 与 wasm64 全量 Mathlib 4（10,035 模块）按需加载） · 零后端 · ${lessonCount} 节双语课程 · criticalthinking.de5.net`,
     factsRepo: 'GitHub 仓库',
@@ -72,12 +72,12 @@ export const coreZh: CoreMessages = {
       },
       {
         title: 'Init + Std + Batteries + Mathlib 4 按需分包',
-        body: '默认只下载 Init；wasm32 按需挂载 Std 与 Batteries，实验性 wasm64 支持全量 Mathlib 4（10,035 模块）按 import 闭包分片按需加载并配内存护栏。',
+        body: '默认只下载 Init；wasm32 按需挂载 Std 与 Batteries，wasm64（64 位）支持全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）按 import 闭包分片按需加载并配内存护栏。',
       },
     ],
     limitsTitle: '当前边界',
     limitsBody:
-      '默认（wasm32）内置 Init，Std 与 Batteries 按需加载；实验性 wasm64 支持全量 Mathlib 4（10,035 模块）按具体模块 import 分片按需加载（不含本地 Lake 多文件工程；全量伞形 import Mathlib 受内存护栏拦截）。需要 cross-origin isolation，Chromium 系浏览器体验最佳。',
+      '默认（wasm32）内置 Init，Std 与 Batteries 按需加载；wasm64（64 位）支持全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）按 import 闭包分片按需加载（不含本地 Lake 多文件工程；裸全量 import Mathlib 受内存护栏拦截）。需要 cross-origin isolation，Chromium 系浏览器体验最佳。',
     courseTitle: '第一课：会做数学题的编译器',
     courseBody:
       '把 Lean 当成一个能读懂数学句子的类型检查器：先跑通 #eval 和 #check，再写第一个零漏洞证明。',
@@ -93,7 +93,7 @@ export const coreZh: CoreMessages = {
       },
       {
         q: '支持哪个 Lean 4 版本以及哪些标准库和数学库？',
-        a: '默认运行 Lean 4.36.0 并内置 Init。标准 wasm32 模式可按需挂载 Std 与 Batteries，实验性 wasm64 模式支持按具体 import 闭包分片加载全量 Mathlib 4（10,035 个模块）。',
+        a: '默认运行 Lean 4.36.0 并内置 Init。默认 wasm32 模式可按需挂载 Std 与 Batteries，wasm64（64 位）模式支持按 import 闭包分片加载全量 Mathlib 4（10,035 个模块，含 import Mathlib.Tactic）。',
       },
       {
         q: '首次加载后可以离线或快速复访吗？',
@@ -307,7 +307,7 @@ end
       `浏览器可用存储不足：按需下载本次 Mathlib 分片约需 ${needMb} MB，当前剩余约 ${freeMb} MB。请先清理缓存或减少导入模块。`,
     mathlibOnDemandEntry: 'Mathlib（wasm64 · 按需）',
     mathlibOnDemandSwitchHint:
-      '点击后将自动切换至实验性 wasm64 运行时并启用 Mathlib（不预下载全量包）',
+      '点击后将自动切换至 wasm64（64 位）运行时并启用 Mathlib（不预下载全量包）',
     mathlibQuickFix: '启用 Mathlib（wasm64 · 按需）',
     mathlibQuickFixUnsupported: '当前浏览器不支持 Memory64，无法启用 wasm64 Mathlib 扩展',
     logMathlibOnDemandResolve: (modules, chunks) =>
@@ -370,18 +370,18 @@ end
     runtimeTitle: '运行时',
     advancedTitle: '高级设置',
     runtimeWasm32: 'wasm32（稳定默认）',
-    runtimeWasm64: 'wasm64（实验性）',
+    runtimeWasm64: 'wasm64（64 位）',
     runtimeExperimentalWarning:
-      '实验性提醒：默认使用稳定版 wasm32（桌面端最高 4 GiB，低内存/移动端 1 GiB）。wasm64 目前为实验性功能，可能存在不稳定或浏览器兼容性问题，请勿作为生产环境使用，仅建议手动切换试用。',
+      '运行时说明：默认使用轻量的 wasm32（非 iOS 设备最高 4 GiB）。wasm64（64 位）在非 iOS 设备支持最高 16 GiB 线性内存，并可按需加载全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）。iOS/iPadOS 采用保守的 Jetsam 安全内存档位。',
     runtimeWasm64NoLibraries: '本课依赖的扩展库还没有 wasm64 版本；需要它时请切回 wasm32。',
     logRuntimeAutoStable: '本课需要扩展库，已自动切回稳定版 wasm32 运行时',
     libraryQuickFix: (library) => `一键启用 ${library} 并切回稳定运行时`,
     libraryQuickFixDone: (library) => `已启用 ${library}，正在重启 Lean…`,
     runtimeWasm64Unsupported: '当前浏览器不支持 Memory64，将继续使用 wasm32 运行时',
     runtimeWasm64AssetNote:
-      '实验性提醒：wasm64（64 位 Memory64）使用独立 64 位 Lean 4.36.0 运行包，可在扩展库菜单加载 Std / Lean 核心与全量 Mathlib 4（10,035 模块，按 import 闭包分片按需加载）；仅作手动试用，请勿用于生产。',
+      'wasm64（64 位 Memory64）使用独立 64 位 Lean 4.36.0 运行包，非 iOS 设备支持最高 16 GiB 线性内存（iOS/iPadOS 采用保守 Jetsam 安全档位），可在扩展库菜单按需加载 Std / Lean 核心与全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）。',
     runtimeWasm64NotPublished: '当前未配置已发布的 wasm64 运行包，本次将继续使用稳定版 wasm32',
-    logWasm64Loading: '正在加载实验性 wasm64 运行包（64 位 Lean 4.36.0 + Init）…',
+    logWasm64Loading: '正在加载 wasm64 运行包（64 位 Lean 4.36.0 + Init）…',
     logWasm64Stage: (stage) => `wasm64 资产：${stage}`,
     logRuntimeArchSelected: (arch) => `已切换运行时偏好：${arch}`,
   },
@@ -509,8 +509,8 @@ end
       },
     ],
     mathlib: {
-      title: 'Mathlib 4 全量按需支持范围（Wasm 64 实验性运行时）',
-      lead: '实验性 Wasm 64（wasm64）运行时已接入全量 Mathlib 4（mathlib-full，10,035 模块、130 分片）：默认关闭且零预下载，启用后仅按代码顶部 import 的传递依赖闭包按需拉取并缓存到 OPFS，同时配设备档位预算与 90% 内存硬限保护。默认 wasm32 运行时不含 Mathlib 扩展。',
+      title: 'Mathlib 4 全量按需支持范围（wasm64 64 位运行时）',
+      lead: 'wasm64（64 位）运行时已接入全量 Mathlib 4（mathlib-full，10,035 模块、130 分片）：默认关闭且零预下载，启用后仅按代码顶部 import 的传递依赖闭包（含 import Mathlib.Tactic）按需拉取并缓存到 OPFS，同时配设备档位预算与内存护栏保护。非 iOS 设备支持最高 16 GiB 线性内存（wasm32 为 4 GiB）；iOS/iPadOS 采用保守 Jetsam 安全档位。默认 wasm32 运行时不含 Mathlib 扩展。',
       columns: { scope: '范围', included: '已覆盖（按需 import）', missing: '浏览器限制 / 说明' },
       rows: [
         {
@@ -523,11 +523,12 @@ end
             'Mathlib.NumberTheory.*',
             'Mathlib.Order.*',
           ],
-          missing: ['禁止全量伞形 import Mathlib（受内存护栏拦截）'],
+          missing: ['裸全量 import Mathlib 受内存/存储护栏拦截'],
         },
         {
           scope: '自动化与常用策略',
           included: [
+            'import Mathlib.Tactic',
             'ring / ring_nf',
             'linarith / nlinarith',
             'norm_num',
@@ -536,7 +537,7 @@ end
             'aesop',
             'simp_rw / gcongr / congr!',
           ],
-          missing: ['禁止 import Mathlib.Tactic 伞形导入', 'polyrith（依赖外部云端 Sage 服务）'],
+          missing: ['polyrith（依赖外部云端 Sage 服务）'],
         },
         {
           scope: '伴生生态库',
@@ -564,18 +565,19 @@ end
           scope: '装载与内存预算',
           included: [
             'wasm64 + Std + mathlib-full（按需）',
-            '桌面上限 ≤ 1,200 MiB / 3,500 模块',
-            '移动上限 ≤ 300 MiB / 1,200 模块',
+            '非 iOS：wasm32 最高 4 GiB / wasm64 最高 16 GiB',
+            'iOS/iPadOS：保守 Jetsam 安全档位',
           ],
           missing: ['wasm32 默认不含 Mathlib', '本地 Lake 多文件项目'],
         },
       ],
       tactics: {
-        title: 'Wasm 64 运行时常用 Mathlib 4 策略入口',
-        lead: '下列策略均已随全量 Mathlib 4（mathlib-full）提供，在实验性 wasm64 下按对应模块 import 即可按需加载（首次下载后持久化于 OPFS）。',
-        availableTitle: '可用（wasm64 启用 Mathlib 后按模块 import）',
+        title: 'wasm64 运行时常用 Mathlib 4 策略入口',
+        lead: '下列策略均已随全量 Mathlib 4（mathlib-full）提供，在 wasm64（64 位）下按对应模块 import（或直接 import Mathlib.Tactic）即可按需加载（首次下载后持久化于 OPFS）。',
+        availableTitle: '可用（wasm64 启用 Mathlib 后按模块或 Mathlib.Tactic 导入）',
         unavailableTitle: '浏览器拦截 / 不可用',
         available: [
+          { name: '全部 Mathlib 策略', module: 'Mathlib.Tactic' },
           { name: 'ring / ring_nf', module: 'Mathlib.Tactic.Ring' },
           { name: 'linarith / nlinarith', module: 'Mathlib.Tactic.Linarith' },
           { name: 'norm_num', module: 'Mathlib.Tactic.NormNum' },
@@ -592,15 +594,14 @@ end
           { name: 'ℝ（实数）', module: 'Mathlib.Data.Real.Basic' },
         ],
         unavailable: [
-          'import Mathlib（伞形拦截）',
-          'import Mathlib.Tactic（伞形拦截）',
+          'import Mathlib（裸全量伞形拦截）',
           'polyrith（需外部 Sage 服务）',
           'wasm32 运行时（无 Mathlib 包）',
         ],
         coreNote:
           'omega、grind、simp、decide、rw 来自 Lean 核心 Init，在默认 wasm32 下即可直接使用，不需要加载 Mathlib。',
       },
-      note: '全量 Mathlib 4（10,035 模块）在实验性 wasm64 下按 import 闭包分片按需加载；请导入具体子模块，避免触发伞形导入或设备内存预算拦截。',
+      note: '全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）在 wasm64（64 位）下按 import 闭包分片按需加载；裸全量 import Mathlib 仍受内存/存储护栏拦截。',
       docLabel: '查看 Mathlib 4 闭包开销表与复核命令',
     },
     ctaTitle: '继续动手',

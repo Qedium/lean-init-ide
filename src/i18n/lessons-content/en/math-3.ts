@@ -206,7 +206,7 @@ export const lessonsEnMath3: LessonPage[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'The default wasm32 runtime ships lightweight Init plus optional Std and Batteries; switching to experimental wasm64 in the Playground also lets you load full Mathlib 4 (10,035 modules) on demand by importing specific modules. Move to a local Lake toolchain once you need multi-file projects or full umbrella imports.',
+        text: 'The default wasm32 runtime ships lightweight Init plus optional Std and Batteries; switching to wasm64 (64-bit) in the Playground also lets you load full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) on demand. Move to a local Lake toolchain once you need multi-file projects or bare full import Mathlib.',
       },
       {
         kind: 'p',
@@ -234,7 +234,7 @@ export const lessonsEnMath3: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, replace `#check Nat.gcd_dvd_left` with `#check Nat.Prime`: on default `wasm32` it is undefined; switch to experimental `wasm64` in the Playground and enable Mathlib, then `import Mathlib.Data.Nat.Prime.Basic` to test on-demand loading, and compare with a local Lake project.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, replace `#check Nat.gcd_dvd_left` with `#check Nat.Prime`: on default `wasm32` it is undefined; switch to `wasm64` (64-bit) in the Playground and enable Mathlib, then `import Mathlib.Data.Nat.Prime.Basic` to test on-demand loading, and compare with a local Lake project.',
         tone: 'warn',
       },
       {

@@ -55,7 +55,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'The default wasm32 runtime ships Init built in with optional Std and Batteries packs—every lesson stays inside that boundary. In the full playground, experimental wasm64 also supports on-demand full Mathlib 4 (10,035 modules).',
+        text: 'The default wasm32 runtime ships Init built in with optional Std and Batteries packs—every lesson stays inside that boundary. In the full playground, wasm64 (64-bit) also supports on-demand full Mathlib 4 (10,035 modules, including import Mathlib.Tactic).',
       },
       {
         kind: 'p',

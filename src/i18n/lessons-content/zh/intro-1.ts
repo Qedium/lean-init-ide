@@ -55,7 +55,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '默认运行时（wasm32）内置 Init，工程课按需加载 Std 与 Batteries，全部课程都在这个范围内；编辑器里的实验性 wasm64 运行时额外支持全量 Mathlib 4（10,035 模块）按需分片加载。',
+        text: '默认运行时（wasm32）内置 Init，工程课按需加载 Std 与 Batteries，全部课程都在这个范围内；编辑器里的 wasm64（64 位）运行时额外支持全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）按需分片加载。',
       },
       {
         kind: 'p',

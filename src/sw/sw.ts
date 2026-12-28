@@ -77,7 +77,7 @@ const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
 const RANGE_ASSETS = buildRangeAssets(manifest);
 
 /**
- * 实验性 wasm64 运行时：独立清单、独立路径前缀 /wasm-lean4-64/，
+ * wasm64（64 位）运行时：独立清单、独立路径前缀 /wasm-lean4-64/，
  * 与稳定的 wasm32 资产互不影响（清单为空时这张表也是空的，行为不变）。
  */
 const WASM64_PREFIX = '/wasm-lean4-64/';

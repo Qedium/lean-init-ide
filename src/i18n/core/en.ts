@@ -74,12 +74,12 @@ export const coreEn: CoreMessages = {
       },
       {
         title: 'Init + Std + Batteries + Mathlib 4 on demand',
-        body: 'Only Init downloads by default. wasm32 mounts Std and Batteries on demand, while experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from your import closure with a memory guard.',
+        body: 'Only Init downloads by default. wasm32 mounts Std and Batteries on demand, while wasm64 (64-bit) loads full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) chunk-by-chunk from your import closure with a memory guard.',
       },
     ],
     limitsTitle: 'Current limits',
     limitsBody:
-      'Default wasm32 ships Init built in with Std and Batteries on demand; experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from specific module imports (no local Lake multi-file projects; umbrella import Mathlib is blocked by the memory guard). Cross-origin isolation is required; Chromium-based browsers work best.',
+      'Default wasm32 ships Init built in with Std and Batteries on demand; wasm64 (64-bit) loads full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) chunk-by-chunk from your imports (no local Lake multi-file projects; bare full import Mathlib is blocked by the memory guard). Cross-origin isolation is required; Chromium-based browsers work best.',
     courseTitle: 'Lesson 1: a compiler that does math',
     courseBody:
       'Treat Lean as a type checker that understands mathematical sentences: run #eval and #check first, then write your first zero-gap proof.',
@@ -95,7 +95,7 @@ export const coreEn: CoreMessages = {
       },
       {
         q: 'Which Lean 4 version and libraries are supported?',
-        a: 'It runs Lean 4.36.0 with Init built in by default. Standard wasm32 mode mounts Std and Batteries on demand, while experimental wasm64 mode loads full Mathlib 4 (10,035 modules) chunk-by-chunk from your specific module imports.',
+        a: 'It runs Lean 4.36.0 with Init built in by default. The default wasm32 mode mounts Std and Batteries on demand, while wasm64 (64-bit) mode loads full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) chunk-by-chunk from your imports.',
       },
       {
         q: 'Can I use the Lean 4 playground offline after the first load?',
@@ -317,7 +317,7 @@ end
       `Insufficient browser storage: these Mathlib chunks need ~${needMb} MB, with ~${freeMb} MB free. Clear cache or narrow your imports.`,
     mathlibOnDemandEntry: 'Mathlib (wasm64 · On-demand)',
     mathlibOnDemandSwitchHint:
-      'Switches to experimental wasm64 and enables Mathlib on demand without pre-downloading the full bundle',
+      'Switches to wasm64 (64-bit) and enables Mathlib on demand without pre-downloading the full bundle',
     mathlibQuickFix: 'Enable Mathlib (wasm64 · On-demand)',
     mathlibQuickFixUnsupported:
       'Memory64 is not supported in this browser; cannot enable wasm64 Mathlib',
@@ -389,9 +389,9 @@ end
     runtimeTitle: 'Runtime',
     advancedTitle: 'Advanced',
     runtimeWasm32: 'wasm32 (stable default)',
-    runtimeWasm64: 'wasm64 (experimental)',
+    runtimeWasm64: 'wasm64 (64-bit)',
     runtimeExperimentalWarning:
-      'Experimental notice: stable wasm32 (up to 4 GiB on desktop, 1 GiB on mobile) is the production default. wasm64 is experimental, may be unstable or unsupported across browsers, and must not be used for production — switch manually only to try it.',
+      'Runtime selection: lightweight wasm32 (up to 4 GiB on non-iOS devices) is the default. wasm64 (64-bit) supports up to 16 GiB linear memory on non-iOS devices and on-demand full Mathlib 4 (10,035 modules, including import Mathlib.Tactic). iOS/iPadOS uses a conservative Jetsam-safe memory profile.',
     runtimeWasm64NoLibraries:
       'This lesson needs an extension library that has no wasm64 build yet. Switch back to wasm32 to use it.',
     logRuntimeAutoStable:
@@ -401,10 +401,10 @@ end
     runtimeWasm64Unsupported:
       'Memory64 is not supported in this browser; staying on the stable wasm32 runtime',
     runtimeWasm64AssetNote:
-      'Experimental note: wasm64 uses a separate 64-bit Lean 4.36.0 runtime and can load the Std / Lean core plus full Mathlib 4 (10,035 modules, on-demand chunk loading by import closure) from the libraries menu. Manual trial only, not for production.',
+      'wasm64 uses a dedicated 64-bit Lean 4.36.0 runtime with up to 16 GiB linear memory (non-iOS; conservative Jetsam-safe profile on iOS/iPadOS) and loads the Std / Lean core plus full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) on demand by import closure from the libraries menu.',
     runtimeWasm64NotPublished:
       'No published wasm64 runtime assets are configured yet; falling back to stable wasm32',
-    logWasm64Loading: 'Loading experimental wasm64 runtime pack (64-bit Lean 4.36.0 + Init)…',
+    logWasm64Loading: 'Loading wasm64 runtime pack (64-bit Lean 4.36.0 + Init)…',
     logWasm64Stage: (stage) => `wasm64 asset: ${stage}`,
     logRuntimeArchSelected: (arch) => `Runtime preference switched to ${arch}`,
   },
@@ -539,8 +539,8 @@ end
       },
     ],
     mathlib: {
-      title: 'Full Mathlib 4 on-demand support (Wasm 64 experimental runtime)',
-      lead: 'The experimental Wasm 64 (wasm64) runtime ships full Mathlib 4 (mathlib-full, 10,035 modules across 130 chunks): OFF by default with zero pre-download, fetching only the chunks needed by your top-level import closure into OPFS under device-tier budgets and a 90% memory guard. Default wasm32 has no Mathlib pack.',
+      title: 'Full Mathlib 4 on-demand support (wasm64 64-bit runtime)',
+      lead: 'The wasm64 (64-bit) runtime ships full Mathlib 4 (mathlib-full, 10,035 modules across 130 chunks): OFF by default with zero pre-download, fetching only the chunks needed by your top-level import closure (including import Mathlib.Tactic) into OPFS under device-tier budgets and a memory guard. Non-iOS devices support up to 16 GiB linear memory (4 GiB on wasm32); iOS/iPadOS uses a conservative Jetsam-safe profile. Default wasm32 has no Mathlib pack.',
       columns: {
         scope: 'Scope',
         included: 'Covered (on-demand import)',
@@ -557,11 +557,12 @@ end
             'Mathlib.NumberTheory.*',
             'Mathlib.Order.*',
           ],
-          missing: ['Umbrella import Mathlib is blocked by the memory guard'],
+          missing: ['Bare full import Mathlib is blocked by the memory/storage guard'],
         },
         {
           scope: 'Automation and tactics',
           included: [
+            'import Mathlib.Tactic',
             'ring / ring_nf',
             'linarith / nlinarith',
             'norm_num',
@@ -570,10 +571,7 @@ end
             'aesop',
             'simp_rw / gcongr / congr!',
           ],
-          missing: [
-            'Umbrella import Mathlib.Tactic is blocked',
-            'polyrith (requires external cloud Sage service)',
-          ],
+          missing: ['polyrith (requires external cloud Sage service)'],
         },
         {
           scope: 'Companion libraries',
@@ -601,18 +599,19 @@ end
           scope: 'Runtime and memory budgets',
           included: [
             'wasm64 + Std + mathlib-full (on-demand)',
-            'Desktop cap ≤ 1,200 MiB / 3,500 modules',
-            'Mobile cap ≤ 300 MiB / 1,200 modules',
+            'Non-iOS: up to 4 GiB (wasm32) / 16 GiB (wasm64)',
+            'iOS/iPadOS: conservative Jetsam-safe profile',
           ],
           missing: ['No Mathlib on default wasm32', 'Local multi-file Lake projects'],
         },
       ],
       tactics: {
-        title: 'Common Mathlib 4 tactic entry points on Wasm 64',
-        lead: 'All tactics below ship inside full Mathlib 4 (mathlib-full) and load on demand when you import their module on experimental wasm64 (cached in OPFS after first download).',
-        availableTitle: 'Available (import specific module on wasm64)',
+        title: 'Common Mathlib 4 tactic entry points on wasm64',
+        lead: 'All tactics below ship inside full Mathlib 4 (mathlib-full) and load on demand when you import their module (or import Mathlib.Tactic) on wasm64 (cached in OPFS after first download).',
+        availableTitle: 'Available (import module or Mathlib.Tactic on wasm64)',
         unavailableTitle: 'Blocked / unavailable in browser',
         available: [
+          { name: 'All Mathlib tactics', module: 'Mathlib.Tactic' },
           { name: 'ring / ring_nf', module: 'Mathlib.Tactic.Ring' },
           { name: 'linarith / nlinarith', module: 'Mathlib.Tactic.Linarith' },
           { name: 'norm_num', module: 'Mathlib.Tactic.NormNum' },
@@ -629,15 +628,14 @@ end
           { name: 'ℝ (Reals)', module: 'Mathlib.Data.Real.Basic' },
         ],
         unavailable: [
-          'import Mathlib (umbrella blocked)',
-          'import Mathlib.Tactic (umbrella blocked)',
+          'import Mathlib (bare full umbrella blocked)',
           'polyrith (external Sage service)',
           'wasm32 runtime (no Mathlib pack)',
         ],
         coreNote:
           'omega, grind, simp, decide and rw come from Lean core Init. They work on default wasm32 and do not require loading Mathlib.',
       },
-      note: 'Full Mathlib 4 (10,035 modules) loads chunk-by-chunk on demand under experimental wasm64; import specific submodules to stay within browser memory budgets.',
+      note: 'Full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) loads chunk-by-chunk on demand under wasm64 (64-bit); bare full import Mathlib remains blocked by the memory/storage guard.',
       docLabel: 'See Mathlib 4 closure costs and verification command',
     },
     ctaTitle: 'Keep practicing',

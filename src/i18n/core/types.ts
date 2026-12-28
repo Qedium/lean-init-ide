@@ -351,9 +351,9 @@ export type CoreMessages = {
     logMemoryImportRecycle: (mb: string) => string;
     logMemoryBackgroundRelease: (mb: string) => string;
     logMemoryHardLimit: (mb: string, limitMb: string) => string;
-    /** 运行时架构手动切换（默认 wasm32，wasm64 仅作实验性试用）。 */
+    /** 运行时架构手动切换（默认轻量 wasm32，可选 64 位 wasm64）。 */
     runtimeTitle: string;
-    /** 折叠菜单标题：实验性运行时、扩展库等高级选项收在这里。 */
+    /** 折叠菜单标题：运行时切换、扩展库等高级选项收在这里。 */
     advancedTitle: string;
     runtimeWasm32: string;
     runtimeWasm64: string;
@@ -399,7 +399,7 @@ export type CoreMessages = {
     errorsTitle: string;
     errorsLead: string;
     errors: Array<{ error: string; cause: string; fix: string }>;
-    /** 实验性 wasm64 的全量 Mathlib 4 按需支持范围摘要，完整闭包开销见仓库文档。 */
+    /** wasm64（64 位）的全量 Mathlib 4 按需支持范围摘要，完整闭包开销见仓库文档。 */
     mathlib: {
       title: string;
       lead: string;
