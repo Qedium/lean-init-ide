@@ -20,6 +20,7 @@ import {
   worldsForGame,
 } from '../games/game-registry';
 import type { Locale } from '../i18n/core';
+import { DEFAULT_LOCALE, pickLocalized } from '../i18n/locale-meta';
 import { nngMessagesFor } from '../i18n/nng';
 import { nngWorldBadgesEn, nngWorldOverviewLabelEn } from '../i18n/nng/en';
 import { nngWorldBadgesZh, nngWorldOverviewLabelZh } from '../i18n/nng/zh';
@@ -30,18 +31,22 @@ import { renderGameMarkdown, renderInlineCode } from './nng-level-markup';
 
 export { applyNngChipSnippet, mountGameLevel, renderGameLevel } from './nng-level-view';
 
-const WORLD_BADGES: Record<Locale, Readonly<Record<string, string>>> = {
+const WORLD_BADGES: Partial<Record<Locale, Readonly<Record<string, string>>>> &
+  Record<typeof DEFAULT_LOCALE, Readonly<Record<string, string>>> = {
   zh: nngWorldBadgesZh,
   en: nngWorldBadgesEn,
 };
 
-const WORLD_OVERVIEW_LABELS: Record<Locale, string> = {
+const WORLD_OVERVIEW_LABELS: Partial<Record<Locale, string>> &
+  Record<typeof DEFAULT_LOCALE, string> = {
   zh: nngWorldOverviewLabelZh,
   en: nngWorldOverviewLabelEn,
 };
 
-const formatWorldBadge = (locale: Locale, world: GameWorldEntry): string =>
-  WORLD_BADGES[locale][world.badge] ?? WORLD_BADGES[locale][world.id] ?? world.badge;
+const formatWorldBadge = (locale: Locale, world: GameWorldEntry): string => {
+  const badges = pickLocalized(locale, WORLD_BADGES);
+  return badges[world.badge] ?? badges[world.id] ?? world.badge;
+};
 
 const GAME_TAB_INACTIVE_CLASS =
   'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-panel-soft px-3.5 py-1.5 text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11';
@@ -113,7 +118,7 @@ const renderWorldPanel = (
   const worldOverviewHtml = summaryBody
     ? `<details class="mb-4 rounded-xl border border-line bg-panel-soft px-3.5 text-sm leading-relaxed text-muted open:pb-3">
         <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-fg">
-          <span>${escapeHtml(WORLD_OVERVIEW_LABELS[locale])}</span>
+          <span>${escapeHtml(pickLocalized(locale, WORLD_OVERVIEW_LABELS))}</span>
         </summary>
         <div class="border-t border-line/60 pt-2.5">${renderGameMarkdown(summaryBody)}</div>
       </details>`
