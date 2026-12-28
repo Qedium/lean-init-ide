@@ -192,7 +192,8 @@ describe('createDiagnosticsView', () => {
     await vi.advanceTimersByTimeAsync(150);
     await Promise.resolve();
     expect(statuses.at(-1)).toEqual({ text: t.statusRunUnconfirmed, kind: 'loading' });
-    expect(RUN_BARRIER_TIMEOUT_MS).toBeGreaterThanOrEqual(15_000);
+    expect(PROCESSING_FALLBACK_MS).toBeGreaterThanOrEqual(120_000);
+    expect(RUN_BARRIER_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000);
 
     // showLoadFailure 区分兼容模式、发版旧分片失效、资产错误（带回退标签）与通用启动错误。
     view.showLoadFailure('no sab', true);
