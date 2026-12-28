@@ -73,7 +73,7 @@ export const lessonsZhMath1: LessonPage[] = [
       hint: '先 `rcases` 拆两个定义，再给出新的 witness `x + y`，最后用 `rw` 和 `grind` 收尾。',
       hints: [
         '思路方向：先把 `Even` 拆成存在见证者的等式，再构造新的见证者把两个偶数合并。',
-        '关键战术：`even_eight` 给 `⟨4, rfl⟩`；`even_sum` 用 `rcases ha with ⟨x, hx⟩` 和 `rcases hb with ⟨y, hy⟩`，交出 `x + y`。',
+        '关键策略：`even_eight` 给 `⟨4, rfl⟩`；`even_sum` 用 `rcases ha with ⟨x, hx⟩` 和 `rcases hb with ⟨y, hy⟩`，交出 `x + y`。',
         '完整写法：`even_eight` 填 `exact ⟨4, rfl⟩`；`even_sum` 填 `rcases ha with ⟨x, hx⟩; rcases hb with ⟨y, hy⟩; exact ⟨x + y, by rw [hx, hy]; grind⟩`。',
       ],
       cta: '在编辑器中动手',
@@ -140,7 +140,7 @@ export const lessonsZhMath1: LessonPage[] = [
       hint: '`rcases h with ⟨k, rfl⟩`，然后交出新见证者 `k * c`，用 `rw [Nat.mul_assoc]`（或 `grind`）收尾。',
       hints: [
         '思路方向：整除 `a ∣ b` 本质上是 `∃ k, b = a * k`，拿到 `k` 后两边同乘 `c` 即可。',
-        '关键战术：用 `rcases h with ⟨k, rfl⟩` 把 `b` 替换为 `a * k`，再交出见证者 `k * c` 并应用乘法结合律。',
+        '关键策略：用 `rcases h with ⟨k, rfl⟩` 把 `b` 替换为 `a * k`，再交出见证者 `k * c` 并应用乘法结合律。',
         '完整写法：`rcases h with ⟨k, rfl⟩; exact ⟨k * c, by rw [Nat.mul_assoc]⟩`。',
       ],
       cta: '在编辑器中动手',
@@ -216,7 +216,7 @@ export const lessonsZhMath1: LessonPage[] = [
       hint: '分别 `rcases` 偶数和奇数定义，交出的 witness 应该是两个 `k` 相加。',
       hints: [
         '思路方向：分别拆开 `Even a` 和 `Odd b` 得到 `2 * x` 与 `2 * y + 1`，相加后提出公因子 `2`。',
-        '关键战术：用 `rcases ha with ⟨x, hx⟩`、`rcases hb with ⟨y, hy⟩`，构造新见证者 `x + y`。',
+        '关键策略：用 `rcases ha with ⟨x, hx⟩`、`rcases hb with ⟨y, hy⟩`，构造新见证者 `x + y`。',
         '完整写法：`rcases ha with ⟨x, hx⟩; rcases hb with ⟨y, hy⟩; exact ⟨x + y, by rw [hx, hy]; grind⟩`。',
       ],
       cta: '在编辑器中动手',
@@ -288,7 +288,7 @@ export const lessonsZhMath1: LessonPage[] = [
       hint: '`rcases hd` 拆成三部分，重新 `constructor`；注意交换 `∣` 的两个参数顺序后，引理的用法也要跟着换。',
       hints: [
         '思路方向：`IsGcd` 是三条性质的合取，只需要把前两条 `d ∣ a` 和 `d ∣ b` 的顺序调换即可。',
-        '关键战术：用 `rcases hd with ⟨hda, hdb, hmax⟩` 拆开，再按新顺序组装 `⟨hdb, hda, fun e heb hea => hmax e hea heb⟩`。',
+        '关键策略：用 `rcases hd with ⟨hda, hdb, hmax⟩` 拆开，再按新顺序组装 `⟨hdb, hda, fun e heb hea => hmax e hea heb⟩`。',
         '完整写法：`rcases hd with ⟨hda, hdb, hmax⟩; exact ⟨hdb, hda, fun e heb hea => hmax e hea heb⟩`。',
       ],
       cta: '在编辑器中动手',

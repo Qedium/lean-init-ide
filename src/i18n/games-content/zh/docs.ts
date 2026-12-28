@@ -252,7 +252,7 @@ export const gamesZhTacticDocs = {
     examples: ['自动展开并对比多项式等式', '代入假设后由 `ring` 收尾'],
   },
   xyzzy: {
-    summary: 'NNG4 彩蛋战术，演示隐藏战术的存在。',
+    summary: 'NNG4 彩蛋策略，演示隐藏策略的存在。',
     examples: ['调用 NNG4 彩蛋指令'],
   },
   funext: {
