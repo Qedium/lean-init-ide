@@ -6,7 +6,7 @@ export const lessonsEnIntro1: LessonPage[] = [
     track: 'intro',
     navTitle: '01 · A compiler that does math',
     title: 'What Is Lean 4? A compiler that does math',
-    lead: 'Forget proofs for a second: think of Lean as a math referee that never lets anything slide. It checks every step you submit.',
+    lead: 'Forget proofs for a second: think of Lean as a meticulous math referee that checks every single step you submit.',
     blocks: [
       {
         kind: 'p',
@@ -194,7 +194,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, swap `apply h2` and `apply h1` in `trans_imp`, and watch Lean reject `h1` because the goal asks for `R`, not `Q`.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, start `chain` with `intro h1 h2 hp`, then swap `apply h2` and `apply h1` and watch Lean reject `h1` because the goal asks for `R`, not `Q`.',
         tone: 'warn',
       },
       {
@@ -269,7 +269,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `Or.inr hp` to `Or.inl hp` in `or_comm_demo`, and read the type error: `hp` is evidence for P, not Q.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, change `Or.inr hp` to `Or.inl hp` in `or_comm_ex`, and read the type error: `hp` is evidence for P, not Q.',
         tone: 'warn',
       },
       {

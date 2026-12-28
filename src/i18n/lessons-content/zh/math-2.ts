@@ -190,7 +190,7 @@ export const lessonsZhMath2: LessonPage[] = [
       { kind: 'p', text: '恒等函数既单又满，所以是双射。' },
       {
         kind: 'note',
-        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `surjective_comp` 里先 `intro b`，再把 `hg b` 与 `hf` 的拆解顺序调换，看 Lean 在哪一步拒绝——外层满射要先给出中间值。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `surjective_comp` 里先 `intro c`，再把 `hg c` 与 `hf` 的拆解顺序调换，看 Lean 在哪一步拒绝——外层满射要先给出中间值。',
         tone: 'warn',
       },
       {
@@ -306,7 +306,7 @@ export const lessonsZhMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `coin_2_3` 里对 `n` 做强归纳，把强归纳假设的调用从 `ih (k + 1)` 改成 `ih k`，看 `omega` 或 `simp` 是否还能证明上界；少借一步通常就会卡住。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `coin_2_3` 里对 `n` 做强归纳，试着把 `k + 2` 分支里的 `ih k (by grind)` 改成 `ih (k + 1) (by grind)`，看为什么多加一枚 2 元硬币后等式对不上——凑钱的递推需要回退两步。',
         tone: 'warn',
       },
       {
