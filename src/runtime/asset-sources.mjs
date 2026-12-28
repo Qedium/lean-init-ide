@@ -111,7 +111,7 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
 
   const addFallback = () => {
     // zstd 资产不指向 GitHub Release（且浏览器端无 Release 回退源，仅作可选归档/构建期参考）。
-    // 浏览器侧由 Service Worker 走 R2 /cdn/、魔搭镜像与同源静态副本。
+    // 浏览器侧由 browserAssetSources 走生产主站 R2 直连优先 + 同源 /cdn/ 回退（见下方）。
     if (asset.encoding === 'zstd') return;
     add(manifest.fallback.label, manifest.fallback.baseUrl, asset.source);
   };

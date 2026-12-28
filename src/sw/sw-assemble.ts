@@ -1,8 +1,8 @@
 /**
- * Service Worker 的资产组装与多源回退。
+ * Service Worker 的资产组装与源回退。
  *
- * 从 sw.ts 抽出来，目的是让「主源 → 回退源 → 同源兜底」和响应合成逻辑
- * 可以被 Vitest 直接覆盖；sw.ts 只保留 fetch 事件接线。
+ * 从 sw.ts 抽出来，目的是让「R2 直连主源 → 同源 /cdn/ 回退」（本地/预览仅走 ）
+ * 与响应合成逻辑可以被 Vitest 直接覆盖；sw.ts 只保留 fetch 事件接线。
  */
 import type { AssetSource } from '../runtime/asset-sources.mjs';
 
@@ -136,7 +136,7 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
 
   for (const source of options.sources) {
     try {
-      // 主源是同源相对路径；显式补上 origin，避免 SW 里相对 URL 的解析差异。
+      // 相对路径源（如同源 /cdn/ 回退源或本地 dev 源）显式补上 origin，避免 SW 解析差异；绝对地址（如 R2 直连主源）保持原样。
       const remoteUrl = source.url.startsWith('/')
         ? new URL(source.url, options.origin).href
         : source.url;

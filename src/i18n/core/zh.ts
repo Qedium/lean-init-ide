@@ -367,7 +367,7 @@ end
     runtimeWasm32: 'wasm32（稳定默认）',
     runtimeWasm64: 'wasm64（实验性）',
     runtimeExperimentalWarning:
-      '实验性提醒：默认使用稳定版 wasm32（1 GiB 上限）。wasm64 目前为实验性功能，可能存在不稳定或浏览器兼容性问题，请勿作为生产环境使用，仅建议手动切换试用。',
+      '实验性提醒：默认使用稳定版 wasm32（桌面端最高 4 GiB，低内存/移动端 1 GiB）。wasm64 目前为实验性功能，可能存在不稳定或浏览器兼容性问题，请勿作为生产环境使用，仅建议手动切换试用。',
     runtimeWasm64NoLibraries: '本课依赖的扩展库还没有 wasm64 版本；需要它时请切回 wasm32。',
     logRuntimeAutoStable: '本课需要扩展库，已自动切回稳定版 wasm32 运行时',
     libraryQuickFix: (library) => `一键启用 ${library} 并切回稳定运行时`,
