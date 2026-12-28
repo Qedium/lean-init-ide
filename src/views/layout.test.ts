@@ -128,7 +128,7 @@ describe('页面骨架渲染', () => {
     expect(html).toContain(`${t.theme.label} · ${t.theme.dark}`);
   });
 
-  it('窄屏与平板头部保留图标、短语言标记和无障碍名称，且设置面板不渲染已失效的下载源开关', () => {
+  it('窄屏与平板头部保留图标、短语言标记和无障碍名称，且设置面板渲染新版下载源选择而不渲染旧版已失效开关', () => {
     const html = renderLayout('zh', 'home', '');
 
     expect(html).toContain('data-theme-icon');
@@ -140,7 +140,9 @@ describe('页面骨架渲染', () => {
     expect(html).toContain('id="auto-start"');
     expect(html).toContain('id="clear-cache"');
     expect(html).not.toContain('id="asset-source"');
-    expect(html).not.toContain('value="mirror"');
+    expect(html).toContain('id="download-source"');
+    expect(html).toContain('value="mirror"');
+    expect(html).toContain('value="cdn"');
     expect(html).not.toContain('value="github"');
   });
 
@@ -402,5 +404,20 @@ describe('骨架交互绑定', () => {
 
     expect(document.body.querySelector<HTMLTextAreaElement>('#editor-draft')!.value).toBe('');
     expect(sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('download source selector', () => {
+  it('设置面板渲染下载源下拉框并包含自动、魔搭镜像与同源 CDN 选项', () => {
+    const zh = renderLayout('zh', 'playground', '<div>body</div>', { pathname: '/zh/playground' });
+    expect(zh).toContain('id="download-source"');
+    expect(zh).toContain('value=""');
+    expect(zh).toContain('value="mirror"');
+    expect(zh).toContain('value="cdn"');
+
+    const en = renderLayout('en', 'playground', '<div>body</div>', { pathname: '/en/playground' });
+    expect(en).toContain('id="download-source"');
+    expect(en).toContain('ModelScope mirror (CN)');
+    expect(en).toContain('Same-origin CDN (R2)');
   });
 });
