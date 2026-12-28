@@ -5,6 +5,7 @@ English | [简体中文](README.zh-CN.md)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![Ruanyf Weekly #420](https://img.shields.io/badge/Ruanyf%20Weekly-Issue%20420-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25445877-blue)](https://doi.org/10.5281/zenodo.25445877)
 
 **Write and check real Lean 4.36.0 mathematical proofs directly in your browser—no local installation required.**
 
@@ -141,4 +142,3 @@ Browse the complete bilingual documentation map in **[docs/README.en.md](docs/RE
 
 Dual-licensed; choose either [Apache License 2.0](LICENSE) or [Mulan Permissive Software License v2](LICENSE-MULAN) (SPDX: `(Apache-2.0 OR MulanPSL-2.0)`).
 
-[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25445877-blue)](https://doi.org/10.5281/zenodo.25445877)
