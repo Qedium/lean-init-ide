@@ -1110,4 +1110,98 @@ describe('时间线回退、重置、晚到诊断 reconcile 与快捷键', () =>
     expect(readNngRuntimeAck()).toBe('accepted');
     expect(shell.run).toHaveBeenCalledTimes(1);
   });
+
+  it('Issue #433：单步模式启用内核裁决时，ok=true 放行通关；ok=false 或 null 拦截回滚并给出中英文提示', async () => {
+    const okVerdict = {
+      ok: true,
+      provider: 'lean-kernel-lsp' as const,
+      reason: 'verified' as const,
+      targets: ['theorem_1'],
+      axiomReports: [],
+      disallowedAxioms: [],
+      userDiagnostics: [],
+      oracleDiagnostics: [],
+    };
+    const rejectedVerdict = {
+      ok: false,
+      provider: 'lean-kernel-lsp' as const,
+      reason: 'disallowed-axiom' as const,
+      targets: ['theorem_1'],
+      axiomReports: [],
+      disallowedAxioms: ['sorryAx'],
+      userDiagnostics: [],
+      oracleDiagnostics: [],
+    };
+
+    // 1. 中文模式下 disallowed-axiom 被拒收并显示反馈，不调用 onCleared
+    const zhRejected = mountController('tutorial-1', 'zh');
+    Object.assign(zhRejected.shell, { getOracleVerdict: vi.fn(() => rejectedVerdict) });
+    zhRejected.controller.attachPanelInteractions();
+    zhRejected.shell.run.mockResolvedValue([]);
+    await submitForm('rfl');
+    expect(zhRejected.onCleared).not.toHaveBeenCalled();
+    expect(zhRejected.shell.setCode).toHaveBeenLastCalledWith(expect.stringContaining('sorry'));
+    const zhFeedback = q<HTMLElement>('[data-role="nng-step-feedback"]');
+    expect(zhFeedback.hidden).toBe(false);
+    expect(zhFeedback.textContent).toContain('Lean 内核校验尚未通过');
+    expect(zhFeedback.textContent).toContain('sorryAx');
+
+    // 2. 英文模式下 null 裁决同样被拒收并显示英文反馈
+    const enNull = mountController('tutorial-1', 'en');
+    Object.assign(enNull.shell, { getOracleVerdict: vi.fn(() => null) });
+    enNull.controller.attachPanelInteractions();
+    enNull.shell.run.mockResolvedValue([]);
+    await submitForm('rfl');
+    expect(enNull.onCleared).not.toHaveBeenCalled();
+    const enFeedback = q<HTMLElement>('[data-role="nng-step-feedback"]');
+    expect(enFeedback.hidden).toBe(false);
+    expect(enFeedback.textContent).toContain('Lean kernel verification did not pass');
+
+    // 3. 内核裁决 ok=true 时放行通关
+    const passed = mountController('tutorial-1', 'zh');
+    Object.assign(passed.shell, { getOracleVerdict: vi.fn(() => okVerdict) });
+    passed.controller.attachPanelInteractions();
+    passed.shell.run.mockResolvedValue([]);
+    await submitForm('rfl');
+    expect(passed.onCleared).toHaveBeenCalledWith(3);
+  });
+
+  it('Issue #433：晚到诊断携带 oracleVerdict.ok=false 时撤销已通关状态并回滚最后一步', async () => {
+    const okVerdict = {
+      ok: true,
+      provider: 'lean-kernel-lsp' as const,
+      reason: 'verified' as const,
+      targets: ['theorem_1'],
+      axiomReports: [],
+      disallowedAxioms: [],
+      userDiagnostics: [],
+      oracleDiagnostics: [],
+    };
+    const rejectedVerdict = {
+      ok: false,
+      provider: 'lean-kernel-lsp' as const,
+      reason: 'disallowed-axiom' as const,
+      targets: ['theorem_1'],
+      axiomReports: [],
+      disallowedAxioms: ['sorryAx'],
+      userDiagnostics: [],
+      oracleDiagnostics: [],
+    };
+
+    const cleared = mountController('tutorial-1', 'zh');
+    Object.assign(cleared.shell, { getOracleVerdict: vi.fn(() => okVerdict) });
+    cleared.controller.attachPanelInteractions();
+    cleared.shell.run.mockResolvedValue([]);
+    await submitForm('rfl');
+    expect(cleared.onCleared).toHaveBeenCalledWith(3);
+    cleared.setSolved(true);
+
+    cleared.controller.reconcileLateDiagnostics([], rejectedVerdict);
+    expect(cleared.onResetState).toHaveBeenCalledTimes(1);
+    expect(q<HTMLElement>('[data-role="nng-victory-card"]').hidden).toBe(true);
+    const feedback = q<HTMLElement>('[data-role="nng-step-feedback"]');
+    expect(feedback.hidden).toBe(false);
+    expect(feedback.textContent).toContain('Lean 内核校验尚未通过');
+    expect(feedback.textContent).toContain('sorryAx');
+  });
 });

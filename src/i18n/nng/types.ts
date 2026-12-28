@@ -53,6 +53,7 @@ export type NngStepErrorMessages = {
   noGoals: string;
   unknownIdentifier: string;
   incompleteSyntax: (candidate: string) => string;
+  oracleRejected: (detail: string) => string;
   generic: (detail: string) => string;
 };
 

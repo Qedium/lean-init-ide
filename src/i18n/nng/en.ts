@@ -56,6 +56,8 @@ export const nngEn: NngMessages = {
       'Unknown identifier or lemma—try clicking a lemma card in the Inventory panel to avoid typos.',
     incompleteSyntax: (candidate) =>
       `Incomplete tactic syntax near “${candidate}” (check brackets or indentation); step not applied.`,
+    oracleRejected: (detail) =>
+      `Lean kernel verification did not pass${detail ? ` (${detail})` : ''}; level not marked cleared yet.`,
     generic: (detail) => `Step did not apply${detail ? `: ${detail}` : ''} (safely rolled back).`,
   },
   eyebrow: 'Natural Number Game · 1:1 NNG4 Port',
