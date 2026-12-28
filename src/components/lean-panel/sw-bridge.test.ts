@@ -406,9 +406,15 @@ describe('createSwBridge', () => {
 
       vi.advanceTimersByTime(4500);
       expect(reloadPage).not.toHaveBeenCalled();
+      const textEl = document.body.querySelector<HTMLElement>('[data-role="sw-update-text"]');
       expect(reloadBtn.disabled).toBe(false);
+      expect(reloadBtn.textContent).toBe('强制刷新');
+      expect(textEl?.textContent).toContain('手动刷新');
       expect(logs.some((m) => m.includes('手动刷新'))).toBe(true);
       expect(sw.removeEventListener).toHaveBeenCalledWith('controllerchange', expect.any(Function));
+
+      reloadBtn.click();
+      expect(reloadPage).toHaveBeenCalledTimes(1);
 
       bridge.dispose();
     } finally {
@@ -681,5 +687,45 @@ describe('createSwBridge', () => {
     bridge.dispose();
     expect(workerListeners.get('statechange')?.size).toBe(0);
     expect(removeWorkerListener).toHaveBeenCalledTimes(2);
+  });
+
+  it('旧 waiting worker 已 activated/redundant 时，点击升级直接刷新且按钮满足 44px 触控高度', async () => {
+    const staleWorker = { state: 'activated', postMessage: vi.fn(), addEventListener: vi.fn() };
+    const registration = {
+      waiting: staleWorker,
+      installing: null,
+      active: { state: 'activated' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const sw = {
+      controller: { state: 'activated' },
+      register: vi.fn(async () => registration),
+      ready: Promise.resolve(registration),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const reloadPage = vi.fn();
+    const bridge = createSwBridge({
+      t: zh.playground,
+      locale: 'zh',
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: () => {},
+      setProgress: () => {},
+      reloadPage,
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    const reloadBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="sw-update-reload"]',
+    )!;
+    expect(reloadBtn.className).toContain('max-[1024px]:min-h-11');
+    reloadBtn.click();
+    expect(staleWorker.postMessage).not.toHaveBeenCalled();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+
+    bridge.dispose();
   });
 });
