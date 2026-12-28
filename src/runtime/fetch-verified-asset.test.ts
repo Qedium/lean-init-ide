@@ -774,4 +774,29 @@ describe('fetchVerifiedAsset', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('SW 分片路径响应头阶段不受 25s 短看门狗误杀，避免生出重叠僵尸请求', async () => {
+    const payload = new TextEncoder().encode('sw-ranged-wasm-bytes');
+    const asset = makeAsset(payload);
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        await new Promise<Response>((resolve) => {
+          setTimeout(() => resolve(new Response(payload, { status: 200 })), 60);
+        }),
+    );
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/wasm-lean4/lean.wasm.gz.bin?v=abc'],
+      cacheUrl: '/cdn/wasm-lean4/r1/lean.wasm.gz.bin',
+      fetchImpl,
+      stallTimeoutMs: 25,
+      timeoutMs: 5_000,
+      retries: 2,
+      sleep: async () => {},
+    });
+
+    expect(result).toEqual(payload);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });

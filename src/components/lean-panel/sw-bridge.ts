@@ -32,6 +32,8 @@ export type SwBridgeOptions = {
   readonly setStatus: (text: string, kind: SwProgressKind) => void;
   readonly setProgress: (ratio: number | null) => void;
   readonly onProgressReset?: () => void;
+  /** 返回 false 时忽略迟到或后台僵尸请求发来的下载进度，避免覆盖已就绪/未启动状态。 */
+  readonly isAcceptingProgress?: () => boolean;
   readonly trackEvent?: typeof track;
   readonly locale?: Locale;
   readonly reloadPage?: () => void;
@@ -320,6 +322,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
       return;
     }
     if (data?.type !== 'lean-asset-progress' || !data.name || !data.loaded || !data.total) return;
+    if (options.isAcceptingProgress && !options.isAcceptingProgress()) return;
 
     const loaded = data.overallLoaded ?? data.loaded;
     const total = data.overallTotal ?? data.total;

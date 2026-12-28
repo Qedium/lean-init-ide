@@ -20,6 +20,9 @@ import type { SourceMode } from './asset-sources.mjs';
 
 export const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
 const DEFAULT_STALL_TIMEOUT_MS = 25_000;
+// SW 分片路径需收齐全部区间后再返回响应头，且 SW 内部已有 8s/25s 分片看门狗与源熔断；
+// 主线程响应头阶段放宽看门狗，避免 25s 误杀正在下载的 SW 并生出重叠僵尸请求。
+const SW_HEADER_STALL_TIMEOUT_MS = 120_000;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 250;
 const MAX_BACKOFF_MS = 5_000;
@@ -238,6 +241,13 @@ export const fetchVerifiedAsset = async (
     sourceCdnUrl?: string,
   ): Promise<Uint8Array | null> => {
     const sameOrigin = url.startsWith('/') && !url.startsWith('//');
+    const isSwRangedUrl = url.startsWith('/wasm-lean4/') || url.startsWith('/wasm-lean4-64/');
+    const headerStallTimeoutMs =
+      stallTimeoutMs <= 0
+        ? 0
+        : isSwRangedUrl
+          ? Math.max(stallTimeoutMs, SW_HEADER_STALL_TIMEOUT_MS)
+          : stallTimeoutMs;
     const maxAttempts = sameOrigin ? maxRetries : Math.min(1, maxRetries);
     for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
       let shouldRetry: boolean;
@@ -245,22 +255,22 @@ export const fetchVerifiedAsset = async (
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       let stallTimer: ReturnType<typeof setTimeout> | undefined;
-      const armStall = () => {
+      const armStall = (ms = stallTimeoutMs) => {
         if (stallTimer !== undefined) clearTimeout(stallTimer);
-        if (stallTimeoutMs <= 0 || controller.signal.aborted) return;
+        if (ms <= 0 || controller.signal.aborted) return;
         stallTimer = setTimeout(() => {
           stalled = true;
-          controller.abort(new Error(`stalled for ${stallTimeoutMs}ms`));
-        }, stallTimeoutMs);
+          controller.abort(new Error(`stalled for ${ms}ms`));
+        }, ms);
       };
-      armStall();
+      armStall(headerStallTimeoutMs);
       try {
         const response = await fetchImpl(url, {
           redirect: sameOrigin ? 'error' : 'follow',
           ...(sameOrigin ? {} : { mode: 'cors' as const, credentials: 'omit' as const }),
           signal: controller.signal,
         });
-        armStall();
+        armStall(stallTimeoutMs);
         if (!response.ok) {
           try {
             await response.body?.cancel();
@@ -290,7 +300,7 @@ export const fetchVerifiedAsset = async (
           const delivered = await readResponseWithWatchdog(
             response,
             controller.signal,
-            armStall,
+            () => armStall(stallTimeoutMs),
             asset.bytes,
           );
           if (delivered.byteLength !== asset.bytes) {
@@ -325,7 +335,10 @@ export const fetchVerifiedAsset = async (
           break;
         }
         if (stalled) {
-          errors.push(`${url}: stalled for ${stallTimeoutMs}ms`);
+          const reason = controller.signal.reason;
+          const detail =
+            reason instanceof Error ? reason.message : `stalled for ${stallTimeoutMs}ms`;
+          errors.push(`${url}: ${detail}`);
           shouldRetry = attempt < maxAttempts;
           if (!shouldRetry) break;
         } else if (controller.signal.aborted) {
