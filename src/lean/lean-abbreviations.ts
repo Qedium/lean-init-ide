@@ -138,11 +138,12 @@ export type AbbreviationMatch = {
  */
 export const matchAbbreviation = (lineText: string, column: number): AbbreviationMatch | null => {
   const before = lineText.slice(0, Math.max(0, column - 1));
-  const match = /\\+([A-Za-z<>]+)$/.exec(before);
-  if (!match?.[1] || !Object.hasOwn(LEAN_ABBREVIATIONS, match[1])) return null;
-  const symbol = LEAN_ABBREVIATIONS[match[1]];
+  const match = /(\\+)([A-Za-z<>]+)$/.exec(before);
+  if (!match?.[1] || !match[2] || match[1].length % 2 === 0) return null;
+  if (!Object.hasOwn(LEAN_ABBREVIATIONS, match[2])) return null;
+  const symbol = LEAN_ABBREVIATIONS[match[2]];
   if (!symbol) return null;
-  return { startColumn: column - match[0].length, symbol };
+  return { startColumn: column - (1 + match[2].length), symbol };
 };
 
 export type AbbreviationQuery = {
@@ -158,9 +159,10 @@ export const findAbbreviationQuery = (
   column: number,
 ): AbbreviationQuery | null => {
   const before = lineText.slice(0, Math.max(0, column - 1));
-  const match = /\\+([A-Za-z<>]*)$/.exec(before);
-  if (!match) return null;
-  return { startColumn: column - match[0].length, query: match[1] ?? '' };
+  const match = /(\\+)([A-Za-z<>]*)$/.exec(before);
+  if (!match?.[1] || match[1].length % 2 === 0) return null;
+  const query = match[2] ?? '';
+  return { startColumn: column - (1 + query.length), query };
 };
 
 /** 按前缀筛选缩写；完全匹配的键排在前面，其余保留表中的常用顺序。 */
