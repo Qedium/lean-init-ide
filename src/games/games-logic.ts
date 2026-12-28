@@ -44,7 +44,7 @@ export const LOGIC_LEVELS: readonly GameLevel[] = [
     order: 1,
     number: 1,
     theoremName: 'logic_and_comm',
-    goalPreview: 'h : p ∧ q\n⊢ q ∧ p',
+    goalPreview: '⊢ p ∧ q → q ∧ p',
     statementCode: 'theorem logic_and_comm (p q : Prop) : p ∧ q → q ∧ p',
     starterCode: 'theorem logic_and_comm (p q : Prop) : p ∧ q → q ∧ p := by\n  sorry\n',
     solutionCode:
@@ -171,7 +171,7 @@ export const LOGIC_LEVELS: readonly GameLevel[] = [
     order: 6,
     number: 6,
     theoremName: 'logic_curry',
-    goalPreview: 'h : p ∧ q → r\n⊢ p → q → r',
+    goalPreview: '⊢ (p ∧ q → r) → p → q → r',
     statementCode: 'theorem logic_curry (p q r : Prop) : (p ∧ q → r) → p → q → r',
     starterCode: 'theorem logic_curry (p q r : Prop) : (p ∧ q → r) → p → q → r := by\n  sorry\n',
     solutionCode:

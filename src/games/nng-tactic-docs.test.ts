@@ -21,18 +21,32 @@ describe('NNG4 战术/定理极简说明书与分组（nng-tactic-docs）', () =
     }
   });
 
-  it('rw 说明书给出正向、反向与显式传参三条示例，并把光标定位在 [] 内', () => {
+  it('rw 说明书按本关解锁进度过滤示例，并把光标定位在 [] 内', () => {
     const lvl2 = nngLevelBySlug('tutorial-2')!;
     const rwDoc = getTacticInspectorDoc('rw', lvl2);
     expect(rwDoc.kind).toBe('tactic');
     expect(rwDoc.insertSnippet).toBe('rw []');
     expect(rwDoc.cursorOffset).toBe(4);
     expect(rwDoc.runSnippet).toBeUndefined();
-    expect(rwDoc.examples.map((item) => item.code)).toEqual([
+    expect(rwDoc.examples.map((item) => item.code)).toEqual(['rw [h]', 'rw [← h]']);
+
+    const unlockedDoc = getTacticInspectorDoc('rw', {
+      quickChips: lvl2.quickChips,
+      allowedTactics: ['rw', 'rw_rev'],
+      unlockedLemmas: ['add_comm'],
+    });
+    expect(unlockedDoc.examples.map((item) => item.code)).toEqual([
       'rw [h]',
       'rw [← h]',
       'rw [add_comm b c]',
     ]);
+
+    const lockedRevDoc = getTacticInspectorDoc('rw', {
+      quickChips: lvl2.quickChips,
+      allowedTactics: ['rw'],
+      unlockedLemmas: [],
+    });
+    expect(lockedRevDoc.examples.map((item) => item.code)).toEqual(['rw [h]']);
 
     const rflDoc = getTacticInspectorDoc('rfl', lvl2);
     expect(rflDoc.insertSnippet).toBe('rfl');

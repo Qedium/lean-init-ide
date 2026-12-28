@@ -146,36 +146,49 @@ const splitApplication = (expr: string): string[] => {
 };
 
 const describeBinarySet = (
-  operator: '∪' | '∩',
+  operator: '∪' | '∩' | '\\',
   lhs: string,
   rhs: string,
   t: GoalPlainMessages,
-): string => (operator === '∪' ? t.setUnion(lhs, rhs) : t.setIntersection(lhs, rhs));
+): string => {
+  if (operator === '∪') return t.setUnion(lhs, rhs);
+  if (operator === '∩') return t.setIntersection(lhs, rhs);
+  return t.setDiff(lhs, rhs);
+};
 
 const describeComplement = (base: string, t: GoalPlainMessages): string => t.setComplement(base);
 
 const describeSet = (expr: string, t: GoalPlainMessages): string => {
   if (expr === '∅' || expr === 'MySet.empty') return t.setEmpty;
+  if (expr === 'MySet.univ' || expr === 'Set.univ') return t.setUniv;
   if (isParenthesized(expr)) return `(${describeSet(expr.slice(1, -1).trim(), t)})`;
-  for (const operator of ['∪', '∩'] as const) {
+  for (const operator of ['∪', '∩', '\\'] as const) {
     const parts = splitOperator(expr, operator, true);
     if (!parts) continue;
     return describeBinarySet(operator, describeSet(parts[0], t), describeSet(parts[1], t), t);
+  }
+  if (expr.startsWith('𝒫')) {
+    const baseExpr = expr.slice('𝒫'.length).trim();
+    if (baseExpr) return t.setPowerset(describeSet(baseExpr, t));
   }
   if (expr.endsWith('ᶜ') && topLevelCharacters(expr)?.includes(expr.length - 1)) {
     const base = describeSet(expr.slice(0, -1).trim(), t);
     if (base) return describeComplement(base, t);
   }
   const [head, a, b, ...rest] = splitApplication(expr);
-  if (a && b && rest.length === 0 && (head === 'MySet.union' || head === 'MySet.inter')) {
-    return describeBinarySet(
-      head === 'MySet.union' ? '∪' : '∩',
-      describeSet(a, t),
-      describeSet(b, t),
-      t,
-    );
+  if (
+    a &&
+    b &&
+    rest.length === 0 &&
+    (head === 'MySet.union' || head === 'MySet.inter' || head === 'MySet.sdiff')
+  ) {
+    const operator = head === 'MySet.union' ? '∪' : head === 'MySet.inter' ? '∩' : '\\';
+    return describeBinarySet(operator, describeSet(a, t), describeSet(b, t), t);
   }
   if (head === 'MySet.compl' && a && !b) return describeComplement(describeSet(a, t), t);
+  if ((head === 'MySet.powerset' || head === 'Set.powerset') && a && !b) {
+    return t.setPowerset(describeSet(a, t));
+  }
   return expr;
 };
 
@@ -200,17 +213,76 @@ const describeSetRelation = (
   }
   // Set Theory Game's Init-only definitions print as MySet applications.
   const [head, a, b, c, ...rest] = splitApplication(expr);
+  if (head === 'MySet.mem' && a && b && !c) {
+    return membership(b, describeSet(a, t));
+  }
   if (head === 'MySet.subset' && a && b && !c) return subset(describeSet(a, t), describeSet(b, t));
-  if ((head === 'MySet.union' || head === 'MySet.inter') && a && b && c && rest.length === 0) {
+  if (
+    (head === 'MySet.union' || head === 'MySet.inter' || head === 'MySet.sdiff') &&
+    a &&
+    b &&
+    c &&
+    rest.length === 0
+  ) {
     return membership(c, describeSet(`${head} ${a} ${b}`, t));
   }
   if (head === 'MySet.compl' && a && b && !c) {
     return membership(b, describeComplement(describeSet(a, t), t));
   }
-  if (head && a && !b && (head === 'MySet.empty' || setNames.has(head))) {
+  if (head === 'MySet.powerset' && a && b && !c) {
+    return membership(b, t.setPowerset(describeSet(a, t)));
+  }
+  if (head && a && !b && (head === 'MySet.empty' || head === 'MySet.univ' || setNames.has(head))) {
     return membership(a, describeSet(head, t));
   }
   return null;
+};
+
+const describeNegatedOperand = (
+  operand: string,
+  t: GoalPlainMessages,
+  setNames: ReadonlySet<string>,
+): string => {
+  const clean = ungroup(operand.trim());
+  if (clean.startsWith('¬')) {
+    const inner = ungroup(clean.slice(1).trim());
+    const innerRelation = describeSetRelation(inner, t, setNames);
+    if (innerRelation) return `¬ (${innerRelation})`;
+    return clean;
+  }
+  return describeSetRelation(clean, t, setNames) ?? clean;
+};
+
+const describeCompoundConnective = (
+  expr: string,
+  operator: '↔' | '∨' | '∧',
+  t: GoalPlainMessages,
+  setNames: ReadonlySet<string>,
+): string | null => {
+  const parts = splitOperator(expr, operator);
+  if (!parts) return null;
+  const [lhs, rhs] = parts;
+  const left = describeCompoundOperand(lhs, t, setNames);
+  const right = describeCompoundOperand(rhs, t, setNames);
+  if (left === lhs && right === rhs) return expr;
+  return `${left} ${operator} ${right}`;
+};
+
+const describeCompoundOperand = (
+  expr: string,
+  t: GoalPlainMessages,
+  setNames: ReadonlySet<string>,
+): string => {
+  const clean = ungroup(expr.trim());
+  if (clean.startsWith('¬')) {
+    const operand = ungroup(clean.slice(1).trim());
+    const translated = describeNegatedOperand(operand, t, setNames);
+    if (translated !== operand) return `¬ (${translated})`;
+    return expr;
+  }
+  const rel = describeSetRelation(clean, t, setNames);
+  if (rel) return rel;
+  return expr;
 };
 
 const translateAssumptionLine = (
@@ -225,17 +297,28 @@ const translateAssumptionLine = (
 
   if (typeExpr.startsWith('∀')) return t.knownUniversal(names, typeExpr);
   if (typeExpr.startsWith('∃')) return t.knownExistential(names, typeExpr);
-  if (splitOperator(typeExpr, '↔')) return t.knownEquivalence(names, typeExpr);
+  const equiv = describeCompoundConnective(typeExpr, '↔', t, setNames);
+  if (equiv) return t.knownEquivalence(names, equiv);
   const implication = splitOperator(typeExpr, '→');
   if (implication) {
     const [lhs, rhs] = implication;
-    if (lhs && rhs) return t.knownRule(names, lhs, rhs);
+    if (lhs && rhs) {
+      return t.knownRule(
+        names,
+        describeCompoundOperand(lhs, t, setNames),
+        describeCompoundOperand(rhs, t, setNames),
+      );
+    }
   }
-  if (splitOperator(typeExpr, '∨')) return t.knownDisjunction(names, typeExpr);
-  if (splitOperator(typeExpr, '∧')) return t.knownConjunction(names, typeExpr);
+  const disj = describeCompoundConnective(typeExpr, '∨', t, setNames);
+  if (disj) return t.knownDisjunction(names, disj);
+  const conj = describeCompoundConnective(typeExpr, '∧', t, setNames);
+  if (conj) return t.knownConjunction(names, conj);
   if (splitOperator(typeExpr, '≠')) return t.knownInequality(names, typeExpr);
   if (splitOperator(typeExpr, '≤')) return t.knownOrder(names, typeExpr);
-  if (typeExpr.startsWith('¬')) return t.knownNegation(names, typeExpr.slice(1).trim());
+  if (typeExpr.startsWith('¬')) {
+    return t.knownNegation(names, describeNegatedOperand(typeExpr.slice(1), t, setNames));
+  }
   const setRelation = describeSetRelation(typeExpr, t, setNames);
   if (setRelation) return t.knownSetRelation(names, setRelation);
   if (splitOperator(typeExpr, '=')) return t.knownEquality(names, typeExpr);
@@ -253,14 +336,17 @@ const translateTargetExpr = (
   if (clean === 'True') return t.targetTrue;
   if (clean.startsWith('∀')) return t.targetForall(clean);
   if (clean.startsWith('∃')) return t.targetExists(clean);
-  if (splitOperator(clean, '↔')) return t.targetIff(clean);
+  const equiv = describeCompoundConnective(clean, '↔', t, setNames);
+  if (equiv) return t.targetIff(equiv);
   const implication = splitOperator(clean, '→');
   if (implication) {
     const [lhs, rhs] = implication;
     return t.targetImplies(lhs, rhs);
   }
-  if (splitOperator(clean, '∨')) return t.targetOr(clean);
-  if (splitOperator(clean, '∧')) return t.targetAnd(clean);
+  const disj = describeCompoundConnective(clean, '∨', t, setNames);
+  if (disj) return t.targetOr(disj);
+  const conj = describeCompoundConnective(clean, '∧', t, setNames);
+  if (conj) return t.targetAnd(conj);
   const inequality = splitOperator(clean, '≠');
   if (inequality) {
     const [lhs, rhs] = inequality;
@@ -272,9 +358,7 @@ const translateTargetExpr = (
     return t.targetLe(lhs, rhs);
   }
   if (clean.startsWith('¬')) {
-    const operand = ungroup(clean.slice(1).trim());
-    const negated = describeSetRelation(operand, t, setNames) ?? operand;
-    return t.targetNegation(negated);
+    return t.targetNegation(describeNegatedOperand(clean.slice(1), t, setNames));
   }
   const setRelation = describeSetRelation(clean, t, setNames);
   if (setRelation) return t.targetSetRelation(setRelation);

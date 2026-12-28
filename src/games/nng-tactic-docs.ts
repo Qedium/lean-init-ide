@@ -95,9 +95,11 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [← h]',
+        requiresTactics: ['rw_rev'],
       },
       {
         code: 'rw [add_comm b c]',
+        requiresLemmas: ['add_comm'],
       },
     ],
     defaultInsert: 'rw []',
@@ -111,6 +113,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [← add_assoc]',
+        requiresLemmas: ['add_assoc'],
       },
     ],
     title: 'rw [← ...]',
@@ -134,9 +137,13 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
     examples: [
       {
         code: 'repeat rw [add_succ]',
+        requiresTactics: ['rw'],
+        requiresLemmas: ['add_succ'],
       },
       {
         code: 'repeat rw [add_zero]',
+        requiresTactics: ['rw'],
+        requiresLemmas: ['add_zero'],
       },
     ],
     defaultInsert: 'repeat rw []',
@@ -147,9 +154,11 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
     examples: [
       {
         code: 'nth_rewrite 2 [add_zero]',
+        requiresLemmas: ['add_zero'],
       },
       {
         code: 'nth_rewrite 1 [← h]',
+        requiresTactics: ['rw_rev'],
       },
     ],
     defaultInsert: 'nth_rewrite 1 []',
@@ -163,6 +172,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'exact add_comm a b',
+        requiresLemmas: ['add_comm'],
       },
     ],
     defaultInsert: 'exact ',
@@ -175,6 +185,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'apply succ_inj',
+        requiresLemmas: ['succ_inj'],
       },
     ],
     defaultInsert: 'apply ',
@@ -236,6 +247,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'left; exact h',
+        requiresTactics: ['exact'],
       },
     ],
     defaultInsert: 'left',
@@ -249,6 +261,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'right; exact h',
+        requiresTactics: ['exact'],
       },
     ],
     defaultInsert: 'right',
@@ -262,6 +275,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'constructor <;> intro h',
+        requiresTactics: ['intro'],
       },
     ],
     defaultInsert: 'constructor',
@@ -275,6 +289,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'have h2 : a = b := by rfl',
+        requiresTactics: ['rfl'],
       },
     ],
     defaultInsert: 'have h2 := ',
@@ -287,6 +302,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'simp [add_assoc, add_comm]',
+        requiresLemmas: ['add_assoc', 'add_comm'],
       },
     ],
     defaultInsert: 'simp',
@@ -300,6 +316,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [h]; simp_add',
+        requiresTactics: ['rw'],
       },
     ],
     defaultInsert: 'simp_add',
@@ -313,6 +330,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'intro h; decide',
+        requiresTactics: ['intro'],
       },
     ],
     defaultInsert: 'decide',
@@ -326,6 +344,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [h]; trivial',
+        requiresTactics: ['rw'],
       },
     ],
     defaultInsert: 'trivial',
@@ -351,6 +370,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [h]; tauto',
+        requiresTactics: ['rw'],
       },
     ],
     defaultInsert: 'tauto',
@@ -388,6 +408,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'exfalso; apply h',
+        requiresTactics: ['apply'],
       },
     ],
     defaultInsert: 'exfalso',
@@ -401,6 +422,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'intro h; assumption',
+        requiresTactics: ['intro'],
       },
     ],
     defaultInsert: 'assumption',
@@ -414,6 +436,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [h] at h2; contradiction',
+        requiresTactics: ['rw'],
       },
     ],
     defaultInsert: 'contradiction',
@@ -427,6 +450,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'by_contra h; exact h1 h',
+        requiresTactics: ['exact'],
       },
     ],
     defaultInsert: 'by_contra h',
@@ -451,6 +475,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'rw [h]; ring',
+        requiresTactics: ['rw'],
       },
     ],
     defaultInsert: 'ring',
@@ -474,6 +499,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'funext x; rfl',
+        requiresTactics: ['rfl'],
       },
     ],
     defaultInsert: 'funext x',
@@ -486,6 +512,7 @@ export const NNG_TACTIC_DOCS: Readonly<Record<NngTacticId, TacticDocEntry>> = {
       },
       {
         code: 'funext x; apply propext',
+        requiresTactics: ['funext', 'apply'],
       },
     ],
     defaultInsert: 'apply propext',

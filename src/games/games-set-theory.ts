@@ -50,7 +50,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 1,
     number: 1,
     theoremName: 'stg_empty_subset',
-    goalPreview: 'α : Type\ns : MySet α\nhx : MySet.empty x\n⊢ s x',
+    goalPreview: 'α : Type\ns : MySet α\n⊢ MySet.subset MySet.empty s',
     statementCode: 'theorem stg_empty_subset {α : Type} (s : MySet α) : MySet.subset MySet.empty s',
     starterCode:
       'theorem stg_empty_subset {α : Type} (s : MySet α) : MySet.subset MySet.empty s := by\n  sorry\n',
@@ -86,7 +86,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 2,
     number: 2,
     theoremName: 'stg_subset_refl',
-    goalPreview: 'α : Type\ns : MySet α\nx : α\nhx : s x\n⊢ s x',
+    goalPreview: 'α : Type\ns : MySet α\n⊢ MySet.subset s s',
     statementCode: 'theorem stg_subset_refl {α : Type} (s : MySet α) : MySet.subset s s',
     starterCode:
       'theorem stg_subset_refl {α : Type} (s : MySet α) : MySet.subset s s := by\n  sorry\n',
@@ -122,7 +122,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 3,
     number: 3,
     theoremName: 'stg_subset_trans',
-    goalPreview: 'h1 : MySet.subset s t\nh2 : MySet.subset t u\nhx : s x\n⊢ u x',
+    goalPreview: 'h1 : MySet.subset s t\nh2 : MySet.subset t u\n⊢ MySet.subset s u',
     statementCode:
       'theorem stg_subset_trans {α : Type} (s t u : MySet α) (h1 : MySet.subset s t) (h2 : MySet.subset t u) : MySet.subset s u',
     starterCode:
@@ -194,7 +194,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 5,
     number: 5,
     theoremName: 'stg_empty_no_mem',
-    goalPreview: 'α : Type\nx : α\nh : MySet.empty x\n⊢ False',
+    goalPreview: 'α : Type\nx : α\n⊢ ¬ MySet.empty x',
     statementCode: 'theorem stg_empty_no_mem {α : Type} (x : α) : ¬ MySet.empty x',
     starterCode: 'theorem stg_empty_no_mem {α : Type} (x : α) : ¬ MySet.empty x := by\n  sorry\n',
     solutionCode:
@@ -229,7 +229,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 6,
     number: 6,
     theoremName: 'stg_subset_univ',
-    goalPreview: 'α : Type\ns : MySet α\nx : α\nhx : s x\n⊢ MySet.univ x',
+    goalPreview: 'α : Type\ns : MySet α\n⊢ MySet.subset s MySet.univ',
     statementCode: 'theorem stg_subset_univ {α : Type} (s : MySet α) : MySet.subset s MySet.univ',
     starterCode:
       'theorem stg_subset_univ {α : Type} (s : MySet α) : MySet.subset s MySet.univ := by\n  sorry\n',
@@ -529,7 +529,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 2,
     number: 2,
     theoremName: 'stg_compl_inter',
-    goalPreview: 'h : ¬ MySet.inter s t x\n⊢ MySet.compl s x ∨ MySet.compl t x',
+    goalPreview: '⊢ MySet.compl (MySet.inter s t) = MySet.union (MySet.compl s) (MySet.compl t)',
     statementCode:
       'theorem stg_compl_inter {α : Type} (s t : MySet α) : MySet.compl (MySet.inter s t) = MySet.union (MySet.compl s) (MySet.compl t)',
     starterCode:
@@ -567,7 +567,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 3,
     number: 3,
     theoremName: 'stg_compl_compl',
-    goalPreview: 'h : ¬ ¬ s x\n⊢ s x',
+    goalPreview: '⊢ MySet.compl (MySet.compl s) = s',
     statementCode:
       'theorem stg_compl_compl {α : Type} (s : MySet α) : MySet.compl (MySet.compl s) = s',
     starterCode:
@@ -605,7 +605,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 4,
     number: 4,
     theoremName: 'stg_sdiff_subset',
-    goalPreview: 'hx : MySet.sdiff s t x\n⊢ s x',
+    goalPreview: '⊢ MySet.subset (MySet.sdiff s t) s',
     statementCode:
       'theorem stg_sdiff_subset {α : Type} (s t : MySet α) : MySet.subset (MySet.sdiff s t) s',
     starterCode:
@@ -643,7 +643,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 5,
     number: 5,
     theoremName: 'stg_sdiff_disjoint',
-    goalPreview: 'h : MySet.inter (MySet.sdiff s t) t x\n⊢ False',
+    goalPreview: '⊢ MySet.inter (MySet.sdiff s t) t = MySet.empty',
     statementCode:
       'theorem stg_sdiff_disjoint {α : Type} (s t : MySet α) : MySet.inter (MySet.sdiff s t) t = MySet.empty',
     starterCode:
@@ -681,7 +681,7 @@ export const SET_THEORY_LEVELS: readonly GameLevel[] = [
     order: 6,
     number: 6,
     theoremName: 'stg_union_sdiff',
-    goalPreview: 'hs : s x\n⊢ MySet.sdiff s t x ∨ MySet.inter s t x',
+    goalPreview: '⊢ MySet.union (MySet.sdiff s t) (MySet.inter s t) = s',
     statementCode:
       'theorem stg_union_sdiff {α : Type} (s t : MySet α) : MySet.union (MySet.sdiff s t) (MySet.inter s t) = s',
     starterCode:
