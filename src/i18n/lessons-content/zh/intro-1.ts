@@ -6,7 +6,7 @@ export const lessonsZhIntro1: LessonPage[] = [
     track: 'intro',
     navTitle: '01 · 会做数学题的编译器',
     title: '会做数学题的编译器',
-    lead: '先别管证明，把它当成一个绝不放水的数学裁判：你交上去的每一步，它都逐条核对。',
+    lead: '先别管证明，把它当成一个一丝不苟的数学裁判：你交上去的每一步，它都逐条核对。',
     blocks: [
       {
         kind: 'p',
@@ -41,7 +41,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '在编辑器中试改：点击「在编辑器中动手」，把开头的 `#eval 6 * 7` 改成 `#eval 6 *`（故意少写一个数字）。看 Lean 的红线拦在哪一行——它连表达式都没读完就会报错。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把开头的 `#eval 6 * 7` 改成 `#eval 6 *`（故意少写一个数字）。看 Lean 的红线拦在哪一行——它连表达式都没读完就会报错。',
         tone: 'warn',
       },
       {
@@ -194,7 +194,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `trans_imp` 里的 `apply h2` 和 `apply h1` 调换顺序，看 Lean 怎么提示「目标要的是 `R`，但 `h1` 只能推出 `Q`」。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `chain` 里先 `intro h1 h2 hp`，再把 `apply h2` 和 `apply h1` 调换顺序，看 Lean 怎么提示「目标要的是 `R`，但 `h1` 只能推出 `Q`」。',
         tone: 'warn',
       },
       {
@@ -269,7 +269,7 @@ export const lessonsZhIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），把 `or_comm_demo` 里的 `Or.inr hp` 改成 `Or.inl hp`，看 Lean 报的类型错误——`hp` 是 `P` 的证据，不是 `Q` 的。',
+        text: '在编辑器中试改：点击「在编辑器中动手」（上方代码块只读），在 `or_comm_ex` 里把 `Or.inr hp` 改成 `Or.inl hp`，看 Lean 报的类型错误——`hp` 是 `P` 的证据，不是 `Q` 的。',
         tone: 'warn',
       },
       {

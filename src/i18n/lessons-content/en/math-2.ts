@@ -196,7 +196,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, start `surjective_comp` with `intro b`, then reverse the order of `hg b` and `hf` and see where Lean refuses: the outer surjection must provide the intermediate value first.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, start `surjective_comp` with `intro c`, then reverse the order of `hg c` and `hf` and see where Lean refuses: the outer surjection must provide the intermediate value first.',
         tone: 'warn',
       },
       {
@@ -324,7 +324,7 @@ export const lessonsEnMath2: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, induct on `n` in `coin_2_3` and change the call to the strong induction hypothesis from `ih (k + 1)` to `ih k` to see whether `omega` or `simp` can still prove the bound; missing one earlier step usually gets you stuck.',
+        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor”, induct on `n` in `coin_2_3`, and try changing `ih k (by grind)` in the `k + 2` branch to `ih (k + 1) (by grind)` to see why adding a 2-cent coin no longer matches the target—the recurrence needs to step back by two.',
         tone: 'warn',
       },
       {
