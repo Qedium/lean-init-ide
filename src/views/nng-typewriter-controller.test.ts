@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameLevelBySlug } from '../games/game-registry';
-import { setNngRuntimeAck } from '../games/nng-progress';
+import { readNngRuntimeAck, setNngRuntimeAck } from '../games/nng-progress';
 import { nngMessagesFor } from '../i18n/nng';
 import { assembleProofFromSteps, extractTheoremHeader } from '../games/nng-typewriter';
 import type { InteractiveProofShell } from '../components/interactive-proof-shell';
@@ -1039,5 +1039,75 @@ describe('时间线回退、重置、晚到诊断 reconcile 与快捷键', () =>
     expect(shell.run).toHaveBeenCalledTimes(1);
     expect(undoBtn.disabled).toBe(false);
     expect(resetBtn.disabled).toBe(false);
+  });
+
+  it('自动补全动态翻转方向并使用 font-sans break-normal 避免 CJK 断词', () => {
+    mountController('addition-4', 'zh');
+    const input = q<HTMLInputElement>('[data-role="nng-step-input"]');
+    const list = q<HTMLUListElement>('[data-role="nng-step-autocomplete"]');
+
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue({
+      top: 400,
+      bottom: 440,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 40,
+      x: 0,
+      y: 400,
+      toJSON: () => ({}),
+    });
+    input.value = 'rw [add';
+    input.setSelectionRange(7, 7);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(list.classList.contains('bottom-full')).toBe(true);
+    expect(list.classList.contains('top-full')).toBe(false);
+
+    const detail = list.querySelector<HTMLElement>('[role="option"] > span:last-child')!;
+    expect(detail.className).toContain('font-sans');
+    expect(detail.className).toContain('break-normal');
+    expect(detail.className).not.toContain('font-mono');
+
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 140,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 40,
+      x: 0,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    input.dispatchEvent(new Event('focus'));
+    expect(list.classList.contains('top-full')).toBe(true);
+    expect(list.classList.contains('bottom-full')).toBe(false);
+  });
+
+  it('未确认运行时且面板未挂载时提交步骤立即展示内联下载触发器并在点击后继续真实校验', async () => {
+    const { controller, shell } = mountController('tutorial-1', 'zh', { ack: null });
+    shell.isReady.mockReturnValue(false);
+    await submitForm('rfl');
+
+    expect(q<HTMLElement>('[data-role="nng-runtime-prompt"]').hidden).toBe(false);
+    const inlineStart = q<HTMLButtonElement>('[data-role="nng-inline-runtime-start"]');
+    expect(inlineStart).not.toBeNull();
+    expect(shell.run).not.toHaveBeenCalled();
+
+    // 面板挂载但仍未授权时保留排队步骤与内联下载按钮
+    controller.attachPanelInteractions();
+    expect(q<HTMLButtonElement>('[data-role="nng-inline-runtime-start"]')).not.toBeNull();
+    expect(shell.run).not.toHaveBeenCalled();
+
+    // 点击内联下载触发器：写入共享授权并走真实 Lean 校验
+    shell.whenReady.mockImplementation(async () => {
+      shell.isReady.mockReturnValue(true);
+      return true;
+    });
+    shell.run.mockResolvedValue([]);
+    q<HTMLButtonElement>('[data-role="nng-inline-runtime-start"]').click();
+    await flush();
+    expect(readNngRuntimeAck()).toBe('accepted');
+    expect(shell.run).toHaveBeenCalledTimes(1);
   });
 });

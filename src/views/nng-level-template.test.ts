@@ -223,6 +223,27 @@ describe('renderGameLevel', () => {
     expect(html).toContain('id="nng-step-input"');
   });
 
+  it('uses upward autocomplete defaults, collapsible mobile drawers, track-accurate poster filenames, and localized alt text', () => {
+    const zhNng = renderGameLevel('zh', 'tutorial-2');
+    expect(zhNng).toContain('bottom-full');
+    expect(zhNng).toContain('mb-1.5');
+    expect(zhNng).toContain('max-h-[min(15rem,40dvh)]');
+    expect(zhNng).not.toContain('top-full');
+    expect(zhNng).toContain('data-role="nng-story-drawer"');
+    expect(zhNng).toContain('data-role="nng-tactics-drawer"');
+    expect(zhNng).toContain('data-role="nng-lemmas-drawer"');
+    expect(zhNng).not.toMatch(/\border-\d+\b/);
+    expect(zhNng).toContain('通关战绩海报');
+    expect(zhNng).not.toContain('alt="NNG Victory Poster"');
+
+    const enStg = renderGameLevel('en', 'stg-empty-subset');
+    expect(enStg).toContain('download="lean-set-theory-stg-empty-subset.png"');
+    expect(enStg).toContain('victory poster"');
+
+    const enLogic = renderGameLevel('en', 'logic-and-comm');
+    expect(enLogic).toContain('download="lean-logic-logic-and-comm.png"');
+  });
+
   it('falls back to the not-found template for undefined slugs without throwing', () => {
     for (const locale of ['zh', 'en'] as const) {
       expect(() => renderGameLevel(locale)).not.toThrow();
