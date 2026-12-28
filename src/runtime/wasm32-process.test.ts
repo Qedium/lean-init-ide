@@ -269,11 +269,11 @@ describe('createWasm32ProcessFactory', () => {
     const overflow = createHarness({
       hooks: { startupTimeoutMs: 60_000, hardwareConcurrency: 16, isIOS: false },
     });
-    for (let id = 1; id <= 16; id += 1) {
+    for (let id = 1; id <= 8; id += 1) {
       overflow.host.emit({ thread: { type: 'create', id, url: 'blob:wasm32-glue-test' } });
     }
     expect(overflow.failures).toEqual([]);
-    overflow.host.emit({ thread: { type: 'create', id: 17, url: 'blob:wasm32-glue-test' } });
+    overflow.host.emit({ thread: { type: 'create', id: 9, url: 'blob:wasm32-glue-test' } });
     expect(overflow.failures).toEqual(['Unexpected Lean pthread allocation.']);
     expect(FakePthreadWorker.instances.every((worker) => worker.terminated)).toBe(true);
 

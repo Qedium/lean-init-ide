@@ -6,7 +6,7 @@ import { createWorkerMemorySampler } from './lean-memory-guard';
 import type { LoadedWasm64Runtime } from './lean-wasm64-runtime';
 import type { LeanProcessFactory } from './lean-wasm64-supervisor';
 import { createRingBackedLeanProcess, type CommonProcessEvent } from './wasm-process-shared';
-import { resolveWasmPthreadPoolSize } from './wasm-worker-common';
+import { WASM64_MAX_LEAN_NUM_THREADS, resolveWasmPthreadPoolSize } from './wasm-worker-common';
 
 type ProcessEvent = CommonProcessEvent & {
   type?: string;
@@ -22,6 +22,7 @@ export type Wasm64ProcessHooks = {
   drainTimeoutMs?: number;
   hardwareConcurrency?: number;
   isIOS?: boolean;
+  maxWorkerThreads?: number;
 };
 
 export const createWasm64ProcessFactory =
@@ -30,6 +31,7 @@ export const createWasm64ProcessFactory =
     const isServerBootstrap = args.includes('--server');
     const poolSize = resolveWasmPthreadPoolSize({
       isServerBootstrap,
+      maxWorkerThreads: hooks.maxWorkerThreads ?? WASM64_MAX_LEAN_NUM_THREADS,
       ...('hardwareConcurrency' in hooks ? { hardwareConcurrency: hooks.hardwareConcurrency } : {}),
       ...('isIOS' in hooks ? { isIOS: hooks.isIOS } : {}),
     });

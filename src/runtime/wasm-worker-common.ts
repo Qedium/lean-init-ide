@@ -176,16 +176,15 @@ export const createInstantiateWasm =
   };
 
 export const DEFAULT_MAX_LEAN_NUM_THREADS = 4;
+export const WASM64_MAX_LEAN_NUM_THREADS = 8;
 export const IOS_MAX_LEAN_NUM_THREADS = 2;
 const FALLBACK_LEAN_NUM_THREADS = 2;
 
-export const SERVER_PTHREAD_POOL_MIN = 2;
-export const SERVER_PTHREAD_POOL_MAX = 8;
-export const SERVER_PTHREAD_POOL_FALLBACK = 4;
+export const SERVER_PTHREAD_POOL_SIZE = 4;
+export const PTHREAD_POOL_HEADROOM = 4;
 
 export const WORKER_PTHREAD_POOL_MIN = 4;
 export const WORKER_PTHREAD_POOL_MAX = 16;
-export const WORKER_PTHREAD_POOL_FALLBACK = 8;
 
 export const IOS_PTHREAD_POOL_MAX = 2;
 
@@ -193,54 +192,27 @@ export type PthreadPoolOptions = {
   readonly isServerBootstrap?: boolean;
   readonly hardwareConcurrency?: number;
   readonly isIOS?: boolean;
-};
-
-/**
- * 动态探测 Emscripten pthread 池大小：
- * - iOS / iPadOS 收敛至最多 2 线程，压低每个 Worker 的 RSS 防止 Jetsam 强杀；
- * - 非 iOS（桌面端与 Android/非 iOS 旗舰）按 `navigator.hardwareConcurrency` 平滑伸缩：
- *   `--server` 为 `[2, 8]`（缺省 4），`--worker` 为 `[4, 16]`（缺省 8）。
- */
-export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
-  const ios = options.isIOS ?? isIOSDevice();
-  if (ios) {
-    return IOS_PTHREAD_POOL_MAX;
-  }
-  const isServer = options.isServerBootstrap === true;
-  const rawCores =
-    'hardwareConcurrency' in options
-      ? options.hardwareConcurrency
-      : typeof navigator !== 'undefined'
-        ? navigator.hardwareConcurrency
-        : undefined;
-  const minPool = isServer ? SERVER_PTHREAD_POOL_MIN : WORKER_PTHREAD_POOL_MIN;
-  const maxPool = isServer ? SERVER_PTHREAD_POOL_MAX : WORKER_PTHREAD_POOL_MAX;
-  const fallbackPool = isServer ? SERVER_PTHREAD_POOL_FALLBACK : WORKER_PTHREAD_POOL_FALLBACK;
-  const detected =
-    typeof rawCores === 'number' && Number.isFinite(rawCores) && rawCores >= 1
-      ? Math.floor(rawCores)
-      : fallbackPool;
-  return Math.max(minPool, Math.min(maxPool, detected));
+  /** 可选覆盖 Lean 算力线程上限（wasm32 默认 4，wasm64 放宽至 8）。 */
+  readonly maxWorkerThreads?: number;
 };
 
 /**
  * 计算安全的 Lean 运行时线程上限：
- * 始终收敛在 [1, min(tierMax, maxThreads)] 区间，
- * 其中 iOS/iPadOS 强制不超过 IOS_MAX_LEAN_NUM_THREADS（2），
- * 避免 16–32 核桌面端派生过多 pthread（wasm64 下每个线程预留 32 MiB 栈）或耗尽线程池。
+ * - 非 iOS 默认上限为 DEFAULT_MAX_LEAN_NUM_THREADS（4），wasm64 可显式传入 maxThreads=8（不超过 WASM64_MAX_LEAN_NUM_THREADS）；
+ * - iOS/iPadOS 强制不超过 IOS_MAX_LEAN_NUM_THREADS（2），避免 Jetsam 强杀；
+ * - 始终收敛在 [1, effectiveMax] 区间，避免 16–32 核桌面端派生过多 pthread 或耗尽线程池。
  */
 export const resolveLeanNumThreads = (
   hardwareConcurrency?: number,
   maxThreads: number = DEFAULT_MAX_LEAN_NUM_THREADS,
   isIOS = false,
 ): number => {
-  const tierMax = isIOS
-    ? Math.min(DEFAULT_MAX_LEAN_NUM_THREADS, IOS_MAX_LEAN_NUM_THREADS)
-    : DEFAULT_MAX_LEAN_NUM_THREADS;
-  const effectiveMax =
+  const ceiling = isIOS ? IOS_MAX_LEAN_NUM_THREADS : WASM64_MAX_LEAN_NUM_THREADS;
+  const requestedMax =
     Number.isFinite(maxThreads) && maxThreads >= 1
-      ? Math.min(tierMax, Math.floor(maxThreads))
-      : tierMax;
+      ? Math.floor(maxThreads)
+      : DEFAULT_MAX_LEAN_NUM_THREADS;
+  const effectiveMax = Math.min(ceiling, requestedMax);
   const detected =
     typeof hardwareConcurrency === 'number' &&
     Number.isFinite(hardwareConcurrency) &&
@@ -248,6 +220,38 @@ export const resolveLeanNumThreads = (
       ? Math.floor(hardwareConcurrency)
       : FALLBACK_LEAN_NUM_THREADS;
   return Math.max(1, Math.min(effectiveMax, detected));
+};
+
+/**
+ * 动态探测 Emscripten pthread 池大小（紧贴实际算力线程 + 少量 IO/watchdog 余量，避免高核机器预热过多空壳 Worker）：
+ * - iOS / iPadOS 收敛至最多 2 线程，压低每个 Worker 的 RSS 防止 Jetsam 强杀；
+ * - 非 iOS `--server` 仅做轻量调度（`-j2`），固定预热 4 线程；
+ * - 非 iOS `--worker` 按 `resolveLeanNumThreads(...) + 4` 预热并截断在 `[4, 16]`：
+ *   wasm32（上限 4 算力线程）最高预热 8 线程，wasm64（上限 8 算力线程）最高预热 12 线程。
+ */
+export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
+  const ios = options.isIOS ?? isIOSDevice();
+  if (ios) {
+    return IOS_PTHREAD_POOL_MAX;
+  }
+  if (options.isServerBootstrap === true) {
+    return SERVER_PTHREAD_POOL_SIZE;
+  }
+  const rawCores =
+    'hardwareConcurrency' in options
+      ? options.hardwareConcurrency
+      : typeof navigator !== 'undefined'
+        ? navigator.hardwareConcurrency
+        : undefined;
+  const workerThreads = resolveLeanNumThreads(
+    rawCores,
+    options.maxWorkerThreads ?? DEFAULT_MAX_LEAN_NUM_THREADS,
+    false,
+  );
+  return Math.max(
+    WORKER_PTHREAD_POOL_MIN,
+    Math.min(WORKER_PTHREAD_POOL_MAX, workerThreads + PTHREAD_POOL_HEADROOM),
+  );
 };
 
 /**

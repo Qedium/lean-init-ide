@@ -12,6 +12,7 @@
 
 import { allocateSharedWasm32Memory } from './wasm32-memory';
 import {
+  DEFAULT_MAX_LEAN_NUM_THREADS,
   applyLeanWorkerEnv,
   attachStdioStreams,
   createInstantiateWasm,
@@ -148,7 +149,12 @@ const start = async (data: StartMessage): Promise<void> => {
       wasmMemory,
     });
 
-    applyLeanWorkerEnv(lean, { maxThreads: data.pthreadPoolSize });
+    applyLeanWorkerEnv(lean, {
+      maxThreads: Math.min(
+        data.pthreadPoolSize ?? DEFAULT_MAX_LEAN_NUM_THREADS,
+        DEFAULT_MAX_LEAN_NUM_THREADS,
+      ),
+    });
     onExit(runCallMain(lean, data.args));
   } catch (error) {
     readers.closeReaders();

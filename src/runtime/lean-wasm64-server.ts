@@ -16,6 +16,7 @@ import {
   type LeanProcessFactory,
   type Wasm64SessionServer,
 } from './lean-wasm64-supervisor';
+import { WASM64_MAX_LEAN_NUM_THREADS } from './wasm-worker-common';
 
 export { wasm64Available };
 
@@ -130,6 +131,7 @@ export const createWasm64LanguageServer = async (
       startupTimeoutMs: options.startupTimeoutMs ?? 10 * 60_000,
     });
     const server = await createWasm64Supervisor(factory, {
+      maxWorkerThreads: WASM64_MAX_LEAN_NUM_THREADS,
       ...(options.onError ? { onError: options.onError } : {}),
       ...(cachedInitializeResult ? { cachedInitializeResult } : {}),
       ...(defaultStorage

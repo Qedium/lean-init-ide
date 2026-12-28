@@ -91,6 +91,8 @@ export type Wasm64SupervisorOptions = {
   hardwareConcurrency?: number;
   /** 可选覆盖 iOS/iPadOS 标识（命中时将并发收敛至 Jetsam-safe 上限）。 */
   isIOS?: boolean;
+  /** 可选覆盖非 iOS `--worker` 最大线程数（wasm32 默认 4，wasm64 为 8）。 */
+  maxWorkerThreads?: number;
 };
 
 const RESTART_EXIT_CODE = 2;
@@ -142,7 +144,11 @@ export const createWasm64Supervisor = async (
         ? navigator.hardwareConcurrency
         : undefined;
   const iosDevice = options.isIOS ?? isIOSDevice();
-  const workerJobs = resolveLeanNumThreads(detectedCores, DEFAULT_MAX_LEAN_NUM_THREADS, iosDevice);
+  const workerJobs = resolveLeanNumThreads(
+    detectedCores,
+    options.maxWorkerThreads ?? DEFAULT_MAX_LEAN_NUM_THREADS,
+    iosDevice,
+  );
   const serverJobs = iosDevice ? 1 : Math.min(2, workerJobs);
   let restartTimestamps: number[] = [];
 
