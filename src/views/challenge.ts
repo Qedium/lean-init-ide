@@ -250,6 +250,7 @@ export const mountChallenge = async (
     panelOptions: {
       variant: 'full',
       code: challenge.starter[locale],
+      isolateRuntime: true,
       draftKey: challengeDraftKey(challenge.slug),
       hideShare: true,
       autoStart: shouldAutoStartPanel({ respectUserPreference: true }),

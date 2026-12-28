@@ -95,6 +95,7 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
     panelOptions: {
       variant: 'compact',
       code: '',
+      isolateRuntime: true,
       ...(requiredExtensions.length ? { requiredExtensions } : {}),
       autoStart,
       onProgress: (progress) => reportProgress?.(progress),

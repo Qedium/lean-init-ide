@@ -378,6 +378,7 @@ export const mountGameLevel = async (
     panelOptions: {
       variant: 'compact',
       code: level.starter[locale],
+      isolateRuntime: true,
       autoStart: false,
       startImmediately: false,
       draftKey: draftKeyFor(`nng-${level.slug}`),

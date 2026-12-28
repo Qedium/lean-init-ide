@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../../i18n/zh';
 import { attachOpfsNamespaceLease } from '../../runtime/opfs-pack-store';
+import {
+  readRuntimeSession,
+  setDefaultExtensions,
+  setRuntimeArch,
+  writeRuntimeSession,
+} from '../../site/settings';
 import { createExtensionController } from './extension-controller';
 
 const buildHost = () => {
@@ -1482,5 +1488,60 @@ describe('createExtensionController', () => {
     await activeErrController.restoreSavedExtensions();
     expect(activeErrStatuses.some((entry) => entry.kind === 'error')).toBe(false);
     activeErrController.dispose();
+  });
+
+  it('isolateRuntime=true 时强制使用 wasm32、不继承编辑器 Mathlib/Std 会话且不覆盖 sessionStorage', async () => {
+    setRuntimeArch('wasm64');
+    setDefaultExtensions(['wasm32:std', 'wasm64:mathlib-full']);
+    writeRuntimeSession({ active: true, extensions: ['std', 'mathlib-full'] });
+
+    const loadPacks = vi.fn(async () => ({ 'std.pack': new ArrayBuffer(4) }));
+    const isolatedInitOnly = createExtensionController({
+      host: buildHost(),
+      t,
+      requiredExtensions: [],
+      isolateRuntime: true,
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+    });
+
+    expect(isolatedInitOnly.getSelectedArch()).toBe('wasm32');
+    expect(isolatedInitOnly.shouldResumeRuntime()).toBe(false);
+    await isolatedInitOnly.restoreSavedExtensions();
+    expect(loadPacks).not.toHaveBeenCalled();
+    expect(isolatedInitOnly.getActiveExtensions()).toEqual([]);
+
+    // 隔离面板运行期间不得清空编辑器留在 sessionStorage 里的会话状态
+    isolatedInitOnly.persistSession(true);
+    expect(readRuntimeSession()).toEqual({ active: true, extensions: ['std', 'mathlib-full'] });
+    isolatedInitOnly.dispose();
+
+    // 显式声明 requiredExtensions 的课程页在隔离模式下仍会加载必需库
+    const isolatedLesson = createExtensionController({
+      host: buildHost(),
+      t,
+      requiredExtensions: ['std'],
+      isolateRuntime: true,
+      log: () => {},
+      setStatus: () => {},
+      closeMenus: () => {},
+      isSessionActive: () => false,
+      restartSession: async () => {},
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+      resolveIds: (ids) => [...ids],
+      loadPacks,
+    });
+    await isolatedLesson.restoreSavedExtensions();
+    expect(loadPacks).toHaveBeenCalledTimes(1);
+    expect(isolatedLesson.getActiveExtensions()).toEqual(['std']);
+    isolatedLesson.dispose();
   });
 });

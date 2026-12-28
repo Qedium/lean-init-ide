@@ -42,6 +42,8 @@ export type ExtensionControllerOptions = {
   readonly host: HTMLElement;
   readonly t: CoreMessages['playground'];
   readonly requiredExtensions: readonly RuntimeExtensionId[];
+  /** 为 true 时隔离全局架构/扩展库会话（如自然数游戏、课程、挑战），不继承编辑器的 wasm64 与 Mathlib。 */
+  readonly isolateRuntime?: boolean;
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;
   /** 可选独立扩展下载进度槽位，避免与 SW 内核下载进度抢占同一状态胶囊。 */
@@ -73,6 +75,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     host,
     t,
     requiredExtensions,
+    isolateRuntime = false,
     log,
     setStatus,
     setExtensionProgress,
@@ -84,7 +87,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   const memory64Supported = (options.probeMemory64 ?? probeMemory64Support)();
   const wasm64Published = (options.isWasm64Published ?? wasm64Available)();
   let selectedArch: LeanRuntimeArch =
-    getRuntimeArch() === 'wasm64' && memory64Supported && wasm64Published
+    !isolateRuntime && getRuntimeArch() === 'wasm64' && memory64Supported && wasm64Published
       ? 'wasm64'
       : DEFAULT_RUNTIME_ARCH;
 
@@ -99,10 +102,10 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   const autoStableFromWasm64 = wasm64BlockedByExtensions && selectedArch === 'wasm64';
   if (autoStableFromWasm64) {
     selectedArch = DEFAULT_RUNTIME_ARCH;
-    setRuntimeArch(selectedArch);
+    if (!isolateRuntime) setRuntimeArch(selectedArch);
   }
 
-  const savedSession = readRuntimeSession();
+  const savedSession = isolateRuntime ? null : readRuntimeSession();
   const sessionExtensionIds = (savedSession?.extensions ?? []).filter(isRuntimeExtensionId);
 
   // 按架构隔离默认勾选偏好（例如 wasm32 勾 Std 不应隐式触发 wasm64 280MB Std 默认下载）；
@@ -111,25 +114,28 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     wasm32: new Set<RuntimeExtensionId>(),
     wasm64: new Set<RuntimeExtensionId>(),
   };
-  for (const raw of getDefaultExtensions()) {
-    if (raw.startsWith('wasm32:')) {
-      const id = raw.slice('wasm32:'.length);
-      if (isRuntimeExtensionId(id) && extensionAvailableOn('wasm32', id)) {
-        defaultExtensionsByArch.wasm32.add(id);
+  if (!isolateRuntime) {
+    for (const raw of getDefaultExtensions()) {
+      if (raw.startsWith('wasm32:')) {
+        const id = raw.slice('wasm32:'.length);
+        if (isRuntimeExtensionId(id) && extensionAvailableOn('wasm32', id)) {
+          defaultExtensionsByArch.wasm32.add(id);
+        }
+      } else if (raw.startsWith('wasm64:')) {
+        const id = raw.slice('wasm64:'.length);
+        if (isRuntimeExtensionId(id) && extensionAvailableOn('wasm64', id)) {
+          defaultExtensionsByArch.wasm64.add(id);
+        }
+      } else if (isRuntimeExtensionId(raw) && extensionAvailableOn('wasm32', raw)) {
+        defaultExtensionsByArch.wasm32.add(raw);
       }
-    } else if (raw.startsWith('wasm64:')) {
-      const id = raw.slice('wasm64:'.length);
-      if (isRuntimeExtensionId(id) && extensionAvailableOn('wasm64', id)) {
-        defaultExtensionsByArch.wasm64.add(id);
-      }
-    } else if (isRuntimeExtensionId(raw) && extensionAvailableOn('wasm32', raw)) {
-      defaultExtensionsByArch.wasm32.add(raw);
     }
   }
 
   const navEntry = performance?.getEntriesByType?.('navigation')[0] as
     PerformanceNavigationTiming | undefined;
-  const resumeRuntime = savedSession?.active === true && navEntry?.type !== 'reload';
+  const resumeRuntime =
+    !isolateRuntime && savedSession?.active === true && navEntry?.type !== 'reload';
 
   const extensionPackCache = new Map<string, ExtensionPacks>();
   const packCacheKey = (arch: RuntimeArch, id: RuntimeExtensionId): string => `${arch}:${id}`;
@@ -161,6 +167,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     (element.dataset.extensionArch as RuntimeArch | undefined) ?? 'wasm32';
   const extensionAvailable = (id: RuntimeExtensionId) => extensionAvailableOn(selectedArch, id);
   const persistSession = (active: boolean) => {
+    if (isolateRuntime) return;
     writeRuntimeSession({ active, extensions: [...activeExtensions] });
   };
 
@@ -509,7 +516,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
         if (epoch !== archEpoch) return;
         const message = error instanceof Error ? error.message : String(error);
         log(t.libraryError(message));
-        writeRuntimeSession({ active: false, extensions: [] });
+        if (!isolateRuntime) writeRuntimeSession({ active: false, extensions: [] });
         if (!isSessionActive()) setStatus(t.libraryError(message), 'error');
       } finally {
         if (epoch === archEpoch) syncLibraryButtons();
