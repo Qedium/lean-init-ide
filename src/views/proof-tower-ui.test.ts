@@ -705,4 +705,126 @@ describe('证明爬塔天梯视图', () => {
     hxBtn.click();
     expect(previewEl.hidden).toBe(true);
   });
+
+  it('#515: 触控设备两段式点击预览（首次选中预览、切换无损、二次确认出牌）且预留最小高度', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('coarse') || query.includes('hover: none'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      document.body.innerHTML = renderProofTower('zh');
+      mountProofTower(document.body, 'zh');
+      const tw = messagesFor('zh').challenges.tower;
+
+      const previewEl = document.body.querySelector<HTMLElement>(
+        '[data-role="tower-goal-preview"]',
+      )!;
+      expect(previewEl.classList.contains('min-h-[2.25rem]')).toBe(true);
+      expect(previewEl.parentElement?.classList.contains('min-h-[2.25rem]')).toBe(true);
+
+      const introBtn = document.body.querySelector<HTMLButtonElement>(
+        '[data-tower-card="intro_hp"]',
+      )!;
+      const rflBtn = document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!;
+      const goalEl = document.body.querySelector<HTMLElement>('[data-role="tower-goal"]')!;
+      const hpEl = document.body.querySelector<HTMLElement>('[data-role="tower-hp"]')!;
+
+      // 首次轻点错误牌：只选中预览，不扣血、不出牌
+      introBtn.click();
+      expect(introBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(previewEl.hidden).toBe(false);
+      expect(previewEl.textContent).toContain('再点一次出牌');
+      expect(hpEl.textContent).toContain('3/3');
+      expect(goalEl.textContent).toContain('2 + 2 = 4');
+
+      // 轻点另一张牌：无损切换预览到 rfl
+      rflBtn.click();
+      expect(introBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(rflBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(previewEl.hidden).toBe(false);
+      expect(previewEl.textContent).toContain(tw.ghostPreviewCleared);
+      expect(document.body.querySelector<HTMLElement>('[data-role="tower-victory"]')?.hidden).toBe(
+        true,
+      );
+
+      // 再次轻点同一张牌：确认出牌并通关
+      rflBtn.click();
+      expect(previewEl.hidden).toBe(true);
+      expect(document.body.querySelector<HTMLElement>('[data-role="tower-victory"]')?.hidden).toBe(
+        false,
+      );
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it('#515: HUD 去重、HP 跨层保留提示、SSR 恢复提示与中英文文案本地化', () => {
+    // 预置已通关 1F，挂载后应恢复至 2F 并展示恢复提示
+    const store = new TowerProgressStore();
+    store.markCleared('f1', 1);
+    store.markVerified('f1');
+
+    const ssrHtml = renderProofTower('zh');
+    expect(ssrHtml).toContain('data-tower-hydrated="false"');
+    expect(ssrHtml).not.toContain('Integrity HP');
+    expect(ssrHtml).not.toContain('完整性生命值');
+
+    document.body.innerHTML = ssrHtml;
+    const host = document.body.querySelector<HTMLElement>('[data-role="proof-tower"]')!;
+    const arena = document.body.querySelector<HTMLElement>('[data-role="tower-arena"]')!;
+    const shieldBadge = document.body.querySelector<HTMLElement>(
+      '[data-role="tower-shield-badge"]',
+    )!;
+    // 护盾徽章已移出顶部栏，统一收归竞技场 Boss 区域内
+    expect(arena.contains(shieldBadge)).toBe(true);
+
+    mountProofTower(document.body, 'zh');
+    expect(host.dataset.towerHydrated).toBe('true');
+    const resumeNote = document.body.querySelector<HTMLElement>('[data-role="tower-resume-note"]')!;
+    expect(resumeNote.hidden).toBe(false);
+    expect(resumeNote.textContent).toContain('2F');
+
+    // 顶部 HP/AP aria-label 与 title 本地化
+    const hpEl = document.body.querySelector<HTMLElement>('[data-role="tower-hp"]')!;
+    const apEl = document.body.querySelector<HTMLElement>('[data-role="tower-ap"]')!;
+    expect(hpEl.getAttribute('aria-label')).toBe('生命值（跨楼层保留，重开或重试后恢复）');
+    expect(apEl.getAttribute('aria-label')).toBe('行动点');
+    expect(apEl.title).toContain('AP');
+
+    // 已认证楼层角标在中文下不再硬编码英文 "✓ Lean"
+    expect(
+      document.body.querySelector('[data-tower-floor="f1"] [data-role="floor-mark"]')?.textContent,
+    ).toBe('✓ 已验算');
+
+    // 2F 出错扣血后显示跨层保留 cue，且切层后 resumeNote 消失
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    expect(hpEl.textContent).toContain('2/3');
+    expect(hpEl.textContent).toContain('跨层');
+    expect(resumeNote.hidden).toBe(true);
+
+    // 2F 通关后 goalEl 显示本地化 Q.E.D. 文案并保留 Q.E.D.
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rw_hx"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rw_hy"]')!.click();
+    expect(document.body.querySelector('[data-role="tower-goal"]')?.textContent).toBe(
+      '✓ Q.E.D.（无剩余目标）',
+    );
+
+    // 英文版同样完整本地化
+    document.body.innerHTML = renderProofTower('en');
+    mountProofTower(document.body, 'en');
+    expect(
+      document.body.querySelector('[data-role="tower-hp"]')?.getAttribute('aria-label'),
+    ).toContain('HP (carries over');
+    expect(
+      document.body.querySelector('[data-tower-floor="f1"] [data-role="floor-mark"]')?.textContent,
+    ).toBe('✓ Lean');
+  });
 });
