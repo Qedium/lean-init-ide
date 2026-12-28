@@ -415,7 +415,7 @@ export const renderAutocompleteList = (
           }">${escapeHtml(badge)}</span>
           <span class="shrink-0 whitespace-nowrap font-mono text-xs font-bold">${escapeHtml(item.label)}</span>
         </span>
-        <span class="min-w-0 flex-1 break-words text-right font-mono text-[11px] leading-snug ${
+        <span class="min-w-0 flex-1 break-normal text-right font-sans text-[11px] leading-snug ${
           active ? 'text-bg/85' : 'text-muted'
         }">${escapeHtml(item.detail.replace(/`([^`\n]+)`/g, '$1'))}</span>
       </li>`;

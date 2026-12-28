@@ -17,7 +17,7 @@ import {
   type GoalDisplayMode,
 } from '../games/nng-goal-translator';
 import { gameLevelPath, gamePath } from '../games/nng-levels';
-import { readNngRuntimeAck } from '../games/nng-progress';
+import { readNngRuntimeAck, setNngRuntimeAck } from '../games/nng-progress';
 import {
   clearNngTimeline,
   readNngTimeline,
@@ -48,10 +48,20 @@ export type NngTypewriterControllerOptions = {
   onCleared: (codeChars: number) => void;
   onResetState: () => void;
   isSolved: () => boolean;
+  onRequestRuntimeStart?: () => void;
 };
 
 export const createNngTypewriterController = (options: NngTypewriterControllerOptions) => {
-  const { root, locale, level, getShell, onCleared, onResetState, isSolved } = options;
+  const {
+    root,
+    locale,
+    level,
+    getShell,
+    onCleared,
+    onResetState,
+    isSolved,
+    onRequestRuntimeStart,
+  } = options;
   const g = nngMessagesFor(locale);
   const starterCode = level.starter[locale];
   const header = extractTheoremHeader(starterCode);
@@ -83,6 +93,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   const stepInputEl = byRole<HTMLInputElement>('nng-step-input');
   const stepSubmitBtn = byRole<HTMLButtonElement>('nng-step-submit');
   const stepFeedbackEl = byRole('nng-step-feedback');
+  const autocompleteEl = byRole<HTMLUListElement>('nng-step-autocomplete');
   const goalModeBtn = byRole<HTMLButtonElement>('nng-goal-mode');
   const modeHintEl = byRole('nng-mode-hint');
 
@@ -133,11 +144,78 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     stepFeedbackEl.hidden = false;
   };
 
+  const showRuntimeDownloadPrompt = (pendingStep?: string) => {
+    if (pendingStep && pendingStep.trim()) {
+      queuedStep = pendingStep.trim();
+    }
+    if (promptEl) promptEl.hidden = false;
+    if (!stepFeedbackEl) return;
+    stepFeedbackEl.className =
+      'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/45 bg-accent-soft px-3 py-2 text-xs leading-relaxed text-fg';
+    stepFeedbackEl.setAttribute('role', 'status');
+    stepFeedbackEl.setAttribute('aria-live', 'polite');
+    stepFeedbackEl.innerHTML = '';
+
+    const message = document.createElement('span');
+    message.innerHTML = renderInlineCode(g.runtimeNeededToast);
+
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.dataset.role = 'nng-inline-runtime-start';
+    startBtn.className = `${buttonClass} min-h-8 shrink-0 px-3 py-1 text-xs`;
+    startBtn.textContent = g.runtimePrompt.acceptButton;
+    startBtn.addEventListener('click', () => {
+      if (onRequestRuntimeStart) {
+        onRequestRuntimeStart();
+      } else {
+        setNngRuntimeAck('accepted');
+        if (promptEl) promptEl.hidden = true;
+        clearStepFeedback();
+        void getShell()?.start();
+      }
+      if (shellAttached && queuedStep !== null) {
+        const pending = queuedStep;
+        queuedStep = null;
+        void submitStep(pending);
+      }
+    });
+
+    stepFeedbackEl.append(message, startBtn);
+    stepFeedbackEl.hidden = false;
+  };
+
   const clearStepFeedback = () => {
     if (!stepFeedbackEl) return;
     stepFeedbackEl.hidden = true;
     stepFeedbackEl.textContent = '';
   };
+
+  const updateAutocompletePlacement = () => {
+    if (!stepInputEl || !autocompleteEl) return;
+    const openDownward = stepInputEl.getBoundingClientRect().top < 180;
+    autocompleteEl.classList.toggle('top-full', openDownward);
+    autocompleteEl.classList.toggle('mt-1.5', openDownward);
+    autocompleteEl.classList.toggle('bottom-full', !openDownward);
+    autocompleteEl.classList.toggle('mb-1.5', !openDownward);
+  };
+  stepInputEl?.addEventListener('focus', updateAutocompletePlacement);
+  stepInputEl?.addEventListener('input', updateAutocompletePlacement);
+  stepInputEl?.addEventListener('compositionend', updateAutocompletePlacement);
+  if (typeof window !== 'undefined') {
+    const onViewportChange = () => {
+      if (autocompleteEl && !autocompleteEl.hidden) updateAutocompletePlacement();
+    };
+    window.addEventListener('resize', onViewportChange, { passive: true });
+    window.addEventListener('scroll', onViewportChange, { passive: true });
+    window.addEventListener(
+      'pagehide',
+      () => {
+        window.removeEventListener('resize', onViewportChange);
+        window.removeEventListener('scroll', onViewportChange);
+      },
+      { once: true },
+    );
+  }
 
   const autocomplete = createNngAutocompleteController({
     root,
@@ -349,8 +427,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
 
     if (!shell.isReady()) {
       if (readNngRuntimeAck() !== 'accepted') {
-        if (promptEl) promptEl.hidden = false;
-        showStepFeedback('info', g.runtimeNeededToast);
+        showRuntimeDownloadPrompt(trimmed);
         return;
       }
       isBusy = true;
@@ -442,7 +519,12 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       void submitStep(snippet);
       return;
     }
-    if (snippet.trim()) queuedStep = snippet;
+    const trimmed = snippet.trim();
+    if (!trimmed) return;
+    queuedStep = trimmed;
+    if (readNngRuntimeAck() !== 'accepted') {
+      showRuntimeDownloadPrompt(trimmed);
+    }
   };
 
   stepFormEl?.addEventListener('submit', (event) => {
@@ -453,7 +535,12 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       void submitStep(stepInputEl.value);
       return;
     }
-    if (stepInputEl.value.trim()) queuedStep = stepInputEl.value;
+    const trimmed = stepInputEl.value.trim();
+    if (!trimmed) return;
+    queuedStep = trimmed;
+    if (readNngRuntimeAck() !== 'accepted') {
+      showRuntimeDownloadPrompt(trimmed);
+    }
   });
 
   const rewindToLength = async (targetLength: number) => {
@@ -659,9 +746,13 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       }
     }
     if (queuedStep !== null) {
-      const pending = queuedStep;
-      queuedStep = null;
-      void submitStep(pending);
+      if (readNngRuntimeAck() !== 'accepted' && !getShell()?.isReady()) {
+        showRuntimeDownloadPrompt(queuedStep);
+      } else {
+        const pending = queuedStep;
+        queuedStep = null;
+        void submitStep(pending);
+      }
     }
 
     undoBtn?.addEventListener('click', () => {

@@ -224,6 +224,13 @@ export const mountGameLevel = async (
     typewriter.syncControls();
   };
 
+  if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches) {
+    for (const role of ['nng-story-drawer', 'nng-tactics-drawer', 'nng-lemmas-drawer']) {
+      const drawer = byRole<HTMLDetailsElement>(role);
+      if (drawer) drawer.open = false;
+    }
+  }
+
   const typewriter = createNngTypewriterController({
     root,
     locale,
@@ -234,6 +241,7 @@ export const mountGameLevel = async (
       solvedFired = false;
     },
     isSolved: () => solvedFired,
+    onRequestRuntimeStart: () => startRuntimeWithAck(),
   });
 
   const startRuntimeWithAck = () => {
@@ -452,7 +460,7 @@ export const mountGameLevel = async (
           tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
           bestChars: rec.bestChars ?? 0,
           elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,
-          nickname: getArcadeNickname() || 'Learner',
+          nickname: getArcadeNickname() || (locale === 'zh' ? '学习者' : 'Learner'),
           siteUrl:
             typeof location !== 'undefined' ? location.origin : 'https://criticalthinking.de5.net',
         };
