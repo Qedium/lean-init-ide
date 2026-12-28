@@ -20,25 +20,25 @@ export const SET_THEORY_WORLDS: readonly GameWorld[] = [
     id: 'stg-basics',
     game: 'set-theory',
     order: 1,
-    badge: 'STG 01 · BASICS',
+    badge: 'stg-basics',
   }),
   localizeGameWorld({
     id: 'stg-operations',
     game: 'set-theory',
     order: 2,
-    badge: 'STG 02 · OPERATIONS',
+    badge: 'stg-operations',
   }),
   localizeGameWorld({
     id: 'stg-demorgan',
     game: 'set-theory',
     order: 3,
-    badge: 'STG 03 · DE MORGAN',
+    badge: 'stg-demorgan',
   }),
   localizeGameWorld({
     id: 'stg-powerset',
     game: 'set-theory',
     order: 4,
-    badge: 'STG 04 · POWERSET',
+    badge: 'stg-powerset',
   }),
 ];
 

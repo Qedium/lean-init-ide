@@ -111,6 +111,31 @@ describe('renderGameHub', () => {
     expect(safeHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(safeHtml).not.toContain('<img');
   });
+
+  it('中英双语本地化全部 16 个世界徽章与世界简介折叠标签，无硬编码英文大写徽章残留', () => {
+    const zhHtml = renderGameHub('zh');
+    for (const badge of [
+      '01 · 教程',
+      '02 · 加法',
+      '09 · 算法',
+      '集合 01 · 基础',
+      '集合 04 · 幂集',
+      '逻辑 01 · 自然演绎',
+      '逻辑 03 · 量词',
+    ]) {
+      expect(zhHtml).toContain(badge);
+    }
+    expect(zhHtml).not.toContain('01 · TUTORIAL');
+    expect(zhHtml).not.toContain('STG 01 · BASICS');
+    expect(zhHtml).not.toContain('LOGIC 01 · NATURAL');
+    expect(zhHtml).toContain('世界简介');
+
+    const enHtml = renderGameHub('en');
+    expect(enHtml).toContain('01 · Tutorial');
+    expect(enHtml).toContain('STG 01 · Basics');
+    expect(enHtml).toContain('LOGIC 01 · Natural');
+    expect(enHtml).toContain('World overview');
+  });
 });
 
 describe('mountGameHub', () => {

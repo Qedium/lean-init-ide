@@ -49,7 +49,7 @@ export const coreEn: CoreMessages = {
     continueCta: (lessonNumber) => `Continue Lesson ${lessonNumber}`,
     ctaSecondary: 'Open Playground',
     ctaSecondarySub: 'for Lean veterans',
-    ctaArcade: 'Natural Number Game · Beta',
+    ctaArcade: 'Natural Number Game',
     ctaArcadeSub: '1:1 NNG4 port · 9 worlds, 79 levels',
     featuresTitle: 'Under the hood',
     featuresLead:
@@ -689,3 +689,5 @@ end
     cta: 'Back home',
   },
 };
+
+export const progressiveHintsLabelEn = (count: number): string => `Show hints (${count})`;

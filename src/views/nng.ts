@@ -21,12 +21,27 @@ import {
 } from '../games/game-registry';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
+import { nngWorldBadgesEn, nngWorldOverviewLabelEn } from '../i18n/nng/en';
+import { nngWorldBadgesZh, nngWorldOverviewLabelZh } from '../i18n/nng/zh';
 import type { GameId, GameWorldEntry, GameWorldId } from '../games/nng-level-types';
 import { NngProgressStore, type NngProgressData } from '../games/nng-progress';
 import { escapeHtml } from './html';
 import { renderGameMarkdown, renderInlineCode } from './nng-level-markup';
 
 export { applyNngChipSnippet, mountGameLevel, renderGameLevel } from './nng-level-view';
+
+const WORLD_BADGES: Record<Locale, Readonly<Record<string, string>>> = {
+  zh: nngWorldBadgesZh,
+  en: nngWorldBadgesEn,
+};
+
+const WORLD_OVERVIEW_LABELS: Record<Locale, string> = {
+  zh: nngWorldOverviewLabelZh,
+  en: nngWorldOverviewLabelEn,
+};
+
+const formatWorldBadge = (locale: Locale, world: GameWorldEntry): string =>
+  WORLD_BADGES[locale][world.badge] ?? WORLD_BADGES[locale][world.id] ?? world.badge;
 
 const GAME_TAB_INACTIVE_CLASS =
   'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-panel-soft px-3.5 py-1.5 text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft max-[1024px]:min-h-11 touch:min-h-11';
@@ -55,7 +70,7 @@ const renderWorldSidebarButton = (
       class="${active ? WORLD_TAB_ACTIVE_CLASS : WORLD_TAB_INACTIVE_CLASS}"
     >
       <div class="flex items-center justify-between gap-2">
-        <span class="rounded border border-accent/35 bg-panel px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent">${escapeHtml(world.badge)}</span>
+        <span class="rounded border border-accent/35 bg-panel px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent">${escapeHtml(formatWorldBadge(locale, world))}</span>
         <span data-nng-world-tab-progress="${escapeHtml(world.id)}" class="font-mono text-[10px] text-muted">${escapeHtml(g.worldProgress(0, levels.length))}</span>
       </div>
       <span class="truncate text-xs font-bold text-fg">${escapeHtml(world.title[locale])}</span>
@@ -94,11 +109,21 @@ const renderWorldPanel = (
       )}</p>`
     : '';
 
+  const summaryBody = world.summary[locale].trim();
+  const worldOverviewHtml = summaryBody
+    ? `<details class="mb-4 rounded-xl border border-line bg-panel-soft px-3.5 text-sm leading-relaxed text-muted open:pb-3">
+        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-fg">
+          <span>${escapeHtml(WORLD_OVERVIEW_LABELS[locale])}</span>
+        </summary>
+        <div class="border-t border-line/60 pt-2.5">${renderGameMarkdown(summaryBody)}</div>
+      </details>`
+    : '';
+
   return `
     <article data-nng-world="${world.id}"${active ? '' : ' hidden'} class="flex flex-col rounded-2xl border border-line bg-panel p-5 shadow-sm">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.badge)}</span>
+          <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(formatWorldBadge(locale, world))}</span>
           <span data-nng-world-progress="${world.id}" class="font-mono text-xs text-muted">${escapeHtml(g.worldProgress(0, levels.length))}</span>
         </div>
         <a
@@ -110,10 +135,7 @@ const renderWorldPanel = (
       <h3 class="m-0 text-[20px] font-bold text-fg">${escapeHtml(world.title[locale])}</h3>
       <p data-nng-world-subtitle="${escapeHtml(world.id)}" class="mt-1 mb-2.5 text-xs font-semibold text-accent">${renderInlineCode(world.subtitle[locale])}</p>
       ${prerequisiteHtml}
-      <details class="mb-4 rounded-xl border border-line bg-panel-soft px-3 py-2 text-sm leading-relaxed text-muted">
-        <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-bold text-fg">${escapeHtml(locale === 'zh' ? '世界简介' : 'World overview')}</summary>
-        <div class="mt-2">${renderGameMarkdown(world.summary[locale])}</div>
-      </details>
+      ${worldOverviewHtml}
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">${pills}</div>
     </article>`;
 };

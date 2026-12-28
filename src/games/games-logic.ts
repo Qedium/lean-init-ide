@@ -20,19 +20,19 @@ export const LOGIC_WORLDS: readonly GameWorld[] = [
     id: 'logic-natural',
     game: 'logic',
     order: 1,
-    badge: 'LOGIC 01 · NATURAL',
+    badge: 'logic-natural',
   }),
   localizeGameWorld({
     id: 'logic-negation',
     game: 'logic',
     order: 2,
-    badge: 'LOGIC 02 · NEGATION',
+    badge: 'logic-negation',
   }),
   localizeGameWorld({
     id: 'logic-quantifiers',
     game: 'logic',
     order: 3,
-    badge: 'LOGIC 03 · QUANTIFIERS',
+    badge: 'logic-quantifiers',
   }),
 ];
 
