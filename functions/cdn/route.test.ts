@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
+import { CN_MIRROR_TIMEOUT_MS } from '../../src/sw/cn-mirror';
 import {
   CN_MIRROR_BATCH_RATE_LIMIT,
+  MIRROR_RESOLVE_TIMEOUT_MS,
   CN_MIRROR_RESOLVE_RATE_LIMIT,
   collectManifestAssets,
   onRequest,
@@ -557,6 +559,11 @@ describe('边缘缓存', () => {
     );
 
     fetchSpy.mockRestore();
+  });
+
+  it('边缘单文件魔搭 HEAD 超时严格小于客户端批量超时，防止单个卡死连坐整批回退 R2', () => {
+    expect(MIRROR_RESOLVE_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(MIRROR_RESOLVE_TIMEOUT_MS).toBeLessThan(CN_MIRROR_TIMEOUT_MS);
   });
 
   it('?mirror=1 拒绝非白名单重定向域名并按边缘缓存命中复用', async () => {
