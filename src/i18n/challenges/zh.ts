@@ -14,7 +14,7 @@ export const challengesZh: ChallengesMessages = {
   tower: {
     eyebrow: 'PROOF TOWER · 12 层核心天梯',
     title: '出牌破盾，一招对应一行真 Lean 4 证明',
-    subtitle: '不背语法、不填表单——盯住当前目标公式 ⊢，选择正确的战术牌打出连击。',
+    subtitle: '不背语法、不填表单——盯住当前目标公式 ⊢，选择正确的策略牌打出连击。',
     hintsTitle: '三层渐进提示',
     hintStepLabel: (current, total) => `提示 ${current} / ${total}`,
     floorBadge: (level) => `${level}F`,
@@ -193,6 +193,7 @@ export const challengesZh: ChallengesMessages = {
       unavailable: '当前浏览器不支持 Canvas 绘图，请改用复制战绩文本',
       generated: '海报已生成，可右键或点保存发朋友圈/抖音',
     },
+    verdictStepLabel: '步骤 2 · 选择证明工作区',
     verdictTitle: '先选立场，再动手',
     verdictHint: '题干不会告诉你真假。选一个立场载入对应模板；选错了也能随时切回来。',
     verdictTrue: '⚖️ 我判它为真：尝试证明定理',
@@ -202,6 +203,7 @@ export const challengesZh: ChallengesMessages = {
     verdictSwitchConfirmButton: '确认切换并覆盖',
     verdictSwitchCancelButton: '取消',
     prediction: {
+      stepLabel: '步骤 1 · 可选猜想',
       title: '先猜真假，再跑 Lean 验证（可跳过）',
       hint: '在启动 Lean 或切换立场前，先凭直觉押一注，验证后看看是否出现反直觉反转。',
       guessTrue: '猜：为真',

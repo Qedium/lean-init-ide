@@ -197,18 +197,38 @@ describe('renderChallenge', () => {
   });
 
   it('真假审判庭折叠出招卡并渲染立场切换，普通题目不出现立场切换', () => {
-    const verdictHtml = renderChallenge('zh', 'nat-sub-trap');
-    expect(verdictHtml).toContain('<details data-role="verdict-tactics-disclosure"');
-    expect(verdictHtml).not.toContain('data-role="verdict-tactics-disclosure" open');
-    expect(verdictHtml).toContain('data-role="verdict-prediction"');
-    expect(verdictHtml.match(/data-role="prediction-choice"/g)).toHaveLength(2);
-    expect(verdictHtml).toContain('data-role="prediction-skip"');
-    expect(verdictHtml).toContain('data-role="prediction-reset"');
-    expect(verdictHtml).toContain('data-role="result-prediction-badge"');
-    expect(verdictHtml).toContain('data-role="verdict-switch"');
-    expect(verdictHtml.match(/data-role="verdict-branch"/g)).toHaveLength(2);
-    expect(verdictHtml).toContain('data-branch="true"');
-    expect(verdictHtml).toContain('data-branch="false"');
+    for (const locale of LOCALES) {
+      const verdictHtml = renderChallenge(locale, 'nat-sub-trap');
+      const doc = parseHtml(verdictHtml);
+      const t = challengesMessagesFor(locale).detail;
+      expect(verdictHtml).toContain('<details data-role="verdict-tactics-disclosure"');
+      expect(verdictHtml).not.toContain('data-role="verdict-tactics-disclosure" open');
+      expect(verdictHtml).toContain('data-role="verdict-prediction"');
+      expect(doc.querySelector('[data-role="prediction-step"]')?.textContent).toBe(
+        t.prediction.stepLabel,
+      );
+      expect(doc.querySelector('[data-role="verdict-step"]')?.textContent).toBe(t.verdictStepLabel);
+      expect(verdictHtml.indexOf('data-role="verdict-prediction"')).toBeLessThan(
+        verdictHtml.indexOf('data-role="verdict-switch"'),
+      );
+      expect(verdictHtml.match(/data-role="prediction-choice"/g)).toHaveLength(2);
+      const skipBtn = doc.querySelector<HTMLButtonElement>('[data-role="prediction-skip"]');
+      expect(skipBtn).not.toBeNull();
+      expect(skipBtn?.disabled).toBe(false);
+      expect(skipBtn?.hidden).toBe(false);
+      expect(verdictHtml).toContain('data-role="prediction-reset"');
+      expect(verdictHtml).toContain('data-role="result-prediction-badge"');
+      expect(verdictHtml).toContain('data-role="verdict-switch"');
+      expect(verdictHtml.match(/data-role="verdict-branch"/g)).toHaveLength(2);
+      expect(verdictHtml).toContain('data-branch="true"');
+      expect(verdictHtml).toContain('data-branch="false"');
+
+      const nicknameInput = doc.querySelector('[data-role="poster-nickname"]');
+      expect(nicknameInput?.className).toContain('focus-visible:outline-none');
+      expect(nicknameInput?.className).toContain('focus-visible:ring-2');
+      expect(nicknameInput?.className).toContain('focus-visible:ring-accent');
+      expect(nicknameInput?.className).toContain('focus-visible:ring-offset-1');
+    }
 
     const classicHtml = renderChallenge('zh', 'double-induction');
     expect(classicHtml).toContain('data-role="tactics-disclosure"');

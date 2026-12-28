@@ -222,6 +222,7 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
     challenge.mode === 'verdict' && challenge.verdictBranches
       ? `
       <section data-role="verdict-prediction" class="mt-4 max-w-[760px] rounded-2xl border border-accent/35 bg-panel-soft p-3.5">
+        <p data-role="prediction-step" class="m-0 mb-1.5 inline-flex items-center rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-accent">${escapeHtml(detail.prediction.stepLabel)}</p>
         <p class="m-0 text-sm font-bold text-fg">${escapeHtml(detail.prediction.title)}</p>
         <p class="mt-1 mb-0 text-xs leading-relaxed text-muted">${escapeHtml(detail.prediction.hint)}</p>
         <div class="mt-2.5 flex flex-wrap items-center gap-2">
@@ -237,7 +238,13 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
   const verdictSwitch =
     challenge.mode === 'verdict' && challenge.verdictBranches
       ? `
-      <section data-role="verdict-switch" class="mt-4 max-w-[760px] rounded-2xl border border-warn/40 bg-panel-soft p-4">
+      <div aria-hidden="true" class="flex max-w-[760px] items-center gap-2 py-2.5 text-xs text-muted">
+        <span class="h-px flex-1 border-t border-dashed border-line"></span>
+        <span>↓</span>
+        <span class="h-px flex-1 border-t border-dashed border-line"></span>
+      </div>
+      <section data-role="verdict-switch" class="mt-0 max-w-[760px] rounded-2xl border border-warn/40 bg-panel-soft p-4">
+        <p data-role="verdict-step" class="m-0 mb-1.5 inline-flex items-center rounded-full border border-warn/40 bg-warn/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-warn">${escapeHtml(detail.verdictStepLabel)}</p>
         <p class="m-0 text-[15px] font-bold text-warn">${escapeHtml(detail.verdictTitle)}</p>
         <p class="mt-1.5 mb-0 text-sm leading-relaxed text-muted">${escapeHtml(detail.verdictHint)}</p>
         <div class="mt-3 flex flex-wrap gap-2">
@@ -329,7 +336,7 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
           <div class="flex flex-wrap items-end gap-2">
             <label class="flex min-w-[180px] flex-1 flex-col gap-1 text-xs font-[650] text-muted">
               <span>${escapeHtml(detail.poster.nicknameLabel)}</span>
-              <input data-role="poster-nickname" type="text" maxlength="24" placeholder="${escapeHtml(detail.poster.nicknamePlaceholder)}" class="min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full rounded-lg border border-line bg-panel-soft px-3 py-1.5 text-base text-fg focus:border-accent focus:outline-none" />
+              <input data-role="poster-nickname" type="text" maxlength="24" placeholder="${escapeHtml(detail.poster.nicknamePlaceholder)}" class="min-h-10 max-[1024px]:min-h-11 touch:min-h-11 w-full rounded-lg border border-line bg-panel-soft px-3 py-1.5 text-base text-fg focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1" />
             </label>
             <button type="button" class="${buttonClass}" data-role="generate-poster">${escapeHtml(detail.poster.generateButton)}</button>
             <a class="${ghostButtonClass}" data-role="download-poster" download="lean-proof-card.png" hidden>${escapeHtml(detail.poster.downloadButton)}</a>
