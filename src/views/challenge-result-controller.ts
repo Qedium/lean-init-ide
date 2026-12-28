@@ -1,6 +1,12 @@
 /**
  * 挑战详情页通关结算、战绩存档、分享卡片与海报生成控制器。
  */
+import {
+  evaluateChallengePrediction,
+  loadChallengePrediction,
+  resolveVerdictTruth,
+  saveChallengePrediction,
+} from '../challenges/challenge-prediction';
 import { getArcadeNickname, playArcadeSound, setArcadeNickname } from '../challenges/challenge-fx';
 import { ChallengeProgressStore, type ChallengeRecord } from '../challenges/challenge-progress';
 import { challengePath, type Challenge } from '../challenges/challenges';
@@ -19,6 +25,7 @@ import { extractVerificationTargets, type VerificationVerdict } from '../lean/ve
 import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
 import { computeChallengeRank, formatElapsedMs } from '../challenges/proof-tower';
+import { PREDICTION_MATCHED_BADGE_CLASS, PREDICTION_TWIST_BADGE_CLASS } from './challenge-markup';
 import { badgeLabel, formatRecordSummary } from './challenge-progress-ui';
 
 const challengeSpec = (challenge: Challenge, locale: Locale): ChallengeSpec => ({
@@ -54,6 +61,9 @@ export const createChallengeResultController = (options: ChallengeResultControll
   const resultCharsEl = root.querySelector<HTMLElement>('[data-role="result-chars"]');
   const resultNewRecordEl = root.querySelector<HTMLElement>('[data-role="result-new-record"]');
   const resultRankEl = root.querySelector<HTMLElement>('[data-role="result-rank"]');
+  const resultPredictionBadgeEl = root.querySelector<HTMLElement>(
+    '[data-role="result-prediction-badge"]',
+  );
   const nicknameInput = root.querySelector<HTMLInputElement>('[data-role="poster-nickname"]');
 
   if (nicknameInput) {
@@ -77,6 +87,26 @@ export const createChallengeResultController = (options: ChallengeResultControll
   };
 
   paintExistingRecord(store.get(challenge.slug));
+
+  const syncPredictionBadge = () => {
+    if (!resultPredictionBadgeEl) return;
+    const truth = resolveVerdictTruth(challenge);
+    const saved = truth ? loadChallengePrediction(challenge.slug) : null;
+    const outcome = evaluateChallengePrediction(saved?.choice, truth);
+    if (!outcome || !saved) {
+      resultPredictionBadgeEl.hidden = true;
+      resultPredictionBadgeEl.textContent = '';
+      return;
+    }
+    if (saved.outcome !== outcome) {
+      saveChallengePrediction(challenge.slug, { choice: saved.choice, outcome });
+    }
+    resultPredictionBadgeEl.className =
+      outcome === 'matched' ? PREDICTION_MATCHED_BADGE_CLASS : PREDICTION_TWIST_BADGE_CLASS;
+    resultPredictionBadgeEl.textContent =
+      outcome === 'matched' ? t.detail.prediction.outcomeMatched : t.detail.prediction.outcomeTwist;
+    resultPredictionBadgeEl.hidden = false;
+  };
 
   bindVictoryPoster({
     button: root.querySelector<HTMLButtonElement>('[data-role="generate-poster"]'),
@@ -123,6 +153,10 @@ export const createChallengeResultController = (options: ChallengeResultControll
       !isChallengeSolved(spec, code, diagnostics)
     ) {
       resultEl.hidden = true;
+      if (resultPredictionBadgeEl) {
+        resultPredictionBadgeEl.hidden = true;
+        resultPredictionBadgeEl.textContent = '';
+      }
       shareText = '';
       return;
     }
@@ -159,6 +193,7 @@ export const createChallengeResultController = (options: ChallengeResultControll
     if (resultCharsEl) resultCharsEl.textContent = t.detail.bestChars(best);
     if (resultNewRecordEl) resultNewRecordEl.hidden = !isNewRecord;
     if (resultRankEl) resultRankEl.textContent = t.detail.rankLabel(rank);
+    syncPredictionBadge();
     shareText = t.detail.shareText(challenge.title[locale], badgeText, best);
     resultEl.hidden = false;
 

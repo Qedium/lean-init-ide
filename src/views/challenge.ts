@@ -3,6 +3,12 @@
  */
 import { applyChallengeTactic } from '../challenges/challenge-action';
 import { countGoalTargets } from '../challenges/challenge-goal';
+import {
+  clearChallengePrediction,
+  loadChallengePrediction,
+  saveChallengePrediction,
+  type PredictionStatus,
+} from '../challenges/challenge-prediction';
 import { ChallengeProgressStore } from '../challenges/challenge-progress';
 import { challengeBySlug, challengePath, CHALLENGES } from '../challenges/challenges';
 import {
@@ -17,6 +23,7 @@ import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
 import { formatElapsedMs } from '../challenges/proof-tower';
 import {
+  ACTIVE_PREDICTION_CLASS,
   ACTIVE_VERDICT_CLASS,
   challengeDraftKey,
   DEFAULT_CARD_CLASS,
@@ -137,6 +144,78 @@ export const mountChallenge = async (
     }
   };
   refreshTimer();
+
+  const predictionChoices = Array.from(
+    root.querySelectorAll<HTMLButtonElement>('[data-role="prediction-choice"]'),
+  );
+  const predictionSkipBtn = root.querySelector<HTMLButtonElement>('[data-role="prediction-skip"]');
+  const predictionResetBtn = root.querySelector<HTMLButtonElement>(
+    '[data-role="prediction-reset"]',
+  );
+  const predictionStatusEl = root.querySelector<HTMLElement>('[data-role="prediction-status"]');
+  const predictionBadgeEl = root.querySelector<HTMLElement>(
+    '[data-role="result-prediction-badge"]',
+  );
+
+  const syncPredictionUI = (choice: PredictionStatus | null) => {
+    for (const button of predictionChoices) {
+      const isSelected = choice !== null && button.dataset.prediction === choice;
+      button.setAttribute('aria-pressed', String(isSelected));
+      button.className = isSelected ? ACTIVE_PREDICTION_CLASS : ghostButtonClass;
+    }
+    if (predictionSkipBtn) {
+      predictionSkipBtn.setAttribute('aria-pressed', String(choice === 'skipped'));
+    }
+    if (predictionResetBtn) {
+      predictionResetBtn.hidden = choice === null;
+    }
+    if (predictionStatusEl) {
+      if (choice === 'true') {
+        predictionStatusEl.textContent = t.detail.prediction.selectedTrue;
+        predictionStatusEl.hidden = false;
+      } else if (choice === 'false') {
+        predictionStatusEl.textContent = t.detail.prediction.selectedFalse;
+        predictionStatusEl.hidden = false;
+      } else if (choice === 'skipped') {
+        predictionStatusEl.textContent = t.detail.prediction.skippedStatus;
+        predictionStatusEl.hidden = false;
+      } else {
+        predictionStatusEl.textContent = '';
+        predictionStatusEl.hidden = true;
+      }
+    }
+  };
+
+  if (challenge.mode === 'verdict' && predictionChoices.length > 0) {
+    const saved = loadChallengePrediction(challenge.slug);
+    syncPredictionUI(saved?.choice ?? null);
+
+    for (const button of predictionChoices) {
+      const choice: PredictionStatus = button.dataset.prediction === 'false' ? 'false' : 'true';
+      button.addEventListener('click', () => {
+        saveChallengePrediction(challenge.slug, { choice, outcome: null });
+        syncPredictionUI(choice);
+      });
+    }
+
+    predictionSkipBtn?.addEventListener('click', () => {
+      saveChallengePrediction(challenge.slug, { choice: 'skipped', outcome: null });
+      syncPredictionUI('skipped');
+      if (predictionBadgeEl) {
+        predictionBadgeEl.hidden = true;
+        predictionBadgeEl.textContent = '';
+      }
+    });
+
+    predictionResetBtn?.addEventListener('click', () => {
+      clearChallengePrediction(challenge.slug);
+      syncPredictionUI(null);
+      if (predictionBadgeEl) {
+        predictionBadgeEl.hidden = true;
+        predictionBadgeEl.textContent = '';
+      }
+    });
+  }
 
   const branchButtons = Array.from(
     root.querySelectorAll<HTMLButtonElement>('[data-role="verdict-branch"]'),

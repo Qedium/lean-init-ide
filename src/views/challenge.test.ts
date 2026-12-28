@@ -760,4 +760,69 @@ describe('挑战页挂载', () => {
     vi.doUnmock('../components/lean-panel');
     vi.resetModules();
   });
+
+  it('真理法庭预测条支持先猜真假、跳过、刷新恢复与一键重置', async () => {
+    sessionStorage.clear();
+    const trap = CHALLENGES.find((item) => item.slug === 'nat-sub-trap')!;
+    const t = messagesFor('zh').challenges.detail.prediction;
+    document.body.innerHTML = renderChallenge('zh', trap.slug);
+    await mountChallenge(document.body, 'zh', trap.slug);
+
+    const guessTrue = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="prediction-choice"][data-prediction="true"]',
+    )!;
+    const guessFalse = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="prediction-choice"][data-prediction="false"]',
+    )!;
+    const skipBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="prediction-skip"]',
+    )!;
+    const resetBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="prediction-reset"]',
+    )!;
+    const statusEl = document.body.querySelector<HTMLElement>('[data-role="prediction-status"]')!;
+
+    expect(guessTrue.getAttribute('aria-pressed')).toBe('false');
+    expect(resetBtn.hidden).toBe(true);
+    expect(statusEl.hidden).toBe(true);
+
+    guessTrue.click();
+    expect(guessTrue.getAttribute('aria-pressed')).toBe('true');
+    expect(guessFalse.getAttribute('aria-pressed')).toBe('false');
+    expect(resetBtn.hidden).toBe(false);
+    expect(statusEl.textContent).toBe(t.selectedTrue);
+    expect(JSON.parse(sessionStorage.getItem(`lean:challenge-prediction:${trap.slug}`)!)).toEqual({
+      choice: 'true',
+      outcome: null,
+    });
+
+    // 重新挂载应从 sessionStorage 恢复
+    document.body.innerHTML = renderChallenge('zh', trap.slug);
+    await mountChallenge(document.body, 'zh', trap.slug);
+    expect(
+      document.body
+        .querySelector('[data-role="prediction-choice"][data-prediction="true"]')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    // 跳过
+    document.body.querySelector<HTMLButtonElement>('[data-role="prediction-skip"]')!.click();
+    expect(
+      document.body.querySelector('[data-role="prediction-skip"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(document.body.querySelector('[data-role="prediction-status"]')?.textContent).toBe(
+      t.skippedStatus,
+    );
+    expect(skipBtn).not.toBeNull();
+
+    // 重置清空 sessionStorage 与 UI 状态
+    document.body.querySelector<HTMLButtonElement>('[data-role="prediction-reset"]')!.click();
+    expect(sessionStorage.getItem(`lean:challenge-prediction:${trap.slug}`)).toBeNull();
+    expect(
+      document.body.querySelector<HTMLButtonElement>('[data-role="prediction-reset"]')?.hidden,
+    ).toBe(true);
+    expect(
+      document.body.querySelector<HTMLElement>('[data-role="prediction-status"]')?.hidden,
+    ).toBe(true);
+  });
 });

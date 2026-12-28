@@ -576,3 +576,81 @@ describe('可选 DOM 缺失降级', () => {
     expect(fixture.q<HTMLElement>('challenge-result')?.hidden).toBe(false);
   });
 });
+
+describe('truth court prediction feedback badge', () => {
+  const PREDICTION_RESULT_DOM = `
+    <p data-role="challenge-record" hidden></p>
+    <section data-role="challenge-result" hidden>
+      <p data-role="result-title"></p>
+      <p data-role="result-prediction-badge" hidden></p>
+      <p data-role="result-badges"></p>
+      <p data-role="result-chars"></p>
+      <span data-role="result-rank"></span>
+    </section>
+  `;
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('shows matched badge and persists outcome when prediction matches verified truth', () => {
+    const challenge = findChallenge('nat-sub-trap');
+    const t = challengesMessagesFor('zh');
+    sessionStorage.setItem(
+      `lean:challenge-prediction:${challenge.slug}`,
+      JSON.stringify({ choice: 'false', outcome: null }),
+    );
+    const fixture = mountController(challenge, { html: PREDICTION_RESULT_DOM });
+    submit(fixture, challenge.solution.zh, [], oracleVerdict(true));
+
+    const badge = fixture.q<HTMLElement>('result-prediction-badge')!;
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe(t.detail.prediction.outcomeMatched);
+    expect(
+      JSON.parse(sessionStorage.getItem(`lean:challenge-prediction:${challenge.slug}`)!),
+    ).toEqual({
+      choice: 'false',
+      outcome: 'matched',
+    });
+  });
+
+  it('shows counterintuitive twist badge when prediction disagrees with verified truth', () => {
+    const challenge = findChallenge('nat-sub-trap');
+    const t = challengesMessagesFor('en');
+    sessionStorage.setItem(
+      `lean:challenge-prediction:${challenge.slug}`,
+      JSON.stringify({ choice: 'true', outcome: null }),
+    );
+    const fixture = mountController(challenge, { locale: 'en', html: PREDICTION_RESULT_DOM });
+    submit(fixture, challenge.solution.en, [], oracleVerdict(true));
+
+    const badge = fixture.q<HTMLElement>('result-prediction-badge')!;
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe(t.detail.prediction.outcomeTwist);
+    expect(
+      JSON.parse(sessionStorage.getItem(`lean:challenge-prediction:${challenge.slug}`)!),
+    ).toEqual({
+      choice: 'true',
+      outcome: 'twist',
+    });
+  });
+
+  it('keeps prediction badge hidden when skipped or unset', () => {
+    const challenge = findChallenge('nat-sub-trap');
+    const fixture = mountController(challenge, { html: PREDICTION_RESULT_DOM });
+    submit(fixture, challenge.solution.zh, [], oracleVerdict(true));
+
+    const badge = fixture.q<HTMLElement>('result-prediction-badge')!;
+    expect(badge.hidden).toBe(true);
+    expect(badge.textContent).toBe('');
+
+    sessionStorage.setItem(
+      `lean:challenge-prediction:${challenge.slug}`,
+      JSON.stringify({ choice: 'skipped', outcome: null }),
+    );
+    submit(fixture, challenge.solution.zh, [], oracleVerdict(true));
+    expect(badge.hidden).toBe(true);
+    expect(badge.textContent).toBe('');
+  });
+});

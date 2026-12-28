@@ -54,6 +54,11 @@ const SECTION_STYLE: Record<ChallengeMode, { frame: string; accent: string; chip
 };
 
 export const ACTIVE_VERDICT_CLASS = `${ghostButtonClass} border-warn bg-warn/15 text-fg`;
+export const ACTIVE_PREDICTION_CLASS = `${ghostButtonClass} border-accent bg-accent-soft text-fg`;
+export const PREDICTION_MATCHED_BADGE_CLASS =
+  'm-0 mt-2 inline-flex flex-wrap items-center rounded-full border border-ok/45 bg-ok/15 px-2.5 py-1 text-xs font-bold text-ok';
+export const PREDICTION_TWIST_BADGE_CLASS =
+  'm-0 mt-2 inline-flex flex-wrap items-center rounded-full border border-warn/45 bg-warn/15 px-2.5 py-1 text-xs font-bold text-warn';
 export const SOLVED_CARD_CLASS = 'flex flex-col rounded-xl border border-ok/40 bg-panel-soft p-4';
 export const DEFAULT_CARD_CLASS = 'flex flex-col rounded-xl border border-line bg-panel-soft p-4';
 
@@ -213,6 +218,22 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
           ${tacticsBody}
         </details>`;
 
+  const verdictPrediction =
+    challenge.mode === 'verdict' && challenge.verdictBranches
+      ? `
+      <section data-role="verdict-prediction" class="mt-4 max-w-[760px] rounded-2xl border border-accent/35 bg-panel-soft p-3.5">
+        <p class="m-0 text-sm font-bold text-fg">${escapeHtml(detail.prediction.title)}</p>
+        <p class="mt-1 mb-0 text-xs leading-relaxed text-muted">${escapeHtml(detail.prediction.hint)}</p>
+        <div class="mt-2.5 flex flex-wrap items-center gap-2">
+          <button type="button" class="${ghostButtonClass}" data-role="prediction-choice" data-prediction="true" aria-pressed="false">${escapeHtml(detail.prediction.guessTrue)}</button>
+          <button type="button" class="${ghostButtonClass}" data-role="prediction-choice" data-prediction="false" aria-pressed="false">${escapeHtml(detail.prediction.guessFalse)}</button>
+          <button type="button" class="${toolbarButtonClass}" data-role="prediction-skip" aria-pressed="false">${escapeHtml(detail.prediction.skip)}</button>
+          <button type="button" class="${toolbarButtonClass}" data-role="prediction-reset" hidden>${escapeHtml(detail.prediction.reset)}</button>
+        </div>
+        <p data-role="prediction-status" role="status" aria-live="polite" class="m-0 mt-2 text-xs text-muted" hidden></p>
+      </section>`
+      : '';
+
   const verdictSwitch =
     challenge.mode === 'verdict' && challenge.verdictBranches
       ? `
@@ -264,6 +285,8 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
         </div>
       </aside>
 
+      ${verdictPrediction}
+
       ${verdictSwitch}
 
       <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -284,6 +307,7 @@ export const renderChallenge = (locale: Locale, slug: string | undefined): strin
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p data-role="result-title" class="m-0 text-[18px] font-bold"></p>
+            <p data-role="result-prediction-badge" class="${PREDICTION_MATCHED_BADGE_CLASS}" hidden></p>
             <p data-role="result-badges" class="m-0 mt-1.5 text-sm"></p>
             <p data-role="result-tiers" class="m-0 mt-1 text-sm" hidden></p>
             <div class="mt-1 flex flex-wrap items-center gap-2">
