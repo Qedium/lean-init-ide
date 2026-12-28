@@ -460,7 +460,7 @@ export const mountGameLevel = async (
           tiersText: gameWorldById(level.world)?.title[locale] ?? level.world,
           bestChars: rec.bestChars ?? 0,
           elapsedLabel: `${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}s`,
-          nickname: getArcadeNickname() || (locale === 'zh' ? '学习者' : 'Learner'),
+          nickname: getArcadeNickname() || g.victory.defaultNickname,
           siteUrl:
             typeof location !== 'undefined' ? location.origin : 'https://criticalthinking.de5.net',
         };

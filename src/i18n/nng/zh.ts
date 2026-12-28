@@ -225,6 +225,8 @@ export const nngZh: NngMessages = {
       '你已经从 0 与 succ 出发，一路证到费马大定理的 NNG 版本——自然数算术与不等式理论已在浏览器里亲手搭成。',
     posterButton: '🖼️ 生成通关战报海报',
     downloadPoster: '下载 PNG 海报',
+    posterAlt: (levelTitle) => `${levelTitle} 通关战绩海报`,
+    defaultNickname: '学习者',
   },
 };
 

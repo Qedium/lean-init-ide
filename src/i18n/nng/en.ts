@@ -229,6 +229,8 @@ export const nngEn: NngMessages = {
       'From bare 0 and succ you built all the way to the NNG version of Fermat’s Last Theorem — natural-number arithmetic and inequality theory, proved by hand in your browser.',
     posterButton: '🖼️ Generate Victory Poster',
     downloadPoster: 'Download PNG Poster',
+    posterAlt: (levelTitle) => `${levelTitle} victory poster`,
+    defaultNickname: 'Learner',
   },
 };
 
