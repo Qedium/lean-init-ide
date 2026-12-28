@@ -8,6 +8,7 @@ import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-mark
 import { currentMemoryTier } from '../site/device';
 import { draftKeyFor, hashStarter, readDraft } from '../site/draft';
 import { coreMessagesFor, type Locale } from '../i18n/core';
+import { DEFAULT_LOCALE, pickLocalized } from '../i18n/locale-meta';
 import { progressiveHintsLabelEn } from '../i18n/core/en';
 import { progressiveHintsLabelZh } from '../i18n/core/zh';
 import { loadLessons, type LessonPage } from '../i18n/lessons';
@@ -16,7 +17,8 @@ import { getAutoStart } from '../site/settings';
 import { escapeHtml, renderInlineCode } from './html';
 import { renderPlaygroundOverview } from './playground-overview';
 
-const PROGRESSIVE_HINTS_LABELS: Record<Locale, (count: number) => string> = {
+const PROGRESSIVE_HINTS_LABELS: Partial<Record<Locale, (count: number) => string>> &
+  Record<typeof DEFAULT_LOCALE, (count: number) => string> = {
   zh: progressiveHintsLabelZh,
   en: progressiveHintsLabelEn,
 };
@@ -215,7 +217,7 @@ const renderLessonNotice = (locale: Locale, lesson: LessonPage): HTMLElement | n
            </details>`
         : ''
       : `<details class="mt-2 max-w-[820px] rounded-lg border border-line bg-panel px-3 py-1.5" data-role="progressive-hints">
-           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(PROGRESSIVE_HINTS_LABELS[locale](hintList.length))}</summary>
+           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(pickLocalized(locale, PROGRESSIVE_HINTS_LABELS)(hintList.length))}</summary>
            <div class="mt-1.5 flex flex-col gap-1.5 pb-1">
              ${hintList
                .map(

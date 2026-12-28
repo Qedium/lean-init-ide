@@ -1,6 +1,7 @@
 import { buttonClass } from '../components/ui';
 import { challengesMessagesFor } from '../i18n/challenges';
 import { coreMessagesFor, type Locale } from '../i18n/core';
+import { DEFAULT_LOCALE, pickLocalized } from '../i18n/locale-meta';
 import { lessonMessagesFor, lessonsFor } from '../i18n/lessons';
 import { nngMessagesFor } from '../i18n/nng';
 import { localeHomePath, type Route } from './router';
@@ -122,24 +123,28 @@ const fitEnDescription = (base: string): string => {
   return description;
 };
 
-const TITLE_FITTERS: Record<Locale, (base: string) => string> = {
+const TITLE_FITTERS: Partial<Record<Locale, (base: string) => string>> &
+  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
   zh: fitZhTitle,
   en: fitEnTitle,
 };
 
-const DESCRIPTION_FITTERS: Record<Locale, (base: string) => string> = {
+const DESCRIPTION_FITTERS: Partial<Record<Locale, (base: string) => string>> &
+  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
   zh: fitZhDescription,
   en: fitEnDescription,
 };
 
-export const fitPageTitle = (locale: Locale, base: string): string => TITLE_FITTERS[locale](base);
+export const fitPageTitle = (locale: Locale, base: string): string =>
+  pickLocalized(locale, TITLE_FITTERS)(base);
 
 export const fitPageDescription = (locale: Locale, base: string): string =>
-  DESCRIPTION_FITTERS[locale](base);
+  pickLocalized(locale, DESCRIPTION_FITTERS)(base);
 
 type StaticCorePage = Exclude<Route['page'], 'lesson' | 'game' | 'gameLevel' | 'notFound'>;
 
-const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
+const CORE_BASE_TITLES: Partial<Record<Locale, Record<StaticCorePage, () => string>>> &
+  Record<typeof DEFAULT_LOCALE, Record<StaticCorePage, () => string>> = {
   zh: {
     home: () => 'Lean 4 在线编译器与中文互动教程：纯 WebAssembly 零后端',
     playground: () => 'Lean 4 在线 Playground 编辑器：浏览器本地运行无需服务器',
@@ -159,13 +164,14 @@ const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
 };
 
 /** 游戏关卡页标题的语种策略：默认语种附带品牌后缀，其余语种交给标题适配器补全。 */
-const GAME_LEVEL_TITLE_TEMPLATES: Record<Locale, (base: string) => string> = {
+const GAME_LEVEL_TITLE_TEMPLATES: Partial<Record<Locale, (base: string) => string>> &
+  Record<typeof DEFAULT_LOCALE, (base: string) => string> = {
   zh: (base) => base,
   en: (base) => `${base} · ${BRAND}`,
 };
 
 export const gameLevelBaseTitle = (locale: Locale, title: string, tab: string): string =>
-  GAME_LEVEL_TITLE_TEMPLATES[locale](`${title} · ${tab}`);
+  pickLocalized(locale, GAME_LEVEL_TITLE_TEMPLATES)(`${title} · ${tab}`);
 
 export const coreBaseTitle = (route: Route): string => {
   if (route.page === 'lesson') {
@@ -173,7 +179,11 @@ export const coreBaseTitle = (route: Route): string => {
     const title =
       (lessons.find((item) => item.slug === route.slug) ?? lessons[0])?.title ??
       lessonMessagesFor(route.locale).tocTitle;
-    if (route.locale === 'en' && !/\blean\b/i.test(title) && title.length >= EN_TITLE_MIN) {
+    if (
+      route.locale === DEFAULT_LOCALE &&
+      !/\blean\b/i.test(title) &&
+      title.length >= EN_TITLE_MIN
+    ) {
       if (title.length + ' · Lean 4'.length <= EN_TITLE_MAX) return `${title} · Lean 4`;
       if (title.length + ' · Lean'.length <= EN_TITLE_MAX) return `${title} · Lean`;
     }
@@ -185,7 +195,7 @@ export const coreBaseTitle = (route: Route): string => {
   if (route.page === 'notFound') {
     return coreMessagesFor(route.locale).notFound.title;
   }
-  return CORE_BASE_TITLES[route.locale][route.page]();
+  return pickLocalized(route.locale, CORE_BASE_TITLES)[route.page]();
 };
 
 export const coreBaseDescription = (route: Route): string => {

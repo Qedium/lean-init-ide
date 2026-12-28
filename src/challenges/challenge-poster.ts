@@ -5,6 +5,7 @@
 import type { ChallengeMode } from '../lean/exercise';
 import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
+import { DEFAULT_LOCALE, pickLocalized } from '../i18n/locale-meta';
 import type { ArcadeRank } from './proof-tower';
 
 export type VictoryPosterInput = {
@@ -120,7 +121,9 @@ const STAMP_COLOR: Record<ChallengeMode, string> = {
 };
 
 /** 海报标题每行可容纳的视觉宽度单位：CJK 语种更窄，拉丁语种更宽。 */
-const POSTER_TITLE_WIDTH: Readonly<Record<Locale, number>> = {
+const POSTER_TITLE_WIDTH: Readonly<
+  Partial<Record<Locale, number>> & Record<typeof DEFAULT_LOCALE, number>
+> = {
   zh: 28,
   en: 34,
 };
@@ -155,7 +158,7 @@ export const buildPosterSpec = (input: VictoryPosterInput): VictoryPosterSpec =>
     eyebrow: t.eyebrow,
     stamp: t.stamps[mode],
     stampColor: STAMP_COLOR[mode],
-    titleLines: wrapPosterText(title, POSTER_TITLE_WIDTH[locale], 3),
+    titleLines: wrapPosterText(title, pickLocalized(locale, POSTER_TITLE_WIDTH), 3),
     rank,
     metrics,
     challengerLine,

@@ -14,6 +14,7 @@ import {
   ogLocaleFor,
   otherLocale,
   pickLocalized,
+  PLANNED_LOCALE_METAS,
   type Locale,
 } from './locale-meta';
 
@@ -78,5 +79,20 @@ describe('LOCALE_META 单一注册表', () => {
       /Duplicate locale/,
     );
     expect(() => createLocaleRegistry([LOCALE_META.zh], 'en')).toThrow(/not registered/);
+  });
+
+  it('PLANNED_LOCALE_METAS 登记 ja/de/fr/ko 元数据（不含 zh-TW）且路径与语言标签唯一', () => {
+    const entries = Object.values(PLANNED_LOCALE_METAS);
+    expect(entries.map((item) => item.code).sort()).toEqual(['de', 'fr', 'ja', 'ko']);
+    expect(new Set(entries.map((item) => item.homePath)).size).toBe(entries.length);
+    expect(new Set(entries.map((item) => item.htmlLang)).size).toBe(entries.length);
+    expect(new Set(entries.map((item) => item.ogLocale)).size).toBe(entries.length);
+    for (const item of entries) {
+      expect(item.matchesLanguage(item.code)).toBe(true);
+      expect(item.matchesLanguage(`${item.code}-XX`)).toBe(true);
+      expect(item.matchesLanguage('zh-CN')).toBe(false);
+    }
+    expect(LOCALES).not.toContain('ja');
+    expect(LOCALES).not.toContain('zh-TW');
   });
 });

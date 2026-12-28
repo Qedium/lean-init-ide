@@ -5,6 +5,7 @@
 import { localizedText } from '../i18n/content-store';
 import { challengesMessagesFor } from '../i18n/challenges';
 import type { Locale } from '../i18n/core';
+import { DEFAULT_LOCALE, pickLocalized } from '../i18n/locale-meta';
 import { emitScript } from './proof-tower-ast';
 import { isReflexLensReady, stepKernel, TOWER_RELICS } from './proof-tower-kernel';
 import { generateTowerFloor, mulberry32, solveTowerBfs } from './proof-tower-gen';
@@ -160,7 +161,10 @@ export const undoTowerStep = (state: TowerState, floorOverride?: TowerFloor): To
 };
 
 /** Lean 证明脚本头部注释的语种策略表：纯序列化器不依赖懒加载 UI 词典。 */
-const TOWER_CODE_COMMENT: Readonly<Record<Locale, (level: number, monster: string) => string>> = {
+const TOWER_CODE_COMMENT: Readonly<
+  Partial<Record<Locale, (level: number, monster: string) => string>> &
+    Record<typeof DEFAULT_LOCALE, (level: number, monster: string) => string>
+> = {
   zh: (level, monster) => `-- 证明爬塔 ${level}F：${monster}`,
   en: (level, monster) => `-- Proof Tower ${level}F: ${monster}`,
 };
@@ -172,7 +176,7 @@ export const emitTowerLeanCode = (
   locale: Locale,
 ): string => {
   const preamble = floor.preambleCode ? `${floor.preambleCode}\n` : '';
-  const comment = TOWER_CODE_COMMENT[locale](floor.level, floor.monsterName[locale]);
+  const comment = pickLocalized(locale, TOWER_CODE_COMMENT)(floor.level, floor.monsterName[locale]);
   const body = emitScript(state.script, state.cleared);
   return `${preamble}${comment}\n${floor.headerCode}\n${body}\n`;
 };

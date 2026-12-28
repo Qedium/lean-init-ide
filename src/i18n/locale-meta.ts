@@ -114,3 +114,54 @@ export const htmlLangFor = (locale: Locale): string => LOCALE_META[locale].htmlL
 export const ogLocaleFor = (locale: Locale): string => LOCALE_META[locale].ogLocale;
 
 export const docSuffixFor = (locale: Locale): string => LOCALE_META[locale].docSuffix;
+
+/** 下一阶段按纯数据驱动接入的候选语种（#127；暂不激活进 LOCALES，不含 zh-TW）。 */
+export type PlannedLocale = 'ja' | 'de' | 'fr' | 'ko';
+
+export type PlannedLocaleMeta = Omit<LocaleMeta, 'code'> & {
+  code: PlannedLocale;
+};
+
+export const PLANNED_LOCALE_METAS: Readonly<Record<PlannedLocale, PlannedLocaleMeta>> =
+  Object.freeze({
+    ja: Object.freeze({
+      code: 'ja',
+      label: '日本語',
+      shortLabel: 'JA',
+      htmlLang: 'ja',
+      ogLocale: 'ja_JP',
+      docSuffix: '.ja',
+      homePath: '/ja/',
+      matchesLanguage: (language: string) => language.toLowerCase().startsWith('ja'),
+    }),
+    de: Object.freeze({
+      code: 'de',
+      label: 'Deutsch',
+      shortLabel: 'DE',
+      htmlLang: 'de',
+      ogLocale: 'de_DE',
+      docSuffix: '.de',
+      homePath: '/de/',
+      matchesLanguage: (language: string) => language.toLowerCase().startsWith('de'),
+    }),
+    fr: Object.freeze({
+      code: 'fr',
+      label: 'Français',
+      shortLabel: 'FR',
+      htmlLang: 'fr',
+      ogLocale: 'fr_FR',
+      docSuffix: '.fr',
+      homePath: '/fr/',
+      matchesLanguage: (language: string) => language.toLowerCase().startsWith('fr'),
+    }),
+    ko: Object.freeze({
+      code: 'ko',
+      label: '한국어',
+      shortLabel: 'KO',
+      htmlLang: 'ko',
+      ogLocale: 'ko_KR',
+      docSuffix: '.ko',
+      homePath: '/ko/',
+      matchesLanguage: (language: string) => language.toLowerCase().startsWith('ko'),
+    }),
+  });
