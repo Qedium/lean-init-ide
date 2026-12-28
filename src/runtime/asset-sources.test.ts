@@ -12,6 +12,7 @@ import {
   rangedAssets,
   resolveR2DirectBaseUrl,
   resolveSourceGroup,
+  toModelScopeAssetName,
   withCacheKey,
 } from './asset-sources.mjs';
 import type { RuntimeManifest } from './asset-sources.mjs';
@@ -123,7 +124,7 @@ describe('assetSources', () => {
       );
     });
 
-    it('zstd 资产只保留镜像与同源网关', () => {
+    it('zstd 资产只保留镜像与同源网关，且 .wasm 镜像文件名改写为 -bin 避开魔搭 nginx 拦截', () => {
       const sources = assetSources(mirrored, assetByName('lean.wasm.gz.bin'), undefined, {
         mirrorFirst: true,
       });
@@ -131,6 +132,13 @@ describe('assetSources', () => {
         'ModelScope (CN)',
         'Pages Functions (R2)',
       ]);
+      expect(sources[0]?.url).toBe(
+        `https://modelscope.cn/datasets/example/lean4-assets/resolve/master/${manifest.cacheKey}/lean-bin.gz.bin`,
+      );
+      expect(toModelScopeAssetName('lean.wasm.gz.bin')).toBe('lean-bin.gz.bin');
+      expect(toModelScopeAssetName('lean-lsp.wasm.zst')).toBe('lean-lsp-bin.zst');
+      expect(toModelScopeAssetName('lean.wasm')).toBe('lean-bin.bin');
+      expect(toModelScopeAssetName('lean-init-00.pack.gz.bin')).toBe('lean-init-00.pack.gz.bin');
     });
 
     it('配置 prefix 时镜像目录保持固定，不追加 cacheKey', () => {
