@@ -205,4 +205,40 @@ theorem fake : False := by") : s = s := by
         'theorem multi_sig (s : String := "first | not_branch theorem fake : False := by") : s = s',
     });
   });
+
+  it('does not truncate signature on blank lines inside multi-line string literals', () => {
+    const blankInString = linesOf(`
+theorem msg_blank
+  (s : String := "hello
+
+world") : s = s := by
+  rfl
+`);
+    expect(findDeclaration(blankInString, 4)).toEqual({
+      startLine: 0,
+      signature: 'theorem msg_blank (s : String := "hello world") : s = s',
+    });
+
+    const escapedQuoteBeforeBlank = linesOf(`
+theorem escaped_blank (s : String := "say \\"hi\\"
+
+again") : s = s := by
+  rfl
+`);
+    expect(findDeclaration(escapedQuoteBeforeBlank, 3)).toEqual({
+      startLine: 0,
+      signature: 'theorem escaped_blank (s : String := "say \\"hi\\" again") : s = s',
+    });
+
+    const rawStringWithBlank = linesOf(`
+theorem raw_blank (s : String := r#"first
+
+second"#) : s = s := by
+  rfl
+`);
+    expect(findDeclaration(rawStringWithBlank, 3)).toEqual({
+      startLine: 0,
+      signature: 'theorem raw_blank (s : String := r#"first second"#) : s = s',
+    });
+  });
 });

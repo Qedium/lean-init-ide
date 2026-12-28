@@ -38,6 +38,32 @@ const TOP_LEVEL_COMMAND_PATTERN = /^\s*#(?:eval|check|print|reduce)\b/;
 /** 签名最多跨这么多行；再长就截断，避免占满面板。 */
 const MAX_SIGNATURE_LINES = 6;
 
+type StringScanState = {
+  inString: boolean;
+  inGuillemet: boolean;
+};
+
+/**
+ * 扫描 `maskLeanNonCode` 产出的单行文本，更新是否处于未闭合字符串字面量内的状态。
+ * 注释、字符字面量与字符串内的转义引号均已被遮罩为空格，因此跳过 `«...»` 后仅需跟踪 `"`。
+ */
+const advanceStringState = (nonCodeLine: string, state: StringScanState): void => {
+  for (let i = 0; i < nonCodeLine.length; i += 1) {
+    const ch = nonCodeLine[i];
+    if (state.inGuillemet) {
+      if (ch === '»') state.inGuillemet = false;
+      continue;
+    }
+    if (!state.inString && ch === '«') {
+      state.inGuillemet = true;
+      continue;
+    }
+    if (ch === '"') {
+      state.inString = !state.inString;
+    }
+  }
+};
+
 export const findDeclaration = (
   lines: readonly string[],
   cursorLine: number,
@@ -63,12 +89,16 @@ export const findDeclaration = (
   const rawParts: string[] = [];
   const nonCodeParts: string[] = [];
   const last = Math.min(startLine + MAX_SIGNATURE_LINES - 1, lines.length - 1);
+  const stringState: StringScanState = { inString: false, inGuillemet: false };
 
   for (let line = startLine; line <= last; line += 1) {
     const commentLine = commentLines[line] ?? '';
     const nonCodeLine = nonCodeLines[line] ?? '';
     const trimmed = commentLine.trim();
-    if (trimmed === '') break;
+    if (trimmed === '') {
+      if (stringState.inString) continue;
+      break;
+    }
 
     const lead = commentLine.length - commentLine.trimStart().length;
     const nonCodeText = nonCodeLine.slice(lead, lead + trimmed.length);
@@ -88,6 +118,8 @@ export const findDeclaration = (
         signature: collapsed || (commentLines[startLine] ?? '').trim(),
       };
     }
+
+    advanceStringState(nonCodeLine, stringState);
   }
 
   const collapsed = rawParts.join(' ').replace(/\s+/gu, ' ').trim();
