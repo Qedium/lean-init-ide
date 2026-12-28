@@ -341,6 +341,12 @@ export type CoreMessages = {
     logRecovered: string;
     /** documentSymbol 屏障不可用时的退化结算。 */
     logRunBarrierFallback: string;
+    /** 长计算期间的 5 秒心跳进度日志（行号、已耗时、内存占用）。 */
+    logProgressHeartbeat: (
+      lineRange: { readonly startLine: number; readonly endLine: number } | null,
+      elapsedSec: number,
+      memoryText: string | null,
+    ) => string;
     logInitialize: (seconds: string) => string;
     logStartFailed: (message: string) => string;
     logStopped: string;

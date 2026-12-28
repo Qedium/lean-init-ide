@@ -354,6 +354,19 @@ end
     logAutoRestart: '正在自动重启 Lean…',
     logRecovered: 'Lean 已重新启动，编辑器内容已保留',
     logRunBarrierFallback: '无法确认文件处理完成，暂不显示运行通过',
+    logProgressHeartbeat: (lineRange, elapsedSec, memoryText) => {
+      const parts: string[] = [];
+      if (lineRange) {
+        parts.push(
+          lineRange.startLine === lineRange.endLine
+            ? `第 ${lineRange.startLine} 行`
+            : `第 ${lineRange.startLine}–${lineRange.endLine} 行`,
+        );
+      }
+      parts.push(`已耗时 ${elapsedSec}s`);
+      if (memoryText) parts.push(`内存 ${memoryText}`);
+      return `正在计算（${parts.join(' · ')}）`;
+    },
     logInitialize: (seconds) => `initialize 完成，总耗时 ${seconds}s`,
     logStartFailed: (message) => `启动失败：${message}`,
     logStopped: '已关闭 Lean 引擎，worker 与内存已释放',

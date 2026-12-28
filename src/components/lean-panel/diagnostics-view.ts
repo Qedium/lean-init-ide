@@ -63,38 +63,15 @@ const formatMemDelta = (deltaBytes: number): string | null => {
   return `${sign}${absMib} MiB`;
 };
 
-const formatProgressHeartbeatLog = (
-  locale: Locale,
-  lineRange: FileProgressLineRange | null,
-  elapsedSec: number,
+const formatProgressMemoryText = (
   memoryBytes: number | null,
   memoryDeltaBytes: number | null,
-): string => {
-  const parts: string[] = [];
-  if (lineRange) {
-    if (locale === 'en') {
-      parts.push(
-        lineRange.startLine === lineRange.endLine
-          ? `line ${lineRange.startLine}`
-          : `lines ${lineRange.startLine}–${lineRange.endLine}`,
-      );
-    } else {
-      parts.push(
-        lineRange.startLine === lineRange.endLine
-          ? `第 ${lineRange.startLine} 行`
-          : `第 ${lineRange.startLine}–${lineRange.endLine} 行`,
-      );
-    }
+): string | null => {
+  if (typeof memoryBytes !== 'number' || !Number.isFinite(memoryBytes) || memoryBytes <= 0) {
+    return null;
   }
-  parts.push(locale === 'en' ? `${elapsedSec}s elapsed` : `已耗时 ${elapsedSec}s`);
-  if (typeof memoryBytes === 'number' && Number.isFinite(memoryBytes) && memoryBytes > 0) {
-    const delta = memoryDeltaBytes !== null ? formatMemDelta(memoryDeltaBytes) : null;
-    const memText = delta
-      ? `${formatMemValue(memoryBytes)} (${delta})`
-      : formatMemValue(memoryBytes);
-    parts.push(locale === 'en' ? `memory ${memText}` : `内存 ${memText}`);
-  }
-  return locale === 'en' ? `Computing (${parts.join(' · ')})` : `正在计算（${parts.join(' · ')}）`;
+  const delta = memoryDeltaBytes !== null ? formatMemDelta(memoryDeltaBytes) : null;
+  return delta ? `${formatMemValue(memoryBytes)} (${delta})` : formatMemValue(memoryBytes);
 };
 
 export type DiagnosticsViewOptions = {
@@ -331,7 +308,11 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     const deltaMem =
       currentMem !== null && lastLoggedMemBytes !== null ? currentMem - lastLoggedMemBytes : null;
     options.log(
-      formatProgressHeartbeatLog(locale, activeLineRange, elapsedSec, currentMem, deltaMem),
+      t.logProgressHeartbeat(
+        activeLineRange,
+        elapsedSec,
+        formatProgressMemoryText(currentMem, deltaMem),
+      ),
     );
     lastLoggedMemBytes = currentMem;
     lastLoggedLineRangeKey = lineRangeKey(activeLineRange);
