@@ -118,7 +118,7 @@ export const nngZh: NngMessages = {
   showSolution: '查看参考写法',
   hideSolution: '收起参考写法',
   editorHeading: '证明舞台（Lean 4.36.0 实时校验）',
-  modeTypewriter: '🛡️ 单步护航模式（推荐小白）',
+  modeTypewriter: '分步引导',
   modeEditor: '⌨️ 自由编辑模式',
   modeHint: '单步模式每步先由真 Lean 内核验证再落盘，连点或点错不会弄坏已有证明。',
   modeHintEditor:
@@ -222,3 +222,24 @@ export const nngZh: NngMessages = {
     downloadPoster: '下载 PNG 海报',
   },
 };
+
+export const nngWorldBadgesZh: Readonly<Record<string, string>> = {
+  tutorial: '01 · 教程',
+  addition: '02 · 加法',
+  multiplication: '03 · 乘法',
+  power: '04 · 乘方',
+  implication: '05 · 蕴含',
+  advaddition: '06 · 进阶加法',
+  le: '07 · ≤',
+  advmultiplication: '08 · 进阶乘法',
+  algorithm: '09 · 算法',
+  'stg-basics': '集合 01 · 基础',
+  'stg-operations': '集合 02 · 运算',
+  'stg-demorgan': '集合 03 · 德摩根律',
+  'stg-powerset': '集合 04 · 幂集',
+  'logic-natural': '逻辑 01 · 自然演绎',
+  'logic-negation': '逻辑 02 · 否定',
+  'logic-quantifiers': '逻辑 03 · 量词',
+};
+
+export const nngWorldOverviewLabelZh = '世界简介';

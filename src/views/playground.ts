@@ -8,10 +8,17 @@ import { renderLeanMarkup, showEditorLoadFailure } from '../components/lean-mark
 import { currentMemoryTier } from '../site/device';
 import { draftKeyFor, hashStarter, readDraft } from '../site/draft';
 import { coreMessagesFor, type Locale } from '../i18n/core';
+import { progressiveHintsLabelEn } from '../i18n/core/en';
+import { progressiveHintsLabelZh } from '../i18n/core/zh';
 import { loadLessons, type LessonPage } from '../i18n/lessons';
 import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
 import { getAutoStart } from '../site/settings';
 import { escapeHtml, renderInlineCode } from './html';
+
+const PROGRESSIVE_HINTS_LABELS: Record<Locale, (count: number) => string> = {
+  zh: progressiveHintsLabelZh,
+  en: progressiveHintsLabelEn,
+};
 
 export type PlaygroundTemplate = {
   readonly id: 'init-real' | 'axiomatic-real' | 'std-batteries' | 'omega-init' | 'mathlib-tactics';
@@ -398,7 +405,7 @@ const renderLessonNotice = (locale: Locale, lesson: LessonPage): HTMLElement | n
            </details>`
         : ''
       : `<details class="mt-2 max-w-[820px] rounded-lg border border-line bg-panel px-3 py-1.5" data-role="progressive-hints">
-           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(locale === 'zh' ? `查看渐进提示 (${hintList.length})` : `Show hints (${hintList.length})`)}</summary>
+           <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center text-xs font-[650] text-fg">${escapeHtml(PROGRESSIVE_HINTS_LABELS[locale](hintList.length))}</summary>
            <div class="mt-1.5 flex flex-col gap-1.5 pb-1">
              ${hintList
                .map(

@@ -47,7 +47,7 @@ export const coreZh: CoreMessages = {
     continueCta: (lessonNumber) => `继续第 ${lessonNumber} 课`,
     ctaSecondary: '直接打开编辑器',
     ctaSecondarySub: '老手专用',
-    ctaArcade: '自然数游戏 · 实验版',
+    ctaArcade: '自然数游戏',
     ctaArcadeSub: 'NNG4 1:1 复刻 · 九大世界 79 关',
     featuresTitle: '底层架构拆解',
     featuresLead:
@@ -113,7 +113,7 @@ export const coreZh: CoreMessages = {
         code: 'theorem zero_add_wrong (n : Nat) : 0 + n = n := by\n  rfl',
         error: "tactic 'rfl' failed, equality lhs '0 + n' is not definitionally equal to rhs 'n'",
         note: '「零加任何数等于原数」本身没错，但 `0 + n` 不会按定义化成 `n`（`Nat.add` 按第二个参数递归），`rfl` 只认定义相等。改成 `n + 0 = n` 就能过，或者用 `Nat.zero_add n`。',
-        cta: '到 Playground 亲手改对',
+        cta: '到编辑器亲手改对',
       },
     },
   },
@@ -650,3 +650,5 @@ end
     cta: '回到首页',
   },
 };
+
+export const progressiveHintsLabelZh = (count: number): string => `查看渐进提示 (${count})`;

@@ -226,3 +226,24 @@ export const nngEn: NngMessages = {
     downloadPoster: 'Download PNG Poster',
   },
 };
+
+export const nngWorldBadgesEn: Readonly<Record<string, string>> = {
+  tutorial: '01 · Tutorial',
+  addition: '02 · Addition',
+  multiplication: '03 · Multiplication',
+  power: '04 · Power',
+  implication: '05 · Implication',
+  advaddition: '06 · Advanced+',
+  le: '07 · ≤',
+  advmultiplication: '08 · Advanced×',
+  algorithm: '09 · Algorithm',
+  'stg-basics': 'STG 01 · Basics',
+  'stg-operations': 'STG 02 · Operations',
+  'stg-demorgan': 'STG 03 · De Morgan',
+  'stg-powerset': 'STG 04 · Powerset',
+  'logic-natural': 'LOGIC 01 · Natural',
+  'logic-negation': 'LOGIC 02 · Negation',
+  'logic-quantifiers': 'LOGIC 03 · Quantifiers',
+};
+
+export const nngWorldOverviewLabelEn = 'World overview';

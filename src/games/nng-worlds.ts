@@ -13,46 +13,46 @@ export const NNG_WORLDS: readonly NngWorld[] = [
   localizeNngWorld({
     id: 'tutorial',
     order: 1,
-    badge: '01 · TUTORIAL',
+    badge: 'tutorial',
   }),
   localizeNngWorld({
     id: 'addition',
     order: 2,
-    badge: '02 · ADDITION',
+    badge: 'addition',
   }),
   localizeNngWorld({
     id: 'multiplication',
     order: 3,
-    badge: '03 · MULTIPLICATION',
+    badge: 'multiplication',
   }),
   localizeNngWorld({
     id: 'power',
     order: 4,
-    badge: '04 · POWER',
+    badge: 'power',
   }),
   localizeNngWorld({
     id: 'implication',
     order: 5,
-    badge: '05 · IMPLICATION',
+    badge: 'implication',
   }),
   localizeNngWorld({
     id: 'advaddition',
     order: 6,
-    badge: '06 · ADVANCED+',
+    badge: 'advaddition',
   }),
   localizeNngWorld({
     id: 'le',
     order: 7,
-    badge: '07 · ≤',
+    badge: 'le',
   }),
   localizeNngWorld({
     id: 'advmultiplication',
     order: 8,
-    badge: '08 · ADVANCED×',
+    badge: 'advmultiplication',
   }),
   localizeNngWorld({
     id: 'algorithm',
     order: 9,
-    badge: '09 · ALGORITHM',
+    badge: 'algorithm',
   }),
 ];
