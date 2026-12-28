@@ -7,6 +7,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      indexnow_full:
+        description: '全量推送 sitemap.xml 中全部 URL 到 IndexNow（默认仅增量推送新增/变更）'
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -148,3 +154,9 @@ jobs:
           done
           echo "冒烟连续失败，请按 README 的回滚步骤处理"
           exit 1
+      - name: 提交 IndexNow（增量 / 可选全量）
+        continue-on-error: true
+        env:
+          LEAN_SITE_ORIGIN: https://criticalthinking.de5.net
+          INDEXNOW_FULL: ${{ inputs.indexnow_full && '1' || '0' }}
+        run: node scripts/submit-indexnow.mjs

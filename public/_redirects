@@ -6,6 +6,7 @@
 /.well-known/ai-catalog.json   /.well-known/ai-catalog.json   200
 /ai-catalog.json               /.well-known/ai-catalog.json   200
 /.well-known/ard.json          /.well-known/ai-catalog.json   200
+/003f5d8f6d3e6be0c866776b09a9c17f.txt   /003f5d8f6d3e6be0c866776b09a9c17f.txt   200
 
 # 英文首页唯一入口是根路径 `/`；旧 /en/ 与 /en 永久重定向，避免重复索引。
 /en/                            /                              301

@@ -38,7 +38,7 @@ export type SitemapOptions = {
 };
 
 /** robots.txt 里不抓取的路径：运行时二进制分片与指标接收端没有索引价值。 */
-export const NOT_INDEXED_PATHS = ['/cdn/', '/api/', '/wasm-lean4/'] as const;
+export const NOT_INDEXED_PATHS = ['/cdn/', '/api/', '/wasm-lean4/', '/sw.js'] as const;
 
 /**
  * 判断路由是否进入 sitemap.xml：
