@@ -36,6 +36,7 @@ import {
 } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
+import { createSourceCircuitBreaker } from './sw-source-circuit';
 import {
   matchesRuntimeAssetVersion,
   pruneRuntimeCachesWithLocks,
@@ -97,8 +98,12 @@ const CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_PARALLEL = 4;
 const RETRIES = 3;
 const CHUNK_TIMEOUT_MS = 120_000;
+const R2_DIRECT_STALL_TIMEOUT_MS = 8_000;
 const SAME_ORIGIN_STALL_TIMEOUT_MS = 25_000;
 const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
+
+// R2 直连源级会话熔断器：任一分片触发 8s 卡死即立刻熔断并中止同源在途兄弟请求。
+const r2DirectCircuit = createSourceCircuitBreaker();
 const MAX_SPLIT_DEPTH = 2;
 
 const getOrderedSources = (sources: AssetSource[], mode: SourceMode | null): AssetSource[] => {
@@ -164,6 +169,7 @@ sw.addEventListener('message', (event) => {
   const data = event.data as { type?: string; mode?: string | null };
   if (data?.type === 'lean-source-mode') {
     sourceMode = isSourceMode(data.mode) ? data.mode : null;
+    r2DirectCircuit.reset();
     return;
   }
   if (data?.type === 'lean-invalidate-cn-mirror') {
@@ -256,6 +262,7 @@ sw.addEventListener('fetch', (event) => {
         });
         if (!mirrorUrl) return null;
         try {
+          let escalated = false;
           const parts = await downloadStream({
             url: mirrorUrl,
             total: asset.bytes,
@@ -264,9 +271,15 @@ sw.addEventListener('fetch', (event) => {
             retries: 1,
             anonymousCors: true,
             signal,
-            onProgress: ({ loaded }) => onProgress(loaded, asset.bytes, mirrorLabel),
+            onProgress: ({ loaded }) => {
+              if (!escalated && loaded > 0) {
+                escalated = true;
+                markCnMirrorFallbackEscalated();
+              }
+              onProgress(loaded, asset.bytes, mirrorLabel);
+            },
           });
-          markCnMirrorFallbackEscalated();
+          if (!escalated) markCnMirrorFallbackEscalated();
           return parts;
         } catch (error) {
           if (signal.aborted) throw error;
@@ -286,6 +299,13 @@ sw.addEventListener('fetch', (event) => {
         bytes: asset.bytes,
         sources: orderedSources,
         origin: sw.location.origin,
+        sourceCircuit: {
+          getKey: (source) => (isR2DirectUrl(source.url) ? 'r2-direct' : null),
+          isOpen: (key) => r2DirectCircuit.isOpen(key),
+          recordSuccess: (key) => r2DirectCircuit.recordSuccess(key),
+          recordFailure: (key, error) => r2DirectCircuit.recordFailure(key, error),
+          registerInflight: (key, controller) => r2DirectCircuit.registerInflight(key, controller),
+        },
         download: async (sourceUrl, total, signal, onProgress) => {
           const policy = resolveCnMirrorPolicy(
             mode,
@@ -304,7 +324,9 @@ sw.addEventListener('fetch', (event) => {
               chunkBytes: CHUNK_BYTES,
               parallel: MAX_PARALLEL,
               timeoutMs: CHUNK_TIMEOUT_MS,
-              stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
+              stallTimeoutMs: isDirectR2
+                ? R2_DIRECT_STALL_TIMEOUT_MS
+                : SAME_ORIGIN_STALL_TIMEOUT_MS,
               retries: policy === 'on-failure' && isDirectR2 ? 1 : RETRIES,
               minSplitBytes: MIN_SPLIT_BYTES,
               maxSplitDepth: MAX_SPLIT_DEPTH,

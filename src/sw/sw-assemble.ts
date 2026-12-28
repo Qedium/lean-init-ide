@@ -5,6 +5,7 @@
  * 与响应合成逻辑可以被 Vitest 直接覆盖；sw.ts 只保留 fetch 事件接线。
  */
 import type { AssetSource } from '../runtime/asset-sources.mjs';
+import { isSourceCircuitTrippedError } from './sw-source-circuit';
 
 export type RangeDownloader = (
   url: string,
@@ -13,6 +14,14 @@ export type RangeDownloader = (
   onProgress: (loaded: number, total: number, sourceLabel?: string) => void,
 ) => Promise<ArrayBuffer[]>;
 
+export type SourceCircuitController = {
+  readonly getKey: (source: AssetSource) => string | null;
+  readonly isOpen: (key: string) => boolean;
+  readonly recordSuccess: (key: string) => void;
+  readonly recordFailure: (key: string, error: unknown) => boolean;
+  readonly registerInflight: (key: string, controller: AbortController) => () => void;
+};
+
 export type AssembleOptions = {
   request: Request;
   name: string;
@@ -20,6 +29,7 @@ export type AssembleOptions = {
   sources: AssetSource[];
   origin: string;
   download: RangeDownloader;
+  sourceCircuit?: SourceCircuitController;
   onProgress?: (loaded: number, total: number, source: AssetSource) => void;
   onFallback: (name: string, message: string) => void;
   fallbackFetch: (request: Request) => Promise<Response>;
@@ -133,8 +143,32 @@ const validateFallbackResponse = (response: Response, expectedBytes: number): Re
 
 export const loadRangedAsset = async (options: AssembleOptions): Promise<Response> => {
   let lastError: unknown;
+  const sources = options.sources;
 
-  for (const source of options.sources) {
+  for (let index = 0; index < sources.length; index += 1) {
+    const source = sources[index]!;
+    const circuitKey = options.sourceCircuit?.getKey(source) ?? null;
+    const hasMoreSources = index < sources.length - 1;
+    if (circuitKey && hasMoreSources && options.sourceCircuit?.isOpen(circuitKey)) {
+      options.onFallback(options.name, `${source.label} skipped: circuit open`);
+      continue;
+    }
+
+    let attemptController: AbortController | null = null;
+    let onRequestAbort: (() => void) | null = null;
+    let unregisterInflight: (() => void) | null = null;
+    if (circuitKey && options.sourceCircuit) {
+      attemptController = new AbortController();
+      const parentSignal = options.request.signal;
+      onRequestAbort = () => attemptController?.abort(parentSignal.reason);
+      if (parentSignal.aborted) {
+        onRequestAbort();
+      } else {
+        parentSignal.addEventListener('abort', onRequestAbort, { once: true });
+      }
+      unregisterInflight = options.sourceCircuit.registerInflight(circuitKey, attemptController);
+    }
+
     try {
       // 相对路径源（如同源 /cdn/ 回退源或本地 dev 源）显式补上 origin，避免 SW 解析差异；绝对地址（如 R2 直连主源）保持原样。
       const remoteUrl = source.url.startsWith('/')
@@ -143,7 +177,7 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
       const parts = await options.download(
         remoteUrl,
         options.bytes,
-        options.request.signal,
+        attemptController ? attemptController.signal : options.request.signal,
         (loaded, total, sourceLabel) =>
           options.onProgress?.(
             loaded,
@@ -155,6 +189,9 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
       if (assembled !== options.bytes) {
         throw new Error(`assembled ${assembled} bytes, expected ${options.bytes}`);
       }
+      if (circuitKey) {
+        options.sourceCircuit?.recordSuccess(circuitKey);
+      }
       return await assemblePartsResponse(
         options.request,
         parts,
@@ -163,8 +200,25 @@ export const loadRangedAsset = async (options: AssembleOptions): Promise<Respons
       );
     } catch (error) {
       if (options.request.signal.aborted) throw error;
-      lastError = error;
-      options.onFallback(options.name, `${source.label} unavailable: ${errorMessage(error)}`);
+      const trippedReason =
+        attemptController?.signal.aborted &&
+        isSourceCircuitTrippedError(attemptController.signal.reason)
+          ? attemptController.signal.reason
+          : null;
+      const effectiveError = trippedReason ?? error;
+      if (circuitKey && !trippedReason) {
+        options.sourceCircuit?.recordFailure(circuitKey, effectiveError);
+      }
+      lastError = effectiveError;
+      options.onFallback(
+        options.name,
+        `${source.label} unavailable: ${errorMessage(effectiveError)}`,
+      );
+    } finally {
+      unregisterInflight?.();
+      if (onRequestAbort) {
+        options.request.signal.removeEventListener('abort', onRequestAbort);
+      }
     }
   }
 

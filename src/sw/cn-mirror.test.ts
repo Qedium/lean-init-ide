@@ -105,11 +105,11 @@ describe('buildCnMirrorBatchUrl', () => {
 });
 
 describe('resolveCnMirrorPolicy', () => {
-  it('默认不发全局冷启探针，仅按诊断开关、会话升级与时区按需启用魔搭二跳', () => {
+  it('国内时区默认优先魔搭二跳，海外时区默认零探针并按诊断开关/会话升级控制', () => {
     expect(resolveCnMirrorPolicy('cdn', 'Asia/Shanghai', true)).toBe('off');
     expect(resolveCnMirrorPolicy('mirror', 'UTC', false)).toBe('eager');
     expect(resolveCnMirrorPolicy(null, 'UTC', true)).toBe('eager');
-    expect(resolveCnMirrorPolicy(null, 'Asia/Shanghai', false)).toBe('on-failure');
+    expect(resolveCnMirrorPolicy(null, 'Asia/Shanghai', false)).toBe('eager');
     expect(resolveCnMirrorPolicy(null, 'UTC', false)).toBe('none');
     expect(resolveCnMirrorPolicy(null, 'America/New_York', false)).toBe('none');
   });

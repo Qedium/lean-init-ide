@@ -2,10 +2,11 @@
  * 中国大陆魔搭（ModelScope）二跳直连解析器（SW 与主线程共用）。
  *
  * 原理：
- * 1. 全局冷启动默认优先直连 R2 自定义域，不再无条件探测 `/cdn/_cn-mirror-batch`；
- *    仅在诊断开关 `?source=mirror`、本会话已因主源失败/超时/卡死升级，或 UTC+8 目标圈
- *    时区在直连 R2 失败/超时/卡死时，按需触发批量解析 `GET /cdn/_cn-mirror-batch?arch=wasm32|wasm64`
- *    （扩展包或未命中单文件走 `/cdn/<key>?mirror=1`），拿到带签名阿里云 CDN 二跳直链（`cdn-lfs-*.modelscope.cn`）。
+ * 1. 海外默认优先直连 R2 自定义域，零镜像探针；
+ *    中国大陆目标时区（UTC+8）、诊断开关 `?source=mirror` 或本会话已升级时，
+ *    直接优先批量解析 `GET /cdn/_cn-mirror-batch?arch=wasm32|wasm64`
+ *    （扩展包或未命中单文件走 `/cdn/<key>?mirror=1`），拿到带签名阿里云 CDN 二跳直链（`cdn-lfs-*.modelscope.cn`），
+ *    避免大陆节点在 R2 直连分片上白等超时后再切换。
  * 2. 解析请求带 8–10s 有界超时并透传 AbortSignal，既避免跨洋握手无限挂起，
  *    也让正常握手慢的地区仍有机会拿到二跳地址；连不上二跳、返回非 2xx、
  *    读流彻底卡死或 SHA-256 不符时回退同源 `/cdn/`。
@@ -79,11 +80,11 @@ export const getLocalTimeZone = (): string | null => {
 export type CnMirrorPolicy = 'off' | 'eager' | 'on-failure' | 'none';
 
 /**
- * 决定当前下载的魔搭二跳镜像触发策略（全局零无条件冷启探针）：
+ * 决定当前下载的魔搭二跳镜像触发策略：
  * - `cdn` 诊断开关：`'off'`（完全跳过）；
  * - `mirror` 诊断开关：`'eager'`（立刻走二跳解析）；
  * - 本会话已因主源失败/超时/卡死升级：`'eager'`（复用已获得的批量直链，避免逐文件重复等超时）；
- * - 自动模式且命中 UTC+8 目标圈时区：`'on-failure'`（先直连 R2，失败/超时/卡死时按需触发）；
+ * - 自动模式且命中 UTC+8 目标圈时区：`'eager'`（优先走魔搭二跳，不可用时再回退 R2 直连 / 同源 `/cdn/`）；
  * - 其他地区自动模式：`'none'`（仅走 R2 直连与同源 `/cdn/` 回退，零镜像探针）。
  */
 export const resolveCnMirrorPolicy = (
@@ -94,7 +95,7 @@ export const resolveCnMirrorPolicy = (
   if (mode === 'cdn') return 'off';
   if (mode === 'mirror') return 'eager';
   if (escalated) return 'eager';
-  return prefersDomesticMirror(timeZone) ? 'on-failure' : 'none';
+  return prefersDomesticMirror(timeZone) ? 'eager' : 'none';
 };
 
 /** 解析阿里云 OSS 签名 URL 的 `Expires`（秒级时间戳），缺失或非法时返回 null。 */

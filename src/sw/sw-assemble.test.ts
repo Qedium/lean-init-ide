@@ -5,7 +5,10 @@ import {
   assembleResponse,
   loadRangedAsset,
   type AssembleOptions,
+  type SourceCircuitController,
 } from './sw-assemble';
+import { DownloadStallError } from './sw-download';
+import { createSourceCircuitBreaker } from './sw-source-circuit';
 
 const body = (length: number) =>
   Uint8Array.from({ length }, (_, index) => index % 251).buffer as ArrayBuffer;
@@ -323,5 +326,105 @@ describe('assemblePartsResponse', () => {
     await expect(response.body!.cancel('done')).resolves.toBeUndefined();
     expect(cancel).toHaveBeenCalledWith('done');
     expect(releaseLock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('loadRangedAsset sourceCircuit', () => {
+  const makeCircuit = (): SourceCircuitController => {
+    const breaker = createSourceCircuitBreaker();
+    return {
+      getKey: (source) => (source.url.startsWith('https://r2.test/') ? 'r2-direct' : null),
+      isOpen: (key) => breaker.isOpen(key),
+      recordSuccess: (key) => breaker.recordSuccess(key),
+      recordFailure: (key, error) => breaker.recordFailure(key, error),
+      registerInflight: (key, controller) => breaker.registerInflight(key, controller),
+    };
+  };
+
+  it('任一在途资产触发 DownloadStallError 后立刻熔断 R2、中止兄弟在途请求并回退 /cdn/，后续资产直接跳过 R2', async () => {
+    const sourceCircuit = makeCircuit();
+    const sources = [
+      { label: 'R2 direct', url: 'https://r2.test/asset' },
+      { label: 'same-origin CDN', url: '/cdn/asset' },
+    ];
+
+    let rejectAssetA!: (error: unknown) => void;
+    const seenUrls: string[] = [];
+    const download = vi.fn(async (url: string, _total: number, signal: AbortSignal) => {
+      seenUrls.push(url);
+      if (url === 'https://r2.test/asset') {
+        if (seenUrls.filter((u) => u === url).length === 1) {
+          return await new Promise<ArrayBuffer[]>((_resolve, reject) => {
+            rejectAssetA = reject;
+          });
+        }
+        return await new Promise<ArrayBuffer[]>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }
+      return [body(3)];
+    });
+
+    const onFallbackA = vi.fn();
+    const onFallbackB = vi.fn();
+    const pA = loadRangedAsset(
+      createOptions({ name: 'a.bin', sources, download, sourceCircuit, onFallback: onFallbackA }),
+    );
+    const pB = loadRangedAsset(
+      createOptions({ name: 'b.bin', sources, download, sourceCircuit, onFallback: onFallbackB }),
+    );
+
+    // 资产 A 首个分片在 8s 卡死，立刻触发熔断并中止资产 B 的 R2 在途请求。
+    rejectAssetA(new DownloadStallError('chunk 0', 8_000));
+
+    const [resA, resB] = await Promise.all([pA, pB]);
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    expect(onFallbackA).toHaveBeenCalledWith(
+      'a.bin',
+      'R2 direct unavailable: chunk 0 stalled for 8000ms',
+    );
+    expect(onFallbackB).toHaveBeenCalledWith(
+      'b.bin',
+      expect.stringContaining('R2 direct unavailable: source circuit open for r2-direct'),
+    );
+
+    // 后续资产 C 直接跳过已熔断的 R2 直连，不再发起 R2 下载。
+    const seenC: string[] = [];
+    const onFallbackC = vi.fn();
+    const resC = await loadRangedAsset(
+      createOptions({
+        name: 'c.bin',
+        sources,
+        sourceCircuit,
+        onFallback: onFallbackC,
+        download: vi.fn(async (url: string) => {
+          seenC.push(url);
+          return [body(3)];
+        }),
+      }),
+    );
+    expect(resC.status).toBe(200);
+    expect(seenC).toEqual(['https://example.test/cdn/asset']);
+    expect(onFallbackC).toHaveBeenCalledWith('c.bin', 'R2 direct skipped: circuit open');
+  });
+
+  it('当已熔断源是唯一剩余源时不会跳过，仍继续尝试', async () => {
+    const sourceCircuit = makeCircuit();
+    sourceCircuit.recordFailure('r2-direct', new DownloadStallError('chunk 0', 8_000));
+    expect(sourceCircuit.isOpen('r2-direct')).toBe(true);
+
+    const download = vi.fn(async () => [body(3)]);
+    const response = await loadRangedAsset(
+      createOptions({
+        sources: [{ label: 'R2 direct', url: 'https://r2.test/asset' }],
+        sourceCircuit,
+        download,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(sourceCircuit.isOpen('r2-direct')).toBe(false);
   });
 });
