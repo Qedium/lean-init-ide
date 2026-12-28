@@ -14,6 +14,7 @@ import { loadLessons, type LessonPage } from '../i18n/lessons';
 import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
 import { getAutoStart } from '../site/settings';
 import { escapeHtml, renderInlineCode } from './html';
+import { renderPlaygroundOverview } from './playground-overview';
 
 const PROGRESSIVE_HINTS_LABELS: Record<Locale, (count: number) => string> = {
   zh: progressiveHintsLabelZh,
@@ -146,7 +147,7 @@ const renderMisconceptionsMarkup = (locale: Locale): string => {
         class="inline-flex min-h-8 max-[1024px]:min-h-11 touch:min-h-11 items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs text-fg transition hover:border-accent/60 hover:bg-accent-soft"
       >
         <span>${escapeHtml(preset.title[locale])}</span>
-        <span class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">#codez=</span>
+        <span data-nosnippet class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">#codez=</span>
       </a>`;
   }).join('');
   return `<div data-role="playground-misconceptions" class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
@@ -182,7 +183,7 @@ const renderStarterTemplatesMarkup = (locale: Locale): string => {
 };
 
 export const renderPlayground = (locale: Locale = 'zh'): string =>
-  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}${renderStarterTemplatesMarkup(locale)}</div>`;
+  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}${renderStarterTemplatesMarkup(locale)}${renderPlaygroundOverview(locale, PLAYGROUND_MISCONCEPTIONS)}</div>`;
 
 /**
  * 独立进入 Playground 时展示紧凑的一键示例模板栏，支持一键载入

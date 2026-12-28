@@ -8,6 +8,7 @@ import { allStaticRoutes } from './prerender';
 import { canonicalRoutePath } from './router';
 import {
   buildAiCatalogJson,
+  buildLlmsFullTxt,
   buildLlmsTxt,
   buildRobotsTxt,
   buildSitemapXml,
@@ -156,9 +157,8 @@ describe('SEO 产物生成', () => {
     expect(robots.endsWith('\n')).toBe(true);
   });
 
-  it('lastmod 来源指向对应语言与页面源文件', () => {
+  it('lastmod 来源指向对应语言与页面源文件（内容页与全局 core 解耦）', () => {
     expect(routeSourceFiles({ page: 'lesson', locale: 'zh', slug: 'first-proof' })).toEqual([
-      'src/i18n/core/zh.ts',
       'src/views/lesson.ts',
       'src/i18n/lessons/zh.ts',
       'src/i18n/lessons-content/zh',
@@ -166,16 +166,15 @@ describe('SEO 产物生成', () => {
     expect(routeSourceFiles({ page: 'playground', locale: 'en' })).toEqual([
       'src/i18n/core/en.ts',
       'src/views/playground.ts',
+      'src/views/playground-overview.ts',
     ]);
     expect(routeSourceFiles({ page: 'challenge', locale: 'zh', slug: 'add-comm' })).toEqual([
-      'src/i18n/core/zh.ts',
       'src/views/challenge.ts',
       'src/i18n/challenges/zh.ts',
       'src/i18n/challenges-content/zh.ts',
       'src/challenges/challenges.ts',
     ]);
     expect(routeSourceFiles({ page: 'game', locale: 'en' })).toEqual([
-      'src/i18n/core/en.ts',
       'src/views/nng.ts',
       'src/i18n/nng/en.ts',
       'src/i18n/games-content/en',
@@ -195,20 +194,39 @@ describe('SEO 产物生成', () => {
     }
   });
 
-  it('llms.txt 包含必需的 H1 标题、摘要与中英文页面/课程/挑战/游戏概览链接（不含单关 URL）', () => {
+  it('llms.txt 保持精简核心导航索引（< 6 KB）并指向 llms-full.txt', () => {
     const llms = buildLlmsTxt();
     expect(llms.startsWith('# Lean Init IDE\n')).toBe(true);
     expect(llms).toContain('\n> ');
+    expect(Buffer.byteLength(llms, 'utf8')).toBeLessThan(6144);
     const links = Array.from(llms.matchAll(/^- \[[^\]]+\]\((https:\/\/[^)]+)\): /gm), (m) => m[1]!);
-    expect(links.length).toBeGreaterThan(50);
     expect(links).toContain(`${SITE_ORIGIN}/`);
     expect(links).toContain(`${SITE_ORIGIN}/zh/`);
     expect(links).not.toContain(`${SITE_ORIGIN}/en/`);
-    expect(links).toContain(`${SITE_ORIGIN}/en/learn/what-is-lean`);
-    expect(links).toContain(`${SITE_ORIGIN}/zh/challenges/${CHALLENGES[0]!.slug}`);
+    expect(links).toContain(`${SITE_ORIGIN}/en/playground`);
     expect(links).toContain(`${SITE_ORIGIN}/en/game`);
     expect(links.some((link) => /\/(?:en|zh)\/game\/.+/.test(link))).toBe(false);
+    expect(llms).toContain('## Key Technical Facts');
+    expect(llms).toContain(`${SITE_ORIGIN}/llms-full.txt`);
     expect(llms.endsWith('\n')).toBe(true);
+  });
+
+  it('llms-full.txt 自包含、无自引用、清洗游戏按钮提示并含完整双语索引', () => {
+    const full = buildLlmsFullTxt();
+    expect(full.startsWith('# Lean Init IDE')).toBe(true);
+    expect(full).not.toContain('/llms-full.txt');
+    expect(full).not.toContain('Click on "Start"');
+    expect(full).not.toContain('请点击下面的“开始”按钮');
+    expect(full).toContain('## Architecture & Comparison vs Server-Hosted Playgrounds');
+    expect(full).toContain('## FAQ (English)');
+    expect(full).toContain('## FAQ (中文)');
+    expect(full).toContain(`${SITE_ORIGIN}/en/playground`);
+    expect(full).toContain(`${SITE_ORIGIN}/zh/learn/what-is-lean`);
+    expect(full).toContain(`${SITE_ORIGIN}/zh/challenges/${CHALLENGES[0]!.slug}`);
+    expect(full).toContain(`${SITE_ORIGIN}/en/game#game-nng`);
+    expect(full).toContain(`${SITE_ORIGIN}/en/game#game-set-theory`);
+    expect(full).toContain(`${SITE_ORIGIN}/en/game#game-logic`);
+    expect(full.endsWith('\n')).toBe(true);
   });
 
   it('ai-catalog.json 输出合法的 ARD 清单 JSON', () => {

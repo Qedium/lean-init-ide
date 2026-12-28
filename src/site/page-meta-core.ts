@@ -141,16 +141,16 @@ type StaticCorePage = Exclude<Route['page'], 'lesson' | 'game' | 'gameLevel' | '
 
 const CORE_BASE_TITLES: Record<Locale, Record<StaticCorePage, () => string>> = {
   zh: {
-    home: () => '在浏览器里在线运行 Lean 4 定理证明器：内置 Init、Std 与 Batteries',
-    playground: () => 'Lean 4 在线 Playground：浏览器内的实时定理证明编辑器',
+    home: () => 'Lean 4 在线编译器与中文互动教程：纯 WebAssembly 零后端',
+    playground: () => 'Lean 4 在线 Playground 编辑器：浏览器本地运行无需服务器',
     reference: () => 'Lean 4 策略与符号速查表：证明常用命令一览',
     privacy: () => '隐私说明：Lean 4 在线环境收集哪些匿名数据',
     challenges: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
     challenge: () => 'Lean 4 趣味挑战：在证明游乐场里亲手通关经典数学题与未解猜想',
   },
   en: {
-    home: () => `Lean 4 Online Compiler · Lean Language | ${BRAND}`,
-    playground: () => 'Lean 4 Online Compiler & Playground · Lean Language',
+    home: () => `Lean 4.36 Online Compiler & Lessons | ${BRAND}`,
+    playground: () => 'Lean 4 Playground Online · Zero-Backend WebAssembly IDE',
     reference: () => `Lean 4 tactics and symbols reference · ${BRAND}`,
     privacy: () => `Privacy notice · ${BRAND}`,
     challenges: () => `Lean 4 math challenges for beginners · ${BRAND}`,

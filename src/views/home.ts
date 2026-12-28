@@ -84,7 +84,18 @@ export const renderHome = (
     <article class="flex flex-col rounded-2xl border border-line bg-panel p-6">
       <h3 class="mt-0 mb-2 text-[18px] font-bold">${lessonMsgs.tracks[track].title}</h3>
       <p class="mt-0 mb-3 flex-1 text-[15px] leading-relaxed text-muted">${lessonMsgs.tracks[track].lead}</p>
-      <p class="mt-0 mb-4 text-[13.5px] uppercase tracking-[0.08em] text-muted">${t.pathMeta(lessons.length)}</p>
+      <p class="mt-0 mb-3 text-[13.5px] uppercase tracking-[0.08em] text-muted">${t.pathMeta(lessons.length)}</p>
+      <details class="mb-4 text-[13.5px] text-muted">
+        <summary class="min-h-11 cursor-pointer select-none py-2.5 text-muted hover:text-fg">${escapeHtml(t.pathLessonsToggle(lessons.length))}</summary>
+        <ol class="mt-2 mb-0 list-decimal space-y-1 pl-5">
+          ${lessons
+            .map(
+              (lesson) =>
+                `<li><a class="text-muted no-underline hover:text-accent hover:underline" href="/${locale}/learn/${lesson.slug}">${escapeHtml(lesson.title[locale])}</a></li>`,
+            )
+            .join('')}
+        </ol>
+      </details>
       <a class="${buttonClass} self-start" data-home-cta="${track}" href="/${locale}/learn/${href}" aria-label="${ctaLabel}">${t.courseCta}</a>
     </article>`;
   };
@@ -200,6 +211,21 @@ export const renderHome = (
         <h2 class="mt-0 mb-2.5 text-[18px] font-bold">${t.limitsTitle}</h2>
         <p class="mt-0 mb-4 text-[15px] leading-relaxed text-muted last:mb-0">${t.limitsBody}</p>
       </article>
+    </section>
+
+    <section data-role="home-faq" class="mt-[clamp(40px,5vw,64px)]">
+      <h2 class="mt-0 mb-4.5 text-[14px] uppercase tracking-[0.08em] text-muted">${escapeHtml(t.faqTitle)}</h2>
+      <div class="space-y-2.5">
+        ${t.faq
+          .map(
+            (entry) => `
+        <details class="rounded-2xl border border-line bg-panel px-5 py-2">
+          <summary class="min-h-11 cursor-pointer py-2 text-[15.5px] font-semibold text-fg">${escapeHtml(entry.q)}</summary>
+          <p class="mt-2.5 mb-0 text-[15px] leading-relaxed text-muted">${escapeHtml(entry.a)}</p>
+        </details>`,
+          )
+          .join('')}
+      </div>
     </section>
   `;
 };

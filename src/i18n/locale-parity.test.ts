@@ -246,7 +246,7 @@ describe('i18n 字典结构对齐', () => {
         bundle.locale,
       ).toEqual(baseBundle.lessons.map((lesson) => lesson.slug));
     }
-    expect(LESSON_CATALOG).toEqual(
+    expect(LESSON_CATALOG.map(({ slug, track }) => ({ slug, track }))).toEqual(
       baseBundle.lessons.map((lesson) => ({ slug: lesson.slug, track: lesson.track ?? 'intro' })),
     );
   });

@@ -20,6 +20,9 @@
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+
 /og-image.png
   Content-Type: image/png
   Cache-Control: public, max-age=604800

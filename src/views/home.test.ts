@@ -273,4 +273,19 @@ describe('首页渲染', () => {
     expect(Number(demo.dataset.demoStep)).toBeGreaterThanOrEqual(0);
     expect(demo.dataset.bound).toBe('true');
   });
+
+  it('首页内链直达全部课程目录并渲染可见 FAQ 区块', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const html = renderHome(locale);
+      for (const lesson of LESSON_CATALOG) {
+        expect(html, `${locale}:${lesson.slug}`).toContain(
+          `href="/${locale}/learn/${lesson.slug}"`,
+        );
+      }
+      expect(html, locale).toContain('data-role="home-faq"');
+      for (const entry of messagesFor(locale).home.faq) {
+        expect(html, locale).toContain(entry.q);
+      }
+    }
+  });
 });

@@ -155,6 +155,26 @@ for (const rel of ['zh/learn/what-is-lean.html', 'en/learn/what-is-lean.html']) 
     }
   }
 }
+if (
+  indexHtml &&
+  (!indexHtml.includes('"@type":"WebSite"') || !indexHtml.includes('"@type":"FAQPage"'))
+) {
+  fail('dist/index.html 缺少 WebSite 或 FAQPage JSON-LD');
+}
+for (const [rel, expectedType] of [
+  ['en/playground.html', 'SoftwareApplication'],
+  ['en/reference.html', 'TechArticle'],
+  ['en/game.html', 'LearningResource'],
+  ['en/challenges.html', 'CollectionPage'],
+]) {
+  const file = resolve(dist, rel);
+  if (await exists(file)) {
+    const html = await readFile(file, 'utf8');
+    if (!html.includes(`"@type":"${expectedType}"`) || !html.includes('"@type":"BreadcrumbList"')) {
+      fail(`dist/${rel} 缺少 ${expectedType} 或 BreadcrumbList JSON-LD`);
+    }
+  }
+}
 if (await exists(resolve(dist, '.vite'))) {
   fail('dist/.vite 清单目录未在构建后清理');
 }
@@ -488,6 +508,15 @@ if (!(await exists(llmsPath))) {
   }
 }
 
+const llmsFullPath = resolve(dist, 'llms-full.txt');
+if (!(await exists(llmsFullPath))) {
+  fail('缺少 dist/llms-full.txt，构建时 generate-seo.mjs 未执行');
+} else {
+  const llmsFull = await readFile(llmsFullPath, 'utf8');
+  if (!llmsFull.startsWith('# ')) fail('llms-full.txt 缺少必需的 H1 标题');
+  if (!llmsFull.includes('## FAQ')) fail('llms-full.txt 缺少 FAQ 区块');
+}
+
 const aiCatalogPath = resolve(dist, '.well-known', 'ai-catalog.json');
 if (!(await exists(aiCatalogPath))) {
   fail('缺少 dist/.well-known/ai-catalog.json，构建时 generate-seo.mjs 未执行');
@@ -517,6 +546,7 @@ if (!(await exists(redirectsPath))) {
     ['/sitemap.xml', '/sitemap.xml'],
     ['/robots.txt', '/robots.txt'],
     ['/llms.txt', '/llms.txt'],
+    ['/llms-full.txt', '/llms-full.txt'],
     ['/.well-known/ai-catalog.json', '/.well-known/ai-catalog.json'],
     ['/ai-catalog.json', '/.well-known/ai-catalog.json'],
     ['/.well-known/ard.json', '/.well-known/ai-catalog.json'],

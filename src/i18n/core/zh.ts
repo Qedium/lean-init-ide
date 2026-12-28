@@ -79,6 +79,26 @@ export const coreZh: CoreMessages = {
     courseCta: '开始学习',
     pathsTitle: '三条学习路径',
     pathMeta: (count) => `${count} 节课`,
+    pathLessonsToggle: (count) => `查看全部 ${count} 节目录`,
+    faqTitle: '常见问题',
+    faq: [
+      {
+        q: 'Lean Init IDE 和普通云端 Lean 在线编译器有什么区别？',
+        a: '本站将真实的 Lean 4.36.0 编译器与语言服务器编译为 WebAssembly，直接在你的浏览器 Web Worker 中本地运行，无需排队等待远程服务器、无需登录，且代码不会上传。',
+      },
+      {
+        q: '支持哪个 Lean 4 版本以及哪些标准库和数学库？',
+        a: '默认运行 Lean 4.36.0 并内置 Init。标准 wasm32 模式可按需挂载 Std 与 Batteries，实验性 wasm64 模式支持按具体 import 闭包分片加载全量 Mathlib 4（10,035 个模块）。',
+      },
+      {
+        q: '首次加载后可以离线或快速复访吗？',
+        a: '可以。首次启动会按 4 MB 分片下载约 102 MB 运行时并校验 SHA-256，随后写入浏览器持久缓存，再次打开无需重复下载。',
+      },
+      {
+        q: '站内提供哪些中文学习内容？对浏览器有什么要求？',
+        a: '包含 27 节中英双语互动课程、16 个互动证明游戏世界（含 1:1 复刻自然数游戏 9 世界 79 关、4 个集合论世界与 3 个自然演绎世界）、11 道拓展挑战、策略与符号速查表以及自由编辑器。需要支持跨源隔离与 SharedArrayBuffer 的现代浏览器（Chromium 系体验最佳）。',
+      },
+    ],
     gameTitle: '自然数游戏（NNG4 1:1 复刻版）',
     gameBody:
       '1:1 复刻 Kevin Buzzard 的经典 Natural Number Game：九大世界 79 关全部跑在本地 Lean 4.36.0 Init 上，从 2 + 2 = 4 一路解锁到费马大定理的 NNG 版本！',
@@ -118,8 +138,8 @@ export const coreZh: CoreMessages = {
     },
   },
   playground: {
-    title: 'Lean 编辑器',
-    hint: '首次启动需下载约 102 MB 运行时，之后会持久缓存。',
+    title: 'Lean 4 在线编辑器',
+    hint: '纯浏览器 WebAssembly 本地运行与真实 LSP，零后端免排队（首次缓存约 102 MB）。',
     editorLoading: '正在加载编辑器…',
     editorLoadingHint: '正在准备代码高亮与交互环境',
     editorLoadFailed: '编辑器主包加载失败，请检查网络后重试。',

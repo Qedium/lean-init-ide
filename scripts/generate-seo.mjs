@@ -64,7 +64,7 @@ try {
     stdin: {
       contents: `
         export { loadLessons, loadLocale, LOCALES } from './src/i18n/index.ts';
-        export { buildAiCatalogJson, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles, sitemapAlternates, sitemapRoutes } from './src/site/seo.ts';
+        export { buildAiCatalogJson, buildLlmsFullTxt, buildLlmsTxt, buildRobotsTxt, buildSitemapXml, routeSourceFiles, sitemapAlternates, sitemapRoutes } from './src/site/seo.ts';
         export { canonicalRoutePath } from './src/site/router.ts';
         export { SITE_ORIGIN } from './src/site/meta.ts';
       `,
@@ -114,11 +114,13 @@ try {
   const sitemapPath = resolve(dist, 'sitemap.xml');
   const robotsPath = resolve(dist, 'robots.txt');
   const llmsPath = resolve(dist, 'llms.txt');
+  const llmsFullPath = resolve(dist, 'llms-full.txt');
   const aiCatalogPath = resolve(wellKnownDir, 'ai-catalog.json');
   await Promise.all([
     writeFile(sitemapPath, ssr.buildSitemapXml(entries, { locales }), 'utf8'),
     writeFile(robotsPath, ssr.buildRobotsTxt(), 'utf8'),
     writeFile(llmsPath, ssr.buildLlmsTxt(ssr.SITE_ORIGIN, locales), 'utf8'),
+    writeFile(llmsFullPath, ssr.buildLlmsFullTxt(ssr.SITE_ORIGIN, locales), 'utf8'),
     writeFile(aiCatalogPath, ssr.buildAiCatalogJson(), 'utf8'),
   ]);
 
@@ -130,12 +132,16 @@ try {
   console.log(`  - ${sitemapPath}`);
   console.log(`  - ${robotsPath}`);
   console.log(`  - ${llmsPath}`);
+  console.log(`  - ${llmsFullPath}`);
   console.log(`  - ${aiCatalogPath}`);
   if (!(await readFile(sitemapPath, 'utf8')).includes('<urlset')) {
     throw new Error('sitemap.xml 写入后校验失败');
   }
   if (!(await readFile(llmsPath, 'utf8')).startsWith('# ')) {
     throw new Error('llms.txt 写入后校验失败');
+  }
+  if (!(await readFile(llmsFullPath, 'utf8')).startsWith('# ')) {
+    throw new Error('llms-full.txt 写入后校验失败');
   }
   JSON.parse(await readFile(aiCatalogPath, 'utf8'));
 } finally {

@@ -12,23 +12,23 @@ describe('page-meta', () => {
       Array.from(value).filter((char) => /\p{Script=Han}/u.test(char)).length;
 
     expect(hanCount(pageTitle({ page: 'home', locale: 'zh' }))).toBeGreaterThanOrEqual(15);
-    expect(pageTitle({ page: 'home', locale: 'en' })).toContain('Lean 4 Online Compiler');
-    expect(pageTitle({ page: 'home', locale: 'en' })).toContain('Lean Language');
+    expect(pageTitle({ page: 'home', locale: 'en' })).toContain('Lean 4.36 Online Compiler');
+    expect(pageTitle({ page: 'home', locale: 'en' })).toContain(BRAND);
     expect(pageTitle({ page: 'home', locale: 'en' }).length).toBeGreaterThanOrEqual(30);
     expect(pageTitle({ page: 'home', locale: 'en' }).length).toBeLessThanOrEqual(60);
-    expect(pageDescription({ page: 'home', locale: 'en' })).toContain('Lean 4 Online Compiler');
+    expect(pageDescription({ page: 'home', locale: 'en' })).toContain(
+      'Lean 4.36.0 online compiler',
+    );
     expect(pageDescription({ page: 'home', locale: 'en' })).toContain('Lean Language');
     expect(pageDescription({ page: 'home', locale: 'en' }).length).toBeGreaterThanOrEqual(110);
     expect(pageDescription({ page: 'home', locale: 'en' }).length).toBeLessThanOrEqual(155);
 
     expect(pageTitle({ page: 'playground', locale: 'zh' })).toContain('Playground');
-    expect(pageTitle({ page: 'playground', locale: 'en' })).toContain('Lean 4 Online Compiler');
-    expect(pageTitle({ page: 'playground', locale: 'en' })).toContain('Lean Language');
+    expect(pageTitle({ page: 'playground', locale: 'en' })).toContain('Lean 4 Playground Online');
+    expect(pageTitle({ page: 'playground', locale: 'en' })).toContain('Zero-Backend');
     expect(pageDescription({ page: 'playground', locale: 'en' })).toContain('Lean 4 Playground');
-    expect(pageDescription({ page: 'playground', locale: 'en' })).toContain(
-      'Lean 4 Online Compiler',
-    );
-    expect(pageDescription({ page: 'playground', locale: 'en' })).toContain('Lean Language');
+    expect(pageDescription({ page: 'playground', locale: 'en' })).toContain('zero backend');
+    expect(pageDescription({ page: 'playground', locale: 'en' })).toContain('WebAssembly LSP');
     expect(pageTitle({ page: 'lesson', locale: 'en', slug: 'what-is-lean' })).toContain(
       'What Is Lean 4',
     );

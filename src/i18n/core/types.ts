@@ -72,6 +72,11 @@ export type CoreMessages = {
     /** 两条学习路径的标题。 */
     pathsTitle: string;
     pathMeta: (count: number) => string;
+    /** 学习路径卡片内展开全部课程直达链接的折叠标题。 */
+    pathLessonsToggle: (count: number) => string;
+    /** 首页常见问题区块标题与问答条目（同时驱动可见 FAQ 与 FAQPage JSON-LD）。 */
+    faqTitle: string;
+    faq: Array<{ q: string; a: string }>;
     /** 首页并列的自然数游戏主入口卡片。 */
     gameTitle: string;
     gameBody: string;

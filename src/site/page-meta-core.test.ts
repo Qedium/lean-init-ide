@@ -205,12 +205,12 @@ describe('coreBaseTitle', () => {
       );
     }
 
-    expect(coreBaseTitle({ page: 'home', locale: 'zh' })).toContain('Lean 4 定理证明器');
+    expect(coreBaseTitle({ page: 'home', locale: 'zh' })).toContain('Lean 4 在线编译器');
     expect(coreBaseTitle({ page: 'home', locale: 'en' })).toBe(
-      `Lean 4 Online Compiler · Lean Language | ${BRAND}`,
+      `Lean 4.36 Online Compiler & Lessons | ${BRAND}`,
     );
     expect(coreBaseTitle({ page: 'playground', locale: 'en' })).toContain(
-      'Lean 4 Online Compiler & Playground',
+      'Lean 4 Playground Online',
     );
     expect(coreBaseTitle({ page: 'reference', locale: 'en' })).toContain(BRAND);
     expect(coreBaseTitle({ page: 'privacy', locale: 'en' })).toContain(BRAND);
