@@ -285,7 +285,7 @@ describe('renderGoalCard / renderProofTimeline / renderAutocompleteList', () => 
     expect(html).toContain('rw [h]');
     expect(html).not.toContain('`');
     expect(html).not.toContain('truncate');
-    expect(html).toContain('min-w-0 flex-1 break-words');
+    expect(html).toContain('min-w-0 flex-1 break-normal text-right font-sans');
     const activeFirst = renderAutocompleteList(items, 0, g);
     expect(activeFirst).toContain('策略用法');
     expect(activeFirst).toContain('rw');

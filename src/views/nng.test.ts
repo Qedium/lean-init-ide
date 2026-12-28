@@ -276,8 +276,8 @@ describe('renderGameLevel', () => {
       expect(grid.className).toContain('minmax(420px,1fr)');
       expect(wrapper.className).toContain('min-w-[min(100%,18rem)]');
       expect(wrapper.className).not.toContain('min-w-0');
-      expect(autocomplete.className).toContain('top-full');
-      expect(autocomplete.className).not.toContain('bottom-full');
+      expect(autocomplete.className).toContain('bottom-full');
+      expect(autocomplete.className).not.toContain('top-full');
       expect(input.placeholder).toBe(expected);
       expect(expected).toContain('rw [add_zero]');
       expect(expected.length).toBeLessThanOrEqual(36);
