@@ -171,7 +171,7 @@ const renderStarterTemplatesMarkup = (locale: Locale): string => {
         <span class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${escapeHtml(tpl.badge)}</span>
       </button>`,
   ).join('');
-  return `<section data-role="playground-templates" class="border-b border-line bg-panel-soft gutter-x py-2.5">
+  return `<section data-role="playground-templates" class="border-t border-line bg-panel-soft gutter-x py-2.5">
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-xs font-[650] uppercase tracking-[0.06em] text-accent">${escapeHtml(t.templatesTitle)}</span>
       <div class="flex flex-wrap items-center gap-1.5">${buttons}</div>
@@ -182,7 +182,7 @@ const renderStarterTemplatesMarkup = (locale: Locale): string => {
 };
 
 export const renderPlayground = (locale: Locale = 'zh'): string =>
-  `<div data-role="playground">${renderStarterTemplatesMarkup(locale)}${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}</div>`;
+  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}${renderStarterTemplatesMarkup(locale)}</div>`;
 
 /**
  * 独立进入 Playground 时展示紧凑的一键示例模板栏，支持一键载入
