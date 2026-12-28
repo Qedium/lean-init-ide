@@ -1,20 +1,19 @@
-<h3>English | <a href="README.zh-CN.md">简体中文</a></h3>
-
 # Lean Init IDE
+
+English | [简体中文](README.zh-CN.md)
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![Ruanyf Weekly #420](https://img.shields.io/badge/Ruanyf%20Weekly-Issue%20420-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877)
 
 **Write and check real Lean 4.36.0 mathematical proofs directly in your browser—no local installation required.**
 
-Every proof is checked by the real Lean 4.36.0 compiler running locally on your device (built by [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)), not a regex mock or remote server. When a step is wrong, Lean flags it immediately; when every goal is solved, it replies `no goals`. Reading lessons and trying the home-page preview downloads nothing; the first time you click **Run**, the browser downloads ~102 MiB of compressed runtime files and caches them locally. Your code never leaves your machine (optional anonymous runtime telemetry carries no cookies, user code, or device fingerprints and honors Do Not Track; see the [privacy notice](https://criticalthinking.de5.net/en/privacy)).
-
 **Start in 30 seconds** (desktop Chrome or Edge recommended):
 
-- **Brand new to Lean?** Start with [Interactive Proof Games](https://criticalthinking.de5.net/en/game) or the [Home page & 27 guided lessons](https://criticalthinking.de5.net) (backup mirror: <https://lean-init-ide.pages.dev>).
+- **Brand new to Lean?** Start with [Interactive Proof Games](https://criticalthinking.de5.net/en/game) or the [Home page & 27 guided lessons](https://criticalthinking.de5.net/en) (backup mirror: <https://lean-init-ide.pages.dev>).
 - **Already know Lean?** Jump straight into the [Playground](https://criticalthinking.de5.net/en/playground) or [Math Challenges](https://criticalthinking.de5.net/en/challenges).
+
+Every proof is checked locally by the real Lean 4.36.0 compiler in your browser ([Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)), replying <code>no&nbsp;goals</code> when solved. Reading lessons and trying the home-page preview downloads nothing; the first **Run** caches ~102 MiB locally while keeping your code on your device (optional anonymous telemetry carries no cookies, code, or fingerprints and honors Do Not Track; see the [privacy notice](https://criticalthinking.de5.net/en/privacy)).
 
 ![Lean Init IDE browser playground and live Goal panel](docs/assets/screenshot-playground.png)
 
@@ -100,13 +99,15 @@ Every proof is checked by the real Lean 4.36.0 compiler running locally on your 
 | Memory & device guards | Low-memory (`deviceMemory ≤ 4`) & Save-Data devices wait for manual **Start Lean** | 8 GiB desktop / 2.5 GiB mobile budgets, idle soft-recycle |
 | Browser compatibility | Modern browsers supporting COOP/COEP + `SharedArrayBuffer` (desktop Chromium best) | Requires WebAssembly Memory64 + high available RAM (desktop Chromium best; unsupported browsers or low-RAM mobile devices should stay on `wasm32`) |
 
-**Measured startup & memory baseline** ([`config/perf-baseline.json`](config/perf-baseline.json), GitHub Actions `ubuntu-latest` Chrome CI): warm start + first diagnostic takes ~4.9 s on `wasm32` (linear memory peak ~443 MiB) and ~6.0 s on `wasm64` (linear memory peak ~1.33 GiB, OPFS cache ~289 MiB). Real-world latency depends on device CPU, RAM, and network speed. For Mathlib tactic closure sizes, see the [Mathlib 4 on-demand support matrix](docs/MATHLIB-SUBSET.en.md).
+<!-- perf-baseline:start -->
+**Measured startup & memory baseline** ([`config/perf-baseline.json`](config/perf-baseline.json), snapshot `2026-12-01`, GitHub Actions [Run #46617654739](https://github.com/Qedium/lean-init-ide/actions/runs/46617654739) `ubuntu-latest` chrome): warm start + first diagnostic takes ~4.9 s on `wasm32` (linear memory peak ~443 MiB) and ~6.0 s on `wasm64` (linear memory peak ~1.33 GiB, OPFS cache ~289 MiB). Real-world latency depends on device CPU, RAM, and network speed. For Mathlib tactic closure sizes, see the [Mathlib 4 on-demand support matrix](docs/MATHLIB-SUBSET.en.md).
+<!-- perf-baseline:end -->
 
 ## Proven boundary vs. planned roadmap
 
 - **Production default (GA)**: Lean 4.36.0 `wasm32` local Web Worker LSP, `Init` + on-demand `Std`/`Batteries`, 27 bilingual lessons, 3 Proof Games (79 + 24 + 18 levels), and 11 Challenges.
 - **Experimental**: Lean 4.36.0 `wasm64` with on-demand full Mathlib 4 (10,035 modules) chunk loading, guarded by memory budgets and closure limits.
-- **Planned roadmap (not yet shipped)**: pure-`Init` zero-axiom real construction ([#192](https://github.com/Qedium/lean-init-ide/issues/192)), `wasm32` lightweight teaching tactic pack ([#191](https://github.com/Qedium/lean-init-ide/issues/191)), multi-locale SSG (`ja`/`de`/`fr`/`ko`, [#127](https://github.com/Qedium/lean-init-ide/issues/127)), and broader milestones tracked exclusively in [Public Roadmap & TODO (#74)](https://github.com/Qedium/lean-init-ide/discussions/74).
+- **Planned roadmap (not yet shipped)**: multi-locale SSG (`ja`/`de`/`fr`/`ko`, [#127](https://github.com/Qedium/lean-init-ide/issues/127)), and broader milestones tracked exclusively in [Public Roadmap & TODO (#74)](https://github.com/Qedium/lean-init-ide/discussions/74).
 
 How the browser, Service Worker, R2 `/cdn/` gateway, and `Qedium/lean4-wasm` build chain fit together is documented in [Architecture & runtime distribution](docs/ARCHITECTURE.en.md) (instead of duplicating the full diagram here).
 
@@ -131,7 +132,7 @@ pnpm run smoke         # post-release smoke check against a deployed target
 Please use public channels first so answers stay searchable:
 
 - **Discussions & community tracks ([Discussions](https://github.com/Qedium/lean-init-ide/discussions))**: follow the [Public Roadmap & TODO (#74)](https://github.com/Qedium/lean-init-ide/discussions/74), join [Community i18n (#154)](https://github.com/Qedium/lean-init-ide/discussions/154), [Lesson Testing & Pedagogy (#155)](https://github.com/Qedium/lean-init-ide/discussions/155), or [Proof Arcade Challenges (#75)](https://github.com/Qedium/lean-init-ide/discussions/75), ask in [Q&A](https://github.com/Qedium/lean-init-ide/discussions/categories/q-a), or pitch in [Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas).
-- **Issues & Pull Requests**: report reproducible bugs or claim tasks in [Issues](https://github.com/Qedium/lean-init-ide/issues) (filter [`good first issue`](https://github.com/Qedium/lean-init-ide/labels/good%20first%20issue) for starter tasks; file WASM runtime or build-chain issues in [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)). Read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) and [AGENTS.md](AGENTS.md) before opening a [Pull Request](https://github.com/Qedium/lean-init-ide/pulls).
+- **Issues & Pull Requests**: report reproducible bugs or claim tasks in [Issues](https://github.com/Qedium/lean-init-ide/issues) (filter [`good first issue`](https://github.com/Qedium/lean-init-ide/labels/good%20first%20issue) for starter tasks; file WASM runtime or build-chain issues in [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)). Read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before opening a [Pull Request](https://github.com/Qedium/lean-init-ide/pulls).
 - **Private contact**: for security reports, licensing, or partnerships, email <sumingkai1@outlook.com>.
 
 ## Docs & license
@@ -140,6 +141,4 @@ Browse the complete bilingual documentation map in **[docs/README.en.md](docs/RE
 
 Dual-licensed; choose either [Apache License 2.0](LICENSE) or [Mulan Permissive Software License v2](LICENSE-MULAN) (SPDX: `(Apache-2.0 OR MulanPSL-2.0)`).
 
----
-
-_Adversarial review rationale & boundary audit archive for this README: [Doc Tavern #246](https://github.com/Qedium/lean-init-ide/discussions/246)._
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25445877-blue)](https://doi.org/10.5281/zenodo.25445877)

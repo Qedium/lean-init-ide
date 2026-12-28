@@ -15,8 +15,12 @@ import { pathToFileURL } from 'node:url';
 import {
   PERF_BASELINE_PATH,
   PERF_DOCS,
+  README_PERF_DOCS,
+  README_PERF_END,
+  README_PERF_START,
   extractManagedBlock,
   renderPerfFactsBlock,
+  renderReadmePerfSnippet,
   validatePerfBaseline,
 } from './sync-perf-docs.mjs';
 
@@ -169,6 +173,8 @@ const FORBIDDEN_CLOSED_COMMUNITY_REFS = [
   'https://github.com/Qedium/lean-init-ide/issues/96',
   'https://github.com/Qedium/lean-init-ide/issues/97',
   'https://github.com/Qedium/lean-init-ide/issues/117',
+  'https://github.com/Qedium/lean-init-ide/issues/191',
+  'https://github.com/Qedium/lean-init-ide/issues/192',
   'https://github.com/Qedium/lean4-wasm/issues/7',
   'https://github.com/Qedium/lean-init-ide/discussions/81',
   'https://github.com/Qedium/lean-init-ide/discussions/84',
@@ -964,6 +970,18 @@ const checkSingleSourcesOfTruth = (rootDir, liveDocs, readDoc, errors) => {
       if (actual !== expected) {
         errors.push(
           `${doc.path}: PERF-FACTS 区块与 ${PERF_BASELINE_PATH} 不一致（禁止手工修改；请通过 CI perf-baseline.yml 或 pnpm run sync:perf-docs 同步）`,
+        );
+      }
+    }
+    for (const doc of README_PERF_DOCS) {
+      const text = readDoc(doc.path);
+      if (text === null) continue;
+      const actual = extractManagedBlock(text, README_PERF_START, README_PERF_END);
+      if (actual === null) continue;
+      const expected = renderReadmePerfSnippet(baseline, doc.locale);
+      if (actual !== expected) {
+        errors.push(
+          `${doc.path}: perf-baseline 摘要区块与 ${PERF_BASELINE_PATH} 不一致（禁止手工修改；请通过 CI perf-baseline.yml 或 pnpm run sync:perf-docs 同步）`,
         );
       }
     }

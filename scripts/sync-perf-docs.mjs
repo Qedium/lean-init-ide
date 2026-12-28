@@ -12,10 +12,16 @@ import { parseMeasureLine } from './perf-ab-summary.mjs';
 
 export const PERF_FACTS_START = '<!-- PERF-FACTS:START -->';
 export const PERF_FACTS_END = '<!-- PERF-FACTS:END -->';
+export const README_PERF_START = '<!-- perf-baseline:start -->';
+export const README_PERF_END = '<!-- perf-baseline:end -->';
 export const PERF_BASELINE_PATH = 'config/perf-baseline.json';
 export const PERF_DOCS = [
   { path: 'docs/OPERATIONS.md', locale: 'zh' },
   { path: 'docs/OPERATIONS.en.md', locale: 'en' },
+];
+export const README_PERF_DOCS = [
+  { path: 'README.md', locale: 'en' },
+  { path: 'README.zh-CN.md', locale: 'zh' },
 ];
 
 const REPO_URL = 'https://github.com/Qedium/lean-init-ide';
@@ -224,22 +230,53 @@ export const renderPerfFactsBlock = (baseline, locale = 'zh') => {
   ].join('\n');
 };
 
-/** 抽取文档中 `<!-- PERF-FACTS:START -->` 到 `<!-- PERF-FACTS:END -->` 的正文。 */
-export const extractManagedBlock = (content) => {
-  const start = content.indexOf(PERF_FACTS_START);
-  const end = content.indexOf(PERF_FACTS_END);
-  if (start < 0 || end < 0 || end < start) return null;
-  return content.slice(start + PERF_FACTS_START.length, end).trim();
+/** 根据 `config/perf-baseline.json` 渲染 README 内的 `<!-- perf-baseline:start -->` 摘要行。 */
+export const renderReadmePerfSnippet = (baseline, locale = 'zh') => {
+  const errors = validatePerfBaseline(baseline);
+  if (errors.length > 0) {
+    throw new Error(errors.join('\n'));
+  }
+  const w32 = baseline.metrics.wasm32;
+  const w64 = baseline.metrics.wasm64;
+  const date = baseline.measuredAt.slice(0, 10);
+  const w32WarmSec = ((w32.hotStartMs + w32.hotDiagMs) / 1000).toFixed(1);
+  const w32PeakMiB = Math.round(w32.hotLinearMemoryPeakBytes / 1024 / 1024);
+  const w64WarmSec = ((w64.hotStartMs + w64.hotDiagMs) / 1000).toFixed(1);
+  const w64PeakGiB = (w64.hotLinearMemoryPeakBytes / 1024 / 1024 / 1024).toFixed(2);
+  const w64OpfsMiB = Math.round(w64.coldOpfsBytes / 1024 / 1024);
+
+  if (locale === 'en') {
+    return `**Measured startup & memory baseline** ([\`config/perf-baseline.json\`](${PERF_BASELINE_PATH}), snapshot \`${date}\`, GitHub Actions [Run #${baseline.runId}](${baseline.runUrl}) \`${baseline.runner}\` ${baseline.browser}): warm start + first diagnostic takes ~${w32WarmSec} s on \`wasm32\` (linear memory peak ~${w32PeakMiB} MiB) and ~${w64WarmSec} s on \`wasm64\` (linear memory peak ~${w64PeakGiB} GiB, OPFS cache ~${w64OpfsMiB} MiB). Real-world latency depends on device CPU, RAM, and network speed. For Mathlib tactic closure sizes, see the [Mathlib 4 on-demand support matrix](docs/MATHLIB-SUBSET.en.md).`;
+  }
+
+  return `**实测启动与内存基线**（[\`config/perf-baseline.json\`](${PERF_BASELINE_PATH})，快照 \`${date}\`，GitHub Actions [Run #${baseline.runId}](${baseline.runUrl}) \`${baseline.runner}\` ${baseline.browser}）：命中本地缓存后的热启动 + 首次诊断，\`wasm32\` 约 ${w32WarmSec} 秒（线性内存峰值约 ${w32PeakMiB} MiB），\`wasm64\` 约 ${w64WarmSec} 秒（线性内存峰值约 ${w64PeakGiB} GiB、OPFS 缓存约 ${w64OpfsMiB} MiB）；实际耗时随设备性能与网络波动。Mathlib 常用模块与战术闭包开销详见 [Mathlib 4 按需支持表](docs/MATHLIB-SUBSET.md)。`;
 };
 
-/** 替换文档内的 `<!-- PERF-FACTS:START -->` ... `<!-- PERF-FACTS:END -->` 区块。 */
-export const syncManagedBlock = (content, rendered) => {
-  const start = content.indexOf(PERF_FACTS_START);
-  const end = content.indexOf(PERF_FACTS_END);
+/** 抽取文档中托管起止标记之间的正文。 */
+export const extractManagedBlock = (
+  content,
+  startMarker = PERF_FACTS_START,
+  endMarker = PERF_FACTS_END,
+) => {
+  const start = content.indexOf(startMarker);
+  const end = content.indexOf(endMarker);
+  if (start < 0 || end < 0 || end < start) return null;
+  return content.slice(start + startMarker.length, end).trim();
+};
+
+/** 替换文档内托管起止标记之间的正文。 */
+export const syncManagedBlock = (
+  content,
+  rendered,
+  startMarker = PERF_FACTS_START,
+  endMarker = PERF_FACTS_END,
+) => {
+  const start = content.indexOf(startMarker);
+  const end = content.indexOf(endMarker);
   if (start < 0 || end < 0 || end < start) {
-    throw new Error(`缺少 ${PERF_FACTS_START} / ${PERF_FACTS_END} 托管标记`);
+    throw new Error(`缺少 ${startMarker} / ${endMarker} 托管标记`);
   }
-  const before = content.slice(0, start + PERF_FACTS_START.length);
+  const before = content.slice(0, start + startMarker.length);
   const after = content.slice(end);
   return `${before}\n${rendered}\n${after}`;
 };
@@ -265,6 +302,24 @@ export const syncPerfDocs = (rootDir, { checkOnly = false } = {}) => {
       drifted.push(doc.path);
       if (!checkOnly) {
         writeFileSync(full, syncManagedBlock(content, rendered), 'utf8');
+      }
+    }
+  }
+  for (const doc of README_PERF_DOCS) {
+    const full = resolve(rootDir, doc.path);
+    if (!existsSync(full)) continue;
+    const content = readFileSync(full, 'utf8');
+    const current = extractManagedBlock(content, README_PERF_START, README_PERF_END);
+    if (current === null) continue;
+    const rendered = renderReadmePerfSnippet(baseline, doc.locale);
+    if (current !== rendered) {
+      drifted.push(doc.path);
+      if (!checkOnly) {
+        writeFileSync(
+          full,
+          syncManagedBlock(content, rendered, README_PERF_START, README_PERF_END),
+          'utf8',
+        );
       }
     }
   }

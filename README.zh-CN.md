@@ -1,20 +1,19 @@
-<h3><a href="README.md">English</a> | 简体中文</h3>
-
 # Lean Init IDE
+
+[English](README.md) | 简体中文
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Qedium/lean-init-ide/badge)](https://scorecard.dev/viewer/?uri=github.com/Qedium/lean-init-ide)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023/badge)](https://www.bestpractices.dev/projects/17023)
 [![阮一峰周刊 #420](https://img.shields.io/badge/%E9%98%AE%E4%B8%80%E5%B3%B0%E5%91%A8%E5%88%8A-%E7%AC%AC420%E6%9C%9F%E6%94%B6%E5%BD%95-orange)](https://github.com/ruanyf/weekly/blob/master/docs/issue-420.md)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877)
 
 **打开浏览器就能写并验证真正的 Lean 4.36.0 数学证明——无需在电脑上安装任何工具链。**
 
-你的每一行证明都由运行在本机浏览器中的真 Lean 4.36.0 编译器检查（运行时由 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) 构建），不是正则模拟，也不靠远程服务器代跑。写错一步当场红线报错，全部证完后编译器回一句 `no goals`。浏览课程正文和首页演示完全免下载；只有首次点击「运行」时，浏览器才会下载约 102 MiB 压缩运行时并缓存到本地。你的代码不会离开这台设备（站内可选的匿名运行指标不含 cookie、用户代码或设备指纹，支持 Do Not Track 退出，详见[隐私说明](https://criticalthinking.de5.net/zh/privacy)）。
-
 **30 秒上手**（推荐桌面端 Chrome 或 Edge 浏览器）：
 
-- **零基础第一次接触 Lean？** 直接进 [交互式证明游戏](https://criticalthinking.de5.net/zh/game) 或 [首页与 27 节引导课程](https://criticalthinking.de5.net)（备用地址：<https://lean-init-ide.pages.dev>）。
+- **零基础第一次接触 Lean？** 直接进 [交互式证明游戏](https://criticalthinking.de5.net/zh/game) 或 [首页与 27 节引导课程](https://criticalthinking.de5.net/zh)（备用地址：<https://lean-init-ide.pages.dev>）。
 - **已经会写 Lean？** 直接打开 [在线编辑器](https://criticalthinking.de5.net/zh/playground) 或 [趣味数学挑战](https://criticalthinking.de5.net/zh/challenges)。
+
+每一行证明都由运行在本机浏览器中的真 Lean 4.36.0 编译器检查（[Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)），全部证完会返回 <code>no&nbsp;goals</code>。浏览课程和首页演示免下载，首次点击「运行」才会缓存约 102 MiB 运行时，代码始终留在本地设备（可选匿名运行指标不含 cookie、用户代码或指纹，支持 Do Not Track，详见[隐私说明](https://criticalthinking.de5.net/zh/privacy)）。
 
 ![Lean Init IDE 浏览器编辑器与实时 Goal 面板](docs/assets/screenshot-playground.png)
 
@@ -100,13 +99,15 @@
 | 内存与设备护栏 | 低内存设备（`deviceMemory ≤ 4`）与省流模式需手动点击「启动 Lean」 | 桌面 8 GiB / 移动 2.5 GiB 分档预算、空闲软回收 |
 | 浏览器兼容现实 | 需支持 COOP/COEP 与 `SharedArrayBuffer` 的现代浏览器（桌面 Chromium 体验最佳） | 额外依赖 WebAssembly Memory64 与充裕内存（桌面 Chromium 最佳；不支持 Memory64 或低内存移动设备请停留在 `wasm32`） |
 
-**实测启动与内存基线**（[`config/perf-baseline.json`](config/perf-baseline.json)，GitHub Actions `ubuntu-latest` Chrome CI 实测）：命中本地缓存后的热启动 + 首次诊断，`wasm32` 约 4.9 秒（线性内存峰值约 443 MiB），`wasm64` 约 6.0 秒（线性内存峰值约 1.33 GiB、OPFS 缓存约 289 MiB）；实际耗时随设备性能与网络波动。Mathlib 常用模块与战术闭包开销详见 [Mathlib 4 按需支持表](docs/MATHLIB-SUBSET.md)。
+<!-- perf-baseline:start -->
+**实测启动与内存基线**（[`config/perf-baseline.json`](config/perf-baseline.json)，快照 `2026-12-01`，GitHub Actions [Run #46617654739](https://github.com/Qedium/lean-init-ide/actions/runs/46617654739) `ubuntu-latest` chrome）：命中本地缓存后的热启动 + 首次诊断，`wasm32` 约 4.9 秒（线性内存峰值约 443 MiB），`wasm64` 约 6.0 秒（线性内存峰值约 1.33 GiB、OPFS 缓存约 289 MiB）；实际耗时随设备性能与网络波动。Mathlib 常用模块与战术闭包开销详见 [Mathlib 4 按需支持表](docs/MATHLIB-SUBSET.md)。
+<!-- perf-baseline:end -->
 
 ## 当前已证明边界与规划路线
 
 - **生产默认（GA）**：Lean 4.36.0 `wasm32` 浏览器本地 LSP、`Init` + 按需 `Std`/`Batteries`、27 节双语课、3 款证明游戏（79 + 24 + 18 关）与 11 道挑战。
 - **实验性能力**：Lean 4.36.0 `wasm64` 与全量 Mathlib 4（10,035 模块）按 `import` 闭包分片加载，受内存预算与闭包守卫约束。
-- **规划中（未上线）**：纯 `Init` 零公理实数构造（[#192](https://github.com/Qedium/lean-init-ide/issues/192)）、`wasm32` 低内存教学特化战术轻包（[#191](https://github.com/Qedium/lean-init-ide/issues/191)）、多语种按需 SSG（`ja`/`de`/`fr`/`ko`，[#127](https://github.com/Qedium/lean-init-ide/issues/127)），以及总路线图唯一入口 [路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)。
+- **规划中（未上线）**：多语种按需 SSG（`ja`/`de`/`fr`/`ko`，[#127](https://github.com/Qedium/lean-init-ide/issues/127)），以及总路线图唯一入口 [路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)。
 
 浏览器 Worker、Service Worker 分片校验、R2 `/cdn/` 网关与 `Qedium/lean4-wasm` 构建链的完整架构图与细节维护在 [架构与运行时分发](docs/ARCHITECTURE.md)，本门面页不再重复抄写。
 
@@ -131,7 +132,7 @@ pnpm run smoke         # 面向已部署环境的发版后冒烟检查
 反馈与协作请优先走公开渠道，方便后来者检索：
 
 - **Discussions 与社区共创（[Discussions](https://github.com/Qedium/lean-init-ide/discussions)）**：查看 [路线图与公开 TODO（#74）](https://github.com/Qedium/lean-init-ide/discussions/74)，参与 [多语言翻译征集（#154）](https://github.com/Qedium/lean-init-ide/discussions/154)、[课程体检与教学法反馈（#155）](https://github.com/Qedium/lean-init-ide/discussions/155)、[Proof Arcade 题库共创（#75）](https://github.com/Qedium/lean-init-ide/discussions/75)，或在 [Q&A](https://github.com/Qedium/lean-init-ide/discussions/categories/q-a) 提问、[Ideas](https://github.com/Qedium/lean-init-ide/discussions/categories/ideas) 提建议。
-- **Issues 与 Pull Request**：可复现 Bug 与明确任务请前往 [Issues](https://github.com/Qedium/lean-init-ide/issues)（新手可看 [`good first issue`](https://github.com/Qedium/lean-init-ide/labels/good%20first%20issue)；WASM 运行时与构建链问题请前往 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)）。提交 [Pull Request](https://github.com/Qedium/lean-init-ide/pulls) 前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [AGENTS.md](AGENTS.md)。
+- **Issues 与 Pull Request**：可复现 Bug 与明确任务请前往 [Issues](https://github.com/Qedium/lean-init-ide/issues)（新手可看 [`good first issue`](https://github.com/Qedium/lean-init-ide/labels/good%20first%20issue)；WASM 运行时与构建链问题请前往 [Qedium/lean4-wasm Issues](https://github.com/Qedium/lean4-wasm/issues)）。提交 [Pull Request](https://github.com/Qedium/lean-init-ide/pulls) 前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - **私密联系**：安全漏洞、授权或合作事宜请发邮件至 <sumingkai1@outlook.com>。
 
 ## 文档与许可证
@@ -140,6 +141,4 @@ pnpm run smoke         # 面向已部署环境的发版后冒烟检查
 
 本项目采用双许可证，可任选其一：[Apache License 2.0](LICENSE) 或 [木兰宽松许可证，第 2 版](LICENSE-MULAN)（SPDX：`(Apache-2.0 OR MulanPSL-2.0)`）。
 
----
-
-*本文档的对抗性审查过程与边界界定公开档案见：[Doc Tavern #246](https://github.com/Qedium/lean-init-ide/discussions/246)。*
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25445877-blue)](https://doi.org/10.5281/zenodo.25445877)
