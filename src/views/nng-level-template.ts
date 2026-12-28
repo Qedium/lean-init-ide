@@ -194,7 +194,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
         <button type="button" data-role="nng-poster-btn" class="${ghostButtonClass}">${escapeHtml(g.victory.posterButton)}</button>
         <a data-role="nng-poster-dl" class="${ghostButtonClass}" download="lean-${escapeHtml(level.game)}-${escapeHtml(level.slug)}.png" hidden>${escapeHtml(g.victory.downloadPoster)}</a>
       </div>
-      <img data-role="nng-poster-img" class="mt-3 max-w-full rounded-xl border border-line" alt="${escapeHtml(locale === 'zh' ? `${level.title.zh} 通关战绩海报` : `${level.title.en} victory poster`)}" hidden />
+      <img data-role="nng-poster-img" class="mt-3 max-w-full rounded-xl border border-line" alt="${escapeHtml(g.victory.posterAlt(level.title[locale]))}" hidden />
     </section>
 
     <div data-role="nng-stage-grid" class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(240px,300px)_minmax(360px,1fr)_minmax(260px,320px)] xl:grid-cols-[minmax(270px,330px)_minmax(420px,1fr)_minmax(290px,360px)] lg:items-start">

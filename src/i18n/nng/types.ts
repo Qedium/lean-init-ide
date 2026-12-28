@@ -219,5 +219,7 @@ export type NngMessages = {
     allClearBody: string;
     posterButton: string;
     downloadPoster: string;
+    posterAlt: (levelTitle: string) => string;
+    defaultNickname: string;
   };
 };

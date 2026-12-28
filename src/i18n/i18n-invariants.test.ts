@@ -314,11 +314,8 @@ describe('i18n 不变量', () => {
     };
 
     const localeTernaryRe = /\blocale\s*(?:===|!==)\s*['"](?:zh|en)['"]\s*\?/g;
-    // 基线仅记录当前 origin/main 尚未迁移的两处既有位置；严禁新增或扩大计数。
-    const legacyBaseline: Readonly<Record<string, number>> = {
-      'src/views/nng-level-template.ts': 1, // nng-poster-img alt 文案
-      'src/views/nng-level-view.ts': 1, // 默认玩家昵称回退
-    };
+    // 已全部迁入 i18n 词典，强制保持零内联 locale 三元文案基线。
+    const legacyBaseline: Readonly<Record<string, number>> = {};
 
     const scanRoots = [resolve(REPO_ROOT, 'src/views'), resolve(REPO_ROOT, 'src/components')];
     for (const root of scanRoots) {
