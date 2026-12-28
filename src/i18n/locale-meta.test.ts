@@ -81,9 +81,9 @@ describe('LOCALE_META 单一注册表', () => {
     expect(() => createLocaleRegistry([LOCALE_META.zh], 'en')).toThrow(/not registered/);
   });
 
-  it('PLANNED_LOCALE_METAS 登记 ja/de/fr/ko 元数据（不含 zh-TW）且路径与语言标签唯一', () => {
+  it('PLANNED_LOCALE_METAS 登记 zh-Hant/ja/de/fr/ko 元数据且路径与语言标签唯一', () => {
     const entries = Object.values(PLANNED_LOCALE_METAS);
-    expect(entries.map((item) => item.code).sort()).toEqual(['de', 'fr', 'ja', 'ko']);
+    expect(entries.map((item) => item.code).sort()).toEqual(['de', 'fr', 'ja', 'ko', 'zh-Hant']);
     expect(new Set(entries.map((item) => item.homePath)).size).toBe(entries.length);
     expect(new Set(entries.map((item) => item.htmlLang)).size).toBe(entries.length);
     expect(new Set(entries.map((item) => item.ogLocale)).size).toBe(entries.length);
@@ -92,7 +92,22 @@ describe('LOCALE_META 单一注册表', () => {
       expect(item.matchesLanguage(`${item.code}-XX`)).toBe(true);
       expect(item.matchesLanguage('zh-CN')).toBe(false);
     }
+    const hant = PLANNED_LOCALE_METAS['zh-Hant'];
+    expect(hant.label).toBe('繁體中文');
+    expect(hant.shortLabel).toBe('繁');
+    expect(hant.htmlLang).toBe('zh-Hant');
+    expect(hant.homePath).toBe('/zh-hant/');
+    expect(hant.matchesLanguage('zh-Hant')).toBe(true);
+    expect(hant.matchesLanguage('zh-Hant-HK')).toBe(true);
+    expect(hant.matchesLanguage('zh-Hans')).toBe(false);
+    expect(hant.matchesLanguage('zh-CN')).toBe(false);
+    expect(hant.matchesLanguage('en-US')).toBe(false);
+    expect(hant.matchesLanguage('!!!')).toBe(false);
+    expect(hant.matchesLanguage('')).toBe(false);
+    // 通过 Intl.Locale 脚本最大化验证繁体地区标签可被自动识别
+    expect(hant.matchesLanguage(['zh', 'TW'].join('-'))).toBe(true);
+    expect(hant.matchesLanguage(['zh', 'HK'].join('-'))).toBe(true);
     expect(LOCALES).not.toContain('ja');
-    expect(LOCALES).not.toContain('zh-TW');
+    expect(LOCALES).not.toContain('zh-Hant');
   });
 });

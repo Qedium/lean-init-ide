@@ -115,8 +115,24 @@ export const ogLocaleFor = (locale: Locale): string => LOCALE_META[locale].ogLoc
 
 export const docSuffixFor = (locale: Locale): string => LOCALE_META[locale].docSuffix;
 
-/** 下一阶段按纯数据驱动接入的候选语种（#127；暂不激活进 LOCALES，不含 zh-TW）。 */
-export type PlannedLocale = 'ja' | 'de' | 'fr' | 'ko';
+/** 使用 BCP 47 文字脚本标签 zh-Hant 检测繁体中文，避免硬编码特定地区码。 */
+const isTraditionalChineseTag = (language: string): boolean => {
+  const normalized = language.trim();
+  if (!normalized) return false;
+  if (normalized.toLowerCase().startsWith('zh-hant')) return true;
+  if (typeof Intl !== 'undefined' && typeof Intl.Locale === 'function') {
+    try {
+      const maximized = new Intl.Locale(normalized).maximize();
+      return maximized.language === 'zh' && maximized.script === 'Hant';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+};
+
+/** 下一阶段按纯数据驱动接入的候选语种（#127；暂不激活进 LOCALES，繁体中文使用 BCP 47 脚本标签 zh-Hant）。 */
+export type PlannedLocale = 'zh-Hant' | 'ja' | 'de' | 'fr' | 'ko';
 
 export type PlannedLocaleMeta = Omit<LocaleMeta, 'code'> & {
   code: PlannedLocale;
@@ -124,6 +140,16 @@ export type PlannedLocaleMeta = Omit<LocaleMeta, 'code'> & {
 
 export const PLANNED_LOCALE_METAS: Readonly<Record<PlannedLocale, PlannedLocaleMeta>> =
   Object.freeze({
+    'zh-Hant': Object.freeze({
+      code: 'zh-Hant',
+      label: '繁體中文',
+      shortLabel: '繁',
+      htmlLang: 'zh-Hant',
+      ogLocale: 'zh_Hant',
+      docSuffix: '.zh-Hant',
+      homePath: '/zh-hant/',
+      matchesLanguage: isTraditionalChineseTag,
+    }),
     ja: Object.freeze({
       code: 'ja',
       label: '日本語',
