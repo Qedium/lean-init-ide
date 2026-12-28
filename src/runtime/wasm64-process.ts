@@ -6,21 +6,35 @@ import { createWorkerMemorySampler } from './lean-memory-guard';
 import type { LoadedWasm64Runtime } from './lean-wasm64-runtime';
 import type { LeanProcessFactory } from './lean-wasm64-supervisor';
 import { createRingBackedLeanProcess, type CommonProcessEvent } from './wasm-process-shared';
+import { WASM64_MAX_LEAN_NUM_THREADS, resolveWasmPthreadPoolSize } from './wasm-worker-common';
 
 type ProcessEvent = CommonProcessEvent & {
   type?: string;
   id?: number;
+  maxMemoryBytes?: number;
 };
 
 export type Wasm64ProcessHooks = {
+  maxMemoryBytes?: number;
   onMemoryBytes?: (bytes: number) => void;
+  onMaxMemoryBytes?: (bytes: number) => void;
   startupTimeoutMs: number;
   drainTimeoutMs?: number;
+  hardwareConcurrency?: number;
+  isIOS?: boolean;
+  maxWorkerThreads?: number;
 };
 
 export const createWasm64ProcessFactory =
   (runtime: LoadedWasm64Runtime, hooks: Wasm64ProcessHooks): LeanProcessFactory =>
   (args, callbacks) => {
+    const isServerBootstrap = args.includes('--server');
+    const poolSize = resolveWasmPthreadPoolSize({
+      isServerBootstrap,
+      maxWorkerThreads: hooks.maxWorkerThreads ?? WASM64_MAX_LEAN_NUM_THREADS,
+      ...('hardwareConcurrency' in hooks ? { hardwareConcurrency: hooks.hardwareConcurrency } : {}),
+      ...('isIOS' in hooks ? { isIOS: hooks.isIOS } : {}),
+    });
     const worker = new Wasm64ProcessWorker({ name: `lean-wasm64 ${args.join(' ')}` });
     const memorySampler = createWorkerMemorySampler((message) => worker.postMessage(message));
 
@@ -32,8 +46,12 @@ export const createWasm64ProcessFactory =
       wasmModule: runtime.wasmModule,
       library: runtime.library,
       ...(runtime.opfsPacks ? { opfsPacks: runtime.opfsPacks } : {}),
+      extraStartFields: {
+        pthreadPoolSize: poolSize,
+        ...(hooks.maxMemoryBytes !== undefined ? { maxMemoryBytes: hooks.maxMemoryBytes } : {}),
+      },
       args,
-      isServerBootstrap: args.includes('--server'),
+      isServerBootstrap,
       callbacks,
       startupTimeoutMs: hooks.startupTimeoutMs,
       ...(hooks.drainTimeoutMs !== undefined ? { drainTimeoutMs: hooks.drainTimeoutMs } : {}),

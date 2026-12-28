@@ -266,7 +266,9 @@ describe('createWasm32ProcessFactory', () => {
     duplicate.host.emit({ thread: { type: 'create', id: 1, url: 'blob:wasm32-glue-test' } });
     expect(duplicate.failures).toEqual(['Unexpected Lean pthread allocation.']);
 
-    const overflow = createHarness();
+    const overflow = createHarness({
+      hooks: { startupTimeoutMs: 60_000, hardwareConcurrency: 16, isIOS: false },
+    });
     for (let id = 1; id <= 16; id += 1) {
       overflow.host.emit({ thread: { type: 'create', id, url: 'blob:wasm32-glue-test' } });
     }
@@ -274,6 +276,16 @@ describe('createWasm32ProcessFactory', () => {
     overflow.host.emit({ thread: { type: 'create', id: 17, url: 'blob:wasm32-glue-test' } });
     expect(overflow.failures).toEqual(['Unexpected Lean pthread allocation.']);
     expect(FakePthreadWorker.instances.every((worker) => worker.terminated)).toBe(true);
+
+    const iosWorkerPool = createHarness({
+      hooks: { startupTimeoutMs: 60_000, hardwareConcurrency: 10, isIOS: true },
+    });
+    for (let id = 1; id <= 16; id += 1) {
+      iosWorkerPool.host.emit({ thread: { type: 'create', id, url: 'blob:wasm32-glue-test' } });
+    }
+    expect(iosWorkerPool.failures).toEqual([]);
+    iosWorkerPool.host.emit({ thread: { type: 'create', id: 17, url: 'blob:wasm32-glue-test' } });
+    expect(iosWorkerPool.failures).toEqual(['Unexpected Lean pthread allocation.']);
   });
 
   it('代理 pthread 消息与终止，崩溃时展开堆栈并清理，dispose 后停止转发', () => {

@@ -7,6 +7,7 @@
  * ⚠️ 实验性：仅在用户手动选择 wasm64 时使用，默认生产路径仍是 wasm32。
  */
 import type { DataCallback, Event, Message } from 'vscode-jsonrpc/browser';
+import { isIOSDevice } from '../site/device';
 import type { LeanSessionServer } from './lean-session';
 import {
   applyDocumentChanges,
@@ -23,6 +24,7 @@ import {
   UNSUPPORTED_METHODS,
   type LspWatchdog,
 } from './lsp-watchdog';
+import { DEFAULT_MAX_LEAN_NUM_THREADS, resolveLeanNumThreads } from './wasm-worker-common';
 
 export type { LspMessage } from './lsp-document-sync';
 
@@ -85,6 +87,12 @@ export type Wasm64SupervisorOptions = {
   healthCheckSilenceMs?: number;
   /** 内部健康探测发出后无响应的超时阈值（毫秒）。 */
   healthCheckTimeoutMs?: number;
+  /** 可选覆盖 CPU 核心数（用于单测或宿主注入）。 */
+  hardwareConcurrency?: number;
+  /** 可选覆盖 iOS/iPadOS 标识（命中时将并发收敛至 Jetsam-safe 上限）。 */
+  isIOS?: boolean;
+  /** 可选覆盖非 iOS `--worker` 最大线程数（wasm32 默认 4，wasm64 为 8）。 */
+  maxWorkerThreads?: number;
 };
 
 const RESTART_EXIT_CODE = 2;
@@ -129,6 +137,19 @@ export const createWasm64Supervisor = async (
       ? options.healthCheckSilenceMs
       : DEFAULT_OPEN_HEALTH_SILENCE_MS;
   const healthTimeoutMs = options.healthCheckTimeoutMs ?? DEFAULT_HEALTH_PROBE_TIMEOUT_MS;
+  const detectedCores =
+    'hardwareConcurrency' in options
+      ? options.hardwareConcurrency
+      : typeof navigator !== 'undefined'
+        ? navigator.hardwareConcurrency
+        : undefined;
+  const iosDevice = options.isIOS ?? isIOSDevice();
+  const workerJobs = resolveLeanNumThreads(
+    detectedCores,
+    options.maxWorkerThreads ?? DEFAULT_MAX_LEAN_NUM_THREADS,
+    iosDevice,
+  );
+  const serverJobs = iosDevice ? 1 : Math.min(2, workerJobs);
   let restartTimestamps: number[] = [];
 
   function clearHealthCheck(): void {
@@ -353,7 +374,7 @@ export const createWasm64Supervisor = async (
     const token = generation;
     const startedAt = now();
 
-    const process = factory(['-j4', '--worker', document.uri], {
+    const process = factory([`-j${workerJobs}`, '--worker', document.uri], {
       onMessage: (message) => {
         if (token === generation) fileOutput(message);
       },
@@ -409,7 +430,7 @@ export const createWasm64Supervisor = async (
   };
 
   const startBootstrap = (): LeanProcess => {
-    const process = factory(['-j2', '--server'], {
+    const process = factory([`-j${serverJobs}`, '--server'], {
       onMessage: (message) => {
         if (
           !message.method &&

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_MAX_LEAN_NUM_THREADS,
+  IOS_MAX_LEAN_NUM_THREADS,
   applyLeanWorkerEnv,
   attachStdioStreams,
   createLocateFileGuard,
@@ -10,6 +11,7 @@ import {
   installGlobalWorkerErrorHandlers,
   prepareLeanFilesystem,
   resolveLeanNumThreads,
+  resolveWasmPthreadPoolSize,
   runCallMain,
   type PostScope,
   type WorkerFsApi,
@@ -166,7 +168,8 @@ describe('wasm-worker-common', () => {
     expect(resolveLeanNumThreads(16, 2)).toBe(2);
     expect(resolveLeanNumThreads(16, 1)).toBe(1);
     expect(resolveLeanNumThreads(undefined, 1)).toBe(1);
-    expect(resolveLeanNumThreads(16, 8)).toBe(4);
+    expect(resolveLeanNumThreads(16, 8)).toBe(8);
+    expect(resolveLeanNumThreads(32, 16)).toBe(8);
     expect(resolveLeanNumThreads(16, 0)).toBe(4);
     expect(resolveLeanNumThreads(16, Number.NaN)).toBe(4);
   });
@@ -190,5 +193,79 @@ describe('wasm-worker-common', () => {
 
     // Backwards-compatible when module does not export ENV.
     expect(applyLeanWorkerEnv({}, { hardwareConcurrency: 8 })).toBe(4);
+
+    // iOS clamps ENV.LEAN_NUM_THREADS to <= 2.
+    const iosEnv: Record<string, string> = {};
+    expect(
+      applyLeanWorkerEnv({ ENV: iosEnv }, { hardwareConcurrency: 10, maxThreads: 8, isIOS: true }),
+    ).toBe(IOS_MAX_LEAN_NUM_THREADS);
+    expect(iosEnv.LEAN_NUM_THREADS).toBe('2');
+  });
+
+  it('resolveWasmPthreadPoolSize keeps safe 8/16 pools across all platforms including iOS', () => {
+    // Non-iOS --server stays at 8 (matches historical safe headroom for Lean --server).
+    expect(
+      resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 2, isIOS: false }),
+    ).toBe(8);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: true,
+        hardwareConcurrency: 32,
+        isIOS: false,
+      }),
+    ).toBe(8);
+
+    // Non-iOS --worker stays at 16 for both wasm32 and wasm64 so FileWorker dedicated threads never starve.
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 2,
+        isIOS: false,
+      }),
+    ).toBe(16);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 16,
+        isIOS: false,
+      }),
+    ).toBe(16);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: undefined,
+        isIOS: false,
+      }),
+    ).toBe(16);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 8,
+        maxWorkerThreads: 8,
+        isIOS: false,
+      }),
+    ).toBe(16);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 32,
+        maxWorkerThreads: 8,
+        isIOS: false,
+      }),
+    ).toBe(16);
+
+    // iOS/iPadOS also keeps 8/16 pthread pools to avoid FileWorker deadlock while clamping compute threads to 2.
+    expect(
+      resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 10, isIOS: true }),
+    ).toBe(8);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 10,
+        maxWorkerThreads: 8,
+        isIOS: true,
+      }),
+    ).toBe(16);
+    expect(resolveLeanNumThreads(10, 8, true)).toBe(2);
   });
 });

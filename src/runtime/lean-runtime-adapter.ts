@@ -72,9 +72,11 @@ export const createLeanRuntime = async (
     const server = await createServer({
       extensions: options.activeExtensions,
       memoryTier: options.memoryTier,
+      maxMemoryBytes: resolveRuntimeMemoryCeiling('wasm64', options.memoryTier),
       ...(options.onDemandImports ? { onDemandImports: options.onDemandImports } : {}),
       ...(options.onWasm64Stage ? { onStage: options.onWasm64Stage } : {}),
       ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
+      ...(options.onMaxMemoryBytes ? { onMaxMemoryBytes: options.onMaxMemoryBytes } : {}),
       onMemoryBytes: options.onMemoryBytes,
       onError: (message) => options.onStatus({ state: 'error', message }),
     });

@@ -7,22 +7,40 @@
  *    不能只看 `hardwareConcurrency <= 4`，需要结合 `(pointer: coarse)` 与 `(hover: none)` 识别触屏移动设备。
  *
  * wasm32 底层产物（`lean.wasm`）已以 `-sMAXIMUM_MEMORY=4294967296` 链接：
- * - 低内存/移动端（`low`）保持保守 1 GiB，避免触发 iOS Jetsam / 标签页 OOM；
- * - 桌面端（`standard`）释放完整 4 GiB 寻址上限，配合渐进式内存护栏与 RangeError 自动降级。
+ * - iOS/iPadOS 与低内存档（`low`）保持保守 1 GiB + Jetsam-safe 阈值（65%/75%/85%）；
+ * - 非 iOS（桌面端与 Android/非 iOS 移动旗舰，`standard`）释放完整 4 GiB 寻址上限，配合渐进式内存护栏与 RangeError 自动降级。
  */
 
-import {
-  DEFAULT_HARD_THRESHOLD_RATIO,
-  DEFAULT_SOFT_THRESHOLD_RATIO,
-  DEFAULT_WARNING_THRESHOLD_RATIO,
-} from '../runtime/lean-memory-guard';
+export type IOSNavigatorLike = {
+  readonly userAgent?: string;
+  readonly platform?: string;
+  readonly maxTouchPoints?: number;
+};
+
+/**
+ * 显式识别 iOS / iPadOS（含 iPadOS 桌面 UA 模式）：
+ * - `/iPhone|iPod|iPad/i.test(userAgent)` 命中传统 iPhone / iPod / iPad UA；
+ * - `platform === 'MacIntel' && maxTouchPoints > 1` 命中开启桌面网站的 iPadOS。
+ */
+export const isIOSDevice = (nav?: IOSNavigatorLike): boolean => {
+  const target: IOSNavigatorLike | undefined =
+    nav ?? (typeof navigator === 'undefined' ? undefined : (navigator as IOSNavigatorLike));
+  if (!target) return false;
+  const ua = typeof target.userAgent === 'string' ? target.userAgent : '';
+  if (/iPhone|iPod|iPad/i.test(ua)) return true;
+  return (
+    target.platform === 'MacIntel' &&
+    typeof target.maxTouchPoints === 'number' &&
+    target.maxTouchPoints > 1
+  );
+};
 
 export type MemoryTier = 'low' | 'standard';
 
 const MIB = 1024 * 1024;
 
 export const CACHE_BUDGET_BYTES: Record<MemoryTier, number> = {
-  /** 低内存：只留常用资产，给解压与 wasm 堆腾空间。 */
+  /** 低内存 / iOS Jetsam-safe：只留常用资产，给解压与 wasm 堆腾空间。 */
   low: 128 * MIB,
   /** 默认：标准 512MiB 内存档位。 */
   standard: 512 * MIB,
@@ -30,8 +48,8 @@ export const CACHE_BUDGET_BYTES: Record<MemoryTier, number> = {
 
 /**
  * wasm32 运行时的单实例线性内存上限：按设备内存档位区分。
- * - 低内存/移动端（`low`）维持 1 GiB，避免移动浏览器共享内存预留或物理内存触发 Jetsam；
- * - 桌面端（`standard`）释放 wasm32 真正的 4 GiB（65,536 页）上限。
+ * - iOS/iPadOS 或低内存设备（`low`）维持 1 GiB，避免 WebKit Jetsam 静默杀标签页；
+ * - 非 iOS（桌面端与 Android/非 iOS 移动旗舰，`standard`）释放 wasm32 真正的 4 GiB（65,536 页）上限。
  */
 export const WASM32_MEMORY_BUDGET_BYTES: Record<MemoryTier, number> = {
   low: 1024 * MIB,
@@ -39,7 +57,18 @@ export const WASM32_MEMORY_BUDGET_BYTES: Record<MemoryTier, number> = {
 };
 
 /**
- * 桌面端 4 GiB wasm32 护栏阈值：
+ * iOS / iPadOS 及低内存档位的 Jetsam-safe wasm32 护栏阈值：
+ * 收紧告警/软回收/硬停机线（65% / 75% / 85%），空闲立即回收，抢在 Jetsam 强杀前释放堆。
+ */
+export const WASM32_LOW_MEMORY_THRESHOLDS = {
+  warningThresholdRatio: 0.65,
+  softThresholdRatio: 0.75,
+  hardThresholdRatio: 0.85,
+  idleRecycleDelayMs: 0,
+} as const;
+
+/**
+ * 桌面端与非 iOS 旗舰 4 GiB wasm32 护栏阈值：
  * 相比 1 GiB 档位放宽告警/软回收比例，并留出 20 秒空闲回收宽限期，
  * 避免用户在 4 GiB 堆下稍作停顿就触发不必要的 Worker 重建。
  */
@@ -52,14 +81,13 @@ export const WASM32_STANDARD_MEMORY_THRESHOLDS = {
 
 /**
  * wasm64 运行时的单实例线性内存守卫上限：按设备内存档位区分。
- * - 低内存/移动端（`low`）保持保守的 2.5 GiB（2560 MiB），高于 Std + 基础 Mathlib 基线（约 1.9 GiB）
- *   同时避免撑爆移动设备标签页；
- * - 桌面端（`standard`）放宽至 8 GiB（8192 MiB），发挥 Memory64 突破 4 GiB 寻址上限的能力，
- *   允许同时加载 `Ring` + `Linarith` + `NormNum` + `Nat.Prime` 等多战术组合而不被过紧的 3 GiB 天花板误杀。
+ * - iOS/iPadOS 或低内存设备（`low`）收敛为 2 GiB（2048 MiB），配合 1 GiB 降级阶梯防止 Jetsam；
+ * - 非 iOS（桌面端与 Android/非 iOS 移动旗舰，`standard`）放宽至 16 GiB（16384 MiB），
+ *   配合 `16 -> 8 -> 4 -> 2 GiB` 优雅 RangeError 降级阶梯，充分发挥 Memory64 寻址能力。
  */
 export const WASM64_MEMORY_BUDGET_BYTES: Record<MemoryTier, number> = {
-  low: 2560 * MIB,
-  standard: 8192 * MIB,
+  low: 2048 * MIB,
+  standard: 16384 * MIB,
 };
 
 /**
@@ -97,30 +125,32 @@ export type LeanRuntimeArch = 'wasm32' | 'wasm64';
 
 export const DEFAULT_RUNTIME_ARCH: LeanRuntimeArch = 'wasm32';
 
-/** 保守的 wasm32 兜底上限（1 GiB）；桌面端请优先通过 `wasm32MaxMemoryBytes(tier)` 获取 4 GiB。 */
+/** 保守的 wasm32 兜底上限（1 GiB）；非 iOS 端请优先通过 `wasm32MaxMemoryBytes(tier)` 获取 4 GiB。 */
 export const WASM32_MEMORY_BYTES = WASM32_MEMORY_BUDGET_BYTES.low;
 
 export type MemorySignals = {
   /** navigator.deviceMemory，单位 GiB；Safari / Firefox 不提供。 */
   deviceMemory?: number;
   hardwareConcurrency?: number;
-  /** 粗指针近似触屏设备；触屏笔记本也可能命中，所以只作辅助信号。 */
+  /** 粗指针近似触屏设备；仅作低核数设备的辅助信号。 */
   coarsePointer?: boolean;
-  /** 无法悬停（`(hover: none)`）；与 `coarsePointer` 组合可准确识别手机/平板而不误伤触屏笔记本。 */
+  /** 无法悬停（`(hover: none)`）；保留字段用于诊断，不再单独将非 iOS 触屏旗舰判为 low。 */
   noHover?: boolean;
+  /** 显式识别的 iOS / iPadOS 设备信号（含 iPadOS 桌面 UA 模式）。 */
+  isIOS?: boolean;
 };
 
 export const detectMemoryTier = (signals: MemorySignals): MemoryTier => {
+  // iOS / iPadOS 独立进入 Jetsam-safe low 档位，防止静默杀标签页。
+  if (signals.isIOS === true) {
+    return 'low';
+  }
   const memory = signals.deviceMemory;
   if (typeof memory === 'number' && memory > 0) {
     return memory <= 4 ? 'low' : 'standard';
   }
-  // Safari/iOS 不暴露 deviceMemory 且现代 iPhone/iPad 多为 6–10 核；
-  // 命中「粗指针 + 无法悬停」即视为纯触屏移动设备，降为 low 避免首屏自动下载 102MB 与触发 Jetsam。
-  if (signals.coarsePointer === true && signals.noHover === true) {
-    return 'low';
-  }
-  // 缺少 hover 信号时退回到旧规则：只对「核数少 + 触屏」降档，避免桌面浏览器被误判。
+  // 非 iOS 设备不再因为「粗指针 + 无法悬停」统一降档，让 Android 旗舰平板/手机享受与桌面一致的上限与降级阶梯。
+  // 仅在缺失 deviceMemory 且核心数 <= 4 的触屏设备上保持保守降档。
   const cores = signals.hardwareConcurrency;
   if (typeof cores === 'number' && cores > 0 && cores <= 4 && signals.coarsePointer === true) {
     return 'low';
@@ -134,7 +164,7 @@ export const wasm32MaxMemoryBytes = (tier: MemoryTier): number => WASM32_MEMORY_
 
 export const wasm64MaxMemoryBytes = (tier: MemoryTier): number => WASM64_MEMORY_BUDGET_BYTES[tier];
 
-/** 按用户所选运行时架构与设备档位计算 Wasm 堆上限：wasm32 为 1 GiB / 4 GiB，wasm64 为 2.5 GiB / 8 GiB。 */
+/** 按用户所选运行时架构与设备档位计算 Wasm 堆上限：wasm32 为 1 GiB / 4 GiB，wasm64 为 2 GiB / 16 GiB。 */
 export const resolveRuntimeMemoryCeiling = (arch: LeanRuntimeArch, tier: MemoryTier): number =>
   arch === 'wasm64' ? wasm64MaxMemoryBytes(tier) : wasm32MaxMemoryBytes(tier);
 
@@ -153,8 +183,9 @@ export type RuntimeMemoryProfileOptions = {
 
 /**
  * 按运行时架构与设备档位给出内存护栏配置：
- * - wasm32 低内存档沿用 1 GiB + 默认三级阈值；标准桌面档释放 4 GiB + 20s 空闲宽限期；
- * - wasm64 使用更高的 warning / soft / hard 线，并在空闲后延迟回收；
+ * - wasm32 低内存/iOS 档使用 1 GiB + Jetsam-safe 阈值（65% / 75% / 85%，立即空闲回收）；
+ * - wasm32 标准档释放 4 GiB + 20s 空闲宽限期；
+ * - wasm64 低内存/iOS 档使用 2 GiB，标准档释放 16 GiB，配合更高 warning / soft / hard 线与空闲延迟回收；
  * - 挂载 Mathlib 时进一步收紧硬限与空闲回收宽限期。
  */
 export const resolveRuntimeMemoryProfile = (
@@ -176,10 +207,7 @@ export const resolveRuntimeMemoryProfile = (
   }
   return {
     maxBytes: WASM32_MEMORY_BUDGET_BYTES.low,
-    warningThresholdRatio: DEFAULT_WARNING_THRESHOLD_RATIO,
-    softThresholdRatio: DEFAULT_SOFT_THRESHOLD_RATIO,
-    hardThresholdRatio: DEFAULT_HARD_THRESHOLD_RATIO,
-    idleRecycleDelayMs: 0,
+    ...WASM32_LOW_MEMORY_THRESHOLDS,
   };
 };
 
@@ -241,6 +269,9 @@ export const shouldAutoStart = (tier: MemoryTier, saveData: boolean): boolean =>
 type NavigatorSignals = {
   deviceMemory?: number;
   hardwareConcurrency?: number;
+  userAgent?: string;
+  platform?: string;
+  maxTouchPoints?: number;
 };
 
 type SignalScope = {
@@ -273,6 +304,7 @@ export const readMemorySignals = (scope: SignalScope = {}): MemorySignals => {
       typeof nav?.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : undefined,
     coarsePointer,
     noHover,
+    isIOS: isIOSDevice(nav),
   };
 };
 

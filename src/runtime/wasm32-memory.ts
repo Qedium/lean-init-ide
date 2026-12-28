@@ -38,7 +38,8 @@ export const WASM32_MEMORY_BUDGETS: Readonly<Record<MemoryTier, Wasm32MemoryBudg
 export const wasm32MemoryBudgetForTier = (tier: MemoryTier): Wasm32MemoryBudgetSpec =>
   WASM32_MEMORY_BUDGETS[tier];
 
-const FALLBACK_MAX_BYTES = [2048 * MIB, 1024 * MIB] as const;
+export const WASM32_FALLBACK_MAX_BYTES = [2048 * MIB, 1024 * MIB] as const;
+const FALLBACK_MAX_BYTES = WASM32_FALLBACK_MAX_BYTES;
 
 export type AllocatedWasm32Memory = {
   readonly memory: WebAssembly.Memory;

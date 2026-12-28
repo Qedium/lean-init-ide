@@ -3,6 +3,7 @@
  * 统一 OPFS reader 句柄回收、单次失败上报、全局错误监听、基础目录/UTC 时区挂载、
  * 跳过 --server 的库挂载、stdio 零拷贝转发与 callMain ExitStatus 处理。
  */
+import { isIOSDevice } from '../site/device';
 import { LIBRARY_ROOT, UTC_TZIF, mountLibraries } from './lean-library-mount';
 import type { LazyFsApi, SyncPackReader } from './lazy-memfs';
 import type { OpfsPackRef } from './opfs-pack-store';
@@ -175,21 +176,40 @@ export const createInstantiateWasm =
   };
 
 export const DEFAULT_MAX_LEAN_NUM_THREADS = 4;
+export const WASM64_MAX_LEAN_NUM_THREADS = 8;
+export const IOS_MAX_LEAN_NUM_THREADS = 2;
 const FALLBACK_LEAN_NUM_THREADS = 2;
+
+export const SERVER_PTHREAD_POOL_SIZE = 8;
+
+export const WORKER_PTHREAD_POOL_MIN = 8;
+export const WORKER_PTHREAD_POOL_MAX = 16;
+
+export type PthreadPoolOptions = {
+  readonly isServerBootstrap?: boolean;
+  readonly hardwareConcurrency?: number;
+  readonly isIOS?: boolean;
+  /** 可选覆盖 Lean 算力线程上限（wasm32 默认 4，wasm64 放宽至 8）。 */
+  readonly maxWorkerThreads?: number;
+};
 
 /**
  * 计算安全的 Lean 运行时线程上限：
- * 始终收敛在 [1, min(DEFAULT_MAX_LEAN_NUM_THREADS, maxThreads)] 区间，
- * 避免 16–32 核桌面端派生过多 pthread（wasm64 下每个线程预留 32 MiB 栈）或耗尽线程池。
+ * - 非 iOS 默认上限为 DEFAULT_MAX_LEAN_NUM_THREADS（4），wasm64 可显式传入 maxThreads=8（不超过 WASM64_MAX_LEAN_NUM_THREADS）；
+ * - iOS/iPadOS 强制不超过 IOS_MAX_LEAN_NUM_THREADS（2），避免 Jetsam 强杀；
+ * - 始终收敛在 [1, effectiveMax] 区间，避免 16–32 核桌面端派生过多 pthread 或耗尽线程池。
  */
 export const resolveLeanNumThreads = (
   hardwareConcurrency?: number,
   maxThreads: number = DEFAULT_MAX_LEAN_NUM_THREADS,
+  isIOS = false,
 ): number => {
-  const effectiveMax =
+  const ceiling = isIOS ? IOS_MAX_LEAN_NUM_THREADS : WASM64_MAX_LEAN_NUM_THREADS;
+  const requestedMax =
     Number.isFinite(maxThreads) && maxThreads >= 1
-      ? Math.min(DEFAULT_MAX_LEAN_NUM_THREADS, Math.floor(maxThreads))
+      ? Math.floor(maxThreads)
       : DEFAULT_MAX_LEAN_NUM_THREADS;
+  const effectiveMax = Math.min(ceiling, requestedMax);
   const detected =
     typeof hardwareConcurrency === 'number' &&
     Number.isFinite(hardwareConcurrency) &&
@@ -200,12 +220,29 @@ export const resolveLeanNumThreads = (
 };
 
 /**
+ * 计算安全的 Emscripten pthread 预热池大小（全平台统一 8 / 16 底线，防止 Lean 4 FileWorker 派生 dedicated 线程时饿死线程池）：
+ * - `--server` 固定预热 8 线程（非 iOS `-j2`，iOS `-j1`）；
+ * - `--worker` 固定预热 16 线程（wasm32 最高 `-j4`、wasm64 最高 `-j8`、iOS `-j2`），
+ *   所有 pthread 共享同一块 Wasm 线性内存，iOS 的 Jetsam 保护由内存上限、护栏阈值、缓存预算与 `-j2` 算力上限承担。
+ */
+export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
+  if (options.isServerBootstrap === true) {
+    return SERVER_PTHREAD_POOL_SIZE;
+  }
+  return WORKER_PTHREAD_POOL_MAX;
+};
+
+/**
  * 在 callMain 前为 Emscripten 模块设置 ENV.LEAN_NUM_THREADS（仅当尚未显式设置时）。
  * 对旧版忽略 LEAN_NUM_THREADS 的 lean.wasm 100% 向后兼容；若模块未导出 ENV 则安全跳过。
  */
 export const applyLeanWorkerEnv = (
   lean: Pick<WorkerLeanModule, 'ENV'>,
-  options?: { readonly hardwareConcurrency?: number; readonly maxThreads?: number },
+  options?: {
+    readonly hardwareConcurrency?: number;
+    readonly maxThreads?: number;
+    readonly isIOS?: boolean;
+  },
 ): number => {
   const hardwareConcurrency =
     options && 'hardwareConcurrency' in options
@@ -213,7 +250,8 @@ export const applyLeanWorkerEnv = (
       : typeof navigator !== 'undefined'
         ? navigator.hardwareConcurrency
         : undefined;
-  const threads = resolveLeanNumThreads(hardwareConcurrency, options?.maxThreads);
+  const ios = options && 'isIOS' in options ? Boolean(options.isIOS) : isIOSDevice();
+  const threads = resolveLeanNumThreads(hardwareConcurrency, options?.maxThreads, ios);
   if (lean.ENV && lean.ENV.LEAN_NUM_THREADS === undefined) {
     lean.ENV.LEAN_NUM_THREADS = String(threads);
   }
