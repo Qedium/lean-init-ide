@@ -58,7 +58,6 @@ export interface AssetSourceOptions {
   githubFirst?: boolean;
 }
 
-export declare function toModelScopeAssetName(name: string): string;
 export declare function withCacheKey(rawUrl: string, cacheKey: string): string;
 export declare function resolveR2DirectBaseUrl(
   pageOrigin?: string | null,

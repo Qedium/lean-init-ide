@@ -17,7 +17,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { toModelScopeAssetName } from '../src/runtime/asset-sources.mjs';
 
 const run = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -352,12 +351,9 @@ if (manifest.mirror) {
   const probeMirrorAsset = async (assetName, checkLabel) => {
     const started = Date.now();
     try {
-      const response = await request(
-        `${manifest.mirror.baseUrl}${mirrorPrefix}/${toModelScopeAssetName(assetName)}`,
-        {
-          headers: { Range: 'bytes=0-15' },
-        },
-      );
+      const response = await request(`${manifest.mirror.baseUrl}${mirrorPrefix}/${assetName}`, {
+        headers: { Range: 'bytes=0-15' },
+      });
       const ok = response.status === 206 || response.status === 200;
       results.push({
         name: checkLabel,

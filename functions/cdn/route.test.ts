@@ -524,40 +524,6 @@ describe('边缘缓存', () => {
       `${manifest.mirror.baseUrl}${manifest.mirror.prefix}/${extAsset.name}`,
     );
 
-    // 含 .wasm 的资产在魔搭一跳地址中改写为 -bin（避开魔搭 nginx 返回 200 无 CORS 拦截）
-    const wasm32Bin = manifest.assets.find((asset) => asset.name === 'lean.wasm.gz.bin')!;
-    const wasm64Bin = wasm64Manifest.assets.find((asset) => asset.name === 'lean-lsp.wasm.zst')!;
-    fetchSpy.mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: { Location: hop2 } }),
-    );
-    fetchSpy.mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: { Location: hop2 } }),
-    );
-    const wasm32Req = new Request(
-      `https://example.test/cdn/${wasm32Bin.key}?mirror=1`,
-    ) as Request & { cf?: { country?: string } };
-    wasm32Req.cf = { country: 'CN' };
-    await onRequest({
-      request: wasm32Req,
-      env: createEnv(() => hit(wasm32Bin.bytes)),
-      params: { path: wasm32Bin.key },
-    });
-    const wasm64Req = new Request(
-      `https://example.test/cdn/${wasm64Bin.key}?mirror=1`,
-    ) as Request & { cf?: { country?: string } };
-    wasm64Req.cf = { country: 'CN' };
-    await onRequest({
-      request: wasm64Req,
-      env: createEnv(() => hit(wasm64Bin.bytes)),
-      params: { path: wasm64Bin.key },
-    });
-    expect(String(fetchSpy.mock.calls[2]![0])).toBe(
-      `${manifest.mirror.baseUrl}${manifest.mirror.prefix}/lean-bin.gz.bin`,
-    );
-    expect(String(fetchSpy.mock.calls[3]![0])).toBe(
-      `${wasm64Manifest.mirror.baseUrl}${wasm64Manifest.mirror.prefix}/lean-lsp-bin.zst`,
-    );
-
     fetchSpy.mockRestore();
   });
 

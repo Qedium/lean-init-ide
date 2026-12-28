@@ -21,17 +21,6 @@ const isAbsoluteUrl = (value) => /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
 const normalizeTrailingSlash = (value) => (value.endsWith('/') ? value : `${value}/`);
 
 /**
- * 魔搭（ModelScope）nginx 会拦截文件名含 `.wasm` 的路径并直接返回无 CORS 的 200，
- * 跳过 302 → `cdn-lfs-*.modelscope.cn` 阿里云 OSS CDN 重定向。
- * 上传与一跳解析统一将 `.wasm.` 替换为 `-bin.`（纯 `.wasm` 后缀替换为 `-bin.bin`），
- * 保留原有压缩后缀以命中 git-lfs 规则并确保正常 302 到 OSS CDN。
- */
-export const toModelScopeAssetName = (name) =>
-  typeof name === 'string'
-    ? name.replace(/\.wasm(\.|$)/gi, (_match, suffix) => (suffix === '.' ? '-bin.' : '-bin.bin'))
-    : name;
-
-/**
  * 解析当前页面环境下可用的 R2 自定义域直连地址。
  * - 显式传入 `overrideBaseUrl`（测试或部署覆盖）时直接使用；
  * - 仅对已在 R2 CORS 白名单放行的生产主站启用直连，避免本地 `127.0.0.1` / `localhost`
@@ -115,14 +104,9 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
     if (!manifest.mirror) return;
     // 魔搭目录可用 prefix 固定（如 wasm-lean4），否则按 cacheKey 分目录。
     const prefix = manifest.mirror.prefix ?? manifest.cacheKey;
-    add(
-      manifest.mirror.label,
-      manifest.mirror.baseUrl,
-      `${prefix}/${toModelScopeAssetName(asset.name)}`,
-      {
-        cacheKey: false,
-      },
-    );
+    add(manifest.mirror.label, manifest.mirror.baseUrl, `${prefix}/${asset.name}`, {
+      cacheKey: false,
+    });
   };
 
   const addFallback = () => {

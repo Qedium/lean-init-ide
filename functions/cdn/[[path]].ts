@@ -8,7 +8,6 @@ import {
   isAllowedCnMirrorUrl,
   parseOssExpiresAt,
 } from '../../src/sw/cn-mirror';
-import { toModelScopeAssetName } from '../../src/runtime/asset-sources.mjs';
 import { parseRangeHeader, type ByteRange } from '../../src/sw/cdn-range';
 import { createRateLimiter } from '../api/rate-limit';
 
@@ -64,7 +63,7 @@ const buildModelScopeHop1Url = (
   const prefix = input.mirror?.prefix ?? input.cacheKey;
   const leafName = asset.name ?? asset.key.split('/').pop();
   if (!prefix || !leafName) return `${base}${asset.key}`;
-  return `${base}${prefix}/${toModelScopeAssetName(leafName)}`;
+  return `${base}${prefix}/${leafName}`;
 };
 
 export const collectManifestAssets = (input: RuntimeManifestShape): RuntimeAsset[] => {
