@@ -64,6 +64,15 @@ export type ChallengesMessages = {
     retryFloorButton: string;
     ghostPreviewLabel: string;
     ghostPreviewCleared: string;
+    hpAriaLabel: string;
+    hpCarryoverTitle: string;
+    hpCarryoverTag: string;
+    apAriaLabel: string;
+    apTitle: string;
+    verifiedFloorMark: string;
+    qedNoGoals: string;
+    touchConfirmHint: string;
+    resumedFloorNote: (level: number, cleared: number, total: number) => string;
   };
   archiveTitle: string;
   archiveLead: string;

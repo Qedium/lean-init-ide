@@ -70,6 +70,16 @@ export const challengesEn: ChallengesMessages = {
     retryFloorButton: '↺ Retry Floor (Restore 3/3 HP)',
     ghostPreviewLabel: 'Preview',
     ghostPreviewCleared: '✓ Boss defeated · floor cleared',
+    hpAriaLabel: 'HP (carries over across floors until Retry/Reset)',
+    hpCarryoverTitle: 'HP carries over across floors until you click Reset or Retry (restores 3/3)',
+    hpCarryoverTag: 'carries over',
+    apAriaLabel: 'Action points',
+    apTitle: 'Action points (AP) remaining on this floor',
+    verifiedFloorMark: '✓ Lean',
+    qedNoGoals: '✓ Q.E.D. (no goals)',
+    touchConfirmHint: 'tap again to play',
+    resumedFloorNote: (level, cleared, total) =>
+      `Resumed at ${level}F (${cleared}/${total} cleared)`,
   },
   archiveTitle: 'Free Challenge Archive (11 full-editor puzzles)',
   archiveLead:

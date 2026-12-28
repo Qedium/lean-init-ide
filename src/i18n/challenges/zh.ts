@@ -66,6 +66,16 @@ export const challengesZh: ChallengesMessages = {
     retryFloorButton: '↺ 重试本层（恢复 3/3 HP）',
     ghostPreviewLabel: '出牌预览',
     ghostPreviewCleared: '✓ 击破 Boss · 清空全部目标',
+    hpAriaLabel: '生命值（跨楼层保留，重开或重试后恢复）',
+    hpCarryoverTitle: '生命值会跨楼层保留，点击「重开本层」或「重试」后恢复 3/3',
+    hpCarryoverTag: '跨层',
+    apAriaLabel: '行动点',
+    apTitle: '本层剩余行动点（AP）',
+    verifiedFloorMark: '✓ 已验算',
+    qedNoGoals: '✓ Q.E.D.（无剩余目标）',
+    touchConfirmHint: '再点一次出牌',
+    resumedFloorNote: (level, cleared, total) =>
+      `已恢复至 ${level}F（已通关 ${cleared}/${total} 层）`,
   },
   archiveTitle: '自由挑战副本（11 道完整编辑器关卡）',
   archiveLead:
