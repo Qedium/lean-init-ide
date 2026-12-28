@@ -16,7 +16,11 @@ import {
   shouldPreserveDiagnosticsOnCrash,
   shouldShowRunPassed,
 } from '../../runtime/lean-recovery';
-import { anchorImportDiagnostics, type LspDiagnostic } from '../../runtime/lean-session';
+import {
+  anchorImportDiagnostics,
+  type FileProgressLineRange,
+  type LspDiagnostic,
+} from '../../runtime/lean-session';
 import { markLessonCompleted } from '../../site/progress';
 import type { RuntimeExtensionId } from '../../runtime/runtime-extensions';
 import { track } from '../../site/telemetry';
@@ -44,6 +48,33 @@ export const PROCESSING_FALLBACK_MS = 120_000;
  */
 export const RUN_BARRIER_TIMEOUT_MS = 30_000;
 
+/** 长计算心跳日志间隔：每 5 秒在日志面板输出当前行号、已耗时与内存占用变化。 */
+export const PROGRESS_HEARTBEAT_MS = 5_000;
+
+const MIB = 1024 * 1024;
+const GIB = 1024 * MIB;
+
+const formatMemValue = (bytes: number): string =>
+  bytes >= GIB ? `${(bytes / GIB).toFixed(2)} GiB` : `${Math.round(bytes / MIB)} MiB`;
+
+const formatMemDelta = (deltaBytes: number): string | null => {
+  const absMib = Math.round(Math.abs(deltaBytes) / MIB);
+  if (absMib < 1) return null;
+  const sign = deltaBytes > 0 ? '+' : '-';
+  return `${sign}${absMib} MiB`;
+};
+
+const formatProgressMemoryText = (
+  memoryBytes: number | null,
+  memoryDeltaBytes: number | null,
+): string | null => {
+  if (typeof memoryBytes !== 'number' || !Number.isFinite(memoryBytes) || memoryBytes <= 0) {
+    return null;
+  }
+  const delta = memoryDeltaBytes !== null ? formatMemDelta(memoryDeltaBytes) : null;
+  return delta ? `${formatMemValue(memoryBytes)} (${delta})` : formatMemValue(memoryBytes);
+};
+
 export type DiagnosticsViewOptions = {
   readonly host: HTMLElement;
   readonly uri: string;
@@ -60,6 +91,7 @@ export type DiagnosticsViewOptions = {
   readonly getSelectedArch: () => LeanRuntimeArch;
   readonly getRunStartedAt: () => number;
   readonly getLastEditAt: () => number;
+  readonly getMemoryBytes?: () => number | null;
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;
   readonly onProcessingChange: (active: boolean) => void;
@@ -117,6 +149,12 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   let successTimer: number | undefined;
   let settleTimer: number | undefined;
   let processingFallbackTimer: number | undefined;
+  let progressHeartbeatTimer: number | undefined;
+  let processingStartedAt = 0;
+  let activeLineRange: FileProgressLineRange | null = null;
+  let lastLoggedLineRangeKey: string | null = null;
+  let lastLoggedMemBytes: number | null = null;
+  let heartbeatCount = 0;
 
   const updatePassedBadge = (list: LspDiagnostic[]) => {
     if (!exerciseStarter || fileProcessing) return;
@@ -251,6 +289,47 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     loadFailureEl.hidden = false;
   };
 
+  const lineRangeKey = (range: FileProgressLineRange | null): string | null =>
+    range ? `${range.startLine}-${range.endLine}` : null;
+
+  const stopProgressHeartbeat = () => {
+    window.clearInterval(progressHeartbeatTimer);
+    progressHeartbeatTimer = undefined;
+    processingStartedAt = 0;
+    activeLineRange = null;
+    lastLoggedLineRangeKey = null;
+    lastLoggedMemBytes = null;
+    heartbeatCount = 0;
+  };
+
+  const emitProgressHeartbeat = () => {
+    if ((!fileProcessing && !awaitingDiagnostics) || !options.isSessionReady()) return;
+    const elapsedSec = Math.max(1, Math.round((perfNow() - processingStartedAt) / 1000));
+    const currentMem = options.getMemoryBytes?.() ?? null;
+    const deltaMem =
+      currentMem !== null && lastLoggedMemBytes !== null ? currentMem - lastLoggedMemBytes : null;
+    options.log(
+      t.logProgressHeartbeat(
+        activeLineRange,
+        elapsedSec,
+        formatProgressMemoryText(currentMem, deltaMem),
+      ),
+    );
+    lastLoggedMemBytes = currentMem;
+    lastLoggedLineRangeKey = lineRangeKey(activeLineRange);
+    heartbeatCount += 1;
+  };
+
+  const ensureProgressHeartbeat = () => {
+    if (progressHeartbeatTimer !== undefined) return;
+    processingStartedAt = perfNow();
+    lastLoggedMemBytes = options.getMemoryBytes?.() ?? null;
+    heartbeatCount = 0;
+    progressHeartbeatTimer = window.setInterval(() => {
+      emitProgressHeartbeat();
+    }, PROGRESS_HEARTBEAT_MS);
+  };
+
   const clearProcessingFallback = () => {
     window.clearTimeout(processingFallbackTimer);
     processingFallbackTimer = undefined;
@@ -277,6 +356,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     processingFallbackTimer = window.setTimeout(() => {
       processingFallbackTimer = undefined;
       if ((!fileProcessing && !awaitingDiagnostics) || !options.isSessionReady()) return;
+      stopProgressHeartbeat();
       fileProcessing = false;
       awaitingDiagnostics = false;
       options.onProcessingChange(false);
@@ -288,6 +368,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const markChecking = () => {
     if (!options.isSessionReady()) return;
     awaitingDiagnostics = true;
+    ensureProgressHeartbeat();
     scheduleProcessingFallback();
     options.onProcessingChange(true);
     resetRunOk();
@@ -302,12 +383,23 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     warnings: list.filter((d) => d.severity === 2).length,
   });
 
-  const handleFileProgress = (params: { uri: string; processingCount: number }) => {
+  const handleFileProgress = (params: {
+    uri: string;
+    processingCount: number;
+    readonly lineRange?: FileProgressLineRange;
+  }) => {
     if (params.uri.toLowerCase() !== uri.toLowerCase()) return;
     const wasProcessing = fileProcessing || awaitingDiagnostics;
     fileProcessing = params.processingCount > 0;
     awaitingDiagnostics = false;
     if (fileProcessing) {
+      ensureProgressHeartbeat();
+      if (params.lineRange) {
+        activeLineRange = params.lineRange;
+        if (heartbeatCount > 0 && lineRangeKey(activeLineRange) !== lastLoggedLineRangeKey) {
+          emitProgressHeartbeat();
+        }
+      }
       scheduleProcessingFallback();
       options.onProcessingChange(true);
       resetRunOk();
@@ -320,6 +412,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       return;
     }
     clearProcessingFallback();
+    stopProgressHeartbeat();
     if (wasProcessing) finishFileProcessing();
     options.onProcessingChange(false);
   };
@@ -346,6 +439,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       options.setStatus(t.statusChecking, 'loading');
     } else {
       clearProcessingFallback();
+      stopProgressHeartbeat();
       if (wasAwaiting) options.onProcessingChange(false);
       options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
     }
@@ -476,6 +570,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     hideLoadFailure,
     handleCrashDiagnostics: () => {
       clearProcessingFallback();
+      stopProgressHeartbeat();
       lastOracleVerdict = null;
       fileProcessing = false;
       awaitingDiagnostics = false;
@@ -499,6 +594,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     dispose: () => {
       resetRunOk();
       clearProcessingFallback();
+      stopProgressHeartbeat();
     },
   };
 };

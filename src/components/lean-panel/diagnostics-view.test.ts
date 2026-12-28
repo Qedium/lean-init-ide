@@ -4,6 +4,7 @@ import { readCompleted } from '../../site/progress';
 import {
   createDiagnosticsView,
   PROCESSING_FALLBACK_MS,
+  PROGRESS_HEARTBEAT_MS,
   RUN_BARRIER_TIMEOUT_MS,
 } from './diagnostics-view';
 
@@ -874,5 +875,77 @@ describe('createDiagnosticsView', () => {
     expect(readCompleted().has(lessonSlug)).toBe(true);
 
     view.dispose();
+  });
+
+  it('长计算期间每 5 秒输出行号、耗时与内存增量心跳，换行立即播报且结束后清理定时器', async () => {
+    vi.useFakeTimers();
+    const host = buildHost();
+    const logs: string[] = [];
+    let nowMs = 1_000;
+    let memBytes = 600 * 1024 * 1024;
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: '',
+      t,
+      getCode: () => '',
+      setModelMarkers: vi.fn(),
+      revealLocation: vi.fn(),
+      isSessionReady: () => true,
+      requestDocumentSymbol: vi.fn().mockResolvedValue([]),
+      getSelectedArch: () => 'wasm64',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      getMemoryBytes: () => memBytes,
+      log: (msg) => logs.push(msg),
+      setStatus: vi.fn(),
+      onProcessingChange: vi.fn(),
+      onRunPassed: vi.fn(),
+      onQuickFixLibrary: vi.fn(),
+      getLastAssetFallback: () => null,
+      perfNow: () => nowMs,
+    });
+
+    // 短于 5 秒的正常计算不刷心跳日志。
+    view.handleFileProgress({
+      uri: URI,
+      processingCount: 1,
+      lineRange: { startLine: 1, endLine: 5 },
+    });
+    nowMs += 3_000;
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(logs).toEqual([]);
+
+    // 跨过 5 秒后输出首条心跳（含行号、耗时与内存增量）。
+    memBytes = 648 * 1024 * 1024;
+    nowMs += PROGRESS_HEARTBEAT_MS - 3_000;
+    await vi.advanceTimersByTimeAsync(PROGRESS_HEARTBEAT_MS - 3_000);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('第 1–5 行');
+    expect(logs[0]).toContain('已耗时 5s');
+    expect(logs[0]).toContain('648 MiB (+48 MiB)');
+
+    // 已进入长计算后，行号推进立即补打一条进度日志。
+    nowMs += 2_000;
+    memBytes = 1200 * 1024 * 1024;
+    view.handleFileProgress({
+      uri: URI,
+      processingCount: 1,
+      lineRange: { startLine: 18, endLine: 18 },
+    });
+    expect(logs).toHaveLength(2);
+    expect(logs[1]).toContain('第 18 行');
+    expect(logs[1]).toContain('已耗时 7s');
+    expect(logs[1]).toContain('1.17 GiB');
+
+    // 计算结束后不再产生后续心跳。
+    view.handleFileProgress({ uri: URI, processingCount: 0 });
+    nowMs += PROGRESS_HEARTBEAT_MS * 2;
+    await vi.advanceTimersByTimeAsync(PROGRESS_HEARTBEAT_MS * 2);
+    expect(logs).toHaveLength(2);
+
+    view.dispose();
+    vi.useRealTimers();
   });
 });

@@ -370,6 +370,19 @@ end
     logAutoRestart: 'Restarting Lean automatically…',
     logRecovered: 'Lean restarted; editor contents preserved',
     logRunBarrierFallback: 'Could not confirm file processing finished; holding pass banner',
+    logProgressHeartbeat: (lineRange, elapsedSec, memoryText) => {
+      const parts: string[] = [];
+      if (lineRange) {
+        parts.push(
+          lineRange.startLine === lineRange.endLine
+            ? `line ${lineRange.startLine}`
+            : `lines ${lineRange.startLine}–${lineRange.endLine}`,
+        );
+      }
+      parts.push(`${elapsedSec}s elapsed`);
+      if (memoryText) parts.push(`memory ${memoryText}`);
+      return `Computing (${parts.join(' · ')})`;
+    },
     logInitialize: (seconds) => `initialize finished in ${seconds}s`,
     logStartFailed: (message) => `Startup failed: ${message}`,
     logStopped: 'Lean engine stopped, worker and memory released',
