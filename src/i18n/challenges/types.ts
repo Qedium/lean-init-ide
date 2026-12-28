@@ -177,6 +177,7 @@ export type ChallengesMessages = {
       generated: string;
     };
     /** 真假审判庭：先选立场的开关。 */
+    verdictStepLabel: string;
     verdictTitle: string;
     verdictHint: string;
     verdictTrue: string;
@@ -187,6 +188,7 @@ export type ChallengesMessages = {
     verdictSwitchCancelButton: string;
     /** 真理法庭：先猜真假再证明的可跳过预测条。 */
     prediction: {
+      stepLabel: string;
       title: string;
       hint: string;
       guessTrue: string;

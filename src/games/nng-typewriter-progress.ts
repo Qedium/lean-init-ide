@@ -16,7 +16,11 @@ export const nngTimelineStorageKey = (slug: string): string =>
 
 const resolveStorage = (storage?: TimelineStorage): TimelineStorage | null => {
   if (storage) return storage;
-  return typeof localStorage === 'undefined' ? null : localStorage;
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
 };
 
 const sanitizeEntries = (raw: unknown): TimelineEntry[] | null => {

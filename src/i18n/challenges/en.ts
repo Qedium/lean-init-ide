@@ -206,6 +206,7 @@ export const challengesEn: ChallengesMessages = {
       unavailable: 'Canvas rendering is unavailable in this browser; copy the text card instead.',
       generated: 'Poster ready! Save the PNG to share.',
     },
+    verdictStepLabel: 'Step 2 · Choose proof workspace',
     verdictTitle: 'Pick a stance first',
     verdictHint:
       'The prompt does not reveal the answer. Load the template for one stance; you can switch back at any time.',
@@ -217,6 +218,7 @@ export const challengesEn: ChallengesMessages = {
     verdictSwitchConfirmButton: 'Switch & replace',
     verdictSwitchCancelButton: 'Cancel',
     prediction: {
+      stepLabel: 'Step 1 · Optional guess',
       title: 'Predict true or false before running Lean (optional)',
       hint: 'Take a quick guess before starting Lean or picking a branch, then see if the proof confirms or surprises your intuition.',
       guessTrue: 'Guess: True',

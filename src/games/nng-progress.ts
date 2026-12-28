@@ -118,16 +118,22 @@ export const parseNngProgressJson = (raw: string): ProgressImportResult => {
 
 const readStorage = (storage?: Pick<Storage, 'getItem'>): Pick<Storage, 'getItem'> | null => {
   if (storage) return storage;
-  if (typeof localStorage !== 'undefined') return localStorage;
-  return null;
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
 };
 
 const writeStorage = (
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
 ): Pick<Storage, 'getItem' | 'setItem'> | null => {
   if (storage) return storage;
-  if (typeof localStorage !== 'undefined') return localStorage;
-  return null;
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
 };
 
 /** 读取用户对“首次下载 ~102 MB Lean 运行时”的显性确认状态。 */

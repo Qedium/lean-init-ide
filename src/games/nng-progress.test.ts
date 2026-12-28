@@ -231,6 +231,29 @@ describe('NNG 进度与首次运行时确认存储', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('localStorage 属性 getter 抛出 SecurityError 时安全降级为空操作', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Sandboxed iframe blocked localStorage', 'SecurityError');
+      },
+    });
+    try {
+      expect(readNngRuntimeAck()).toBeNull();
+      expect(() => setNngRuntimeAck('accepted')).not.toThrow();
+      const store = new NngProgressStore();
+      expect(store.read()).toEqual({ version: 1, levels: {} });
+      expect(store.get('tutorial-1').cleared).toBe(false);
+      expect(() => store.reset()).not.toThrow();
+      expect(store.recordClear('tutorial-1', { codeChars: 1 }).levels['tutorial-1']?.cleared).toBe(
+        true,
+      );
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    }
+  });
 });
 
 describe('NngProgressStore', () => {

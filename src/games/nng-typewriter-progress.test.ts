@@ -67,4 +67,21 @@ describe('readNngTimeline / saveNngTimeline', () => {
     expect(() => clearNngTimeline('tutorial-1')).not.toThrow();
     vi.restoreAllMocks();
   });
+
+  it('localStorage 属性 getter 抛出 SecurityError 时安全降级', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Sandboxed iframe blocked localStorage', 'SecurityError');
+      },
+    });
+    try {
+      expect(readNngTimeline('tutorial-1', STARTER)).toEqual([]);
+      expect(() => saveNngTimeline('tutorial-1', STARTER, ENTRIES)).not.toThrow();
+      expect(() => clearNngTimeline('tutorial-1')).not.toThrow();
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    }
+  });
 });
