@@ -130,6 +130,13 @@ export type CoreMessages = {
     goalHypAdded: string;
     /** Goal 面板假设 diff 高亮提示：假设内容变更。 */
     goalHypChanged: string;
+    /** 入门课 Goal 面板「直觉 / 符号」切换按钮与卡片标签。 */
+    goalModeToggleLabel: string;
+    goalModePlain: string;
+    goalModeLean: string;
+    goalObjectsLabel: string;
+    goalAssumptionsLabel: string;
+    goalTargetLabel: string;
     /** Playground 一键示例模板栏标题。 */
     templatesTitle: string;
     /** Playground 一键示例模板栏说明。 */
