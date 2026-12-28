@@ -12,5 +12,10 @@
 /en/                            /                              301
 /en                             /                              301
 
+# 常见猜测路径的防御性永久重定向，收口 404 流量。
+/docs                           /en/reference                  301
+/about                          /                              301
+/number-game                    /en/game                       301
+
 # 全站合法路由均已 100% SSG 预渲染为静态 HTML；
 # 不再设置 /* /index.html 200 兜底，让 Cloudflare Pages 对未知路径自动返回 dist/404.html（真实 HTTP 404）。
