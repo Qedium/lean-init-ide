@@ -126,10 +126,14 @@ describe('createNngInventoryController', () => {
       expect(rwDir.textContent).toBe(g.rwDirReverse);
       expect(rwDir.className).toContain(buttonClass);
       expect(rwDir.className).toContain('text-[11px]');
+      expect(rwDir.className).toContain('max-[1024px]:min-h-11');
+      expect(rwDir.className).toContain('touch:min-h-11');
       rwDir.click();
       expect(rwDir.getAttribute('aria-pressed')).toBe('false');
       expect(rwDir.textContent).toBe(g.rwDirForward);
       expect(rwDir.className).toContain(ghostButtonClass);
+      expect(rwDir.className).toContain('max-[1024px]:min-h-11');
+      expect(rwDir.className).toContain('touch:min-h-11');
     });
   });
 

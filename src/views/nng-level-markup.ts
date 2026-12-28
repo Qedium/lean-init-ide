@@ -98,7 +98,7 @@ export const renderInventoryFilter = (locale: Locale, level: GameLevelEntry): st
         autocomplete="off"
         spellcheck="false"
         placeholder="${escapeHtml(g.multiGame.inventorySearchPlaceholder)}"
-        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-base text-fg focus:border-accent focus:outline-none max-[1024px]:min-h-11 touch:min-h-11"
+        class="min-h-8 w-full rounded-lg border border-line bg-bg px-2.5 text-base text-fg focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 max-[1024px]:min-h-11 touch:min-h-11"
       />
       <div class="flex flex-wrap gap-1.5">
         <button
@@ -209,7 +209,7 @@ export const renderInventoryDocPanel = (
         type="button"
         data-role="nng-doc-insert"
         ${disabledAttr}
-        class="${buttonClass} min-h-8 px-3 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-45"
+        class="${buttonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-3 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-45"
       >${escapeHtml(g.inventoryDoc.insertButton)}</button>
       ${
         doc.runSnippet
@@ -217,7 +217,7 @@ export const renderInventoryDocPanel = (
               type="button"
               data-role="nng-doc-run"
               ${disabledAttr}
-              class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-45"
+              class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-45"
             >${escapeHtml(g.inventoryDoc.runButton)}</button>`
           : ''
       }
@@ -332,7 +332,7 @@ export const renderProofTimeline = (
           <button
             type="button"
             data-role="nng-jump-latest"
-            class="${buttonClass} min-h-7 px-2.5 py-1 text-[11px]"
+            class="${buttonClass} min-h-7 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-[11px]"
           >${escapeHtml(g.stepJumpLatest)}</button>
         </div>
       </div>`

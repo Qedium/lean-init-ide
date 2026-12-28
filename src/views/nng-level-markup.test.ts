@@ -137,6 +137,10 @@ describe('renderInventoryTactics / Filter / Lemmas / DocPanel', () => {
     const filter = renderInventoryFilter('en', withLemmas);
     expect(filter).toContain('data-nng-lemma-tag="all"');
     expect(filter).toContain('data-nng-lemma-tag="add"');
+    expect(filter).toContain(
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1',
+    );
+    expect(filter).not.toMatch(/(?:^|\s)focus:outline-none(?:\s|$)/);
     const list = renderInventoryLemmas('en', withLemmas);
     expect(list).toContain('data-nng-lemma="add_zero"');
     expect(list).toContain('data-nng-lemma-group');
@@ -160,6 +164,12 @@ describe('renderInventoryTactics / Filter / Lemmas / DocPanel', () => {
     const lemmaHtml = renderInventoryDocPanel(lemmaDoc, 'en', g, { actionsDisabled: true });
     expect(lemmaHtml).toContain('disabled');
     expect(lemmaHtml).toContain('data-role="nng-doc-run"');
+    for (const role of ['nng-doc-insert', 'nng-doc-run'] as const) {
+      const match = lemmaHtml.match(new RegExp(`data-role="${role}"[\\s\\S]*?class="([^"]+)"`));
+      expect(match, `missing class for ${role}`).not.toBeNull();
+      expect(match![1]).toContain('max-[1024px]:min-h-11');
+      expect(match![1]).toContain('touch:min-h-11');
+    }
 
     const minimalDoc = {
       kind: 'lemma' as const,
@@ -221,6 +231,10 @@ describe('renderGoalCard / renderProofTimeline / renderAutocompleteList', () => 
     });
     expect(live).toContain('data-nng-step-tab="1"');
     expect(live).toContain('data-role="nng-history-banner"');
+    const jumpLatestMatch = live.match(/data-role="nng-jump-latest"[\s\S]*?class="([^"]+)"/);
+    expect(jumpLatestMatch).not.toBeNull();
+    expect(jumpLatestMatch![1]).toContain('max-[1024px]:min-h-11');
+    expect(jumpLatestMatch![1]).toContain('touch:min-h-11');
     expect(live).toContain('data-nng-rewind="1"');
     expect(live).toContain(`aria-label="${g.stepsTitle}"`);
     expect(live).toContain('id="nng-step-tab-0"');
