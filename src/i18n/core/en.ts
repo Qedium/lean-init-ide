@@ -386,7 +386,7 @@ end
     runtimeWasm32: 'wasm32 (stable default)',
     runtimeWasm64: 'wasm64 (experimental)',
     runtimeExperimentalWarning:
-      'Experimental notice: stable wasm32 (1 GiB limit) is the production default. wasm64 is experimental, may be unstable or unsupported across browsers, and must not be used for production — switch manually only to try it.',
+      'Experimental notice: stable wasm32 (up to 4 GiB on desktop, 1 GiB on mobile) is the production default. wasm64 is experimental, may be unstable or unsupported across browsers, and must not be used for production — switch manually only to try it.',
     runtimeWasm64NoLibraries:
       'This lesson needs an extension library that has no wasm64 build yet. Switch back to wasm32 to use it.',
     logRuntimeAutoStable:
