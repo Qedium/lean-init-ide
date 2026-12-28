@@ -229,10 +229,10 @@ const llmsKeyFacts = (): string[] => {
   const setWorlds = worldsForGame('set-theory').length;
   const logicWorlds = worldsForGame('logic').length;
   return [
-    '- Engine: Real Lean 4.36.0 compiler & language server compiled to WebAssembly, executing locally in a Web Worker (no remote server queue, no login, code never leaves the browser).',
+    '- Engine: Real Lean 4.36.0 compiler & language server compiled to WebAssembly, executing locally in a Web Worker (no remote server queue, no login, code never leaves the browser); #codez= share links encode code in the URL hash so it is never sent in HTTP requests; anonymous telemetry never uploads source code, respects Do Not Track, and collects only anonymous startup/performance metrics.',
     '- Libraries: Init built in by default; Std and Batteries mount on demand on wasm32; experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from specific module imports with a memory guard.',
-    '- Caching & Performance: First run downloads ~102 MB in 4 MB ranges with SHA-256 verification and persists in browser cache; warm start + first diagnostic is ~4.9 s / ~443 MiB on wasm32 and ~6.0 s / ~1.33 GiB (OPFS cache ~289 MiB) on wasm64.',
-    `- Learning Content: ${LESSON_CATALOG.length} bilingual (English & Chinese) interactive lessons, ${ALL_GAME_WORLDS.length} interactive proof-game worlds (${nngWorlds} Natural Number Game NNG4 worlds / ${nngLevels} levels, ${setWorlds} Set Theory worlds, ${logicWorlds} Natural Deduction worlds), ${CHALLENGES.length} math challenges, and a tactics/errors reference.`,
+    '- Caching & Performance: First run downloads ~102 MB in 4 MB ranges with SHA-256 verification and persists in browser cache; warm start + first diagnostic is ~4.9 s / ~443 MiB on wasm32 and ~6.0 s / ~1.33 GiB (OPFS cache ~289 MiB) on wasm64; baseline provenance: config/perf-baseline.json (GitHub Actions ubuntu-latest, Chrome).',
+    `- Learning Content: ${LESSON_CATALOG.length} bilingual (English & Chinese) interactive lessons, 3 interactive proof games totaling ${ALL_GAME_WORLDS.length} worlds (${nngWorlds} Natural Number Game NNG4 worlds / ${nngLevels} levels, ${setWorlds} Set Theory Game worlds, ${logicWorlds} Natural Deduction Game worlds), ${CHALLENGES.length} math challenges, and a tactics/errors reference.`,
   ];
 };
 
