@@ -130,13 +130,13 @@ export const renderPlaygroundOverview = (
     .map((preset) => {
       const href = `/${locale}/playground${preset.hashes[locale]}`;
       return `
-        <article class="rounded-xl border border-line bg-panel p-4">
+        <article class="min-w-0 rounded-xl border border-line bg-panel p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="m-0 text-sm font-[650] text-fg">${escapeHtml(preset.title[locale])}</h3>
             <a href="${escapeHtml(href)}" class="text-xs font-[650] text-accent underline-offset-2 hover:underline">${escapeHtml(copy.tryPreset)}</a>
           </div>
           <p class="mt-1.5 mb-2.5 text-xs leading-relaxed text-muted">${escapeHtml(preset.summary[locale])}</p>
-          <pre class="m-0 overflow-x-auto rounded-lg border border-line bg-panel-soft p-3 font-mono text-xs leading-relaxed text-fg"><code>${escapeHtml(preset.code[locale].trim())}</code></pre>
+          <pre class="m-0 max-w-full overflow-x-auto rounded-lg border border-line bg-panel-soft p-3 font-mono text-xs leading-relaxed text-fg"><code>${escapeHtml(preset.code[locale].trim())}</code></pre>
         </article>`;
     })
     .join('');
@@ -151,15 +151,15 @@ export const renderPlaygroundOverview = (
     )
     .join('');
 
-  return `<section data-role="playground-geo" data-embed-hide aria-labelledby="playground-overview-heading" class="border-t border-line bg-bg gutter-x py-10">
-    <div class="mx-auto flex max-w-[1040px] flex-col gap-8">
+  return `<section data-role="playground-geo" data-embed-hide aria-labelledby="playground-overview-heading" class="min-w-0 max-w-full overflow-x-hidden border-t border-line bg-bg gutter-x py-10">
+    <div class="mx-auto flex min-w-0 max-w-[1040px] flex-col gap-8">
       <div>
         <h2 id="playground-overview-heading" class="m-0 text-lg font-[650] tracking-tight text-fg">${escapeHtml(copy.heading)}</h2>
         <p class="mt-2 mb-0 max-w-[78ch] text-sm leading-relaxed text-muted">${escapeHtml(copy.directAnswer)}</p>
       </div>
       <div>
         <h2 class="m-0 text-base font-[650] tracking-tight text-fg">${escapeHtml(copy.compareTitle)}</h2>
-        <div class="mt-3 overflow-x-auto rounded-xl border border-line bg-panel px-4 py-1">
+        <div class="mt-3 min-w-0 max-w-full overflow-x-auto rounded-xl border border-line bg-panel px-4 py-1">
           <table class="w-full border-collapse text-left">
             <thead>
               <tr>
@@ -175,7 +175,7 @@ export const renderPlaygroundOverview = (
       <div>
         <h2 class="m-0 text-base font-[650] tracking-tight text-fg">${escapeHtml(copy.examplesTitle)}</h2>
         <p class="mt-1.5 mb-3 max-w-[78ch] text-xs leading-relaxed text-muted">${escapeHtml(copy.examplesLead)}</p>
-        <div class="grid gap-3 md:grid-cols-3">${examplesHtml}</div>
+        <div class="grid min-w-0 gap-3 md:grid-cols-3">${examplesHtml}</div>
       </div>
       <div>
         <h2 class="m-0 text-base font-[650] tracking-tight text-fg">${escapeHtml(copy.faqTitle)}</h2>
