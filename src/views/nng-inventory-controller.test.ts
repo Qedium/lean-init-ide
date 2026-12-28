@@ -284,8 +284,12 @@ describe('createNngInventoryController', () => {
       mulTag.click();
       expect(mulTag.getAttribute('aria-pressed')).toBe('true');
       expect(mulTag.className).toContain('border-accent/45');
+      expect(mulTag.className).toContain('max-[1024px]:min-h-11');
+      expect(mulTag.className).toContain('touch:min-h-11');
       expect(allTag.getAttribute('aria-pressed')).toBe('false');
       expect(allTag.className).toContain('border-line');
+      expect(allTag.className).toContain('max-[1024px]:min-h-11');
+      expect(allTag.className).toContain('touch:min-h-11');
 
       const expectedVisible = (card: HTMLElement) =>
         (card.dataset.nngLemmaTags ?? '').split(' ').includes('mul');
