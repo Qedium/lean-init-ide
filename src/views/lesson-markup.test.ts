@@ -14,11 +14,13 @@ import {
   goalTextBoxClass,
   looksLikeProof,
   paintRunBar,
+  pickInitialGoalStepIndex,
   pickLesson,
   renderLesson,
   renderOutput,
   renderRunFailure,
   renderRunProgress,
+  resolveInitialGoalAnchor,
   resolveLiveLessonGoalPanelState,
 } from './lesson-markup';
 
@@ -235,5 +237,47 @@ describe('lesson-markup 辅助函数', () => {
       }
     }
     expect(extractLessonGoalSteps(lessonsFor('zh')[0]!).length).toBeGreaterThan(0);
+  });
+
+  it('pickInitialGoalStepIndex 与 resolveInitialGoalAnchor 将第 1 课初始 Goal 锚定在首屏代码块 1 行 1', () => {
+    expect(pickInitialGoalStepIndex([])).toBe(0);
+    expect(
+      pickInitialGoalStepIndex([
+        { goal: 'later', codeIndex: 2, lineIndex: 0 },
+        { goal: 'first', codeIndex: 0, lineIndex: 1 },
+      ]),
+    ).toBe(1);
+    expect(resolveInitialGoalAnchor([{ goal: 'deep', codeIndex: 2, lineIndex: 0 }], true)).toEqual({
+      stepIndex: 0,
+      codeIndex: 0,
+      lineIndex: 0,
+      aboveFoldFallback: true,
+    });
+    expect(resolveInitialGoalAnchor([{ goal: 'deep', codeIndex: 2, lineIndex: 0 }], false)).toEqual(
+      {
+        stepIndex: 0,
+        codeIndex: 2,
+        lineIndex: 0,
+        aboveFoldFallback: false,
+      },
+    );
+
+    for (const locale of ['zh', 'en'] as const) {
+      const t = messagesFor(locale).lesson;
+      document.body.innerHTML = renderLesson(locale, 'what-is-lean');
+      const panel = document.body.querySelector<HTMLElement>('[data-role="lesson-goal-panel"]')!;
+      const label = document.body.querySelector<HTMLElement>(
+        '[data-role="lesson-goal-step-label"]',
+      )!;
+      const activeLine = document.body.querySelector<HTMLElement>(
+        '[data-role="code-block"] [data-active-line="true"]',
+      )!;
+      const activeBlock = activeLine.closest<HTMLElement>('[data-role="code-block"]')!;
+
+      expect(panel.dataset.goalAnchor).toBe('above-fold');
+      expect(label.textContent).toBe(t.goalLocation(1, 1));
+      expect(activeBlock.dataset.codeIndex).toBe('0');
+      expect(activeLine.dataset.codeLine).toBe('0');
+    }
   });
 });
