@@ -215,6 +215,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     setStatus: (text) => statusCoordinator.setCoreDownloadStatus(text),
     setProgress,
     onProgressReset: () => statusCoordinator.setCoreDownloadStatus(null),
+    isAcceptingProgress: () => sessionCtrl.isActive() && !sessionCtrl.isReady(),
   });
 
   const diagnosticsView = createDiagnosticsView({

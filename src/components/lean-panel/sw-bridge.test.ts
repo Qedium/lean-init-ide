@@ -728,4 +728,50 @@ describe('createSwBridge', () => {
 
     bridge.dispose();
   });
+
+  it('isAcceptingProgress 返回 false 时忽略迟到的下载进度广播，避免覆写就绪状态', async () => {
+    const sw = createFakeSw();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const ratios: Array<number | null> = [];
+    let accepting = true;
+
+    const bridge = createSwBridge({
+      t: zh.playground,
+      getSelectedArch: () => 'wasm32',
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      setProgress: (ratio) => ratios.push(ratio),
+      isAcceptingProgress: () => accepting,
+      serviceWorker: sw as never,
+    });
+    await flush();
+
+    sw.emit({
+      type: 'lean-asset-progress',
+      arch: 'wasm32',
+      name: 'lean.wasm.gz.bin',
+      loaded: 1024 * 1024,
+      total: 10 * 1024 * 1024,
+      overallLoaded: 1024 * 1024,
+      overallTotal: 100 * 1024 * 1024,
+    });
+    expect(statuses).toHaveLength(1);
+    expect(ratios).toHaveLength(1);
+
+    // 会话就绪后，后台僵尸请求发来的迟到进度必须被忽略
+    accepting = false;
+    sw.emit({
+      type: 'lean-asset-progress',
+      arch: 'wasm32',
+      name: 'lean.wasm.gz.bin',
+      loaded: 512 * 1024,
+      total: 10 * 1024 * 1024,
+      overallLoaded: 512 * 1024,
+      overallTotal: 100 * 1024 * 1024,
+    });
+    expect(statuses).toHaveLength(1);
+    expect(ratios).toHaveLength(1);
+
+    bridge.dispose();
+  });
 });

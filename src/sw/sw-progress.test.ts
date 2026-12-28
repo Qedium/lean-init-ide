@@ -10,13 +10,14 @@ describe('跨资产下载进度', () => {
     expect(tracker.record('a', 400)).toEqual({ loaded: 650, total: 1000 });
   });
 
-  it('同一资产重试时用新进度覆盖旧值', () => {
+  it('同一资产切源回退或重试时保持历史最大值不倒退', () => {
     const tracker = createProgressTracker(1000);
 
     tracker.record('a', 300);
     const next = tracker.record('a', 120);
 
-    expect(next.loaded).toBe(120);
+    expect(next.loaded).toBe(300);
+    expect(tracker.record('a', 450).loaded).toBe(450);
   });
 
   it('负数按 0 处理', () => {
@@ -31,7 +32,7 @@ describe('跨资产下载进度', () => {
     tracker.record('a', 300);
     tracker.record('b', 250);
     expect(tracker.fail('a')).toEqual({ loaded: 250, total: 1000 });
-    expect(tracker.record('b', 100)).toEqual({ loaded: 100, total: 1000 });
+    expect(tracker.record('b', 100)).toEqual({ loaded: 250, total: 1000 });
     expect(tracker.abort('b')).toEqual({ loaded: 0, total: 1000 });
     expect(tracker.record('c', 50)).toEqual({ loaded: 50, total: 1000 });
     expect(tracker.clear()).toEqual({ loaded: 0, total: 1000 });

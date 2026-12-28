@@ -19,7 +19,9 @@ export const createProgressTracker = (totalBytes: number) => {
 
   return {
     record(name: string, loaded: number): OverallProgress {
-      loadedByName.set(name, Math.max(0, loaded));
+      // 单调高水位：切源回退或并发重试从 0 重下时绝不让总进度倒退闪烁；显式 fail/abort/clear 才清零。
+      const previous = loadedByName.get(name) ?? 0;
+      loadedByName.set(name, Math.max(previous, 0, loaded));
       return snapshot();
     },
     clear(name?: string): OverallProgress {
