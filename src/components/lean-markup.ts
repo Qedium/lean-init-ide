@@ -217,7 +217,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       class="${
         compact
           ? 'contents'
-          : 'flex h-full flex-col gap-4 max-[1024px]:h-auto min-[1025px]:min-h-[420px]'
+          : 'flex h-full min-h-0 flex-col gap-4 max-[1024px]:h-auto min-[1025px]:min-h-[420px]'
       }"
     >
       <section data-panel="goal" aria-labelledby="lean-goal-title" class="${panelClass(compact)} shrink-0">
@@ -249,7 +249,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
             <span data-role="run-ok-detail" class="block text-xs text-muted"></span>
           </span>
         </div>
-        <ul data-role="diagnostics" aria-label="${t.diagnosticsTitle}" class="m-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
+        <ul data-role="diagnostics" aria-label="${t.diagnosticsTitle}" class="m-0 min-h-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
           <li class="${mutedItemClass}">${t.diagnosticsPlaceholder}</li>
         </ul>
       </section>
@@ -259,9 +259,9 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
                <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer list-none items-center justify-between gap-2 border-b border-line px-3.5 py-[9px] text-xs font-[650] uppercase tracking-[0.07em] text-muted select-none">${t.logTitle}<span class="text-xs font-normal normal-case tracking-normal">${t.expand}</span></summary>
                <pre data-role="log" class="m-0 max-h-[140px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-xs leading-[1.65] text-muted"></pre>
              </details>`
-          : `<section data-panel="log" class="${panelClass(false)} flex-1">
+          : `<section data-panel="log" class="${panelClass(false)} shrink-0 max-h-[220px]">
                <h2 class="${panelHeadingClass}">${t.logTitle}</h2>
-               <pre data-role="log" class="m-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-xs leading-[1.65] text-muted max-[1024px]:max-h-[220px]"></pre>
+               <pre data-role="log" class="m-0 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-xs leading-[1.65] text-muted max-h-[180px]"></pre>
              </section>`
       }
     </aside>
