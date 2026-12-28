@@ -655,6 +655,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     request: <T>(method: string, params: unknown, token?: LspCancellationToken) =>
       session.request<T>(method, params, token),
     setProcessing: (active: boolean) => memoryGuard.setProcessing(active),
+    getOracleVerdict: () => diagnosticsView.getOracleVerdict?.() ?? null,
     setStarterCode: (nextStarterCode: string) => {
       verificationStarter =
         nextStarterCode && isExerciseStarter(nextStarterCode) ? nextStarterCode : null;

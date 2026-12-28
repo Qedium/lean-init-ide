@@ -10,6 +10,7 @@ import { buttonClass, ghostButtonClass } from '../components/ui';
 import { gameAnchorId, nextGameLevel, type gameLevelBySlug } from '../games/game-registry';
 import type { Locale } from '../i18n/core';
 import { nngMessagesFor } from '../i18n/nng';
+import { extractVerificationTargets, type VerificationVerdict } from '../lean/verification-oracle';
 import type { LspDiagnostic } from '../runtime/lean-session';
 import {
   readGoalDisplayMode,
@@ -64,6 +65,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
   } = options;
   const g = nngMessagesFor(locale);
   const starterCode = level.starter[locale];
+  const hasOracleTargets = extractVerificationTargets(starterCode).length > 0;
   const header = extractTheoremHeader(starterCode);
   const starterHash = hashStarter(starterCode);
   const next = nextGameLevel(level.slug);
@@ -142,6 +144,15 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
     stepFeedbackEl.setAttribute('aria-live', tone === 'warn' ? 'assertive' : 'polite');
     stepFeedbackEl.innerHTML = renderInlineCode(message);
     stepFeedbackEl.hidden = false;
+  };
+
+  const rejectForOracle = (verdict: VerificationVerdict | null) => {
+    const detail =
+      verdict?.disallowedAxioms && verdict.disallowedAxioms.length > 0
+        ? verdict.disallowedAxioms.join(', ')
+        : (verdict?.reason ?? '');
+    showStepFeedback('warn', g.stepError.oracleRejected(detail));
+    playArcadeSound('alert');
   };
 
   const showRuntimeDownloadPrompt = (pendingStep?: string) => {
@@ -475,6 +486,14 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       );
 
       if (outcome.kind === 'cleared') {
+        if (hasOracleTargets && typeof shell.getOracleVerdict === 'function') {
+          const oracleVerdict = shell.getOracleVerdict();
+          if (oracleVerdict !== undefined && oracleVerdict?.ok !== true) {
+            shell.setCode(previousCode);
+            rejectForOracle(oracleVerdict);
+            return;
+          }
+        }
         timelineEntries = [...timelineEntries, { tactic: trimmed, goalAfter: '' }];
         viewedStepIndex = timelineEntries.length;
         persistTimeline();
@@ -609,10 +628,15 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
    * 兜底修正晚到诊断：若 Lean 在 run() 返回空诊断后又补推了真实错误（如 Tactic `rewrite` failed）
    * 或补推了 `unsolved goals`，绝不让失败步骤带着绿勾 `✓` 或空 `⊢` 目标留在时间线里。
    */
-  const reconcileLateDiagnostics = (diagnostics: readonly LspDiagnostic[]) => {
+  const reconcileLateDiagnostics = (
+    diagnostics: readonly LspDiagnostic[],
+    oracleVerdict?: VerificationVerdict | null,
+  ) => {
     if (activeMode !== 'typewriter' || isBusy || timelineEntries.length === 0) return;
     const errors = diagnostics.filter((d) => (d.severity ?? 1) === 1);
-    if (errors.length === 0) return;
+    const oracleFailed =
+      hasOracleTargets && oracleVerdict !== undefined && oracleVerdict?.ok === false;
+    if (errors.length === 0 && !oracleFailed) return;
 
     // 冷启动期间初始模板（含 sorry）的晚到诊断不应把刚提交通过的步骤回滚回 Start。
     const currentCode = getShell()?.getCode() ?? '';
@@ -621,7 +645,12 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       timelineEntries.map((entry) => entry.tactic),
     );
     if (currentCode && currentCode.trim() !== expectedCode.trim()) return;
-    if (!expectedCode.includes('sorry') && errors.every((d) => /\bsorry\b/i.test(d.message))) {
+    if (
+      errors.length > 0 &&
+      !expectedCode.includes('sorry') &&
+      errors.every((d) => /\bsorry\b/i.test(d.message)) &&
+      !oracleFailed
+    ) {
       return;
     }
 
@@ -650,7 +679,27 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       return;
     }
 
-    if (last.goalAfter.trim() === '' || isSolved()) {
+    if (oracleFailed && (last.goalAfter.trim() === '' || isSolved())) {
+      timelineEntries = timelineEntries.slice(0, -1);
+      viewedStepIndex = timelineEntries.length;
+      persistTimeline();
+      onResetState();
+      if (victoryEl) victoryEl.hidden = true;
+      if (statusEl) {
+        statusEl.textContent = g.statusWaiting;
+        statusEl.className = IDLE_STATUS_CLASS;
+      }
+      const reverted = assembleProofFromSteps(
+        header,
+        timelineEntries.map((entry) => entry.tactic),
+      );
+      getShell()?.setCode(reverted);
+      rejectForOracle(oracleVerdict ?? null);
+      syncControls();
+      return;
+    }
+
+    if (errors.length > 0 && (last.goalAfter.trim() === '' || isSolved())) {
       const fallbackGoal = timelineEntries.at(-2)?.goalAfter || level.goalPreview;
       const recoveredGoal = extractUnsolvedGoal(errors) ?? fallbackGoal;
       timelineEntries = [

@@ -74,6 +74,7 @@ export type LeanPanel = {
   focus: () => void;
   insert: (text: string) => void;
   run: (code: string) => Promise<LspDiagnostic[]>;
+  getOracleVerdict?: () => VerificationVerdict | null;
   start: () => Promise<boolean>;
   isReady: () => boolean;
   whenReady: () => Promise<boolean>;
@@ -374,6 +375,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     focus: editorBindings.focus,
     insert: editorBindings.insert,
     run: sessionCtrl.run,
+    getOracleVerdict: sessionCtrl.getOracleVerdict,
     start: sessionCtrl.start,
     isReady: sessionCtrl.isReady,
     whenReady: sessionCtrl.whenReady,

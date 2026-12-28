@@ -453,6 +453,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     setOracleVerdict: (verdict: VerificationVerdict | null) => {
       lastOracleVerdict = verdict;
     },
+    getOracleVerdict: (): VerificationVerdict | null => lastOracleVerdict,
     setStarterCode: (nextStarterCode: string) => {
       starterCode = nextStarterCode;
       exerciseStarter = isExerciseStarter(starterCode);

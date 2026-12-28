@@ -396,7 +396,7 @@ export const mountGameLevel = async (
       onDiagnostics: (diagnostics, oracleVerdict) => {
         if (typewriter.isBusy()) return;
         if (typewriter.getActiveMode() === 'typewriter') {
-          typewriter.reconcileLateDiagnostics(diagnostics);
+          typewriter.reconcileLateDiagnostics(diagnostics, oracleVerdict);
           return;
         }
         evaluateFreeEditorState(diagnostics, oracleVerdict);

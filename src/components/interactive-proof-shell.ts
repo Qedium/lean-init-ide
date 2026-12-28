@@ -19,6 +19,7 @@ import { currentMemoryTier, shouldAutoStart } from '../site/device';
 import { coreMessagesFor, type CoreMessages, type Locale } from '../i18n/core';
 import { getAutoStart } from '../site/settings';
 import { showEditorLoadFailure } from './lean-markup';
+import type { VerificationVerdict } from '../lean/verification-oracle';
 import type { LeanPanel, LeanPanelOptions, LeanPanelProgress, LspDiagnostic } from './lean-panel';
 
 export type ProofShellAutoStartPolicy = {
@@ -119,6 +120,8 @@ export type InteractiveProofShell = {
   whenReady: () => Promise<boolean>;
   /** 执行一段 Lean 代码；autoStartIfNeeded=true 时会在未就绪时先启动运行时。 */
   run: (code: string, options?: { autoStartIfNeeded?: boolean }) => Promise<LspDiagnostic[]>;
+  /** 读取最近一次 Lean 内核验证裁决（若当前关卡启用了 VerificationOracle）。 */
+  getOracleVerdict?: () => VerificationVerdict | null | undefined;
   /** 读取当前加载/编译进度；未挂载时返回 loading 占位进度。 */
   getProgress: () => LeanPanelProgress;
 };
@@ -230,6 +233,8 @@ export const createInteractiveProofShell = (
         return panel.run(code);
       });
     },
+    getOracleVerdict: () =>
+      loadedPanel?.getOracleVerdict ? loadedPanel.getOracleVerdict() : undefined,
     getProgress: () =>
       loadedPanel?.getProgress() ?? {
         label: coreMessagesFor(locale).playground.statusLoading,

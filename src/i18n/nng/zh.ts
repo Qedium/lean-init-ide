@@ -56,6 +56,8 @@ export const nngZh: NngMessages = {
       '找不到标识符或引理名：建议直接点击右侧「本关可用引理」卡片，避免拼写或大小写误差。',
     incompleteSyntax: (candidate) =>
       `语法不完整（检查方括号 \`[...]\` 是否闭合或缩进是否对齐）：「${candidate}」未执行。`,
+    oracleRejected: (detail) =>
+      `Lean 内核校验尚未通过${detail ? `（${detail}）` : ''}，暂未判定通关。`,
     generic: (detail) =>
       `这一步未能成立${detail ? `：${detail}` : ''}（已安全撤回，不影响前面步骤）。`,
   },
