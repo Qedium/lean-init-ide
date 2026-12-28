@@ -41,6 +41,12 @@
       "branch": "chore/perf-baseline-sync",
       "paths": ["config/perf-baseline.json"],
       "reason": "perf-baseline-bot"
+    },
+    {
+      "author": "dependabot[bot]",
+      "branchPrefix": "dependabot/npm_and_yarn/",
+      "paths": ["package.json", "pnpm-lock.yaml"],
+      "reason": "dependabot-npm-lockfile"
     }
   ]
 }
