@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../../i18n/zh';
+import { readCompleted } from '../../site/progress';
 import {
   createDiagnosticsView,
   PROCESSING_FALLBACK_MS,
@@ -804,5 +805,73 @@ describe('createDiagnosticsView', () => {
     expect(onRunPassed).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
     view2.dispose();
+  });
+
+  it('fileProcessing 为 true 时不点亮通关徽章也不写入完成记录，待检查结束后正常结算', async () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    const host = buildHost();
+    const lessonSlug = 'guard-during-processing';
+    const okVerdict = {
+      ok: true,
+      provider: 'lean-kernel-lsp' as const,
+      reason: 'verified' as const,
+      targets: ['t'],
+      axiomReports: [],
+      disallowedAxioms: [],
+      userDiagnostics: [],
+      oracleDiagnostics: [],
+    };
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: 'theorem t : True := sorry',
+      lessonSlug,
+      t,
+      getCode: () => 'theorem t : True := trivial',
+      setModelMarkers: () => {},
+      revealLocation: () => {},
+      isSessionReady: () => true,
+      requestDocumentSymbol: async () => [{ name: 't' }],
+      getSelectedArch: () => 'wasm32',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      log: () => {},
+      setStatus: () => {},
+      onProcessingChange: () => {},
+      onRunPassed: () => {},
+      onQuickFixLibrary: () => {},
+      getLastAssetFallback: () => null,
+    });
+
+    const passedEl = host.querySelector<HTMLElement>('[data-role="passed"]')!;
+
+    // 活跃检查期间收到空诊断（即使已有 oracle verdict）：不得点亮徽章或写入完成记录。
+    view.handleFileProgress({ uri: URI, processingCount: 1 });
+    view.setOracleVerdict(okVerdict);
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    expect(view.isFileProcessing()).toBe(true);
+    expect(passedEl.hidden).toBe(true);
+    expect(readCompleted().has(lessonSlug)).toBe(false);
+
+    // 兜底超时（fromFallback=true）也不能在未确认时写入完成记录。
+    await vi.advanceTimersByTimeAsync(PROCESSING_FALLBACK_MS);
+    expect(view.isFileProcessing()).toBe(false);
+    expect(passedEl.hidden).toBe(true);
+    expect(readCompleted().has(lessonSlug)).toBe(false);
+
+    // 重新进入检查态并正常结束：徽章点亮并持久化课程完成。
+    view.handleFileProgress({ uri: URI, processingCount: 1 });
+    view.renderDiagnostics({ uri: URI, diagnostics: [] });
+    expect(passedEl.hidden).toBe(true);
+    expect(readCompleted().has(lessonSlug)).toBe(false);
+
+    view.handleFileProgress({ uri: URI, processingCount: 0 });
+    expect(view.isFileProcessing()).toBe(false);
+    expect(passedEl.hidden).toBe(false);
+    expect(readCompleted().has(lessonSlug)).toBe(true);
+
+    view.dispose();
   });
 });
