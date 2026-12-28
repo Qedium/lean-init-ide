@@ -144,8 +144,8 @@ export const renderPlaygroundOverview = (
   const faqsHtml = copy.faqs
     .map(
       (item) => `
-        <details class="rounded-xl border border-line bg-panel px-4 py-3">
-          <summary class="cursor-pointer text-sm font-[650] text-fg">${escapeHtml(item.q)}</summary>
+        <details class="rounded-xl border border-line bg-panel px-4 py-1.5">
+          <summary class="min-h-11 cursor-pointer py-2 text-sm font-[650] text-fg">${escapeHtml(item.q)}</summary>
           <p class="mt-2 mb-0 text-xs leading-relaxed text-muted">${escapeHtml(item.a)}</p>
         </details>`,
     )
