@@ -46,12 +46,22 @@ export type SwBridgeOptions = {
 
 const SW_UPDATE_MESSAGES: Record<
   Locale,
-  { message: string; mismatchMessage: string; action: string; dismiss: string; timeoutHint: string }
+  {
+    message: string;
+    mismatchMessage: string;
+    action: string;
+    upgradingAction: string;
+    forceAction: string;
+    dismiss: string;
+    timeoutHint: string;
+  }
 > = {
   zh: {
     message: '发现新版本',
     mismatchMessage: '检测到运行时版本已更新，请刷新页面以继续',
     action: '点击刷新升级',
+    upgradingAction: '升级中…',
+    forceAction: '强制刷新',
     dismiss: '稍后',
     timeoutHint: '新版本仍在激活中，请稍后手动刷新页面。',
   },
@@ -59,6 +69,8 @@ const SW_UPDATE_MESSAGES: Record<
     message: 'A new version is available',
     mismatchMessage: 'Runtime version updated; reload to continue',
     action: 'Reload to upgrade',
+    upgradingAction: 'Upgrading...',
+    forceAction: 'Reload now',
     dismiss: 'Later',
     timeoutHint: 'New version is still activating; please reload the page manually.',
   },
@@ -100,6 +112,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
   let activeRegistration: ServiceWorkerRegistration | null = null;
   let updateBannerEl: HTMLElement | null = null;
   let reloadRequested = false;
+  let forceReloadReady = false;
   let reloadTimer: number | undefined;
   let cleanupRegistration: (() => void) | null = null;
   let disposed = false;
@@ -131,17 +144,38 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
 
   const requestUpgrade = (worker: ServiceWorker | null, actionBtn?: HTMLButtonElement) => {
     if (reloadRequested) return;
-    if (!worker) {
+    const labels = SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh;
+    // 第一次点击超时后若用户再次点击，直接触发刷新避免重复卡在 SKIP_WAITING。
+    if (forceReloadReady) {
+      forceReloadReady = false;
+      triggerReload();
+      return;
+    }
+    // 动态取最新 waiting worker，避免闭包里持有已失效或已替换的旧引用。
+    const targetWorker = activeRegistration?.waiting ?? worker;
+    if (
+      !targetWorker ||
+      targetWorker.state === 'activated' ||
+      targetWorker.state === 'redundant' ||
+      sw?.controller === targetWorker
+    ) {
       triggerReload();
       return;
     }
     reloadRequested = true;
-    if (actionBtn) actionBtn.disabled = true;
+    if (actionBtn) {
+      actionBtn.disabled = true;
+      actionBtn.textContent = labels.upgradingAction;
+    }
     try {
-      worker.postMessage({ type: 'SKIP_WAITING' });
+      targetWorker.postMessage({ type: 'SKIP_WAITING' });
     } catch {
       // 极端环境下 postMessage 失败时直接刷新以尝试恢复。
       reloadRequested = false;
+      if (actionBtn) {
+        actionBtn.disabled = false;
+        actionBtn.textContent = labels.action;
+      }
       triggerReload();
       return;
     }
@@ -149,11 +183,18 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     reloadTimer = window.setTimeout(() => {
       reloadTimer = undefined;
       if (!reloadRequested) return;
-      // 不在 controllerchange 尚未到达时无条件重刷，避免旧控制器下陷入刷新循环。
+      // 不在 controllerchange 尚未到达时无条件重刷，避免旧控制器下陷入刷新循环；
+      // 但同步更新横幅可见文案并提供“强制刷新”入口，防止移动端静默失败。
       reloadRequested = false;
+      forceReloadReady = true;
       detachControllerChange();
-      if (actionBtn) actionBtn.disabled = false;
-      log((SW_UPDATE_MESSAGES[locale] ?? SW_UPDATE_MESSAGES.zh).timeoutHint);
+      const textEl = updateBannerEl?.querySelector<HTMLElement>('[data-role="sw-update-text"]');
+      if (textEl) textEl.textContent = labels.timeoutHint;
+      if (actionBtn) {
+        actionBtn.disabled = false;
+        actionBtn.textContent = labels.forceAction;
+      }
+      log(labels.timeoutHint);
     }, CONTROLLER_CHANGE_WAIT_MS);
   };
 
@@ -185,7 +226,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     action.type = 'button';
     action.dataset.role = 'sw-update-reload';
     action.className =
-      'cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:opacity-55';
+      'cursor-pointer shrink-0 whitespace-nowrap rounded-lg bg-accent px-3 py-1.5 text-xs font-[650] text-accent-contrast disabled:opacity-55 max-[1024px]:min-h-11 touch:min-h-11';
     action.textContent = labels.action;
     action.addEventListener('click', () => requestUpgrade(worker, action));
     const dismiss = document.createElement('button');
@@ -193,7 +234,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     dismiss.dataset.role = 'sw-update-dismiss';
     dismiss.setAttribute('aria-label', labels.dismiss);
     dismiss.className =
-      'cursor-pointer rounded-md border border-line px-2 py-1 text-xs text-muted hover:text-fg';
+      'cursor-pointer shrink-0 whitespace-nowrap rounded-md border border-line px-2 py-1 text-xs text-muted hover:text-fg max-[1024px]:min-h-11 touch:min-h-11';
     dismiss.textContent = labels.dismiss;
     dismiss.addEventListener('click', () => removeUpdateBanner());
     banner.append(text, action, dismiss);
@@ -340,6 +381,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
         reloadTimer = undefined;
       }
       reloadRequested = false;
+      forceReloadReady = false;
       removeUpdateBanner();
     },
   };
