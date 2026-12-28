@@ -23,6 +23,7 @@ import { createDiagnosticsView } from './lean-panel/diagnostics-view';
 import { createEditorBindings } from './lean-panel/editor-bindings';
 import { createExtensionController } from './lean-panel/extension-controller';
 import { hasProofGoal, renderGoalWithDiff } from './lean-panel/goal-diff';
+import { mountLessonGoalIntuition } from './lean-panel/goal-intuition';
 import { createLayoutController } from './lean-panel/layout-controller';
 import { createLspProvidersController } from './lean-panel/lsp-providers';
 import { createSessionController } from './lean-panel/session-controller';
@@ -134,12 +135,14 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     logEl.textContent += `[${new Date().toLocaleTimeString()}] ${message}\n`;
     logEl.scrollTop = logEl.scrollHeight;
   };
+  const goalIntuition = mountLessonGoalIntuition(host, goalEl, locale, t, lessonSlug);
   let lastGoalText: string | null = null;
   const setGoalText = (text: string) => {
     renderGoalWithDiff(goalEl, lastGoalText, text, {
       added: t.goalHypAdded,
       changed: t.goalHypChanged,
     });
+    goalIntuition?.update(text);
     lastGoalText = hasProofGoal(text) ? text : null;
     onGoal?.(text);
   };

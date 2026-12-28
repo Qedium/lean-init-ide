@@ -160,6 +160,12 @@ end
       'sorry closes the goal for now, so Lean reports no goal. Move the cursor inside the by block, or delete sorry, to see what still needs proving.',
     goalHypAdded: 'New hypothesis',
     goalHypChanged: 'Changed hypothesis',
+    goalModeToggleLabel: 'Goal display mode',
+    goalModePlain: 'Intuition',
+    goalModeLean: 'Symbol',
+    goalObjectsLabel: 'Objects',
+    goalAssumptionsLabel: 'Assumptions',
+    goalTargetLabel: 'Goal',
     templatesTitle: 'Starter templates',
     templatesHint:
       'Click to load a runnable template (Mathlib templates enable wasm64 automatically)',
