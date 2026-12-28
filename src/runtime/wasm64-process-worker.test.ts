@@ -766,4 +766,100 @@ describe('wasm64-process-worker 消息与运行生命周期', () => {
     const failures = posted.filter((m) => typeof m === 'object' && m !== null && 'failure' in m);
     expect(failures).toHaveLength(1);
   });
+
+  it('在 callMain 前设置受限于核心数与 pthreadPoolSize 的 ENV.LEAN_NUM_THREADS', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 32 });
+    const glueSource = `
+      export default async function createLean() {
+        const env = {};
+        return {
+          ENV: env,
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => {
+            globalThis.__wasm64ObservedThreads = env.LEAN_NUM_THREADS;
+            return 0;
+          },
+        };
+      }
+    `;
+    const { posted, fakeSelf, glueUrl } = await loadWorkerWithGlue(glueSource);
+    fakeSelf.onmessage?.({
+      data: {
+        type: 'start',
+        glueUrl,
+        wasmModule: {} as WebAssembly.Module,
+        library: {},
+        stdin: { buffer: new SharedArrayBuffer(64), capacity: 32 },
+        args: ['--server'],
+      },
+    } as MessageEvent);
+
+    await vi.waitFor(() => expect(posted.some((m) => (m as { ready?: boolean }).ready)).toBe(true));
+    await vi.waitFor(() =>
+      expect((globalThis as Record<string, unknown>).__wasm64ObservedThreads).toBe('4'),
+    );
+
+    const { posted: clampedPosted, fakeSelf: clampedSelf } = await loadWorkerWithGlue(glueSource);
+    clampedSelf.onmessage?.({
+      data: {
+        type: 'start',
+        glueUrl,
+        wasmModule: {} as WebAssembly.Module,
+        library: {},
+        stdin: { buffer: new SharedArrayBuffer(64), capacity: 32 },
+        args: ['--server'],
+        pthreadPoolSize: 2,
+      },
+    } as MessageEvent);
+
+    await vi.waitFor(() =>
+      expect(clampedPosted.some((m) => (m as { ready?: boolean }).ready)).toBe(true),
+    );
+    await vi.waitFor(() =>
+      expect((globalThis as Record<string, unknown>).__wasm64ObservedThreads).toBe('2'),
+    );
+  });
+
+  it('保留预置的 ENV.LEAN_NUM_THREADS', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 16 });
+    const glueSource = `
+      export default async function createLean() {
+        const env = { LEAN_NUM_THREADS: '1' };
+        return {
+          ENV: env,
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => {
+            globalThis.__wasm64PresetThreads = env.LEAN_NUM_THREADS;
+            return 0;
+          },
+        };
+      }
+    `;
+    const { posted, fakeSelf, glueUrl } = await loadWorkerWithGlue(glueSource);
+    fakeSelf.onmessage?.({
+      data: {
+        type: 'start',
+        glueUrl,
+        wasmModule: {} as WebAssembly.Module,
+        library: {},
+        stdin: { buffer: new SharedArrayBuffer(64), capacity: 32 },
+        args: ['--server'],
+      },
+    } as MessageEvent);
+
+    await vi.waitFor(() => expect(posted.some((m) => (m as { ready?: boolean }).ready)).toBe(true));
+    await vi.waitFor(() =>
+      expect((globalThis as Record<string, unknown>).__wasm64PresetThreads).toBe('1'),
+    );
+  });
 });

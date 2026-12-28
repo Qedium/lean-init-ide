@@ -59,7 +59,7 @@ export const createWasm32ProcessFactory =
       wasmModule: runtime.wasmModule,
       library: runtime.library,
       ...(runtime.opfsPacks ? { opfsPacks: runtime.opfsPacks } : {}),
-      extraStartFields: { maxMemoryBytes },
+      extraStartFields: { maxMemoryBytes, pthreadPoolSize: poolSize },
       args,
       isServerBootstrap,
       callbacks,

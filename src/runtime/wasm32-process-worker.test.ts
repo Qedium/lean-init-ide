@@ -538,4 +538,78 @@ describe('wasm32-process-worker pthread 代理', () => {
     } as MessageEvent);
     expect(messages).toHaveLength(1);
   });
+
+  it('在 callMain 前设置受限于核心数与 pthreadPoolSize 的 ENV.LEAN_NUM_THREADS', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 32 });
+    const glueSource = `
+      export default async function createLean(opts) {
+        await new Promise((resolve) => { opts.instantiateWasm({}, (instance) => resolve(instance)); });
+        const env = {};
+        return {
+          ENV: env,
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => {
+            globalThis.__wasm32ObservedThreads = env.LEAN_NUM_THREADS;
+            return 0;
+          },
+        };
+      }
+    `;
+    vi.spyOn(WebAssembly, 'instantiate').mockResolvedValue({
+      exports: {},
+    } as unknown as WebAssembly.Instance);
+
+    const { posted, fakeSelf, glueUrl } = await loadWorker(glueSource);
+    fakeSelf.onmessage?.({
+      data: startMessage(glueUrl, { pthreadPoolSize: 16 }),
+    } as MessageEvent);
+
+    await vi.waitFor(() => expect(postedValues(posted, 'exit')).toEqual([0]));
+    expect((globalThis as Record<string, unknown>).__wasm32ObservedThreads).toBe('4');
+
+    const { posted: clampedPosted, fakeSelf: clampedSelf } = await loadWorker(glueSource);
+    clampedSelf.onmessage?.({
+      data: startMessage(glueUrl, { pthreadPoolSize: 2 }),
+    } as MessageEvent);
+
+    await vi.waitFor(() => expect(postedValues(clampedPosted, 'exit')).toEqual([0]));
+    expect((globalThis as Record<string, unknown>).__wasm32ObservedThreads).toBe('2');
+  });
+
+  it('保留预置的 ENV.LEAN_NUM_THREADS', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 16 });
+    const glueSource = `
+      export default async function createLean(opts) {
+        await new Promise((resolve) => { opts.instantiateWasm({}, (instance) => resolve(instance)); });
+        const env = { LEAN_NUM_THREADS: '1' };
+        return {
+          ENV: env,
+          FS: {
+            mkdirTree: () => {},
+            writeFile: () => {},
+            chdir: () => {},
+            getStream: () => ({ stream_ops: {} }),
+          },
+          callMain: () => {
+            globalThis.__wasm32PresetThreads = env.LEAN_NUM_THREADS;
+            return 0;
+          },
+        };
+      }
+    `;
+    vi.spyOn(WebAssembly, 'instantiate').mockResolvedValue({
+      exports: {},
+    } as unknown as WebAssembly.Instance);
+
+    const { posted, fakeSelf, glueUrl } = await loadWorker(glueSource);
+    fakeSelf.onmessage?.({ data: startMessage(glueUrl) } as MessageEvent);
+
+    await vi.waitFor(() => expect(postedValues(posted, 'exit')).toEqual([0]));
+    expect((globalThis as Record<string, unknown>).__wasm32PresetThreads).toBe('1');
+  });
 });

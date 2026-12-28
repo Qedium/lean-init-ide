@@ -15,6 +15,7 @@ export type WorkerFsApi = LazyFsApi & {
 
 export type WorkerLeanModule = {
   FS: WorkerFsApi;
+  ENV?: Record<string, string>;
   _free?: (ptr: number) => void;
   callMain: (args: string[]) => number;
 };
@@ -27,6 +28,7 @@ export type BaseStartMessage = {
   readonly opfsPacks?: Readonly<Record<string, OpfsPackRef>>;
   readonly stdin: { readonly buffer: SharedArrayBuffer; readonly capacity: number };
   readonly args: readonly string[];
+  readonly pthreadPoolSize?: number;
 };
 
 export type PostScope = {
@@ -171,6 +173,52 @@ export const createInstantiateWasm =
     );
     return {};
   };
+
+export const DEFAULT_MAX_LEAN_NUM_THREADS = 4;
+const FALLBACK_LEAN_NUM_THREADS = 2;
+
+/**
+ * 计算安全的 Lean 运行时线程上限：
+ * 始终收敛在 [1, min(DEFAULT_MAX_LEAN_NUM_THREADS, maxThreads)] 区间，
+ * 避免 16–32 核桌面端派生过多 pthread（wasm64 下每个线程预留 32 MiB 栈）或耗尽线程池。
+ */
+export const resolveLeanNumThreads = (
+  hardwareConcurrency?: number,
+  maxThreads: number = DEFAULT_MAX_LEAN_NUM_THREADS,
+): number => {
+  const effectiveMax =
+    Number.isFinite(maxThreads) && maxThreads >= 1
+      ? Math.min(DEFAULT_MAX_LEAN_NUM_THREADS, Math.floor(maxThreads))
+      : DEFAULT_MAX_LEAN_NUM_THREADS;
+  const detected =
+    typeof hardwareConcurrency === 'number' &&
+    Number.isFinite(hardwareConcurrency) &&
+    hardwareConcurrency >= 1
+      ? Math.floor(hardwareConcurrency)
+      : FALLBACK_LEAN_NUM_THREADS;
+  return Math.max(1, Math.min(effectiveMax, detected));
+};
+
+/**
+ * 在 callMain 前为 Emscripten 模块设置 ENV.LEAN_NUM_THREADS（仅当尚未显式设置时）。
+ * 对旧版忽略 LEAN_NUM_THREADS 的 lean.wasm 100% 向后兼容；若模块未导出 ENV 则安全跳过。
+ */
+export const applyLeanWorkerEnv = (
+  lean: Pick<WorkerLeanModule, 'ENV'>,
+  options?: { readonly hardwareConcurrency?: number; readonly maxThreads?: number },
+): number => {
+  const hardwareConcurrency =
+    options && 'hardwareConcurrency' in options
+      ? options.hardwareConcurrency
+      : typeof navigator !== 'undefined'
+        ? navigator.hardwareConcurrency
+        : undefined;
+  const threads = resolveLeanNumThreads(hardwareConcurrency, options?.maxThreads);
+  if (lean.ENV && lean.ENV.LEAN_NUM_THREADS === undefined) {
+    lean.ENV.LEAN_NUM_THREADS = String(threads);
+  }
+  return threads;
+};
 
 export const runCallMain = (
   lean: Pick<WorkerLeanModule, 'callMain'>,
