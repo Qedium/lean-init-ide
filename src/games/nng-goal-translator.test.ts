@@ -381,4 +381,69 @@ describe('NNG Goal 小白直觉模式翻译器（nng-goal-translator）', () => 
         .target.plain,
     ).toContain('Prove that a equals b');
   });
+
+  it.each([
+    ['MySet.univ x', 'x 属于 全集', 'x is an element of the universal set'],
+    ['MySet.subset s MySet.univ', 's 是 全集 的子集', 's is a subset of the universal set'],
+    [
+      'MySet.sdiff s t x',
+      'x 属于 s 与 t 的差集',
+      'x is an element of the set difference of s and t',
+    ],
+    ['x ∈ A \\ B', 'x 属于 A 与 B 的差集', 'x is an element of the set difference of A and B'],
+    ['MySet.powerset s t', 't 属于 s 的幂集', 't is an element of the power set of s'],
+    ['x ∈ 𝒫 A', 'x 属于 A 的幂集', 'x is an element of the power set of A'],
+    ['MySet.mem s x', 'x 属于 s', 'x is an element of s'],
+    [
+      'MySet.inter (MySet.sdiff s t) t = MySet.empty',
+      '(s 与 t 的差集) 与 t 的交集 等于 空集',
+      'the intersection of (the set difference of s and t) and t equals the empty set',
+    ],
+    [
+      'MySet.subset (MySet.sdiff s t) s',
+      '(s 与 t 的差集) 是 s 的子集',
+      '(the set difference of s and t) is a subset of s',
+    ],
+  ])('translates extended set operation %s in zh and en', (target, zh, en) => {
+    const objects = ['α : Type', 's t : MySet α', 'A B : Set α', 'x : α'];
+    expect(
+      translateGoalCardToPlain({ objects, assumptions: [], target }, 'zh').target.plain,
+    ).toContain(zh);
+    expect(
+      translateGoalCardToPlain({ objects, assumptions: [], target }, 'en').target.plain,
+    ).toContain(en);
+  });
+
+  it('translates embedded set relations inside compound logical connectives and negations', () => {
+    const objects = ['α : Type', 's t : MySet α', 'x : α'];
+    const iffZh = translateGoalCardToPlain(
+      { objects, assumptions: [], target: 'MySet.powerset s t ↔ MySet.subset t s' },
+      'zh',
+    ).target.plain;
+    expect(iffZh).toContain('t 属于 s 的幂集 ↔ t 是 s 的子集');
+
+    const disjEn = translateGoalCardToPlain(
+      { objects, assumptions: [], target: 'MySet.sdiff s t x ∨ MySet.inter s t x' },
+      'en',
+    ).target.plain;
+    expect(disjEn).toContain(
+      'x is an element of the set difference of s and t ∨ x is an element of the intersection of s and t',
+    );
+
+    const negAssumption = translateGoalCardToPlain(
+      { objects, assumptions: ['h : ¬ MySet.inter s t x'], target: 'False' },
+      'zh',
+    ).assumptions[0]?.plain;
+    expect(negAssumption).toContain('x 属于 s 与 t 的交集 不成立');
+
+    const dblNeg = translateGoalCardToPlain({ objects, assumptions: [], target: '¬ ¬ s x' }, 'zh')
+      .target.plain;
+    expect(dblNeg).toContain('¬ (x 属于 s) 不成立');
+
+    const ruleEn = translateGoalCardToPlain(
+      { objects, assumptions: ['h : MySet.empty x → s x'], target: 'True' },
+      'en',
+    ).assumptions[0]?.plain;
+    expect(ruleEn).toContain('if x is an element of the empty set, then x is an element of s');
+  });
 });

@@ -153,4 +153,31 @@ describe('集合论与逻辑游戏：结构、双语与纯 Init 不变量', () =
       }
     }
   });
+
+  it('每关参考解使用的首词策略均在 allowedTactics 内，且 intro 起手的提示对应未展开的初始目标', () => {
+    for (const level of ALL_LEVELS) {
+      const body = level.solution.zh.split(':= by')[1] ?? '';
+      const allowed = new Set(level.allowedTactics);
+      for (const rawLine of body.split('\n')) {
+        const cleaned = rawLine
+          .trim()
+          .replace(/^[·|]\s*/, '')
+          .replace(/^[A-Za-z0-9_]+\s*=>\s*/, '');
+        const head = cleaned.split(/\s+/)[0] ?? '';
+        if (!head || head === 'inl' || head === 'inr') continue;
+        expect(allowed.has(head), `${level.slug}: tactic ${head} missing from allowedTactics`).toBe(
+          true,
+        );
+      }
+
+      const firstHint = level.hints[0]?.text.zh ?? '';
+      if (/^(?:先用|先|用|引入|目标.*先)?\s*`intro\s+/.test(firstHint)) {
+        const target = level.goalPreview.split('⊢').at(-1)?.trim() ?? '';
+        expect(
+          /^(?:MySet\.subset\b|¬|.*→|∀)/.test(target),
+          `${level.slug}: expected un-introduced goalPreview target, got "${target}"`,
+        ).toBe(true);
+      }
+    }
+  });
 });

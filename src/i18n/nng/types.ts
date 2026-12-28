@@ -14,6 +14,9 @@ export type GoalPlainMessages = {
   setIntersection: (lhs: string, rhs: string) => string;
   setComplement: (base: string) => string;
   setEmpty: string;
+  setUniv: string;
+  setDiff: (lhs: string, rhs: string) => string;
+  setPowerset: (base: string) => string;
   setMembership: (value: string, set: string) => string;
   setSubset: (lhs: string, rhs: string) => string;
   setEqual: (left: string, right: string) => string;
