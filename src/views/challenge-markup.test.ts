@@ -200,6 +200,11 @@ describe('renderChallenge', () => {
     const verdictHtml = renderChallenge('zh', 'nat-sub-trap');
     expect(verdictHtml).toContain('<details data-role="verdict-tactics-disclosure"');
     expect(verdictHtml).not.toContain('data-role="verdict-tactics-disclosure" open');
+    expect(verdictHtml).toContain('data-role="verdict-prediction"');
+    expect(verdictHtml.match(/data-role="prediction-choice"/g)).toHaveLength(2);
+    expect(verdictHtml).toContain('data-role="prediction-skip"');
+    expect(verdictHtml).toContain('data-role="prediction-reset"');
+    expect(verdictHtml).toContain('data-role="result-prediction-badge"');
     expect(verdictHtml).toContain('data-role="verdict-switch"');
     expect(verdictHtml.match(/data-role="verdict-branch"/g)).toHaveLength(2);
     expect(verdictHtml).toContain('data-branch="true"');
@@ -207,6 +212,7 @@ describe('renderChallenge', () => {
 
     const classicHtml = renderChallenge('zh', 'double-induction');
     expect(classicHtml).toContain('data-role="tactics-disclosure"');
+    expect(classicHtml).not.toContain('data-role="verdict-prediction"');
     expect(classicHtml).not.toContain('data-role="verdict-switch"');
   });
 

@@ -185,6 +185,20 @@ export type ChallengesMessages = {
     verdictSwitchConfirmMessage: string;
     verdictSwitchConfirmButton: string;
     verdictSwitchCancelButton: string;
+    /** 真理法庭：先猜真假再证明的可跳过预测条。 */
+    prediction: {
+      title: string;
+      hint: string;
+      guessTrue: string;
+      guessFalse: string;
+      skip: string;
+      reset: string;
+      selectedTrue: string;
+      selectedFalse: string;
+      skippedStatus: string;
+      outcomeMatched: string;
+      outcomeTwist: string;
+    };
     copyLink: string;
     copyLinkDone: string;
     copyLinkFailed: string;
