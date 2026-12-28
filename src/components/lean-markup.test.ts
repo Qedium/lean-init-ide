@@ -141,7 +141,7 @@ describe('renderLeanMarkup', () => {
     }
   });
 
-  it('完整变体提供默认 wasm32、实验性 wasm64 手动切换、安全菜单浮层，且清理失效换源按钮并保留重试/刷新', () => {
+  it('完整变体提供默认 wasm32、wasm64（64 位）手动切换、安全菜单浮层，且清理失效换源按钮并保留重试/刷新', () => {
     const t = messagesFor('zh').playground;
     const html = renderLeanMarkup('zh', 'full', t);
     expect(html).toContain('data-role="runtime-arch"');

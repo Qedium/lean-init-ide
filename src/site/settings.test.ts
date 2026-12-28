@@ -97,7 +97,7 @@ describe('runtime architecture selection', () => {
     expect(getRuntimeArch()).toBe('wasm32');
   });
 
-  it('支持显式切换并持久化保存实验性 wasm64 与切回 wasm32', () => {
+  it('支持显式切换并持久化保存 wasm64（64 位）与切回 wasm32', () => {
     setRuntimeArch('wasm64');
     expect(localStorage.getItem('lean:runtime-arch')).toBe('wasm64');
     expect(getRuntimeArch()).toBe('wasm64');

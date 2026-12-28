@@ -368,9 +368,9 @@ export const renderLeanMarkup = (
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
       <div data-role="menu-popover" class="absolute left-0 min-[1025px]:left-auto min-[1025px]:right-0 top-[calc(100%+6px)] z-20 w-[min(288px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2.5 shadow-[var(--shadow)]">
-        <!-- 实验性运行时默认折叠在高级设置里，普通访客只看到稳定的 wasm32 -->
+        <!-- 运行时切换折叠在高级设置里，默认使用轻量的 wasm32 -->
         <p data-role="runtime-arch-label" class="m-0 mb-1.5 px-1 text-xs font-[650] uppercase tracking-[0.06em] text-muted">${t.runtimeTitle}: wasm32</p>
-        <!-- 实验性提醒：默认走稳定的 wasm32，wasm64 仅作实验试用，不可作生产依赖 -->
+        <!-- 运行时与内存档位说明：wasm32 默认轻量，wasm64 支持 64 位线性内存与全量 Mathlib 4 -->
         <div role="note" class="mb-2 rounded-lg border border-warn/45 bg-warn/10 px-2.5 py-2 text-xs leading-relaxed text-fg">
           ${t.runtimeExperimentalWarning}
         </div>
