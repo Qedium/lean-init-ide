@@ -488,7 +488,7 @@ export const createNngTypewriterController = (options: NngTypewriterControllerOp
       if (outcome.kind === 'cleared') {
         if (hasOracleTargets && typeof shell.getOracleVerdict === 'function') {
           const oracleVerdict = shell.getOracleVerdict();
-          if (oracleVerdict?.ok !== true) {
+          if (oracleVerdict !== undefined && oracleVerdict?.ok !== true) {
             shell.setCode(previousCode);
             rejectForOracle(oracleVerdict);
             return;

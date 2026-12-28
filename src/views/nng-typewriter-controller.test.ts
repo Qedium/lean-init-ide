@@ -1191,7 +1191,10 @@ describe('时间线回退、重置、晚到诊断 reconcile 与快捷键', () =>
     const cleared = mountController('tutorial-1', 'zh');
     Object.assign(cleared.shell, { getOracleVerdict: vi.fn(() => okVerdict) });
     cleared.controller.attachPanelInteractions();
-    cleared.shell.run.mockResolvedValue([]);
+    cleared.shell.run.mockImplementation(async (next: string) => {
+      cleared.shell.setCode(next);
+      return [];
+    });
     await submitForm('rfl');
     expect(cleared.onCleared).toHaveBeenCalledWith(3);
     cleared.setSolved(true);

@@ -121,7 +121,7 @@ export type InteractiveProofShell = {
   /** 执行一段 Lean 代码；autoStartIfNeeded=true 时会在未就绪时先启动运行时。 */
   run: (code: string, options?: { autoStartIfNeeded?: boolean }) => Promise<LspDiagnostic[]>;
   /** 读取最近一次 Lean 内核验证裁决（若当前关卡启用了 VerificationOracle）。 */
-  getOracleVerdict?: () => VerificationVerdict | null;
+  getOracleVerdict?: () => VerificationVerdict | null | undefined;
   /** 读取当前加载/编译进度；未挂载时返回 loading 占位进度。 */
   getProgress: () => LeanPanelProgress;
 };
@@ -233,7 +233,8 @@ export const createInteractiveProofShell = (
         return panel.run(code);
       });
     },
-    getOracleVerdict: () => loadedPanel?.getOracleVerdict?.() ?? null,
+    getOracleVerdict: () =>
+      loadedPanel?.getOracleVerdict ? loadedPanel.getOracleVerdict() : undefined,
     getProgress: () =>
       loadedPanel?.getProgress() ?? {
         label: coreMessagesFor(locale).playground.statusLoading,
