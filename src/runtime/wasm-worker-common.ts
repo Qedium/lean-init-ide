@@ -180,13 +180,12 @@ export const WASM64_MAX_LEAN_NUM_THREADS = 8;
 export const IOS_MAX_LEAN_NUM_THREADS = 2;
 const FALLBACK_LEAN_NUM_THREADS = 2;
 
-export const SERVER_PTHREAD_POOL_SIZE = 4;
-export const PTHREAD_POOL_HEADROOM = 6;
+export const SERVER_PTHREAD_POOL_SIZE = 8;
 
-export const WORKER_PTHREAD_POOL_MIN = 4;
+export const WORKER_PTHREAD_POOL_MIN = 8;
 export const WORKER_PTHREAD_POOL_MAX = 16;
 
-export const IOS_PTHREAD_POOL_MAX = 2;
+export const IOS_PTHREAD_POOL_MAX = 8;
 
 export type PthreadPoolOptions = {
   readonly isServerBootstrap?: boolean;
@@ -223,11 +222,11 @@ export const resolveLeanNumThreads = (
 };
 
 /**
- * 动态探测 Emscripten pthread 池大小（紧贴实际算力线程 + 少量 IO/watchdog 余量，避免高核机器预热过多空壳 Worker）：
- * - iOS / iPadOS 收敛至最多 2 线程，压低每个 Worker 的 RSS 防止 Jetsam 强杀；
- * - 非 iOS `--server` 仅做轻量调度（`-j2`），固定预热 4 线程；
- * - 非 iOS `--worker` 按 `resolveLeanNumThreads(...) + 6` 预热并截断在 `[4, 16]`：
- *   wasm32（上限 4 算力线程）最高预热 10 线程，wasm64（上限 8 算力线程）最高预热 14 线程。
+ * 计算安全的 Emscripten pthread 预热池大小（防止 Lean 4 FileWorker 派生 dedicated 线程时饿死线程池）：
+ * - iOS / iPadOS 固定预热 8 线程（搭配 `-j2` / `-j1` 算力上限，既防 Jetsam 又不致死锁）；
+ * - 非 iOS `--server` 固定预热 8 线程（搭配 `-j2`）；
+ * - 非 iOS `--worker` 固定预热 16 线程（搭配 wasm32 最高 `-j4` / wasm64 最高 `-j8`），
+ *   为 Lean 4 task_manager 与 LSP FileWorker dedicated 线程留足余量。
  */
 export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
   const ios = options.isIOS ?? isIOSDevice();
@@ -237,21 +236,7 @@ export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): nu
   if (options.isServerBootstrap === true) {
     return SERVER_PTHREAD_POOL_SIZE;
   }
-  const rawCores =
-    'hardwareConcurrency' in options
-      ? options.hardwareConcurrency
-      : typeof navigator !== 'undefined'
-        ? navigator.hardwareConcurrency
-        : undefined;
-  const workerThreads = resolveLeanNumThreads(
-    rawCores,
-    options.maxWorkerThreads ?? DEFAULT_MAX_LEAN_NUM_THREADS,
-    false,
-  );
-  return Math.max(
-    WORKER_PTHREAD_POOL_MIN,
-    Math.min(WORKER_PTHREAD_POOL_MAX, workerThreads + PTHREAD_POOL_HEADROOM),
-  );
+  return WORKER_PTHREAD_POOL_MAX;
 };
 
 /**

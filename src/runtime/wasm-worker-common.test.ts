@@ -202,43 +202,41 @@ describe('wasm-worker-common', () => {
     expect(iosEnv.LEAN_NUM_THREADS).toBe('2');
   });
 
-  it('resolveWasmPthreadPoolSize tracks worker threads + headroom and clamps iOS to 2', () => {
-    // Non-iOS --server stays fixed at 4 (runs -j2 only; avoids idle workers on high-core hosts).
+  it('resolveWasmPthreadPoolSize keeps safe 8/16 pools on non-iOS and 8 on iOS', () => {
+    // Non-iOS --server stays at 8 (matches historical safe headroom for Lean --server).
     expect(
       resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 2, isIOS: false }),
-    ).toBe(4);
+    ).toBe(8);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: true,
         hardwareConcurrency: 32,
         isIOS: false,
       }),
-    ).toBe(4);
+    ).toBe(8);
 
-    // Wasm32 default (maxWorkerThreads=4): threads + 6 headroom -> [7, 10].
+    // Non-iOS --worker stays at 16 for both wasm32 and wasm64 so FileWorker dedicated threads never starve.
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
         hardwareConcurrency: 2,
         isIOS: false,
       }),
-    ).toBe(8);
+    ).toBe(16);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
         hardwareConcurrency: 16,
         isIOS: false,
       }),
-    ).toBe(10);
+    ).toBe(16);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
         hardwareConcurrency: undefined,
         isIOS: false,
       }),
-    ).toBe(8);
-
-    // Wasm64 (maxWorkerThreads=8): scales up to 8 + 6 = 14 workers on 8+/16+/32-core hosts.
+    ).toBe(16);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -246,7 +244,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: false,
       }),
-    ).toBe(14);
+    ).toBe(16);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -254,12 +252,12 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: false,
       }),
-    ).toBe(14);
+    ).toBe(16);
 
-    // iOS/iPadOS always clamps pool to 2 regardless of core count.
+    // iOS/iPadOS clamps pool to 8 (halving desktop RSS while avoiding pthread starvation) and compute threads to 2.
     expect(
       resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 10, isIOS: true }),
-    ).toBe(2);
+    ).toBe(8);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -267,7 +265,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: true,
       }),
-    ).toBe(2);
+    ).toBe(8);
     expect(resolveLeanNumThreads(10, 8, true)).toBe(2);
   });
 });
