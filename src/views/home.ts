@@ -4,19 +4,20 @@ import { coreMessagesFor, type Locale } from '../i18n/core';
 import { LESSON_CATALOG, lessonMessagesFor } from '../i18n/lessons';
 import { firstUncompletedLesson } from '../site/progress';
 import { FIRST_LESSON_SLUG } from '../site/router';
-import { escapeHtml } from './html';
+import { escapeHtml, renderInlineCode } from './html';
 
 const computeHomeState = (
   locale: Locale,
-  visited: ReadonlySet<string> = new Set(),
+  _visited: ReadonlySet<string> = new Set(),
   completed: ReadonlySet<string> = new Set(),
 ) => {
+  void _visited;
   const t = coreMessagesFor(locale).home;
   const lessonMsgs = lessonMessagesFor(locale);
   const lessonSlugs = LESSON_CATALOG.map((lesson) => lesson.slug);
   const target = firstUncompletedLesson(lessonSlugs, completed) ?? FIRST_LESSON_SLUG;
   const targetIndex = Math.max(0, lessonSlugs.indexOf(target)) + 1;
-  const cta = visited.size > 0 || completed.size > 0 ? t.continueCta(targetIndex) : t.ctaPrimary;
+  const cta = completed.size > 0 ? t.continueCta(targetIndex) : t.ctaPrimary;
 
   const introLessons = LESSON_CATALOG.filter((lesson) => lesson.track === 'intro');
   const mathLessons = LESSON_CATALOG.filter((lesson) => lesson.track === 'math');
@@ -115,7 +116,7 @@ export const renderHome = (
         </div>
         <p class="mt-2.5 mb-4 text-[15px] leading-relaxed text-muted">${demo.body}</p>
         <pre data-role="demo-goal" class="m-0 overflow-auto rounded-lg border border-line bg-panel px-4 py-3.5 font-mono text-[15px] leading-[1.7] text-fg">${escapeHtml(demoStep.goal)}</pre>
-        <p data-role="demo-note" class="mt-3 mb-4 text-[15px] leading-relaxed text-muted">${escapeHtml(demoStep.note)}</p>
+        <p data-role="demo-note" class="mt-3 mb-4 text-[15px] leading-relaxed text-muted">${renderInlineCode(demoStep.note)}</p>
         <div class="flex flex-wrap gap-2">
           <button class="${buttonClass}" type="button" data-role="demo-next">${demo.next}</button>
           <button class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center rounded-lg border border-line bg-panel px-3.5 text-[14.5px] text-muted hover:text-fg" type="button" data-role="demo-reset">${demo.reset}</button>
@@ -123,9 +124,9 @@ export const renderHome = (
         </div>
         <div data-role="demo-wrong-panel" class="mt-4 rounded-lg border border-line bg-panel p-4" hidden>
           <p class="mt-0 mb-2 text-[14.5px] font-bold text-fg">${escapeHtml(demo.wrong.title)}</p>
-          <pre class="m-0 overflow-auto rounded-lg border border-line bg-panel-soft px-3.5 py-3 font-mono text-[14px] leading-[1.7] text-fg">${escapeHtml(demo.wrong.code)}</pre>
-          <pre data-role="demo-wrong-error" role="status" aria-live="polite" class="m-0 mt-3 overflow-auto rounded-lg border border-line bg-panel-soft px-3.5 py-3 font-mono text-[13.5px] leading-[1.7] text-fg">${escapeHtml(demo.wrong.error)}</pre>
-          <p class="mt-3 mb-3 text-[14.5px] leading-relaxed text-muted">${escapeHtml(demo.wrong.note)}</p>
+          <pre class="m-0 max-w-full overflow-x-auto rounded-lg border border-line bg-panel-soft px-3.5 py-3 font-mono text-[14px] leading-[1.7] text-fg">${escapeHtml(demo.wrong.code)}</pre>
+          <pre data-role="demo-wrong-error" role="status" aria-live="polite" class="m-0 mt-3 max-w-full overflow-x-auto rounded-lg border border-line bg-panel-soft px-3.5 py-3 font-mono text-[13.5px] leading-[1.7] text-fg">${escapeHtml(demo.wrong.error)}</pre>
+          <p class="mt-3 mb-3 text-[14.5px] leading-relaxed text-muted">${renderInlineCode(demo.wrong.note)}</p>
           <a class="${buttonClass}" data-role="demo-wrong-cta" href="/${locale}/playground">${escapeHtml(demo.wrong.cta)}</a>
         </div>
       </div>`;
@@ -133,7 +134,7 @@ export const renderHome = (
   return `
     <section
       data-role="home-hero"
-      class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(380px,0.88fr)] lg:items-center lg:gap-10"
+      class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(380px,0.88fr)] lg:items-start lg:gap-10"
     >
       <div class="min-w-0">
         <p class="mt-0 mb-2.5 text-[13.5px] uppercase tracking-[0.12em] text-accent">${t.eyebrow}</p>
@@ -251,7 +252,7 @@ export const hydrateHome = (
     const current = steps[step] ?? steps[0]!;
     demo.dataset.demoStep = String(step);
     if (goalEl) goalEl.textContent = current.goal;
-    if (noteEl) noteEl.textContent = current.note;
+    if (noteEl) noteEl.innerHTML = renderInlineCode(current.note);
     if (countEl) countEl.textContent = t.demo.stepLabel(step + 1, steps.length);
     if (nextEl) nextEl.disabled = step >= steps.length - 1;
   };
@@ -264,6 +265,7 @@ export const hydrateHome = (
   nextEl?.addEventListener('click', () => {
     step = Math.min(step + 1, steps.length - 1);
     paint();
+    setWrongOpen(false);
   });
   resetEl?.addEventListener('click', () => {
     step = 0;

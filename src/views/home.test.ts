@@ -22,9 +22,11 @@ describe('首页渲染', () => {
     expect(renderHome('zh')).toContain(messagesFor('zh').home.ctaPrimary);
   });
 
-  it('只有已读、没有完成时，继续学习回到第一节未完成课', () => {
+  it('只有已读、没有完成时，主 CTA 保持开始文案且链接回到第一节未完成课', () => {
     const html = renderHome('zh', new Set(['first-proof']), new Set());
     expect(html).toContain('href="/zh/learn/what-is-lean"');
+    expect(html).toContain(messagesFor('zh').home.ctaPrimary);
+    expect(html).not.toContain(messagesFor('zh').home.continueCta(1));
   });
 
   it('每条特性都渲染成独立卡片', () => {
@@ -149,15 +151,35 @@ describe('首页渲染', () => {
       const panel = document.body.querySelector<HTMLElement>('[data-role="demo-wrong-panel"]')!;
       const error = document.body.querySelector<HTMLElement>('[data-role="demo-wrong-error"]')!;
       const link = document.body.querySelector<HTMLAnchorElement>('[data-role="demo-wrong-cta"]')!;
+      const next = document.body.querySelector<HTMLButtonElement>('[data-role="demo-next"]')!;
       const reset = document.body.querySelector<HTMLButtonElement>('[data-role="demo-reset"]')!;
+      const preBlocks = [...panel.querySelectorAll('pre')];
 
       expect(panel.hidden, locale).toBe(true);
       expect(error.textContent, locale).toBe(t.wrong.error);
       expect(link.getAttribute('href'), locale).toBe(`/${locale}/playground`);
+      expect(preBlocks, locale).toHaveLength(2);
+      for (const pre of preBlocks) {
+        expect(pre.classList.contains('max-w-full'), locale).toBe(true);
+        expect(pre.classList.contains('overflow-x-auto'), locale).toBe(true);
+      }
+      if (t.wrong.note.includes('`')) {
+        expect(panel.querySelector('code'), locale).not.toBeNull();
+        expect(panel.querySelector('p:not(:first-child)')?.textContent ?? '', locale).not.toContain(
+          '`',
+        );
+      }
 
       toggle.click();
       expect(panel.hidden, locale).toBe(false);
       expect(toggle.getAttribute('aria-expanded'), locale).toBe('true');
+
+      next.click();
+      expect(panel.hidden, locale).toBe(true);
+      expect(toggle.getAttribute('aria-expanded'), locale).toBe('false');
+
+      toggle.click();
+      expect(panel.hidden, locale).toBe(false);
 
       toggle.click();
       expect(panel.hidden, locale).toBe(true);
@@ -167,6 +189,15 @@ describe('首页渲染', () => {
       reset.click();
       expect(panel.hidden, locale).toBe(true);
       expect(toggle.getAttribute('aria-expanded'), locale).toBe('false');
+    }
+  });
+
+  it('首屏网格顶部对齐以避免展开错误分支时引起左侧列 CLS 跳动', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      document.body.innerHTML = renderHome(locale);
+      const hero = document.body.querySelector<HTMLElement>('[data-role="home-hero"]')!;
+      expect(hero.classList.contains('lg:items-start'), locale).toBe(true);
+      expect(hero.classList.contains('lg:items-center'), locale).toBe(false);
     }
   });
 
