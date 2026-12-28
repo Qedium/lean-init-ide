@@ -338,7 +338,7 @@ describe('createSessionController', () => {
       expect(h.controller.getMemorySnapshot().maxBytes).toBe(4096 * MIB);
 
       h.controller.setArchCeiling('wasm64');
-      expect(h.controller.getMemorySnapshot().maxBytes).toBe(8192 * MIB);
+      expect(h.controller.getMemorySnapshot().maxBytes).toBe(16384 * MIB);
       h.controller.setProcessing(true);
       expect(h.controller.getMemorySnapshot().processing).toBe(true);
       h.controller.setProcessing(false);
@@ -578,7 +578,7 @@ describe('createSessionController', () => {
       h.emitMemory(1928 * MIB);
       expect(h.logs.some((m) => m.includes('预警水位'))).toBe(false);
 
-      h.emitMemory(Math.ceil(8192 * 0.81) * MIB);
+      h.emitMemory(Math.ceil(16384 * 0.81) * MIB);
       expect(h.logs.some((m) => m.includes('预警水位'))).toBe(true);
       h.controller.dispose();
     });
@@ -722,18 +722,18 @@ describe('createSessionController', () => {
       });
       expect(await h.controller.start()).toBe(true);
 
-      // 2769 MB（同时导入多组 Mathlib 战术常见峰值）在桌面 8 GiB 上限下不应触发预警或硬停机
+      // 2769 MB（同时导入多组 Mathlib 战术常见峰值）在桌面 16 GiB 上限下不应触发预警或硬停机
       h.emitMemory(2769 * MIB);
       expect(h.logs.some((m) => m.includes('预警水位'))).toBe(false);
       expect(h.onReleaseMemory).not.toHaveBeenCalled();
 
       // 76% 超过 Mathlib 75% 预警线（标准 wasm64 为 80%）
-      h.emitMemory(Math.ceil(8192 * 0.76) * MIB);
+      h.emitMemory(Math.ceil(16384 * 0.76) * MIB);
       expect(h.logs.some((m) => m.includes('预警水位'))).toBe(true);
       expect(h.statuses.some((s) => s.includes('内存预警'))).toBe(true);
 
       // 91% 超过 Mathlib 90% 硬限（标准 wasm64 为 97%），应保护性停止、归因具体重型 import 并展示恢复横幅
-      h.emitMemory(Math.ceil(8192 * 0.91) * MIB);
+      h.emitMemory(Math.ceil(16384 * 0.91) * MIB);
       expect(h.onReleaseMemory).toHaveBeenCalledTimes(1);
       expect(h.crashRecovery.showMemoryLimitBanner).toHaveBeenCalledWith(
         t.memoryLimitTitle,
@@ -756,7 +756,7 @@ describe('createSessionController', () => {
         heaviestImport: 'Mathlib.Data.Set.Defs',
       });
 
-      h.emitMemory(Math.ceil(8192 * 0.91) * MIB);
+      h.emitMemory(Math.ceil(16384 * 0.91) * MIB);
       expect(h.crashRecovery.showMemoryLimitBanner).toHaveBeenCalledWith(
         t.memoryLimitTitle,
         expect.stringContaining('Mathlib.Data.Set.Defs'),
