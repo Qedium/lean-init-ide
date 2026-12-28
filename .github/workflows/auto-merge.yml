@@ -23,6 +23,8 @@ jobs:
     with:
       pr_number: ${{ format('{0}', github.event.pull_request.number) }}
       control_plane_ref: 03eb17d25149d96b712d111cb70920997dcc33e9
+    secrets:
+      auto_merge_token: ${{ secrets.CI_BOT_TOKEN }}
     permissions:
       contents: write
       pull-requests: write
