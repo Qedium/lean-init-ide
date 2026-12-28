@@ -9,10 +9,8 @@ import type { LoadedWasm32Runtime } from './lean-wasm32-runtime';
 import type { LeanProcessFactory } from './lean-wasm64-supervisor';
 import { WASM32_SERVER_MAX_MEMORY_BYTES } from './wasm32-memory';
 import { createRingBackedLeanProcess, type CommonProcessEvent } from './wasm-process-shared';
+import { resolveWasmPthreadPoolSize } from './wasm-worker-common';
 import { formatWorkerError } from './wasm64-error';
-
-const SERVER_PTHREAD_POOL = 8;
-const WORKER_PTHREAD_POOL = 16;
 
 type ThreadControl =
   | { readonly type: 'create'; readonly id: number; readonly url: string }
@@ -31,13 +29,19 @@ export type Wasm32ProcessHooks = {
   /** Worker 实际获批的线性内存上限（触发 RangeError 自动降级时低于请求值）。 */
   readonly onMaxMemoryBytes?: (bytes: number) => void;
   readonly startupTimeoutMs: number;
+  readonly hardwareConcurrency?: number;
+  readonly isIOS?: boolean;
 };
 
 export const createWasm32ProcessFactory =
   (runtime: LoadedWasm32Runtime, hooks: Wasm32ProcessHooks): LeanProcessFactory =>
   (args, callbacks) => {
     const isServerBootstrap = args.includes('--server');
-    const poolSize = isServerBootstrap ? SERVER_PTHREAD_POOL : WORKER_PTHREAD_POOL;
+    const poolSize = resolveWasmPthreadPoolSize({
+      isServerBootstrap,
+      ...('hardwareConcurrency' in hooks ? { hardwareConcurrency: hooks.hardwareConcurrency } : {}),
+      ...('isIOS' in hooks ? { isIOS: hooks.isIOS } : {}),
+    });
     const requestedMaxBytes = hooks.maxMemoryBytes ?? WASM32_MEMORY_BYTES;
     // --server 引导进程不挂载任何 .olean 库，限制在 512 MiB 以免白白预留 4 GiB 虚拟地址空间。
     const maxMemoryBytes = isServerBootstrap

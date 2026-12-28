@@ -42,7 +42,11 @@ const flush = async (): Promise<void> => {
 
 const connect = async (options?: Wasm64SupervisorOptions) => {
   const h = harness();
-  const server = await createWasm64Supervisor(h.factory, options);
+  const server = await createWasm64Supervisor(h.factory, {
+    hardwareConcurrency: 4,
+    isIOS: false,
+    ...options,
+  });
   const received: LspMessage[] = [];
   server.transport.reader.listen((message) => received.push(message as unknown as LspMessage));
   const send = async (message: LspMessage): Promise<void> => {
@@ -97,6 +101,35 @@ describe('createWasm64Supervisor', () => {
         params: { textDocument: { uri: URI.toLowerCase() } },
       });
       expect(file.sent.at(-1)?.method).toBe('textDocument/hover');
+    });
+
+    it('按 hardwareConcurrency 与 iOS 标识动态设置 --server / --worker 的 -j 并发参数', async () => {
+      const ios = await connect({ hardwareConcurrency: 10, isIOS: true });
+      expect(ios.processes[0]?.args).toEqual(['-j1', '--server']);
+      await ios.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      ios.processes[0]!.callbacks.onMessage({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { capabilities: {} },
+      });
+      await ios.send(openMessage());
+      expect(ios.processes[1]?.args).toEqual(['-j2', '--worker', URI]);
+
+      const dualCore = await connect({ hardwareConcurrency: 2, isIOS: false });
+      expect(dualCore.processes[0]?.args).toEqual(['-j2', '--server']);
+      await dualCore.send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { rootUri: null },
+      });
+      dualCore.processes[0]!.callbacks.onMessage({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { capabilities: {} },
+      });
+      await dualCore.send(openMessage());
+      expect(dualCore.processes[1]?.args).toEqual(['-j2', '--worker', URI]);
     });
 
     it('退出码 2 视为 FileWorker 请求重启：用最新文本重开进程', async () => {

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_MAX_LEAN_NUM_THREADS,
+  IOS_MAX_LEAN_NUM_THREADS,
   applyLeanWorkerEnv,
   attachStdioStreams,
   createLocateFileGuard,
@@ -10,6 +11,7 @@ import {
   installGlobalWorkerErrorHandlers,
   prepareLeanFilesystem,
   resolveLeanNumThreads,
+  resolveWasmPthreadPoolSize,
   runCallMain,
   type PostScope,
   type WorkerFsApi,
@@ -190,5 +192,77 @@ describe('wasm-worker-common', () => {
 
     // Backwards-compatible when module does not export ENV.
     expect(applyLeanWorkerEnv({}, { hardwareConcurrency: 8 })).toBe(4);
+
+    // iOS clamps ENV.LEAN_NUM_THREADS to <= 2.
+    const iosEnv: Record<string, string> = {};
+    expect(
+      applyLeanWorkerEnv({ ENV: iosEnv }, { hardwareConcurrency: 10, maxThreads: 8, isIOS: true }),
+    ).toBe(IOS_MAX_LEAN_NUM_THREADS);
+    expect(iosEnv.LEAN_NUM_THREADS).toBe('2');
+  });
+
+  it('resolveWasmPthreadPoolSize scales with hardwareConcurrency and clamps iOS to 2', () => {
+    expect(
+      resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 2, isIOS: false }),
+    ).toBe(2);
+    expect(
+      resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 6, isIOS: false }),
+    ).toBe(6);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: true,
+        hardwareConcurrency: 32,
+        isIOS: false,
+      }),
+    ).toBe(8);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: true,
+        hardwareConcurrency: undefined,
+        isIOS: false,
+      }),
+    ).toBe(4);
+
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 2,
+        isIOS: false,
+      }),
+    ).toBe(4);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 12,
+        isIOS: false,
+      }),
+    ).toBe(12);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 32,
+        isIOS: false,
+      }),
+    ).toBe(16);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: undefined,
+        isIOS: false,
+      }),
+    ).toBe(8);
+
+    // iOS/iPadOS always clamps pool to 2 regardless of core count.
+    expect(
+      resolveWasmPthreadPoolSize({ isServerBootstrap: true, hardwareConcurrency: 10, isIOS: true }),
+    ).toBe(2);
+    expect(
+      resolveWasmPthreadPoolSize({
+        isServerBootstrap: false,
+        hardwareConcurrency: 10,
+        isIOS: true,
+      }),
+    ).toBe(2);
+    expect(resolveLeanNumThreads(10, 4, true)).toBe(2);
   });
 });

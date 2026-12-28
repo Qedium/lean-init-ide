@@ -3,6 +3,7 @@
  * 统一 OPFS reader 句柄回收、单次失败上报、全局错误监听、基础目录/UTC 时区挂载、
  * 跳过 --server 的库挂载、stdio 零拷贝转发与 callMain ExitStatus 处理。
  */
+import { isIOSDevice } from '../site/device';
 import { LIBRARY_ROOT, UTC_TZIF, mountLibraries } from './lean-library-mount';
 import type { LazyFsApi, SyncPackReader } from './lazy-memfs';
 import type { OpfsPackRef } from './opfs-pack-store';
@@ -175,21 +176,71 @@ export const createInstantiateWasm =
   };
 
 export const DEFAULT_MAX_LEAN_NUM_THREADS = 4;
+export const IOS_MAX_LEAN_NUM_THREADS = 2;
 const FALLBACK_LEAN_NUM_THREADS = 2;
+
+export const SERVER_PTHREAD_POOL_MIN = 2;
+export const SERVER_PTHREAD_POOL_MAX = 8;
+export const SERVER_PTHREAD_POOL_FALLBACK = 4;
+
+export const WORKER_PTHREAD_POOL_MIN = 4;
+export const WORKER_PTHREAD_POOL_MAX = 16;
+export const WORKER_PTHREAD_POOL_FALLBACK = 8;
+
+export const IOS_PTHREAD_POOL_MAX = 2;
+
+export type PthreadPoolOptions = {
+  readonly isServerBootstrap?: boolean;
+  readonly hardwareConcurrency?: number;
+  readonly isIOS?: boolean;
+};
+
+/**
+ * 动态探测 Emscripten pthread 池大小：
+ * - iOS / iPadOS 收敛至最多 2 线程，压低每个 Worker 的 RSS 防止 Jetsam 强杀；
+ * - 非 iOS（桌面端与 Android/非 iOS 旗舰）按 `navigator.hardwareConcurrency` 平滑伸缩：
+ *   `--server` 为 `[2, 8]`（缺省 4），`--worker` 为 `[4, 16]`（缺省 8）。
+ */
+export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
+  const ios = options.isIOS ?? isIOSDevice();
+  if (ios) {
+    return IOS_PTHREAD_POOL_MAX;
+  }
+  const isServer = options.isServerBootstrap === true;
+  const rawCores =
+    'hardwareConcurrency' in options
+      ? options.hardwareConcurrency
+      : typeof navigator !== 'undefined'
+        ? navigator.hardwareConcurrency
+        : undefined;
+  const minPool = isServer ? SERVER_PTHREAD_POOL_MIN : WORKER_PTHREAD_POOL_MIN;
+  const maxPool = isServer ? SERVER_PTHREAD_POOL_MAX : WORKER_PTHREAD_POOL_MAX;
+  const fallbackPool = isServer ? SERVER_PTHREAD_POOL_FALLBACK : WORKER_PTHREAD_POOL_FALLBACK;
+  const detected =
+    typeof rawCores === 'number' && Number.isFinite(rawCores) && rawCores >= 1
+      ? Math.floor(rawCores)
+      : fallbackPool;
+  return Math.max(minPool, Math.min(maxPool, detected));
+};
 
 /**
  * 计算安全的 Lean 运行时线程上限：
- * 始终收敛在 [1, min(DEFAULT_MAX_LEAN_NUM_THREADS, maxThreads)] 区间，
+ * 始终收敛在 [1, min(tierMax, maxThreads)] 区间，
+ * 其中 iOS/iPadOS 强制不超过 IOS_MAX_LEAN_NUM_THREADS（2），
  * 避免 16–32 核桌面端派生过多 pthread（wasm64 下每个线程预留 32 MiB 栈）或耗尽线程池。
  */
 export const resolveLeanNumThreads = (
   hardwareConcurrency?: number,
   maxThreads: number = DEFAULT_MAX_LEAN_NUM_THREADS,
+  isIOS = false,
 ): number => {
+  const tierMax = isIOS
+    ? Math.min(DEFAULT_MAX_LEAN_NUM_THREADS, IOS_MAX_LEAN_NUM_THREADS)
+    : DEFAULT_MAX_LEAN_NUM_THREADS;
   const effectiveMax =
     Number.isFinite(maxThreads) && maxThreads >= 1
-      ? Math.min(DEFAULT_MAX_LEAN_NUM_THREADS, Math.floor(maxThreads))
-      : DEFAULT_MAX_LEAN_NUM_THREADS;
+      ? Math.min(tierMax, Math.floor(maxThreads))
+      : tierMax;
   const detected =
     typeof hardwareConcurrency === 'number' &&
     Number.isFinite(hardwareConcurrency) &&
@@ -205,7 +256,11 @@ export const resolveLeanNumThreads = (
  */
 export const applyLeanWorkerEnv = (
   lean: Pick<WorkerLeanModule, 'ENV'>,
-  options?: { readonly hardwareConcurrency?: number; readonly maxThreads?: number },
+  options?: {
+    readonly hardwareConcurrency?: number;
+    readonly maxThreads?: number;
+    readonly isIOS?: boolean;
+  },
 ): number => {
   const hardwareConcurrency =
     options && 'hardwareConcurrency' in options
@@ -213,7 +268,8 @@ export const applyLeanWorkerEnv = (
       : typeof navigator !== 'undefined'
         ? navigator.hardwareConcurrency
         : undefined;
-  const threads = resolveLeanNumThreads(hardwareConcurrency, options?.maxThreads);
+  const ios = options && 'isIOS' in options ? Boolean(options.isIOS) : isIOSDevice();
+  const threads = resolveLeanNumThreads(hardwareConcurrency, options?.maxThreads, ios);
   if (lean.ENV && lean.ENV.LEAN_NUM_THREADS === undefined) {
     lean.ENV.LEAN_NUM_THREADS = String(threads);
   }

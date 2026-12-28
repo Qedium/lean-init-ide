@@ -71,8 +71,12 @@ export type Wasm64ServerOptions = {
     readonly chunks: number;
     readonly heaviestImport?: string;
   }) => void;
+  /** 线性内存上限（字节）；非 iOS 16 GiB / iOS 2 GiB。 */
+  readonly maxMemoryBytes?: number;
   /** 线性内存实际增长时回调（字节）；接内存守卫。 */
   readonly onMemoryBytes?: (bytes: number) => void;
+  /** Worker 触发 RangeError 自动降级后回传实际获批的线性内存上限。 */
+  readonly onMaxMemoryBytes?: (bytes: number) => void;
   /** 进程崩溃等终态错误。 */
   readonly onError?: (message: string) => void;
   readonly onStage?: (stage: string) => void;
@@ -82,7 +86,12 @@ export type Wasm64ServerOptions = {
   /** 测试注入：替换真实的 Worker 进程工厂。 */
   readonly createFactory?: (
     runtime: Awaited<ReturnType<typeof loadWasm64Runtime>>,
-    options: { onMemoryBytes?: (bytes: number) => void; startupTimeoutMs: number },
+    options: {
+      maxMemoryBytes?: number;
+      onMemoryBytes?: (bytes: number) => void;
+      onMaxMemoryBytes?: (bytes: number) => void;
+      startupTimeoutMs: number;
+    },
   ) => LeanProcessFactory;
 };
 
@@ -115,7 +124,9 @@ export const createWasm64LanguageServer = async (
     const createFactory =
       options.createFactory ?? (await import('./wasm64-process')).createWasm64ProcessFactory;
     const factory = createFactory(runtime, {
+      ...(options.maxMemoryBytes !== undefined ? { maxMemoryBytes: options.maxMemoryBytes } : {}),
       ...(options.onMemoryBytes ? { onMemoryBytes: options.onMemoryBytes } : {}),
+      ...(options.onMaxMemoryBytes ? { onMaxMemoryBytes: options.onMaxMemoryBytes } : {}),
       startupTimeoutMs: options.startupTimeoutMs ?? 10 * 60_000,
     });
     const server = await createWasm64Supervisor(factory, {
