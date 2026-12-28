@@ -130,6 +130,7 @@ describe('CI 变更分类', () => {
       'scripts/generate-seo.mjs',
       'public/favicon.svg',
       'public/og-image.png',
+      'public/003f5d8f6d3e6be0c866776b09a9c17f.txt',
     ]) {
       const result = flags([filePath]);
       expect(result.build, filePath).toBe(true);

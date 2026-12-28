@@ -70,7 +70,11 @@ export const RUNTIME_EXACT = new Set([
 const RUNTIME_PREFIXES = ['config/', 'functions/', 'public/', 'src/sw/'];
 
 /** 纯静态品牌 / SEO 图片：改动只需构建 + 多视口 UI 契约，不必触发全量课程 WASM E2E。 */
-const STATIC_PUBLIC_ASSETS = new Set(['public/favicon.svg', 'public/og-image.png']);
+const STATIC_PUBLIC_ASSETS = new Set([
+  'public/favicon.svg',
+  'public/og-image.png',
+  'public/003f5d8f6d3e6be0c866776b09a9c17f.txt',
+]);
 
 /** 仅用于离线性能基线对比的配置，不影响应用构建与线上运行时。 */
 const NON_RUNTIME_CONFIG = new Set(['config/perf-baseline.json']);
@@ -87,6 +91,7 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/sync-issue-checklist.mjs',
   'scripts/probe-sources.mjs',
   'scripts/smoke.mjs',
+  'scripts/submit-indexnow.mjs',
   'scripts/e2e-ui.mjs',
   'scripts/e2e-lean.mjs',
   'scripts/e2e-lessons.mjs',
