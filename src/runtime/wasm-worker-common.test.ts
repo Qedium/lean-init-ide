@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_MAX_LEAN_NUM_THREADS,
+  applyLeanWorkerEnv,
   attachStdioStreams,
   createLocateFileGuard,
   createReaderLifecycle,
   createWorkerFailureReporter,
   installGlobalWorkerErrorHandlers,
   prepareLeanFilesystem,
+  resolveLeanNumThreads,
   runCallMain,
   type PostScope,
   type WorkerFsApi,
@@ -140,5 +143,52 @@ describe('wasm-worker-common', () => {
         [],
       ),
     ).toThrow('real crash');
+  });
+
+  it('resolveLeanNumThreads bounds low-core, high-core, invalid inputs, and maxThreads', () => {
+    expect(DEFAULT_MAX_LEAN_NUM_THREADS).toBe(4);
+    expect(resolveLeanNumThreads(1)).toBe(1);
+    expect(resolveLeanNumThreads(2)).toBe(2);
+    expect(resolveLeanNumThreads(3)).toBe(3);
+    expect(resolveLeanNumThreads(4)).toBe(4);
+    expect(resolveLeanNumThreads(16)).toBe(4);
+    expect(resolveLeanNumThreads(32)).toBe(4);
+    expect(resolveLeanNumThreads(3.9)).toBe(3);
+
+    // Missing / invalid hardwareConcurrency falls back safely to 2 (clamped by maxThreads).
+    expect(resolveLeanNumThreads(undefined)).toBe(2);
+    expect(resolveLeanNumThreads(Number.NaN)).toBe(2);
+    expect(resolveLeanNumThreads(Number.POSITIVE_INFINITY)).toBe(2);
+    expect(resolveLeanNumThreads(0)).toBe(2);
+    expect(resolveLeanNumThreads(-4)).toBe(2);
+
+    // Pool cap clamping.
+    expect(resolveLeanNumThreads(16, 2)).toBe(2);
+    expect(resolveLeanNumThreads(16, 1)).toBe(1);
+    expect(resolveLeanNumThreads(undefined, 1)).toBe(1);
+    expect(resolveLeanNumThreads(16, 8)).toBe(4);
+    expect(resolveLeanNumThreads(16, 0)).toBe(4);
+    expect(resolveLeanNumThreads(16, Number.NaN)).toBe(4);
+  });
+
+  it('applyLeanWorkerEnv sets ENV.LEAN_NUM_THREADS only when unset and skips missing ENV', () => {
+    const env: Record<string, string> = {};
+    expect(applyLeanWorkerEnv({ ENV: env }, { hardwareConcurrency: 16 })).toBe(4);
+    expect(env.LEAN_NUM_THREADS).toBe('4');
+
+    // Preserves pre-existing ENV.LEAN_NUM_THREADS.
+    const preset: Record<string, string> = { LEAN_NUM_THREADS: '1' };
+    expect(applyLeanWorkerEnv({ ENV: preset }, { hardwareConcurrency: 32, maxThreads: 4 })).toBe(4);
+    expect(preset.LEAN_NUM_THREADS).toBe('1');
+
+    // Clamps by maxThreads / poolSize.
+    const clamped: Record<string, string> = {};
+    expect(applyLeanWorkerEnv({ ENV: clamped }, { hardwareConcurrency: 16, maxThreads: 2 })).toBe(
+      2,
+    );
+    expect(clamped.LEAN_NUM_THREADS).toBe('2');
+
+    // Backwards-compatible when module does not export ENV.
+    expect(applyLeanWorkerEnv({}, { hardwareConcurrency: 8 })).toBe(4);
   });
 });

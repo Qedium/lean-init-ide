@@ -12,6 +12,7 @@
 
 import { allocateSharedWasm32Memory } from './wasm32-memory';
 import {
+  applyLeanWorkerEnv,
   attachStdioStreams,
   createInstantiateWasm,
   createLocateFileGuard,
@@ -147,6 +148,7 @@ const start = async (data: StartMessage): Promise<void> => {
       wasmMemory,
     });
 
+    applyLeanWorkerEnv(lean, { maxThreads: data.pthreadPoolSize });
     onExit(runCallMain(lean, data.args));
   } catch (error) {
     readers.closeReaders();
