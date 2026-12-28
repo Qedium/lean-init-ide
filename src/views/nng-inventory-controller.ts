@@ -90,7 +90,7 @@ export const createNngInventoryController = (options: NngInventoryControllerOpti
     reverseRewrite = !reverseRewrite;
     rwDirBtn.setAttribute('aria-pressed', String(reverseRewrite));
     rwDirBtn.textContent = reverseRewrite ? g.rwDirReverse : g.rwDirForward;
-    rwDirBtn.className = `${reverseRewrite ? buttonClass : ghostButtonClass} min-h-8 px-2.5 py-1 text-[11px] font-semibold`;
+    rwDirBtn.className = `${reverseRewrite ? buttonClass : ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-[11px] font-semibold`;
     if (selectedInventory?.kind === 'lemma') syncInventorySelectionUi();
   });
 

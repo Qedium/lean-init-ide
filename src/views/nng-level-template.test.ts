@@ -263,4 +263,48 @@ describe('renderGameLevel', () => {
       expect(html).toContain(coreMessagesFor(locale).notFound.title);
     }
   });
+
+  it('gives NNG interactive controls 44px touch targets and discoverable Goal Mode metadata', () => {
+    const html = renderGameLevel('en', 'tutorial-2');
+    const g = nngMessagesFor('en');
+
+    const rolesWith44pxTouch = [
+      'nng-sfx-toggle',
+      'nng-runtime-reopen',
+      'nng-runtime-retry',
+      'nng-runtime-clear-cache',
+      'nng-runtime-export-diagnostics',
+      'nng-runtime-release-libs',
+      'nng-mode-typewriter',
+      'nng-mode-editor',
+      'nng-goal-mode',
+      'nng-undo',
+      'nng-reset',
+      'nng-rw-dir',
+    ] as const;
+
+    for (const role of rolesWith44pxTouch) {
+      const match = html.match(new RegExp(`data-role="${role}"[^>]*class="([^"]+)"`));
+      expect(match, `missing class attribute for ${role}`).not.toBeNull();
+      const cls = match![1]!;
+      expect(cls, `${role} missing max-[1024px]:min-h-11`).toContain('max-[1024px]:min-h-11');
+      expect(cls, `${role} missing touch:min-h-11`).toContain('touch:min-h-11');
+    }
+
+    const navMatches = [...html.matchAll(/<a[^>]*class="([^"]+)"[^>]*>(?:[^<]*)<\/a>/g)];
+    for (const label of [g.backToMap, g.prevLevel, g.nextLevel]) {
+      const linkMatch = navMatches.find((m) => m[0].includes(`>${escapeHtml(label)}</a>`));
+      expect(linkMatch, `missing link for ${label}`).toBeDefined();
+      expect(linkMatch![1]).toContain('max-[1024px]:min-h-11');
+      expect(linkMatch![1]).toContain('touch:min-h-11');
+    }
+
+    const goalModeTag = html.match(/<button[^>]*data-role="nng-goal-mode"[^>]*>/);
+    expect(goalModeTag).not.toBeNull();
+    const expectedLabel = escapeHtml(`${g.goalModePlain} / ${g.goalModeLean}`);
+    expect(goalModeTag![0]).toContain(`title="${expectedLabel}"`);
+    expect(goalModeTag![0]).toContain(`aria-label="${expectedLabel}"`);
+
+    expect(html).toContain('flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap');
+  });
 });

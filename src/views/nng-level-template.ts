@@ -90,13 +90,13 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
   return `
     <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.backToMap)}</a>
+        <a href="${gamePath(locale)}#${gameAnchorId(level.game)}" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-xs">${escapeHtml(g.backToMap)}</a>
         <span class="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent">${escapeHtml(world.title[locale])}</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-role="nng-sfx-toggle" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.sfxOn)}</button>
-        ${prev ? `<a href="${gameLevelPath(locale, prev.slug)}" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.prevLevel)}</a>` : ''}
-        ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-xs">${escapeHtml(g.nextLevel)}</a>` : ''}
+        <button type="button" data-role="nng-sfx-toggle" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-xs">${escapeHtml(g.sfxOn)}</button>
+        ${prev ? `<a href="${gameLevelPath(locale, prev.slug)}" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-xs">${escapeHtml(g.prevLevel)}</a>` : ''}
+        ${next ? `<a href="${gameLevelPath(locale, next.slug)}" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-xs">${escapeHtml(g.nextLevel)}</a>` : ''}
       </div>
     </div>
 
@@ -128,7 +128,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-xs text-muted"
     >
       <span>${escapeHtml(g.runtimePrompt.dismissedHint)}</span>
-      <button type="button" data-role="nng-runtime-reopen" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimePrompt.reopenButton)}</button>
+      <button type="button" data-role="nng-runtime-reopen" class="${buttonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-3 py-1 text-xs">${escapeHtml(g.runtimePrompt.reopenButton)}</button>
     </section>
 
     <section
@@ -156,10 +156,10 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
       >
         <span data-role="nng-runtime-slow-hint" class="text-[11px] text-muted">${escapeHtml(g.runtimeStatus.slowHint)}</span>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-role="nng-runtime-retry" class="${buttonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.retryButton)}</button>
-          <button type="button" data-role="nng-runtime-clear-cache" class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.clearCacheButton)}</button>
-          <button type="button" data-role="nng-runtime-export-diagnostics" class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.exportDiagnosticsButton)}</button>
-          <button type="button" data-role="nng-runtime-release-libs" hidden class="${ghostButtonClass} min-h-8 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.releaseLibsButton)}</button>
+          <button type="button" data-role="nng-runtime-retry" class="${buttonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.retryButton)}</button>
+          <button type="button" data-role="nng-runtime-clear-cache" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.clearCacheButton)}</button>
+          <button type="button" data-role="nng-runtime-export-diagnostics" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.exportDiagnosticsButton)}</button>
+          <button type="button" data-role="nng-runtime-release-libs" hidden class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-3 py-1 text-xs">${escapeHtml(g.runtimeStatus.releaseLibsButton)}</button>
         </div>
       </div>
     </section>
@@ -212,29 +212,31 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
 
       <section data-role="nng-center-pane" class="flex min-w-0 flex-col rounded-2xl border border-accent/40 bg-panel p-3.5 lg:sticky lg:top-20">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-line pb-2.5 lg:flex-nowrap">
-          <div class="flex shrink-0 flex-nowrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
             <button
               type="button"
               data-role="nng-mode-typewriter"
               aria-pressed="true"
-              class="${buttonClass} min-h-8 shrink-0 whitespace-nowrap px-2.5 py-1 text-xs"
+              class="${buttonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 whitespace-nowrap px-2.5 py-1 text-xs"
             >${escapeHtml(g.modeTypewriter)}</button>
             <button
               type="button"
               data-role="nng-mode-editor"
               aria-pressed="false"
-              class="${ghostButtonClass} min-h-8 shrink-0 whitespace-nowrap px-2.5 py-1 text-xs"
+              class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 whitespace-nowrap px-2.5 py-1 text-xs"
             >${escapeHtml(g.modeEditor)}</button>
           </div>
-          <div class="flex shrink-0 flex-nowrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
             <button
               type="button"
               data-role="nng-goal-mode"
               aria-pressed="true"
-              class="${ghostButtonClass} min-h-8 shrink-0 whitespace-nowrap px-2 py-1 text-xs font-semibold"
+              title="${escapeHtml(`${g.goalModePlain} / ${g.goalModeLean}`)}"
+              aria-label="${escapeHtml(`${g.goalModePlain} / ${g.goalModeLean}`)}"
+              class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 whitespace-nowrap px-2 py-1 text-xs font-semibold"
             >${escapeHtml(g.goalModePlain)}</button>
-            <button type="button" data-role="nng-undo" disabled class="${ghostButtonClass} min-h-8 shrink-0 whitespace-nowrap px-2 py-1 text-xs disabled:opacity-45">${escapeHtml(g.undoButton)}</button>
-            <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 shrink-0 whitespace-nowrap px-2 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
+            <button type="button" data-role="nng-undo" disabled class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 whitespace-nowrap px-2 py-1 text-xs disabled:opacity-45">${escapeHtml(g.undoButton)}</button>
+            <button type="button" data-role="nng-reset" disabled class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 whitespace-nowrap px-2 py-1 text-xs disabled:opacity-45">${escapeHtml(g.resetButton)}</button>
           </div>
         </div>
         <p data-role="nng-mode-hint" class="mt-0 mb-2 text-[13.5px] leading-relaxed text-muted">${escapeHtml(g.modeHint)}</p>
@@ -320,7 +322,7 @@ export const renderGameLevel = (locale: Locale, slug?: string): string => {
             <p class="m-0 text-[13px] leading-relaxed text-muted">${escapeHtml(g.inventoryHint)}</p>
             ${
               supportsReverse
-                ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 px-2.5 py-1 text-[12.5px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
+                ? `<button type="button" data-role="nng-rw-dir" aria-pressed="false" class="${ghostButtonClass} min-h-8 max-[1024px]:min-h-11 touch:min-h-11 px-2.5 py-1 text-[12.5px] font-semibold">${escapeHtml(g.rwDirForward)}</button>`
                 : ''
             }
           </div>
