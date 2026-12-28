@@ -12,7 +12,7 @@ import {
   renderChallenges,
   SOLVED_CARD_CLASS,
 } from './challenge-markup';
-import { escapeHtml } from './html';
+import { escapeHtml, renderInlineCode } from './html';
 
 const LOCALES = ['zh', 'en'] as const;
 
@@ -174,8 +174,9 @@ describe('renderChallenge', () => {
 
       expect(doc.querySelectorAll('h1')).toHaveLength(1);
       expect(doc.querySelector('h1')?.textContent).toBe(challenge.title[locale]);
+      expect(doc.querySelector('h1')?.className).toContain('text-balance');
       expect(html).toContain(escapeHtml(challenge.body[locale]));
-      expect(html).toContain(escapeHtml(challenge.hint[locale]));
+      expect(html).toContain(renderInlineCode(challenge.hint[locale]));
       expect(html).toContain(escapeHtml(challenge.solution[locale]));
       expect(html).toContain('data-role="challenge-panel"');
       expect(html).toContain('data-role="challenge-result"');
