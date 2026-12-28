@@ -110,12 +110,12 @@ export type OnDemandBudgetLimits = {
 
 export const MATHLIB_BUDGET_LIMITS: Readonly<Record<MemoryTier, OnDemandBudgetLimits>> = {
   low: {
-    maxModules: 1200,
+    maxModules: Number.POSITIVE_INFINITY,
     maxRawBytes: 300 * MIB,
     storageHeadroomBytes: 150 * MIB,
   },
   standard: {
-    maxModules: 3500,
+    maxModules: Number.POSITIVE_INFINITY,
     maxRawBytes: 1200 * MIB,
     storageHeadroomBytes: 150 * MIB,
   },
@@ -127,13 +127,13 @@ export const ON_DEMAND_BUDGET_LIMITS: Readonly<
   wasm64: MATHLIB_BUDGET_LIMITS,
   wasm32: {
     low: {
-      maxModules: 1200,
+      maxModules: Number.POSITIVE_INFINITY,
       maxRawBytes: 300 * MIB,
       storageHeadroomBytes: 150 * MIB,
       maxPeakMemoryBytes: WASM32_MOBILE_PEAK_BUDGET_BYTES,
     },
     standard: {
-      maxModules: 3500,
+      maxModules: Number.POSITIVE_INFINITY,
       maxRawBytes: 1200 * MIB,
       storageHeadroomBytes: 150 * MIB,
       maxPeakMemoryBytes: WASM32_DESKTOP_PEAK_BUDGET_BYTES,
@@ -148,7 +148,7 @@ export const getOnDemandBudgetLimits = (
 
 const MATHLIB_PREFIXES = ['Mathlib', 'Aesop', 'Qq', 'ProofWidgets', 'Plausible'] as const;
 const ON_DEMAND_PACK_PREFIXES = [...MATHLIB_PREFIXES, 'InitReal', 'TeachTactics'] as const;
-const UMBRELLA_IMPORTS = new Set(['Mathlib', 'Mathlib.Tactic']);
+const UMBRELLA_IMPORTS = new Set(['Mathlib']);
 const ARTIFACT_SUFFIXES = [
   '.olean',
   '.olean.server',
@@ -465,6 +465,8 @@ export type EvaluateMathlibBudgetInput = {
   readonly plan: MathlibModulePlan;
   readonly tier: MemoryTier;
   readonly arch?: RuntimeArch;
+  /** 可选模块数上限覆写；默认不设人工模块数硬限（Infinity）。 */
+  readonly maxModules?: number;
   /** 运行时常驻内存基线（例如 wasm32 初始堆 256 MiB）；用于峰值内存门卫。 */
   readonly baselineMemoryBytes?: number;
   /** 宿主实际获批的内存峰值上限覆写（例如降级到 1 GiB / 2 GiB 时收紧预算）。 */
@@ -475,8 +477,8 @@ export type EvaluateMathlibBudgetInput = {
 
 /**
  * 按需加载前内存与磁盘配额门卫：
- * 1. 拦截 `import Mathlib` / `import Mathlib.Tactic` 伞形导入；
- * 2. 拦截超出当前架构/设备档位模块数 / 字节数上限的超大依赖闭包；
+ * 1. 拦截全量伞形导入 `import Mathlib`（允许 `import Mathlib.Tactic`）；
+ * 2. 仅在显式提供有限 `maxModules` 时拦截模块数；始终拦截超出字节数上限的超大依赖闭包；
  * 3. 在启用峰值上限（如 wasm32 `low` 1 GiB 移动端 <= 800 MiB、桌面端 <= 4 GiB）时拦截潜在 OOM；
  * 4. 在已知浏览器剩余存储空间时，预留安全余量以防 OPFS 写爆标签页。
  */
@@ -485,6 +487,7 @@ export const evaluateMathlibMemoryBudget = (
 ): MathlibBudgetDecision => {
   const arch: RuntimeArch = input.arch ?? 'wasm64';
   const limits = getOnDemandBudgetLimits(input.tier, arch);
+  const maxModules = input.maxModules ?? limits.maxModules;
   const umbrellaImports = input.imports.filter(isUmbrellaMathlibImport);
   if (umbrellaImports.length > 0) {
     return {
@@ -493,7 +496,7 @@ export const evaluateMathlibMemoryBudget = (
       arch,
       tier: input.tier,
       moduleCount: input.plan.modules.length,
-      maxModules: limits.maxModules,
+      maxModules,
       estimatedBytes: input.plan.estimatedBytes,
       maxBytes: limits.maxRawBytes,
       umbrellaImports,
@@ -501,14 +504,14 @@ export const evaluateMathlibMemoryBudget = (
   }
 
   const heaviest = input.plan.heaviestImport;
-  if (input.plan.modules.length > limits.maxModules) {
+  if (Number.isFinite(maxModules) && input.plan.modules.length > maxModules) {
     return {
       allowed: false,
       reason: 'too-many-modules',
       arch,
       tier: input.tier,
       moduleCount: input.plan.modules.length,
-      maxModules: limits.maxModules,
+      maxModules,
       estimatedBytes: input.plan.estimatedBytes,
       maxBytes: limits.maxRawBytes,
       ...(heaviest ? { heaviestImport: heaviest } : {}),
@@ -522,7 +525,7 @@ export const evaluateMathlibMemoryBudget = (
       arch,
       tier: input.tier,
       moduleCount: input.plan.modules.length,
-      maxModules: limits.maxModules,
+      maxModules,
       estimatedBytes: input.plan.estimatedBytes,
       maxBytes: limits.maxRawBytes,
       ...(heaviest ? { heaviestImport: heaviest } : {}),
@@ -545,7 +548,7 @@ export const evaluateMathlibMemoryBudget = (
       arch,
       tier: input.tier,
       moduleCount: input.plan.modules.length,
-      maxModules: limits.maxModules,
+      maxModules,
       estimatedBytes: input.plan.estimatedBytes,
       maxBytes: limits.maxRawBytes,
       estimatedPeakMemoryBytes,
@@ -568,7 +571,7 @@ export const evaluateMathlibMemoryBudget = (
         arch,
         tier: input.tier,
         moduleCount: input.plan.modules.length,
-        maxModules: limits.maxModules,
+        maxModules,
         estimatedBytes: input.plan.estimatedBytes,
         maxBytes: limits.maxRawBytes,
         ...(estimatedPeakMemoryBytes !== undefined ? { estimatedPeakMemoryBytes } : {}),
@@ -585,7 +588,7 @@ export const evaluateMathlibMemoryBudget = (
     arch,
     tier: input.tier,
     moduleCount: input.plan.modules.length,
-    maxModules: limits.maxModules,
+    maxModules,
     estimatedBytes: input.plan.estimatedBytes,
     maxBytes: limits.maxRawBytes,
     ...(estimatedPeakMemoryBytes !== undefined ? { estimatedPeakMemoryBytes } : {}),

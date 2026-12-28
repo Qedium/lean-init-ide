@@ -158,7 +158,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
       case 'raw-bytes-exceeded':
         return t.mathlibClosureTooLarge(
           decision.moduleCount,
-          decision.maxModules,
+          Number.isFinite(decision.maxModules) ? decision.maxModules : decision.moduleCount,
           formatMb(decision.estimatedBytes),
           formatMb(decision.maxBytes),
           decision.heaviestImport?.module,

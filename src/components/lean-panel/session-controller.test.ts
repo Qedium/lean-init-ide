@@ -905,6 +905,25 @@ describe('createSessionController', () => {
       );
       rawHeavy.controller.dispose();
 
+      const rawHeavyUnboundedModules = makeHarness(true, {
+        arch: 'wasm64',
+        runtimeThrow: new MathlibBudgetExceededError({
+          allowed: false,
+          reason: 'raw-bytes-exceeded',
+          moduleCount: 4000,
+          maxModules: Number.POSITIVE_INFINITY,
+          estimatedBytes: 1300 * MIB,
+          maxBytes: 1200 * MIB,
+        }),
+      });
+      expect(await rawHeavyUnboundedModules.controller.start()).toBe(false);
+      expect(rawHeavyUnboundedModules.crashRecovery.showMemoryLimitBanner).toHaveBeenCalledWith(
+        t.mathlibBudgetTitle,
+        t.mathlibClosureTooLarge(4000, 4000, '1300', '1200', undefined),
+        false,
+      );
+      rawHeavyUnboundedModules.controller.dispose();
+
       const storageLow = makeHarness(true, {
         arch: 'wasm64',
         runtimeThrow: new MathlibBudgetExceededError({
