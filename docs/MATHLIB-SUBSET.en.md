@@ -11,7 +11,7 @@
 - **Full Mathlib 4 on-demand loading is live**: the experimental **wasm64** runtime ships the full `mathlib-full` extension (`mode: "on-demand"`), covering **10,035 modules / 54,816 artifact files / 130 `.pack.zst.bin` chunks** (~1.48 GiB compressed / 6.07 GiB decompressed archive in total) across `Mathlib.*`, `Batteries.*`, `Aesop.*`, `Qq.*`, `Plausible.*`, and `ProofWidgets.*`.
 - **Zero default & pre-download overhead**: Mathlib is OFF by default in the editor's **Libraries** menu with zero pre-download, leaving the landing page, Proof Games, and default `wasm32` (`Init` / `Std` / `Batteries`) startup unaffected. Enabling `mathlib-full` pre-warms only the lightweight indexes (`mathlib-ondemand-index.json.zst` ~255 KiB + `lean-mathlib-full-64.index.json` ~4.85 MiB) and fetches only the chunks required by the user's top-level `import` closure at compile time.
 - **Common tactics & mathematical libraries work**: `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs`, `@[simps]`, plus `Nat.Prime`, `Even` / `Odd`, and `Mathlib.Data.Real.Basic` all work in experimental wasm64 via specific module `import`s.
-- **Browser safety boundaries (umbrella blocking & device budgets)**: to protect tab memory, umbrella imports `import Mathlib` and `import Mathlib.Tactic` are **blocked proactively** — import specific modules instead. Mathlib depends on the wasm64 `Std` pack (~334.6 MiB compressed / 1.72 GiB decompressed); default `wasm32` remains without Mathlib.
+- **Browser safety boundaries (umbrella blocking & storage headroom)**: the full umbrella import `import Mathlib` is **blocked proactively** (`import Mathlib.Tactic` and targeted submodules are allowed); downloads enforce a 150 MiB OPFS free-space reserve alongside runtime device memory guards (including low-memory/mobile protection). Mathlib depends on the wasm64 `Std` pack (~334.6 MiB compressed / 1.72 GiB decompressed); default `wasm32` remains without Mathlib.
 
 > `omega`, `grind`, `simp`, `decide`, and `rw` come from Lean core `Init`. They work directly on default `wasm32` and do not require loading Mathlib.
 
@@ -20,8 +20,8 @@
 - **Direct opt-in and Quick-Fix**: in default `wasm32` mode, the Libraries menu exposes a **Mathlib (wasm64 · On-demand)** entry, and missing-module diagnostics for `import Mathlib.*` offer a one-click Quick-Fix that switches to experimental `wasm64` and enables `mathlib-full`.
 - **Import-closure chunk loading (schema = 1)**: `src/runtime/mathlib-on-demand.ts` implements the upstream `Qedium/lean4-wasm` `mathlib-loader.mjs` protocol (`schema = 1`). The runtime resolves only the transitive closure of top-level user `import`s, fetches and caches only the overlapping chunks in OPFS (via `/cdn/` or ModelScope mirror), and builds a filtered `PackIndex` for zero-byte lazy MEMFS mounting.
 - **Four-layer OOM protection**:
-  - **Umbrella import blocking**: immediately blocks `import Mathlib` and `import Mathlib.Tactic` with actionable guidance toward targeted module imports;
-  - **Pre-load device-tier & storage budgets**: computes exact closure module count and uncompressed bytes from the 255 KiB dependency index before downloading/decompressing, enforcing mobile (`low`, ≤ 300 MiB / 1,200 modules) and desktop (`standard`, ≤ 1,200 MiB / 3,500 modules) caps plus `navigator.storage.estimate()` headroom (150 MiB reserve) and naming the heaviest import;
+  - **Full umbrella import blocking**: immediately blocks `import Mathlib` with actionable guidance toward targeted module imports or `import Mathlib.Tactic`;
+  - **OPFS storage headroom & heaviest-import attribution**: computes the minimal transitive closure and heaviest import from the 255 KiB dependency index before downloading (artificial module-count and uncompressed closure-byte caps are lifted on both mobile and desktop) while enforcing `navigator.storage.estimate()` headroom (150 MiB reserve);
   - **MEMFS stale-mount purge (cross-browser)**: when the user switches or removes Mathlib imports, recycles the worker to flush old MEMFS mounts while keeping OPFS disk chunks cached (works without Chromium-only `measureUserAgentSpecificMemory()`);
   - **90% hard-limit attribution**: the wasm64 guard ceiling is tiered by device (desktop `standard` 8 GiB / 8,192 MiB; low-memory/mobile `low` conservative 2.5 GiB / 2,560 MiB); while Mathlib is active, warning / soft-recycle / hard-limit ratios tighten to `75% / 83% / 90%` (20s idle soft recycle), stopping safely before tab OOM, attributing the likely heavy `import`, and presenting a **Release libraries & restart** banner.
 
@@ -30,9 +30,9 @@
 | Scope | Overview | Covered (via specific `import`) | Browser limits / not provided |
 | --- | --- | --- | --- |
 | Core Mathlib | Full Mathlib 4 (10,035 modules) | `Mathlib.Data.*`, `Mathlib.Algebra.*`, `Mathlib.Analysis.*`, `Mathlib.Topology.*`, `Mathlib.NumberTheory.*`, `Mathlib.Order.*`, `Mathlib.Combinatorics.*`, etc. | Full umbrella `import Mathlib` is blocked by the memory guard |
-| Automation & tactics | Loaded on demand per module | `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs`, `@[simps]` | Umbrella `import Mathlib.Tactic` is blocked; `polyrith` requires an external cloud Sage server |
+| Automation & tactics | Loaded on demand per module or via `import Mathlib.Tactic` | `ring`, `ring_nf`, `linarith`, `nlinarith`, `norm_num`, `positivity`, `field_simp`, `aesop`, `simp_rw`, `gcongr`, `congr!`, `convert`, `split_ifs`, `@[simps]` | `polyrith` requires an external cloud Sage server |
 | Companion libraries | Resolved in the same `mathlib-full` index | `Batteries.*`, `Aesop.*`, `Qq.*`, `Plausible.*`, `ProofWidgets.*`, `ImportGraph.*` | No separate wasm64 Batteries button; importable once Mathlib is enabled |
-| Runtime & device limits | Opt-in, chunk-selective | Experimental `wasm64` + `Std` + `mathlib-full` (downloads only closure chunks, cached in OPFS) | No Mathlib pack on `wasm32`; mobile/low-tier cap is 300 MiB / 1,200 modules per closure |
+| Runtime & device limits | Opt-in, chunk-selective | `wasm64` + `Std` + `mathlib-full` (downloads only closure chunks, cached in OPFS) | No Mathlib pack on `wasm32`; enforces 150 MiB OPFS headroom and runtime low-memory device guards |
 
 ## Measured closure costs for common modules & tactics
 
@@ -61,7 +61,7 @@ Measured directly from the published `mathlib-ondemand-index.json.zst` and `lean
 | `Nat.Prime` | ✅ (`wasm64` on-demand) | `Mathlib.Data.Nat.Prime.Basic` (or targeted submodules) |
 | `Even` / `Odd` | ✅ (`wasm64` on-demand) | `Mathlib.Algebra.Ring.Parity` |
 | `ring` / `linarith` / `norm_num` / `positivity` / `field_simp` / `aesop` | ✅ (`wasm64` on-demand) | Import the corresponding `Mathlib.Tactic.*` or `Aesop` module |
-| `import Mathlib` / `import Mathlib.Tactic` | ⛔ (budget blocked) | Umbrella import exceeds browser safety limits; import specific modules instead |
+| `import Mathlib` | ⛔ (budget blocked) | Full umbrella import exceeds browser safety limits; import specific modules or `import Mathlib.Tactic` instead |
 
 ## How to verify
 

@@ -11,7 +11,7 @@
 - **全量 Mathlib 4 按需加载已上线**：实验性 **wasm64** 运行时已接入全量 `mathlib-full` 扩展（`mode: "on-demand"`），涵盖 **10,035 个模块 / 54,816 个产物文件 / 130 个 `.pack.zst.bin` 分片**（总归档约 1.48 GiB 压缩 / 6.07 GiB 解压），覆盖 `Mathlib.*`、`Batteries.*`、`Aesop.*`、`Qq.*`、`Plausible.*`、`ProofWidgets.*` 等完整生态。
 - **零首屏与零预下载开销**：Mathlib 在编辑器「库」菜单中默认关闭，不会预下载任何 Mathlib 分片，不影响首页、自然数游戏或默认 `wasm32`（`Init` / `Std` / `Batteries`）的启动速度；启用 `mathlib-full` 时也只预热轻量索引（`mathlib-ondemand-index.json.zst` 约 255 KiB + `lean-mathlib-full-64.index.json` 约 4.85 MiB），编译时再按用户代码顶部的 `import` 闭包按需拉取对应分片。
 - **常用战术与数学库均已可用**：`ring`、`ring_nf`、`linarith`、`nlinarith`、`norm_num`、`positivity`、`field_simp`、`aesop`、`simp_rw`、`gcongr`、`congr!`、`convert`、`split_ifs`、`@[simps]` 以及 `Nat.Prime`、`Even` / `Odd`、`Mathlib.Data.Real.Basic` 等均可在实验性 wasm64 下按具体模块 `import` 使用。
-- **浏览器安全边界（伞形导入与设备预算）**：受浏览器标签页内存上限限制，**主动拦截**全量伞形导入 `import Mathlib` 与 `import Mathlib.Tactic`，请按具体模块导入；同时依赖 `Std` 包（约 334.6 MiB 下载 / 1.72 GiB 解压），默认 `wasm32` 运行时仍不提供 Mathlib 扩展。
+- **浏览器安全边界（伞形导入与存储护栏）**：**主动拦截**全量伞形导入 `import Mathlib`（已放开 `import Mathlib.Tactic` 与具体子模块）；下载前保留 OPFS 剩余空间 150 MiB 安全余量校验，并由运行期设备内存守卫（含低内存/移动端保护）兜底；同时依赖 `Std` 包（约 334.6 MiB 下载 / 1.72 GiB 解压），默认 `wasm32` 运行时仍不提供 Mathlib 扩展。
 
 > `omega`、`grind`、`simp`、`decide`、`rw` 来自 Lean 核心 `Init`，在默认 `wasm32` 下即可直接使用，不需要加载 Mathlib。
 
@@ -20,8 +20,8 @@
 - **一键入口与 Quick-Fix**：在默认 `wasm32` 模式下，库菜单底部提供「Mathlib（wasm64 · 按需）」入口；输入 `import Mathlib.*` 出现缺库报错时，诊断面板也会直接提供一键启用按钮，自动切到实验性 `wasm64` 并启用 `mathlib-full`。
 - **按 `import` 闭包分片加载（schema = 1）**：`src/runtime/mathlib-on-demand.ts` 兼容上游 `Qedium/lean4-wasm` 的 `mathlib-loader.mjs` 协议（`schema = 1`）。运行时只解析用户代码顶部的 `import` 传递依赖闭包，仅从 R2 `/cdn/` 或魔搭镜像下载并 OPFS 持久化重叠分片，同时裁剪 `PackIndex` 供 Worker 0 字节懒挂载。
 - **四层内存防爆保护**：
-  - **伞形导入拦截**：在启动或编辑前直接拦截 `import Mathlib` / `import Mathlib.Tactic`，提示改为具体模块导入；
-  - **事前设备档位与磁盘预算**：下载/解压前即用 255 KiB 依赖索引计算精确闭包模块数与解压体积，按移动端（`low`，≤ 300 MiB / 1,200 模块）与桌面端（`standard`，≤ 1,200 MiB / 3,500 模块）档位拦截超标导入并指出最重模块，同时校验 `navigator.storage.estimate()` 剩余存储空间（预留 150 MiB 安全余量）；
+  - **全量伞形导入拦截**：在启动或编辑前直接拦截 `import Mathlib`，提示改为具体模块或 `import Mathlib.Tactic`；
+  - **OPFS 剩余空间护栏与按需依赖归因**：下载/解压前用 255 KiB 依赖索引计算最小闭包并记录最重模块（已取消移动端与桌面端的人工模块数及闭包解压字节硬上限），同时校验 `navigator.storage.estimate()` 剩余存储空间（预留 150 MiB 安全余量）；
   - **跨浏览器防 MEMFS 残留堆积**：用户切换或移除 Mathlib `import` 时，自动重建 Worker 清空旧 MEMFS 挂载并保留 OPFS 磁盘缓存（不依赖 Chromium 专属 `measureUserAgentSpecificMemory()`）；
   - **90% 硬限归因停机**：wasm64 守卫上限按设备分档（桌面端 `standard` 8 GiB / 8,192 MiB，低内存与移动端 `low` 维持保守的 2.5 GiB / 2,560 MiB）；挂载 Mathlib 时自动将预警 / 软回收 / 硬限阈值收紧至 `75% / 83% / 90%`（空闲 20s 软回收），触达硬限时归因提示最重 `import` 并展示带「释放扩展库并重启」按钮的恢复横幅。
 
@@ -30,9 +30,9 @@
 | 范围 | 说明 | 已覆盖（按具体模块 `import`） | 浏览器限制 / 未提供 |
 | --- | --- | --- | --- |
 | 数学主体库 | 全量 Mathlib 4（10,035 模块） | `Mathlib.Data.*`、`Mathlib.Algebra.*`、`Mathlib.Analysis.*`、`Mathlib.Topology.*`、`Mathlib.NumberTheory.*`、`Mathlib.Order.*`、`Mathlib.Combinatorics.*` 等 | 禁止一次全量 `import Mathlib`（受内存护栏拦截） |
-| 自动化与常用战术 | 按需加载对应模块即可使用 | `ring`、`ring_nf`、`linarith`、`nlinarith`、`norm_num`、`positivity`、`field_simp`、`aesop`、`simp_rw`、`gcongr`、`congr!`、`convert`、`split_ifs`、`@[simps]` | 禁止 `import Mathlib.Tactic` 伞形导入；`polyrith` 依赖外部云端 Sage 服务不可用 |
+| 自动化与常用战术 | 按需加载对应模块或 `import Mathlib.Tactic` | `ring`、`ring_nf`、`linarith`、`nlinarith`、`norm_num`、`positivity`、`field_simp`、`aesop`、`simp_rw`、`gcongr`、`congr!`、`convert`、`split_ifs`、`@[simps]` | `polyrith` 依赖外部云端 Sage 服务不可用 |
 | 伴生生态库 | 随 `mathlib-full` 索引统一按需解析 | `Batteries.*`、`Aesop.*`、`Qq.*`、`Plausible.*`、`ProofWidgets.*`、`ImportGraph.*` | `wasm64` 无独立 Batteries 扩展按钮，启用 Mathlib 后可按需导入 |
-| 装载与设备条件 | 默认关闭，按需拉取 | 实验性 `wasm64` + `Std` + `mathlib-full`（仅下载本次 `import` 闭包分片，缓存于 OPFS） | `wasm32` 无 Mathlib 包；移动端/低内存设备单次闭包上限 300 MiB / 1,200 模块 |
+| 装载与设备条件 | 默认关闭，按需拉取 | `wasm64` + `Std` + `mathlib-full`（仅下载本次 `import` 闭包分片，缓存于 OPFS） | `wasm32` 无 Mathlib 包；保留 OPFS 150 MiB 剩余空间预留与低内存设备运行期内存守卫 |
 
 ## 常用模块与战术实测闭包开销
 
@@ -61,7 +61,7 @@
 | `Nat.Prime` | ✅（`wasm64` 按需） | `Mathlib.Data.Nat.Prime.Basic`（或具体子模块） |
 | `Even` / `Odd` | ✅（`wasm64` 按需） | `Mathlib.Algebra.Ring.Parity` |
 | `ring` / `linarith` / `norm_num` / `positivity` / `field_simp` / `aesop` | ✅（`wasm64` 按需） | 分别导入对应 `Mathlib.Tactic.*` 或 `Aesop` |
-| `import Mathlib` / `import Mathlib.Tactic` | ⛔（预算拦截） | 全量伞形导入超过浏览器安全预算，请改为具体模块 |
+| `import Mathlib` | ⛔（预算拦截） | 全量伞形导入超过浏览器安全预算，请改为具体模块或 `import Mathlib.Tactic` |
 
 ## 如何复核
 

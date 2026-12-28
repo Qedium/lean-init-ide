@@ -428,11 +428,15 @@ describe('evaluateMathlibMemoryBudget', () => {
     expect(new MathlibBudgetExceededError(decision).message).toContain('Mathlib');
   });
 
-  it('lifts artificial module count cap while enforcing raw byte limits and allowing Mathlib.Tactic', () => {
+  it('lifts artificial module count and raw byte caps on both low and standard tiers while allowing Mathlib.Tactic', () => {
     expect(MATHLIB_BUDGET_LIMITS.low.maxModules).toBe(Number.POSITIVE_INFINITY);
     expect(MATHLIB_BUDGET_LIMITS.standard.maxModules).toBe(Number.POSITIVE_INFINITY);
+    expect(MATHLIB_BUDGET_LIMITS.low.maxRawBytes).toBe(Number.POSITIVE_INFINITY);
+    expect(MATHLIB_BUDGET_LIMITS.standard.maxRawBytes).toBe(Number.POSITIVE_INFINITY);
     expect(ON_DEMAND_BUDGET_LIMITS.wasm32.low.maxModules).toBe(Number.POSITIVE_INFINITY);
     expect(ON_DEMAND_BUDGET_LIMITS.wasm32.standard.maxModules).toBe(Number.POSITIVE_INFINITY);
+    expect(ON_DEMAND_BUDGET_LIMITS.wasm32.low.maxRawBytes).toBe(Number.POSITIVE_INFINITY);
+    expect(ON_DEMAND_BUDGET_LIMITS.wasm32.standard.maxRawBytes).toBe(Number.POSITIVE_INFINITY);
 
     const tacticAllowed = evaluateMathlibMemoryBudget({
       imports: ['Mathlib.Tactic'],
@@ -440,51 +444,31 @@ describe('evaluateMathlibMemoryBudget', () => {
         modules: Array.from({ length: 4000 }, (_, i) => `M${i}`),
         chunkIds: ['chunk-0'],
         missing: [],
-        estimatedBytes: 100 * 1024 * 1024,
+        estimatedBytes: 2500 * 1024 * 1024,
       },
       tier: 'standard',
     });
     expect(tacticAllowed.allowed).toBe(true);
     expect(tacticAllowed.reason).toBe('ok');
     expect(tacticAllowed.maxModules).toBe(Number.POSITIVE_INFINITY);
+    expect(tacticAllowed.maxBytes).toBe(Number.POSITIVE_INFINITY);
 
-    const lowTierManyModules = evaluateMathlibMemoryBudget({
+    const lowTierLargeClosure = evaluateMathlibMemoryBudget({
       imports: ['Mathlib.Tactic'],
       plan: {
         modules: Array.from({ length: 1500 }, (_, i) => `M${i}`),
         chunkIds: ['chunk-0'],
         missing: [],
-        estimatedBytes: 100_000,
+        estimatedBytes: 600 * 1024 * 1024,
       },
       tier: 'low',
     });
-    expect(lowTierManyModules.allowed).toBe(true);
-    expect(lowTierManyModules.reason).toBe('ok');
-
-    expect(MATHLIB_BUDGET_LIMITS.low.maxRawBytes).toBe(300 * 1024 * 1024);
-    expect(MATHLIB_BUDGET_LIMITS.standard.maxRawBytes).toBe(1200 * 1024 * 1024);
-
-    const tooLarge = evaluateMathlibMemoryBudget({
-      imports: ['Mathlib.Analysis.Calculus'],
-      plan: {
-        modules: ['Mathlib.Analysis.Calculus'],
-        chunkIds: ['chunk-0'],
-        missing: [],
-        estimatedBytes: MATHLIB_BUDGET_LIMITS.standard.maxRawBytes + 1,
-        heaviestImport: {
-          module: 'Mathlib.Analysis.Calculus',
-          modules: 1,
-          estimatedBytes: MATHLIB_BUDGET_LIMITS.standard.maxRawBytes + 1,
-        },
-      },
-      tier: 'standard',
-    });
-    expect(tooLarge.allowed).toBe(false);
-    expect(tooLarge.reason).toBe('raw-bytes-exceeded');
-    expect(tooLarge.heaviestImport?.module).toBe('Mathlib.Analysis.Calculus');
+    expect(lowTierLargeClosure.allowed).toBe(true);
+    expect(lowTierLargeClosure.reason).toBe('ok');
+    expect(lowTierLargeClosure.maxBytes).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it('显式指定有限 maxModules 覆写时拦截超限并归因最重 import', () => {
+  it('显式指定有限 maxModules 或 maxRawBytes 覆写时拦截超限并归因最重 import', () => {
     const heaviestImport = { module: 'Mathlib.Tactic.Big', modules: 4200, estimatedBytes: 1 };
     const decision = evaluateMathlibMemoryBudget({
       imports: ['Mathlib.Tactic.Big'],
@@ -503,13 +487,35 @@ describe('evaluateMathlibMemoryBudget', () => {
     expect(decision.maxModules).toBe(3500);
     expect(decision.heaviestImport).toEqual(heaviestImport);
 
+    const tooLarge = evaluateMathlibMemoryBudget({
+      imports: ['Mathlib.Analysis.Calculus'],
+      maxRawBytes: 1200 * 1024 * 1024,
+      plan: {
+        modules: ['Mathlib.Analysis.Calculus'],
+        chunkIds: ['chunk-0'],
+        missing: [],
+        estimatedBytes: 1200 * 1024 * 1024 + 1,
+        heaviestImport: {
+          module: 'Mathlib.Analysis.Calculus',
+          modules: 1,
+          estimatedBytes: 1200 * 1024 * 1024 + 1,
+        },
+      },
+      tier: 'standard',
+    });
+    expect(tooLarge.allowed).toBe(false);
+    expect(tooLarge.reason).toBe('raw-bytes-exceeded');
+    expect(tooLarge.maxBytes).toBe(1200 * 1024 * 1024);
+    expect(tooLarge.heaviestImport?.module).toBe('Mathlib.Analysis.Calculus');
+
     const bytesOnly = evaluateMathlibMemoryBudget({
       imports: ['Mathlib.Tactic.Big'],
+      maxRawBytes: 300 * 1024 * 1024,
       plan: {
         modules: ['Mathlib.Tactic.Big'],
         chunkIds: ['chunk-0'],
         missing: [],
-        estimatedBytes: MATHLIB_BUDGET_LIMITS.low.maxRawBytes + 1,
+        estimatedBytes: 300 * 1024 * 1024 + 1,
       },
       tier: 'low',
     });
