@@ -119,6 +119,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
   let startToken = 0;
   let startingRuntime = false;
   let engineEverReady = false;
+  let lastMemoryBytes: number | null = null;
   let suppressSync = false;
   let freshHandled = false;
   let lastStartError: string | null = null;
@@ -307,7 +308,9 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (isCurrentStart()) handleEngineStatus(status);
         },
         onMemoryBytes: (bytes) => {
-          if (isCurrentStart()) memoryGuard.reportBytes(bytes, 'event');
+          if (!isCurrentStart()) return;
+          lastMemoryBytes = bytes;
+          memoryGuard.reportBytes(bytes, 'event');
         },
         onMaxMemoryBytes: (grantedMaxBytes) => {
           if (!isCurrentStart()) return;
@@ -380,7 +383,19 @@ export const createSessionController = (options: SessionControllerOptions) => {
         diagnostics: shiftDiagnosticsFromPrefix(params.diagnostics, hiddenPrefix.lineCount),
       });
     },
-    onFileProgress: diagnosticsView.handleFileProgress,
+    onFileProgress: (params) => {
+      const shiftedRange = params.lineRange
+        ? {
+            startLine: Math.max(1, params.lineRange.startLine - hiddenPrefix.lineCount),
+            endLine: Math.max(1, params.lineRange.endLine - hiddenPrefix.lineCount),
+          }
+        : undefined;
+      diagnosticsView.handleFileProgress({
+        uri: params.uri,
+        processingCount: params.processingCount,
+        ...(shiftedRange ? { lineRange: shiftedRange } : {}),
+      });
+    },
     onLog: options.log,
     diagnosticSettleMs: 300,
   });
@@ -464,6 +479,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     memoryGuard.reset();
     window.clearTimeout(debounceTimer);
     activeRuntime = null;
+    lastMemoryBytes = null;
     session.stop();
     engineEverReady = false;
     lastStartError = null;
@@ -647,6 +663,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
   return {
     getLastEditAt: () => lastEditAt,
     getRunStartedAt: () => runStartedAt,
+    getLastMemoryBytes: () => lastMemoryBytes,
     isReady: () => session.isReady,
     isActive: () => session.isReady || startingRuntime,
     isReadyOrStarting: () => session.isReady || session.state === 'starting',

@@ -25,9 +25,15 @@ export type LspDiagnostic = {
   source?: string;
 };
 
+export type FileProgressLineRange = {
+  readonly startLine: number;
+  readonly endLine: number;
+};
+
 export type FileProgressNotification = {
   uri: string;
   processingCount: number;
+  readonly lineRange?: FileProgressLineRange;
 };
 
 const UNKNOWN_IMPORT_PATTERN = /unknown module(?: prefix)? '([^']+)'/i;
@@ -106,12 +112,41 @@ type PublishDiagnostics = {
   diagnostics: LspDiagnostic[];
 };
 
+type RawFileProgressItem = {
+  range?: {
+    start?: { line?: number };
+    end?: { line?: number };
+  };
+};
+
 type RawFileProgress = {
   textDocument?: {
     uri?: string;
     version?: number;
   };
-  processing?: unknown[];
+  processing?: RawFileProgressItem[];
+};
+
+const extractFileProgressLineRange = (
+  processing: readonly RawFileProgressItem[] | undefined,
+): FileProgressLineRange | undefined => {
+  if (!Array.isArray(processing) || processing.length === 0) return undefined;
+  let minLine = Number.POSITIVE_INFINITY;
+  let maxLine = -1;
+  for (const item of processing) {
+    const start = item?.range?.start?.line;
+    const end = item?.range?.end?.line;
+    if (typeof start === 'number' && Number.isFinite(start) && start >= 0) {
+      if (start < minLine) minLine = start;
+      if (start > maxLine) maxLine = start;
+    }
+    if (typeof end === 'number' && Number.isFinite(end) && end >= 0) {
+      if (end < minLine) minLine = end;
+      if (end > maxLine) maxLine = end;
+    }
+  }
+  if (!Number.isFinite(minLine) || maxLine < 0) return undefined;
+  return { startLine: Math.floor(minLine) + 1, endLine: Math.floor(maxLine) + 1 };
 };
 
 /** 提取 import 行做比较：只有 import 变化才需要让 Lean 重建文档进程。 */
@@ -322,10 +357,12 @@ export class LeanSession {
         const version = params?.textDocument?.version;
         if (typeof version === 'number' && version !== this.version) return;
         const processingCount = Array.isArray(params.processing) ? params.processing.length : 0;
+        const lineRange = extractFileProgressLineRange(params.processing);
         this.fileProcessingCount = processingCount;
         this.options.onFileProgress?.({
           uri,
           processingCount,
+          ...(lineRange ? { lineRange } : {}),
         });
       });
       connection.onNotification('window/logMessage', (params: { message: string }) =>

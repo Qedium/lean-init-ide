@@ -235,6 +235,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     getSelectedArch: extensions.getSelectedArch,
     getRunStartedAt: () => sessionCtrl.getRunStartedAt(),
     getLastEditAt: () => sessionCtrl.getLastEditAt(),
+    getMemoryBytes: () => sessionCtrl.getLastMemoryBytes(),
     log,
     setStatus,
     onProcessingChange: (active) => sessionCtrl.setProcessing(active),
