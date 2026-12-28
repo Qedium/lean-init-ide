@@ -6,7 +6,12 @@
  */
 import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
-import { ALL_GAME_WORLDS } from '../games/game-registry';
+import {
+  ALL_GAME_WORLDS,
+  gameAnchorId,
+  levelsForGame,
+  worldsForGame,
+} from '../games/game-registry';
 import { lessonsFor, messagesFor } from '../i18n';
 import { DEFAULT_LOCALE, LOCALE_META, LOCALES, type Locale } from '../i18n/locale-meta';
 import { localePathFor, localePrefixPattern, SITE_ORIGIN } from './meta';
@@ -185,30 +190,107 @@ const llmsHeadingsFor = (locale: Locale): LlmsSectionHeadings => {
   };
 };
 
-/** 生成符合 llmstxt.org 规范的站点摘要与结构化导航索引。 */
+const orderLocales = (locales: readonly Locale[]): Locale[] => {
+  const ordered: Locale[] = [];
+  if (locales.includes(DEFAULT_LOCALE)) ordered.push(DEFAULT_LOCALE);
+  for (const locale of locales) {
+    if (locale !== DEFAULT_LOCALE) ordered.push(locale);
+  }
+  return ordered;
+};
+
+/** 清洗游戏世界简介里的按钮提示与多行空白，避免污染 llms-full.txt。 */
+const sanitizeWorldSummary = (raw: string): string =>
+  raw
+    .replace(/Click on "Start"[^\n.]*\.?/gi, '')
+    .replace(/请点击下面的[“"]开始[”"]按钮[^\n。]*。?/g, '')
+    .replace(/点击[“"]开始[”"]继续。?/g, '')
+    .replace(/This will prepare us for Divisibility World\./gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const llmsCoreLines = (origin: string, locale: Locale): string[] => {
+  const t = messagesFor(locale);
+  const homeHref = `${origin}${LOCALE_META[locale].homePath}`;
+  return [
+    `- [${t.nav.home}](${homeHref}): ${t.home.title}`,
+    `- [${t.nav.game}](${origin}/${locale}/game): ${t.game.lead}`,
+    `- [${t.nav.lesson}](${origin}/${locale}/learn/${FIRST_LESSON_SLUG}): ${t.home.courseBody}`,
+    `- [${t.nav.challenges}](${origin}/${locale}/challenges): ${t.challenges.lead}`,
+    `- [${t.nav.playground}](${origin}/${locale}/playground): ${t.playground.hint}`,
+    `- [${t.nav.reference}](${origin}/${locale}/reference): ${t.reference.lead}`,
+    `- [${t.privacy.title}](${origin}/${locale}/privacy): ${t.privacy.intro}`,
+  ];
+};
+
+const llmsKeyFacts = (): string[] => {
+  const nngWorlds = worldsForGame('nng').length;
+  const nngLevels = levelsForGame('nng').length;
+  const setWorlds = worldsForGame('set-theory').length;
+  const logicWorlds = worldsForGame('logic').length;
+  return [
+    '- Engine: Real Lean 4.36.0 compiler & language server compiled to WebAssembly, executing locally in a Web Worker (no remote server queue, no login, code never leaves the browser).',
+    '- Libraries: Init built in by default; Std and Batteries mount on demand on wasm32; experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from specific module imports with a memory guard.',
+    '- Caching & Performance: First run downloads ~102 MB in 4 MB ranges with SHA-256 verification and persists in browser cache; warm start + first diagnostic is ~4.9 s / ~443 MiB on wasm32 and ~6.0 s / ~1.33 GiB (OPFS cache ~289 MiB) on wasm64.',
+    `- Learning Content: ${LESSON_CATALOG.length} bilingual (English & Chinese) interactive lessons, ${ALL_GAME_WORLDS.length} interactive proof-game worlds (${nngWorlds} Natural Number Game NNG4 worlds / ${nngLevels} levels, ${setWorlds} Set Theory worlds, ${logicWorlds} Natural Deduction worlds), ${CHALLENGES.length} math challenges, and a tactics/errors reference.`,
+  ];
+};
+
+const llmsOrgLines = (origin: string): string[] => [
+  '- [Qedium](https://github.com/Qedium): organization maintaining Lean Init IDE.',
+  `- [lean-init-ide](${REPO_URL}): source code for the site at ${origin} (Apache-2.0 OR MulanPSL-2.0).`,
+  '- [lean4-wasm](https://github.com/Qedium/lean4-wasm): Lean 4.36.0 WebAssembly runtime soft fork.',
+  '- [Zenodo DOI](https://doi.org/10.5281/zenodo.25445877): archival citation record for Lean Init IDE.',
+  '- [OpenSSF Best Practices](https://www.bestpractices.dev/projects/17023): passing security & engineering badge.',
+];
+
+/** 生成符合 llmstxt.org 规范的精简站点摘要与核心导航索引（< 6 KB）。 */
 export const buildLlmsTxt = (
   origin: string = SITE_ORIGIN,
   locales: readonly Locale[] = LOCALES,
 ): string => {
-  const orderedLocales: Locale[] = [];
-  if (locales.includes(DEFAULT_LOCALE)) orderedLocales.push(DEFAULT_LOCALE);
-  for (const locale of locales) {
-    if (locale !== DEFAULT_LOCALE) orderedLocales.push(locale);
+  const orderedLocales = orderLocales(locales);
+  const coreSections: string[] = [];
+  for (const locale of orderedLocales) {
+    coreSections.push(
+      `## ${llmsHeadingsFor(locale).core}`,
+      '',
+      ...llmsCoreLines(origin, locale),
+      '',
+    );
   }
 
-  const coreLines = (locale: Locale) => {
-    const t = messagesFor(locale);
-    const homeHref = `${origin}${LOCALE_META[locale].homePath}`;
-    return [
-      `- [${t.nav.home}](${homeHref}): ${t.home.title}`,
-      `- [${t.nav.game}](${origin}/${locale}/game): ${t.game.lead}`,
-      `- [${t.nav.lesson}](${origin}/${locale}/learn/${FIRST_LESSON_SLUG}): ${t.home.courseBody}`,
-      `- [${t.nav.challenges}](${origin}/${locale}/challenges): ${t.challenges.lead}`,
-      `- [${t.nav.playground}](${origin}/${locale}/playground): ${t.playground.hint}`,
-      `- [${t.nav.reference}](${origin}/${locale}/reference): ${t.reference.lead}`,
-      `- [${t.privacy.title}](${origin}/${locale}/privacy): ${t.privacy.intro}`,
-    ];
-  };
+  return [
+    '# Lean Init IDE',
+    '',
+    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE and online playground (pure WebAssembly, real LSP in a Web Worker, Init + Std + Batteries on wasm32, full Mathlib 4 with 10,035 modules on demand on experimental wasm64, zero backend, zero install). Live: ${origin}. Source: ${REPO_URL}.`,
+    '',
+    '## Key Technical Facts',
+    '',
+    ...llmsKeyFacts(),
+    `- [Full Technical & Curriculum Index (llms-full.txt)](${origin}/llms-full.txt): expanded architecture comparison, bilingual FAQ, and complete per-lesson, per-challenge, and per-world directory.`,
+    '',
+    '## Organization & Source',
+    '',
+    ...llmsOrgLines(origin),
+    '',
+    ...coreSections,
+    '## Curriculum & Games Hubs',
+    '',
+    `- [Interactive Lessons (${LESSON_CATALOG.length} EN/ZH lessons)](${origin}/en/learn/${FIRST_LESSON_SLUG}): guided proofs from basic syntax through quantifiers, induction, and tactics.`,
+    `- [Interactive Proof Games (${ALL_GAME_WORLDS.length} worlds)](${origin}/en/game): Natural Number Game (NNG4), Set Theory Game, and Natural Deduction Game.`,
+    `- [Math Challenges (${CHALLENGES.length} problems)](${origin}/en/challenges): self-contained Lean 4 proof puzzles verified live in the browser.`,
+    `- [Full Directory (llms-full.txt)](${origin}/llms-full.txt): direct links and summaries for all ${LESSON_CATALOG.length} lessons, ${CHALLENGES.length} challenges, and ${ALL_GAME_WORLDS.length} game worlds in EN and ZH.`,
+    '',
+  ].join('\n');
+};
+
+/** 生成完整自包含的 llms-full.txt：包含技术事实、架构对比、双语 FAQ 与全部路由目录（无重复标题与自引用）。 */
+export const buildLlmsFullTxt = (
+  origin: string = SITE_ORIGIN,
+  locales: readonly Locale[] = LOCALES,
+): string => {
+  const orderedLocales = orderLocales(locales);
 
   const lessonLines = (locale: Locale) =>
     lessonsFor(locale).map(
@@ -221,56 +303,9 @@ export const buildLlmsTxt = (
     );
   const gameLines = (locale: Locale) =>
     ALL_GAME_WORLDS.map(
-      (world) => `- [${world.title[locale]}](${origin}/${locale}/game): ${world.summary[locale]}`,
+      (world) =>
+        `- [${world.title[locale]}](${origin}/${locale}/game#${gameAnchorId(world.game)}): ${sanitizeWorldSummary(world.summary[locale])}`,
     );
-
-  const sections: string[] = [];
-  for (const locale of orderedLocales) {
-    sections.push(`## ${llmsHeadingsFor(locale).core}`, '', ...coreLines(locale), '');
-  }
-  for (const locale of orderedLocales) {
-    sections.push(`## ${llmsHeadingsFor(locale).lessons}`, '', ...lessonLines(locale), '');
-  }
-  for (const locale of orderedLocales) {
-    sections.push(`## ${llmsHeadingsFor(locale).challenges}`, '', ...challengeLines(locale), '');
-  }
-  for (const locale of orderedLocales) {
-    sections.push(`## ${llmsHeadingsFor(locale).games}`, '', ...gameLines(locale), '');
-  }
-
-  return [
-    '# Lean Init IDE',
-    '',
-    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE and online playground (pure WebAssembly, real LSP in a Web Worker, Init + Std + Batteries on wasm32, full Mathlib 4 with 10,035 modules on demand on experimental wasm64, zero backend, zero install). Live: ${origin}. Source: ${REPO_URL}.`,
-    '',
-    '## Key Technical Facts',
-    '',
-    '- Engine: Real Lean 4.36.0 compiler & language server compiled to WebAssembly, executing locally in a Web Worker (no remote server queue, no login, code never leaves the browser).',
-    '- Libraries: Init built in by default; Std and Batteries mount on demand on wasm32; experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from specific module imports with a memory guard.',
-    '- Caching & Offline: First run downloads ~102 MB in 4 MB ranges with SHA-256 verification and persists in browser cache for fast local reuse.',
-    `- Learning Content: ${LESSON_CATALOG.length} bilingual (English & Chinese) interactive lessons, 1:1 Natural Number Game (NNG4) port (9 worlds, 79 levels), tactics reference, and free-form challenges.`,
-    `- [Full Technical & Curriculum Index (llms-full.txt)](${origin}/llms-full.txt): expanded architecture specs, comparison vs server-hosted playgrounds, bilingual FAQ, and complete route directory.`,
-    '',
-    '## Organization & Source',
-    '',
-    `- [Qedium](https://github.com/Qedium): organization maintaining Lean Init IDE.`,
-    `- [lean-init-ide](${REPO_URL}): source code for the site at ${origin}.`,
-    '- [lean4-wasm](https://github.com/Qedium/lean4-wasm): Lean 4.36.0 WebAssembly runtime soft fork.',
-    '',
-    ...sections,
-  ].join('\n');
-};
-
-/** 生成扩展版 llms-full.txt：在 llms.txt 导航索引基础上补齐对比说明与双语 FAQ，便于 AI 搜索引擎准确引用。 */
-export const buildLlmsFullTxt = (
-  origin: string = SITE_ORIGIN,
-  locales: readonly Locale[] = LOCALES,
-): string => {
-  const orderedLocales: Locale[] = [];
-  if (locales.includes(DEFAULT_LOCALE)) orderedLocales.push(DEFAULT_LOCALE);
-  for (const locale of locales) {
-    if (locale !== DEFAULT_LOCALE) orderedLocales.push(locale);
-  }
 
   const faqSections: string[] = [];
   for (const locale of orderedLocales) {
@@ -283,19 +318,51 @@ export const buildLlmsFullTxt = (
     );
   }
 
+  const indexSections: string[] = ['## Complete Site Index', ''];
+  for (const locale of orderedLocales) {
+    indexSections.push(
+      `### ${llmsHeadingsFor(locale).core}`,
+      '',
+      ...llmsCoreLines(origin, locale),
+      '',
+    );
+  }
+  for (const locale of orderedLocales) {
+    indexSections.push(`### ${llmsHeadingsFor(locale).lessons}`, '', ...lessonLines(locale), '');
+  }
+  for (const locale of orderedLocales) {
+    indexSections.push(
+      `### ${llmsHeadingsFor(locale).challenges}`,
+      '',
+      ...challengeLines(locale),
+      '',
+    );
+  }
+  for (const locale of orderedLocales) {
+    indexSections.push(`### ${llmsHeadingsFor(locale).games}`, '', ...gameLines(locale), '');
+  }
+
   return [
     '# Lean Init IDE — Full Technical & Curriculum Reference',
     '',
     `> Canonical URL: ${origin} · Playground: ${origin}/en/playground · Chinese Home: ${origin}/zh/ · Source: ${REPO_URL} · License: Apache-2.0 OR MulanPSL-2.0.`,
     '',
+    '## Key Technical Facts',
+    '',
+    ...llmsKeyFacts(),
+    '',
     '## Architecture & Comparison vs Server-Hosted Playgrounds',
     '',
     '- Execution model: 100% client-side WebAssembly (Lean 4.36.0 + LSP in a Web Worker using COOP/COEP and SharedArrayBuffer), unlike server-hosted playgrounds such as live.lean-lang.org that run Lean on remote containers.',
-    '- Advantages: Zero server queue or rate limits, complete code privacy (source stays in browser memory), instant local re-runs once the ~102 MB runtime is cached, and built-in bilingual interactive lessons + 1:1 NNG4 game.',
+    '- Advantages: Zero server queue or rate limits, complete code privacy (source stays in browser memory), fast local re-runs once the ~102 MB runtime is cached (~4.9 s / ~443 MiB on wasm32; ~6.0 s / ~1.33 GiB with ~289 MiB OPFS cache on wasm64), and built-in bilingual interactive lessons + 16 proof-game worlds.',
     '- Known boundaries: Requires cross-origin isolation (best on Chromium-based browsers); no local multi-file Lake projects; umbrella `import Mathlib` is blocked by the wasm64 memory guard in favor of targeted module imports.',
     '',
+    '## Organization & Source',
+    '',
+    ...llmsOrgLines(origin),
+    '',
     ...faqSections,
-    buildLlmsTxt(origin, locales).replace(/^# Lean Init IDE\n+/, '## Complete Site Index\n\n'),
+    ...indexSections,
   ].join('\n');
 };
 
@@ -352,15 +419,30 @@ export const sitemapAlternates = (
   ];
 };
 
+const CORE_I18N_PAGES = new Set<Route['page']>([
+  'home',
+  'playground',
+  'reference',
+  'privacy',
+  'challenges',
+  'notFound',
+]);
+
 /**
  * 路由对应的源文件，用于 git log 取真实最后修改日期。
- * 每个页面跟随 core 语言包与所属分域语言包，避免薄 barrel 让 lastmod 失真；
- * 挑战题正文在 src/challenges/challenges.ts，游戏关卡在 src/games/ 下。
+ * 仅核心壳层页面跟随 core 语言包；课程/挑战单题/游戏页面仅追踪各自内容源文件，
+ * 避免修改全局 core 文案时把整站 lastmod 刷成同一天。
  */
 export const routeSourceFiles = (route: Route): string[] => {
-  const files = [`src/i18n/core/${route.locale}.ts`];
+  const files: string[] = [];
+  if (CORE_I18N_PAGES.has(route.page)) {
+    files.push(`src/i18n/core/${route.locale}.ts`);
+  }
   const view = VIEW_SOURCE[route.page];
   if (view) files.push(view);
+  if (route.page === 'playground') {
+    files.push('src/views/playground-overview.ts');
+  }
   if (route.page === 'lesson') {
     files.push(`src/i18n/lessons/${route.locale}.ts`, `src/i18n/lessons-content/${route.locale}`);
   }

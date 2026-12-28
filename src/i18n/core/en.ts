@@ -98,7 +98,7 @@ export const coreEn: CoreMessages = {
       },
       {
         q: 'What browsers and learning content are included?',
-        a: 'Chromium-based browsers with cross-origin isolation (COOP/COEP and SharedArrayBuffer) work best. The site includes 27 bilingual interactive lessons, a 1:1 port of the Natural Number Game (9 worlds, 79 levels), a tactics reference, and free-form challenges.',
+        a: 'Chromium-based browsers with cross-origin isolation (COOP/COEP and SharedArrayBuffer) work best. The site includes 27 bilingual interactive lessons, 16 interactive proof game worlds (1:1 NNG4 with 9 worlds / 79 levels, 4 Set Theory worlds, and 3 Natural Deduction worlds), 11 challenges, and a tactics reference.',
       },
     ],
     gameTitle: 'Natural Number Game (1:1 NNG4 Port)',
@@ -140,8 +140,8 @@ export const coreEn: CoreMessages = {
     },
   },
   playground: {
-    title: 'Lean playground',
-    hint: 'The first run downloads about 102 MB of runtime; later visits use the persistent cache.',
+    title: 'Lean 4 Online Playground',
+    hint: 'Zero-backend WebAssembly LSP running locally in your browser (first run caches ~102 MB).',
     editorLoading: 'Loading editor…',
     editorLoadingHint: 'Preparing syntax highlighting and editor UI',
     editorLoadFailed: 'Failed to load the editor bundle. Check your network and retry.',

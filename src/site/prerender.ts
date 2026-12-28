@@ -1,6 +1,6 @@
 import { challengeBySlug, CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
-import { ALL_GAME_LEVELS, gameLevelBySlug } from '../games/game-registry';
+import { ALL_GAME_LEVELS, ALL_GAME_WORLDS, gameLevelBySlug } from '../games/game-registry';
 import { LESSON_CATALOG, lessonsFor, LOCALES, messagesFor, type Locale } from '../i18n';
 import { alternateLocales, DEFAULT_LOCALE, isLocale, LOCALE_META } from '../i18n/locale-meta';
 import { localePathFor, ogImageAltFor, SITE_ORIGIN, twitterImageAltFor } from './meta';
@@ -25,23 +25,45 @@ const JSON_LD_FEATURES: Readonly<
 > = {
   en: [
     'Browser-native Lean 4.36.0 IDE',
-    'Real Lean language server in a Web Worker',
-    'Pure WebAssembly, zero backend',
+    'Real Lean language server in a Web Worker (pure WebAssembly, zero backend)',
+    'Init, Std, and Batteries on wasm32 plus on-demand Mathlib 4 (10,035 modules) on experimental wasm64',
+    `${LESSON_CATALOG.length} bilingual interactive lessons, ${ALL_GAME_WORLDS.length} proof-game worlds (${ALL_GAME_LEVELS.length} levels), and ${CHALLENGES.length} challenges`,
     'Zero install, code never leaves the browser',
   ],
   zh: [
     '浏览器原生 Lean 4.36.0 IDE',
-    'Web Worker 中的真实 Lean 语言服务器',
-    '纯 WebAssembly、零后端',
+    'Web Worker 中的真实 Lean 语言服务器（纯 WebAssembly、零后端）',
+    'wasm32 按需加载 Init、Std 与 Batteries，实验性 wasm64 按模块加载完整 Mathlib 4（10,035 个模块）',
+    `${LESSON_CATALOG.length} 节中英双语交互课程、${ALL_GAME_WORLDS.length} 个证明游戏世界（${ALL_GAME_LEVELS.length} 关）与 ${CHALLENGES.length} 道数学挑战`,
     '零安装，代码不离开浏览器',
   ],
 };
 
 const QEDIUM_ORG = {
   '@type': 'Organization',
+  '@id': 'https://github.com/Qedium#organization',
   name: 'Qedium',
   url: 'https://github.com/Qedium',
+  sameAs: ['https://github.com/Qedium'],
 } as const;
+
+const LEAN4_WASM_SOURCE = {
+  '@type': 'SoftwareSourceCode',
+  name: 'lean4-wasm',
+  codeRepository: 'https://github.com/Qedium/lean4-wasm',
+  url: 'https://github.com/Qedium/lean4-wasm',
+} as const;
+
+const APP_SAME_AS = [
+  REPO_URL,
+  'https://doi.org/10.5281/zenodo.25445877',
+  'https://www.bestpractices.dev/projects/17023',
+] as const;
+
+const DUAL_LICENSES = [
+  'https://opensource.org/licenses/Apache-2.0',
+  'https://license.coscl.org.cn/MulanPSL2',
+] as const;
 
 const breadcrumbList = (items: ReadonlyArray<{ name: string; item: string }>) => ({
   '@type': 'BreadcrumbList',
@@ -65,10 +87,12 @@ const webApplicationJsonLd = (
   const inLanguage = LOCALE_META[route.locale].htmlLang;
   const appNode = {
     '@type': 'SoftwareApplication',
+    '@id': `${SITE_ORIGIN}/#software`,
     name: 'Lean Init IDE',
     alternateName: title,
     url: canonical,
     codeRepository: REPO_URL,
+    isBasedOn: LEAN4_WASM_SOURCE,
     description,
     applicationCategory: 'EducationalApplication',
     applicationSubCategory: 'DeveloperApplication',
@@ -76,7 +100,7 @@ const webApplicationJsonLd = (
     browserRequirements: 'Requires WebAssembly, Web Workers and cross-origin isolation',
     inLanguage,
     isAccessibleForFree: true,
-    license: 'https://opensource.org/licenses/Apache-2.0',
+    license: DUAL_LICENSES,
     softwareVersion: '4.36.0',
     softwareHelp: {
       '@type': 'CreativeWork',
@@ -85,7 +109,7 @@ const webApplicationJsonLd = (
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     author: QEDIUM_ORG,
     publisher: QEDIUM_ORG,
-    sameAs: ['https://github.com/Qedium', REPO_URL],
+    sameAs: APP_SAME_AS,
     featureList: JSON_LD_FEATURES[route.locale] ?? JSON_LD_FEATURES[DEFAULT_LOCALE],
   };
 
@@ -93,11 +117,12 @@ const webApplicationJsonLd = (
     const graph = [
       {
         '@type': 'WebSite',
+        '@id': `${SITE_ORIGIN}/#website`,
         name: 'Lean Init IDE',
         url: homeUrl,
         inLanguage,
         publisher: QEDIUM_ORG,
-        sameAs: ['https://github.com/Qedium', REPO_URL],
+        sameAs: APP_SAME_AS,
       },
       appNode,
       {

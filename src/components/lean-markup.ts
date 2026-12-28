@@ -90,7 +90,7 @@ export const showEditorLoadFailure = (
  * 时把加载失败/崩溃恢复操作一并截断。
  */
 export const renderAlertSlot = (t: CoreMessages['playground']) => `
-  <div data-role="alert-slot" class="shrink-0">
+  <div data-role="alert-slot" data-nosnippet class="shrink-0">
     <div
       data-role="load-failure"
       hidden
@@ -152,7 +152,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       ${
         compact
           ? ''
-          : `<div data-role="mobile-actions" class="hidden max-[1024px]:flex touch:flex shrink-0 items-center gap-1.5 border-b border-line bg-panel-soft px-2 py-1.5">
+          : `<div data-role="mobile-actions" data-nosnippet class="hidden max-[1024px]:flex touch:flex shrink-0 items-center gap-1.5 border-b border-line bg-panel-soft px-2 py-1.5">
                <button type="button" class="${toolbarButtonClass}" data-role="select-all">${t.selectAll}</button>
                <button type="button" class="${toolbarButtonClass}" data-role="copy-selection" disabled>${t.copySelection}</button>
                <button type="button" class="${toolbarButtonClass}" data-role="paste">${t.paste}</button>
@@ -162,6 +162,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       <div class="relative min-h-0 flex-1" data-role="editor">
         <div
           data-role="editor-loading"
+          data-nosnippet
           role="status"
           aria-live="polite"
           aria-busy="true"
@@ -409,13 +410,13 @@ export const renderLeanMarkup = (
             <h1 class="m-0 text-[clamp(20px,2.6vw,26px)] font-bold">${t.title}</h1>
             <p class="mt-1 mb-0 text-xs text-muted">${t.hint}</p>
           </div>
-          <div class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>
+          <div data-nosnippet class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>
         </div>`
-            : `<div class="flex flex-wrap items-center justify-end gap-2 border-b border-line gutter-x py-2">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>`
+            : `<div data-nosnippet class="flex flex-wrap items-center justify-end gap-2 border-b border-line gutter-x py-2">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>`
         }
         <div class="h-[3px] bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
         ${options.omitAlertSlot ? '' : renderAlertSlot(t)}
-        <div class="flex flex-wrap items-center gap-2 border-b border-line gutter-x py-2">
+        <div data-nosnippet class="flex flex-wrap items-center gap-2 border-b border-line gutter-x py-2">
           ${
             lessonSlug
               ? `<a class="${ghostButtonClass}" href="/${locale}/learn/${encodeURIComponent(lessonSlug)}">← ${t.backToLesson}</a>`
@@ -433,6 +434,7 @@ export const renderLeanMarkup = (
         <div
           id="lean-symbols-bar"
           data-role="symbols-bar"
+          data-nosnippet
           hidden
           class="flex flex-wrap items-center gap-1 border-b border-line bg-panel-soft gutter-x py-1.5"
           aria-label="${t.symbolsHint}"

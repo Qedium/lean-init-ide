@@ -122,7 +122,7 @@ export const renderLayout = (
           <span class="truncate">Lean Init IDE</span>
         </a>
         <nav class="order-3 flex w-full min-w-0 flex-wrap items-center gap-1 min-[1025px]:order-2 min-[1025px]:ml-2 min-[1025px]:w-auto min-[1025px]:flex-1 min-[1025px]:flex-nowrap">${nav}</nav>
-        <div class="order-2 ml-auto flex shrink-0 items-center gap-1.5 max-[400px]:gap-1 min-[1025px]:order-3 min-[1025px]:ml-0 min-[1025px]:gap-2">
+        <div data-nosnippet class="order-2 ml-auto flex shrink-0 items-center gap-1.5 max-[400px]:gap-1 min-[1025px]:order-3 min-[1025px]:ml-0 min-[1025px]:gap-2">
           <div data-role="locale-switcher" class="flex items-center gap-1.5" aria-label="${escapeHtml(t.language.label)}">${switchLinks}</div>
           <button
             id="theme-toggle"
@@ -148,6 +148,7 @@ export const renderLayout = (
             </button>
             <div
               id="settings-panel"
+              data-nosnippet
               class="absolute right-0 top-[calc(100%+8px)] z-30 w-[min(320px,calc(100vw-32px))] rounded-xl border border-line bg-panel p-4 shadow-[var(--shadow)] max-[1024px]:max-h-[calc(100dvh-160px)] max-[1024px]:overflow-y-auto max-[1024px]:overscroll-contain"
               hidden
             >

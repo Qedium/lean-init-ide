@@ -96,7 +96,7 @@ export const coreZh: CoreMessages = {
       },
       {
         q: '站内提供哪些中文学习内容？对浏览器有什么要求？',
-        a: '包含 27 节中英双语互动课程、1:1 复刻的自然数游戏（九大世界 79 关）、策略与符号速查表以及自由编辑器。需要支持跨源隔离与 SharedArrayBuffer 的现代浏览器（Chromium 系体验最佳）。',
+        a: '包含 27 节中英双语互动课程、16 个互动证明游戏世界（含 1:1 复刻自然数游戏 9 世界 79 关、4 个集合论世界与 3 个自然演绎世界）、11 道拓展挑战、策略与符号速查表以及自由编辑器。需要支持跨源隔离与 SharedArrayBuffer 的现代浏览器（Chromium 系体验最佳）。',
       },
     ],
     gameTitle: '自然数游戏（NNG4 1:1 复刻版）',
@@ -138,8 +138,8 @@ export const coreZh: CoreMessages = {
     },
   },
   playground: {
-    title: 'Lean 编辑器',
-    hint: '首次启动需下载约 102 MB 运行时，之后会持久缓存。',
+    title: 'Lean 4 在线编辑器',
+    hint: '纯浏览器 WebAssembly 本地运行与真实 LSP，零后端免排队（首次缓存约 102 MB）。',
     editorLoading: '正在加载编辑器…',
     editorLoadingHint: '正在准备代码高亮与交互环境',
     editorLoadFailed: '编辑器主包加载失败，请检查网络后重试。',

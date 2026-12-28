@@ -19,13 +19,22 @@ const copyButton = (value: string, label: string): string =>
 
 const searchText = (...parts: string[]): string => escapeHtml(parts.join(' ').toLowerCase());
 
+const asciiAnchor = (prefix: string, raw: string, index: number): string => {
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return slug ? `${prefix}-${slug}` : `${prefix}-${index + 1}`;
+};
+
 export const renderReference = (locale: Locale): string => {
   const t = coreMessagesFor(locale).reference;
 
   const tactics = t.tactics
     .map(
-      (tactic) => `
-      <article class="rounded-2xl border border-line bg-panel p-5" data-ref-item data-ref-search="${searchText(tactic.name, tactic.body, tactic.example)}">
+      (tactic, index) => `
+      <article id="${asciiAnchor('tactic', tactic.name, index)}" class="scroll-mt-24 rounded-2xl border border-line bg-panel p-5" data-ref-item data-ref-search="${searchText(tactic.name, tactic.body, tactic.example)}">
         <div class="flex items-start justify-between gap-2">
           <code class="font-mono text-[15px] font-[650] text-accent">${escapeHtml(tactic.name)}</code>
           ${copyButton(tactic.name, t.copyLabel)}
@@ -52,8 +61,8 @@ export const renderReference = (locale: Locale): string => {
 
   const errors = t.errors
     .map(
-      (item) => `
-      <article class="rounded-2xl border border-line bg-panel p-5" data-ref-item data-ref-search="${searchText(item.error, item.cause, item.fix)}">
+      (item, index) => `
+      <article id="${asciiAnchor('error', item.error, index)}" class="scroll-mt-24 rounded-2xl border border-line bg-panel p-5" data-ref-item data-ref-search="${searchText(item.error, item.cause, item.fix)}">
         <code class="font-mono text-[14.5px] font-[650] text-err">${escapeHtml(item.error)}</code>
         <p class="mb-0 mt-2 text-[15px] leading-relaxed text-muted">${escapeHtml(item.cause)}</p>
         <p class="mb-0 mt-2 text-[15px] leading-relaxed text-fg">${escapeHtml(item.fix)}</p>
