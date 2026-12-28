@@ -1,13 +1,13 @@
 cff-version: 1.2.0
-title: "Lean Init IDE"
-message: "If you use Lean Init IDE in teaching, research, or software projects, please cite it using this metadata."
+title: 'Lean Init IDE'
+message: 'If you use Lean Init IDE in teaching, research, or software projects, please cite it using this metadata.'
 type: software
 authors:
-  - name: "Qedium"
-    email: "sumingkai1@outlook.com"
-repository-code: "https://github.com/Qedium/lean-init-ide"
-url: "https://criticalthinking.de5.net"
-doi: "10.5281/zenodo.25445877"
+  - name: 'Qedium'
+    email: 'sumingkai1@outlook.com'
+repository-code: 'https://github.com/Qedium/lean-init-ide'
+url: 'https://criticalthinking.de5.net'
+doi: '10.5281/zenodo.25445877'
 license:
   - Apache-2.0
   - MulanPSL-2.0
