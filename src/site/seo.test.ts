@@ -153,6 +153,7 @@ describe('SEO 产物生成', () => {
     expect(robots).toContain('User-agent: *');
     expect(robots).toContain('Allow: /');
     for (const path of NOT_INDEXED_PATHS) expect(robots).toContain(`Disallow: ${path}`);
+    expect(robots).toContain('Disallow: /sw.js');
     expect(robots).toContain(`Sitemap: ${SITE_ORIGIN}/sitemap.xml`);
     expect(robots.endsWith('\n')).toBe(true);
   });

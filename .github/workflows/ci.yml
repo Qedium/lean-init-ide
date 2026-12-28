@@ -264,8 +264,9 @@ jobs:
   # 运行时改动才跑全量课程；分四片并行压墙钟（关键路径压到 <2m）。
   e2e-lessons-full:
     name: 浏览器端到端（全量课程 ${{ matrix.shard }}/4）
-    needs: [changes, build]
-    if: needs.changes.outputs.full_lessons == 'true'
+    # 先等轻量多视口 UI 契约（e2e-ui）通过，避免 44px 触控或横向溢出白烧 4 个全量课程分片。
+    needs: [changes, build, e2e-ui]
+    if: needs.changes.outputs.full_lessons == 'true' && needs.e2e-ui.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

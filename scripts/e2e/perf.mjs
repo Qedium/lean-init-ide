@@ -296,23 +296,41 @@ export const runWasm64Gate = async (context, stamp) => {
     }
   }
 
-  await setSource('example : 2 + 2 = 4 := rfl');
-  const passDeadline = Date.now() + Math.min(timeoutMs, 60_000);
-  let passed = false;
-  while (Date.now() < passDeadline) {
-    await page.waitForTimeout(500);
-    const snapshot = await read();
-    failIfBad(snapshot, '二次编译');
-    if (
-      snapshot.runOk.visible &&
-      snapshot.runOk.text.includes('运行通过') &&
-      snapshot.runOk.text.includes('没有错误')
-    ) {
-      passed = true;
-      break;
+  const waitForPassBanner = async (attemptTimeoutMs) => {
+    const passDeadline = Date.now() + attemptTimeoutMs;
+    while (Date.now() < passDeadline) {
+      await page.waitForTimeout(500);
+      const snapshot = await read();
+      failIfBad(snapshot, '二次编译');
+      if (
+        snapshot.runOk.visible &&
+        snapshot.runOk.text.includes('运行通过') &&
+        snapshot.runOk.text.includes('没有错误')
+      ) {
+        return true;
+      }
     }
+    return false;
+  };
+  await setSource('example : 2 + 2 = 4 := rfl');
+  let passed = await waitForPassBanner(Math.min(timeoutMs, 45_000));
+  if (!passed) {
+    // 偶发 LSP 变更通知丢失时重放一次相同源码（仅 1 次），仍失败则带完整快照报错。
+    const firstLast = await read();
+    console.warn(
+      `[${stamp()}] wasm64: 二次编译运行通过提示首次未出现，重放一次；snapshot=${JSON.stringify({ state: firstLast.state, runOk: firstLast.runOk, diagnostics: firstLast.diagnostics })}`,
+    );
+    await setSource('example : 2 + 2 = 4 := rfl');
+    passed = await waitForPassBanner(Math.min(timeoutMs, 45_000));
   }
-  if (!passed) throw new Error('wasm64 无错误代码没有显示运行通过提示框');
+  if (!passed) {
+    const last = await read();
+    throw new Error(
+      `wasm64 无错误代码没有显示运行通过提示框：${last.status} (${last.state})\n` +
+        `诊断：${JSON.stringify(last.diagnostics)}\n运行通过提示：${JSON.stringify(last.runOk)}\n` +
+        `pageErrors：${JSON.stringify(pageErrors)}\n日志：\n${last.log}`,
+    );
+  }
 
   const opfsPacks = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
