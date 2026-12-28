@@ -345,9 +345,9 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     },
   });
 
-  const existingTemplatesBar = host.querySelector<HTMLElement>(
-    '[data-role="playground-templates"]',
-  );
+  const existingTemplatesBar =
+    root.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
+    host.querySelector<HTMLElement>('[data-role="playground-templates"]');
   if (lesson) {
     existingTemplatesBar?.remove();
     const lessonNotice = renderLessonNotice(locale, lesson);
@@ -358,8 +358,12 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
   if (!challenge) {
     let bar = existingTemplatesBar;
     if (!bar) {
-      host.insertAdjacentHTML('afterbegin', renderStarterTemplatesMarkup(locale));
-      bar = host.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
+      host.insertAdjacentHTML('afterend', renderStarterTemplatesMarkup(locale));
+      bar =
+        root.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
+        host.parentElement?.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
+        null;
+      if (!bar) return;
     }
     const statusEl = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]');
     const misconceptionStatusEl = bar.querySelector<HTMLElement>(
