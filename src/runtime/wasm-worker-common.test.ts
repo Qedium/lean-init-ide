@@ -215,30 +215,30 @@ describe('wasm-worker-common', () => {
       }),
     ).toBe(4);
 
-    // Wasm32 default (maxWorkerThreads=4): threads + 4 headroom -> [5, 8].
+    // Wasm32 default (maxWorkerThreads=4): threads + 6 headroom -> [7, 10].
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
         hardwareConcurrency: 2,
         isIOS: false,
       }),
-    ).toBe(6);
+    ).toBe(8);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
         hardwareConcurrency: 16,
         isIOS: false,
       }),
-    ).toBe(8);
+    ).toBe(10);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
         hardwareConcurrency: undefined,
         isIOS: false,
       }),
-    ).toBe(6);
+    ).toBe(8);
 
-    // Wasm64 (maxWorkerThreads=8): scales up to 8 + 4 = 12 workers on 8+/16+/32-core hosts.
+    // Wasm64 (maxWorkerThreads=8): scales up to 8 + 6 = 14 workers on 8+/16+/32-core hosts.
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -246,7 +246,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: false,
       }),
-    ).toBe(12);
+    ).toBe(14);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -254,7 +254,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: false,
       }),
-    ).toBe(12);
+    ).toBe(14);
 
     // iOS/iPadOS always clamps pool to 2 regardless of core count.
     expect(
