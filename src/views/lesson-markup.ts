@@ -162,11 +162,75 @@ export const goalBadgeClass = (tone?: LiveGoalPanelTone): string => {
   return `${base} text-accent`;
 };
 
+/**
+ * 选择课程 Goal 面板初始锚定的步骤索引：
+ * 优先选择指向首个代码块（codeIndex === 0，通常位于首屏上方）的步骤；
+ * 若没有绑定到首个代码块的步骤，则选择绑定代码块序号最小的最早步骤。
+ */
+export const pickInitialGoalStepIndex = (goalSteps: readonly LessonGoalStep[]): number => {
+  if (goalSteps.length === 0) return 0;
+  const firstStep = goalSteps[0];
+  if (!firstStep || firstStep.codeIndex === null || firstStep.codeIndex === 0) {
+    return 0;
+  }
+  const firstBlockIndex = goalSteps.findIndex(
+    (step) => step.codeIndex === 0 && step.lineIndex !== null,
+  );
+  if (firstBlockIndex >= 0) return firstBlockIndex;
+
+  let earliestIndex = 0;
+  let earliestCodeIndex = firstStep.codeIndex;
+  for (let i = 1; i < goalSteps.length; i += 1) {
+    const candidate = goalSteps[i]!;
+    if (candidate.codeIndex !== null && candidate.codeIndex < earliestCodeIndex) {
+      earliestCodeIndex = candidate.codeIndex;
+      earliestIndex = i;
+    }
+  }
+  return earliestIndex;
+};
+
+/**
+ * 解析初始渲染时 Goal 面板的位置标记与正文高亮行：
+ * 当所有 Goal 步骤都落在首屏下方代码块（如第 1 课的第 3 块）且页面存在首屏代码块时，
+ * 初始锚点回退对齐到首个可见示例（codeIndex 0, lineIndex 0），避免首屏状态与正文脱节。
+ */
+export const resolveInitialGoalAnchor = (
+  goalSteps: readonly LessonGoalStep[],
+  hasFirstCodeBlock: boolean,
+): {
+  stepIndex: number;
+  codeIndex: number | null;
+  lineIndex: number | null;
+  aboveFoldFallback: boolean;
+} => {
+  const stepIndex = pickInitialGoalStepIndex(goalSteps);
+  const step = goalSteps[stepIndex];
+  if (!step) {
+    return { stepIndex: 0, codeIndex: null, lineIndex: null, aboveFoldFallback: false };
+  }
+  if (
+    hasFirstCodeBlock &&
+    step.codeIndex !== null &&
+    step.codeIndex > 0 &&
+    !goalSteps.some((candidate) => candidate.codeIndex === 0)
+  ) {
+    return { stepIndex, codeIndex: 0, lineIndex: 0, aboveFoldFallback: true };
+  }
+  return {
+    stepIndex,
+    codeIndex: step.codeIndex,
+    lineIndex: step.lineIndex,
+    aboveFoldFallback: false,
+  };
+};
+
 const renderBlocks = (
   page: LessonPage,
   runLabel: string,
   goalLabel: string,
   goalSteps: readonly LessonGoalStep[],
+  initialAnchor: ReturnType<typeof resolveInitialGoalAnchor>,
 ): { html: string; codeCount: number } => {
   const stepIndicesByCodeLine = new Map<string, number[]>();
   goalSteps.forEach((step, stepIndex) => {
@@ -176,7 +240,6 @@ const renderBlocks = (
     bucket.push(stepIndex);
     stepIndicesByCodeLine.set(key, bucket);
   });
-  const firstStep = goalSteps[0];
 
   let codeIndex = 0;
 
@@ -213,9 +276,10 @@ const renderBlocks = (
         .map((line, lineIdx) => {
           const boundSteps = stepIndicesByCodeLine.get(`${index}:${lineIdx}`);
           const isInitialActive =
-            firstStep !== undefined &&
-            firstStep.codeIndex === index &&
-            firstStep.lineIndex === lineIdx;
+            initialAnchor.codeIndex !== null &&
+            initialAnchor.lineIndex !== null &&
+            initialAnchor.codeIndex === index &&
+            initialAnchor.lineIndex === lineIdx;
           const stepAttr = boundSteps
             ? ` data-step-index="${boundSteps[0]}" data-step-indices="${boundSteps.join(',')}"`
             : '';
@@ -252,7 +316,9 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
   const prev = lessons[index - 1];
   const next = lessons[index + 1];
   const goalSteps = extractStructuredGoalSteps(page);
-  const body = renderBlocks(page, t.runInEditor, t.goalLabel, goalSteps);
+  const hasFirstCodeBlock = page.blocks.some((block) => block.kind === 'code');
+  const initialAnchor = resolveInitialGoalAnchor(goalSteps, hasFirstCodeBlock);
+  const body = renderBlocks(page, t.runInEditor, t.goalLabel, goalSteps, initialAnchor);
 
   const trackOf = (lesson: LessonPage): LessonTrack => lesson.track ?? 'intro';
   const toc = (['intro', 'math', 'eng'] as const)
@@ -373,10 +439,10 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
       )}">${escapeHtml(t.feedbackBug)}</a>
     </div>`;
 
-  const firstStep = goalSteps[0];
+  const initialStep = goalSteps[initialAnchor.stepIndex];
   const initialLocation =
-    firstStep && firstStep.codeIndex !== null && firstStep.lineIndex !== null
-      ? t.goalLocation(firstStep.codeIndex + 1, firstStep.lineIndex + 1)
+    initialAnchor.codeIndex !== null && initialAnchor.lineIndex !== null
+      ? t.goalLocation(initialAnchor.codeIndex + 1, initialAnchor.lineIndex + 1)
       : '';
   const hasLinkedLines = goalSteps.some((step) => step.lineIndex !== null);
   const goalPanel = `
@@ -384,13 +450,17 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
         data-role="lesson-goal-panel"
         data-panel="goal"
         data-goal-steps="${escapeHtml(JSON.stringify(goalSteps))}"
-        data-goal-step="0"
+        data-goal-step="${initialAnchor.stepIndex}"${
+          initialAnchor.aboveFoldFallback ? ' data-goal-anchor="above-fold"' : ''
+        }
         class="sticky top-[84px] overflow-hidden rounded-xl border border-line bg-panel max-[1040px]:static"
       >
         <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <h2 class="m-0 text-[13.5px] font-[650] uppercase tracking-[0.07em] text-muted">${escapeHtml(t.goalPanelTitle)}</h2>
           <span data-role="lesson-goal-badge" class="${goalBadgeClass()}">${
-            goalSteps.length > 0 ? escapeHtml(t.goalStepLabel(1, goalSteps.length)) : ''
+            goalSteps.length > 0
+              ? escapeHtml(t.goalStepLabel(initialAnchor.stepIndex + 1, goalSteps.length))
+              : ''
           }</span>
         </div>
         <div class="p-4">
@@ -402,17 +472,21 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
           <pre
             data-role="lesson-goal-text"
             class="${goalTextBoxClass()}"
-          >${escapeHtml(firstStep?.goal ?? t.goalNoRemaining)}</pre>
+          >${escapeHtml(initialStep?.goal ?? t.goalNoRemaining)}</pre>
           <p
             data-role="lesson-goal-note"
-            ${firstStep?.note ? '' : 'hidden'}
+            ${initialStep?.note ? '' : 'hidden'}
             class="mt-2.5 mb-0 rounded-lg border border-line bg-panel-soft px-3 py-2 text-[13.5px] leading-relaxed text-muted"
-          >${renderInlineCode(firstStep?.note ?? '')}</p>
+          >${renderInlineCode(initialStep?.note ?? '')}</p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
             ${
               goalSteps.length > 1
-                ? `<button type="button" data-role="lesson-goal-prev" class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]" disabled>${escapeHtml(t.goalPrev)}</button>
-                   <button type="button" data-role="lesson-goal-next" class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]">${escapeHtml(t.goalNext)}</button>`
+                ? `<button type="button" data-role="lesson-goal-prev" class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]"${
+                    initialAnchor.stepIndex <= 0 ? ' disabled' : ''
+                  }>${escapeHtml(t.goalPrev)}</button>
+                   <button type="button" data-role="lesson-goal-next" class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]"${
+                     initialAnchor.stepIndex >= goalSteps.length - 1 ? ' disabled' : ''
+                   }>${escapeHtml(t.goalNext)}</button>`
                 : ''
             }
             <button type="button" data-role="lesson-goal-reset" hidden class="${ghostButtonClass} px-3 py-1.5 text-[13.5px]">${escapeHtml(t.goalBackToSteps)}</button>

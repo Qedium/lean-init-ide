@@ -197,9 +197,152 @@ export const renderLayout = (
   `;
 };
 
+export const LOCALE_DRAFT_STORAGE_KEY = 'lean:locale-switch-draft';
+const LOCALE_DRAFT_TTL_MS = 5 * 60 * 1000;
+
+type DraftFieldEntry = {
+  key: string;
+  value: string;
+};
+
+type LocaleSwitchDraftPayload = {
+  routeKey: string;
+  savedAt: number;
+  fields: DraftFieldEntry[];
+  dismissedPrompts: string[];
+};
+
+const DRAFT_CONTROL_SELECTOR =
+  'textarea, input:not([type]), input[type="text"], input[type="search"]';
+const PROMPT_SELECTOR = '[data-role="runtime-banner"], [data-role="runtime-prompt"]';
+
+const localeRouteKey = (pathname: string, search = ''): string => {
+  const stripped = pathname.replace(/^\/(?:zh|en)(?=\/|$)/, '') || '/';
+  return `${stripped}${search}`;
+};
+
+const draftControlKey = (el: HTMLInputElement | HTMLTextAreaElement, index: number): string => {
+  if (el.id) return `id:${el.id}`;
+  if (el.name) return `name:${el.name}`;
+  if (el.dataset.role) return `role:${el.dataset.role}`;
+  return `idx:${el.tagName.toLowerCase()}:${index}`;
+};
+
+const promptKey = (el: HTMLElement): string | null => {
+  if (el.id) return `#${el.id}`;
+  if (el.dataset.role) return `[data-role="${el.dataset.role}"]`;
+  return null;
+};
+
+const collectActiveDrafts = (root: HTMLElement): DraftFieldEntry[] => {
+  const fields: DraftFieldEntry[] = [];
+  const controls = root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    DRAFT_CONTROL_SELECTOR,
+  );
+  controls.forEach((el, index) => {
+    if (el.closest('#settings-panel')) return;
+    if (!el.value) return;
+    fields.push({ key: draftControlKey(el, index), value: el.value });
+  });
+  return fields;
+};
+
+const collectDismissedPrompts = (root: HTMLElement): string[] => {
+  const dismissed: string[] = [];
+  root.querySelectorAll<HTMLElement>(PROMPT_SELECTOR).forEach((el) => {
+    if (!el.hidden) return;
+    const key = promptKey(el);
+    if (key) dismissed.push(key);
+  });
+  return dismissed;
+};
+
+const stashLocaleDraft = (root: HTMLElement, targetHref: string): void => {
+  if (typeof sessionStorage === 'undefined') return;
+  const fields = collectActiveDrafts(root);
+  const dismissedPrompts = collectDismissedPrompts(root);
+  if (fields.length === 0 && dismissedPrompts.length === 0) return;
+
+  let routeKey: string;
+  try {
+    const parsed = new URL(targetHref, 'https://lean-init-ide.invalid');
+    routeKey = localeRouteKey(parsed.pathname, parsed.search);
+  } catch {
+    return;
+  }
+
+  const payload: LocaleSwitchDraftPayload = {
+    routeKey,
+    savedAt: Date.now(),
+    fields,
+    dismissedPrompts,
+  };
+  try {
+    sessionStorage.setItem(LOCALE_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // 隐私模式或存储配额已满时静默降级，不阻断正常语言切换导航。
+  }
+};
+
+const restoreLocaleDraft = (root: HTMLElement): void => {
+  if (typeof sessionStorage === 'undefined' || typeof location === 'undefined') return;
+  let raw: string | null;
+  try {
+    raw = sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY);
+    if (raw !== null) sessionStorage.removeItem(LOCALE_DRAFT_STORAGE_KEY);
+  } catch {
+    return;
+  }
+  if (!raw) return;
+
+  let payload: LocaleSwitchDraftPayload;
+  try {
+    payload = JSON.parse(raw) as LocaleSwitchDraftPayload;
+  } catch {
+    return;
+  }
+  if (
+    !payload ||
+    typeof payload.routeKey !== 'string' ||
+    typeof payload.savedAt !== 'number' ||
+    Date.now() - payload.savedAt > LOCALE_DRAFT_TTL_MS
+  ) {
+    return;
+  }
+  if (payload.routeKey !== localeRouteKey(location.pathname, location.search)) return;
+
+  if (Array.isArray(payload.dismissedPrompts)) {
+    for (const selector of payload.dismissedPrompts) {
+      if (typeof selector !== 'string') continue;
+      const promptEl = root.querySelector<HTMLElement>(selector);
+      if (promptEl) promptEl.hidden = true;
+    }
+  }
+
+  if (Array.isArray(payload.fields) && payload.fields.length > 0) {
+    const controls = Array.from(
+      root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(DRAFT_CONTROL_SELECTOR),
+    );
+    const byKey = new Map<string, HTMLInputElement | HTMLTextAreaElement>();
+    controls.forEach((el, index) => {
+      if (el.closest('#settings-panel')) return;
+      byKey.set(draftControlKey(el, index), el);
+    });
+    for (const entry of payload.fields) {
+      if (!entry || typeof entry.key !== 'string' || typeof entry.value !== 'string') continue;
+      const target = byKey.get(entry.key);
+      if (!target) continue;
+      target.value = entry.value;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+};
+
 export const bindLayout = (root: HTMLElement, locale: Locale) => {
   const t = coreMessagesFor(locale);
   const themeButton = root.querySelector<HTMLButtonElement>('#theme-toggle');
+
+  restoreLocaleDraft(root);
 
   const paintThemeButton = () => {
     if (!themeButton) return;
@@ -222,6 +365,8 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
     link.addEventListener('click', () => {
       const target = link.dataset.localeSwitch;
       if (isLocale(target)) rememberLocale(target);
+      const href = link.getAttribute('href');
+      if (href) stashLocaleDraft(root, href);
     });
   });
 

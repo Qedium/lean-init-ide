@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor } from '../i18n';
 import { setAutoStart } from '../site/settings';
 import { getThemePreference, setThemePreference } from '../site/theme';
-import { bindLayout, renderLayout, resolveSwitchHref } from './layout';
+import { bindLayout, LOCALE_DRAFT_STORAGE_KEY, renderLayout, resolveSwitchHref } from './layout';
 import * as routePreload from '../i18n/route-preload';
 
 const { clearRuntimeCache } = vi.hoisted(() => ({
@@ -322,5 +322,85 @@ describe('骨架交互绑定', () => {
       preloadSpy.mockRestore();
       skipSpy.mockRestore();
     }
+  });
+
+  it('语言切换保留可抓取 href 链接，并跨语言暂存与恢复编辑器草稿和已关闭的运行时提示', () => {
+    sessionStorage.clear();
+    setPath('/zh/playground?lesson=induction');
+    document.body.innerHTML = renderLayout(
+      'zh',
+      'playground',
+      `
+        <div data-role="runtime-banner" hidden>运行时提示</div>
+        <textarea id="editor-draft"></textarea>
+        <input id="filter-query" type="text" />
+      `,
+    );
+    bindLayout(document.body, 'zh');
+
+    const link = document.body.querySelector<HTMLAnchorElement>('#lang-switch')!;
+    expect(link.getAttribute('href')).toBe('/en/playground?lesson=induction');
+
+    const textarea = document.body.querySelector<HTMLTextAreaElement>('#editor-draft')!;
+    const input = document.body.querySelector<HTMLInputElement>('#filter-query')!;
+    textarea.value = 'theorem demo : True := by trivial';
+    input.value = 'Nat.add';
+
+    link.addEventListener('click', (event) => event.preventDefault(), {
+      capture: true,
+      once: true,
+    });
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    const savedRaw = sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY);
+    expect(savedRaw).not.toBeNull();
+
+    setPath('/en/playground?lesson=induction');
+    document.body.innerHTML = renderLayout(
+      'en',
+      'playground',
+      `
+        <div data-role="runtime-banner">Runtime notice</div>
+        <textarea id="editor-draft"></textarea>
+        <input id="filter-query" type="text" />
+      `,
+    );
+    const inputEvents: string[] = [];
+    document.body
+      .querySelector<HTMLTextAreaElement>('#editor-draft')!
+      .addEventListener('input', () => inputEvents.push('textarea'));
+    bindLayout(document.body, 'en');
+
+    expect(document.body.querySelector<HTMLTextAreaElement>('#editor-draft')!.value).toBe(
+      'theorem demo : True := by trivial',
+    );
+    expect(document.body.querySelector<HTMLInputElement>('#filter-query')!.value).toBe('Nat.add');
+    expect(document.body.querySelector<HTMLElement>('[data-role="runtime-banner"]')!.hidden).toBe(
+      true,
+    );
+    expect(inputEvents).toEqual(['textarea']);
+    expect(sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('跨路由时不误恢复语言切换草稿并清理过期键', () => {
+    sessionStorage.setItem(
+      LOCALE_DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        routeKey: '/playground?lesson=other',
+        savedAt: Date.now(),
+        fields: [{ key: 'id:editor-draft', value: 'stale draft' }],
+        dismissedPrompts: [],
+      }),
+    );
+    setPath('/en/playground?lesson=induction');
+    document.body.innerHTML = renderLayout(
+      'en',
+      'playground',
+      '<textarea id="editor-draft"></textarea>',
+    );
+    bindLayout(document.body, 'en');
+
+    expect(document.body.querySelector<HTMLTextAreaElement>('#editor-draft')!.value).toBe('');
+    expect(sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY)).toBeNull();
   });
 });

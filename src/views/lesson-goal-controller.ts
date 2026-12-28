@@ -5,6 +5,7 @@ import {
   codeLineClass,
   goalBadgeClass,
   goalTextBoxClass,
+  pickInitialGoalStepIndex,
   type LiveGoalPanelState,
 } from './lesson-markup';
 
@@ -34,7 +35,7 @@ export const bindLessonGoalPanel = (
   const codeLines = Array.from(
     root.querySelectorAll<HTMLElement>('[data-role="code-block"] [data-code-line]'),
   );
-  let goalStep = 0;
+  let goalStep = pickInitialGoalStepIndex(goalSteps);
   let inLiveMode = false;
 
   const highlightStepLine = (step: LessonGoalStep | undefined, scrollIntoView: boolean) => {

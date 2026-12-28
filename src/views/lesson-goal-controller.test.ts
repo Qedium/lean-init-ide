@@ -390,4 +390,31 @@ describe('bindLessonGoalPanel partial markup', () => {
     reset.click();
     expect(text.textContent).toBe('no output');
   });
+
+  it('anchors initial controller step to the earliest code block step when step 0 targets a deeper block', () => {
+    const page: LessonPage = {
+      slug: 'multi-block-order',
+      navTitle: 'Multi',
+      title: 'Multi',
+      lead: 'Lead',
+      blocks: [
+        { kind: 'code', code: 'example first_block : True := trivial' },
+        { kind: 'code', code: 'theorem second_block : True := by\n  trivial' },
+        { kind: 'goal', text: '证明开始：⊢ second_block' },
+        { kind: 'goal', text: '证明开始：⊢ first_block' },
+      ],
+    };
+    mountDom();
+    const t = messagesFor('zh').lesson;
+    bindLessonGoalPanel(document.body, page, t);
+    const panel = query('[data-role="lesson-goal-panel"]');
+    const badge = query('[data-role="lesson-goal-badge"]');
+    const prev = query<HTMLButtonElement>('[data-role="lesson-goal-prev"]');
+    const next = query<HTMLButtonElement>('[data-role="lesson-goal-next"]');
+
+    prev.click();
+    expect(panel.dataset.goalStep).toBe('0');
+    expect(badge.textContent).toBe(t.goalStepLabel(1, 2));
+    expect(next.disabled).toBe(false);
+  });
 });
