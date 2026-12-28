@@ -141,4 +141,4 @@ Browse the complete bilingual documentation map in **[docs/README.en.md](docs/RE
 
 Dual-licensed; choose either [Apache License 2.0](LICENSE) or [Mulan Permissive Software License v2](LICENSE-MULAN) (SPDX: `(Apache-2.0 OR MulanPSL-2.0)`).
 
-DOI: [10.5281/zenodo.25445877](https://doi.org/10.5281/zenodo.25445877)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25445877-blue)](https://doi.org/10.5281/zenodo.25445877)
