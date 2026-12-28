@@ -154,8 +154,32 @@ jobs:
           done
           echo "冒烟连续失败，请按 README 的回滚步骤处理"
           exit 1
-      - name: 提交 IndexNow（增量 / 可选全量）
-        continue-on-error: true
+      - name: 保存本次部署的 sitemap.xml 供 IndexNow 任务使用
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sitemap-xml
+          path: dist/sitemap.xml
+          retention-days: 1
+
+  # 独立后置 job：即使 IndexNow API 短暂故障也不阻塞或回滚已完成的部署，同时避免使用 continue-on-error 掩盖告警。
+  indexnow:
+    name: 提交 IndexNow
+    needs: deploy
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sitemap-xml
+          path: dist
+      - name: 提交新增或变更 URL 到 IndexNow
         env:
           LEAN_SITE_ORIGIN: https://criticalthinking.de5.net
           INDEXNOW_FULL: ${{ inputs.indexnow_full && '1' || '0' }}
