@@ -141,4 +141,4 @@ pnpm run smoke         # 面向已部署环境的发版后冒烟检查
 
 本项目采用双许可证，可任选其一：[Apache License 2.0](LICENSE) 或 [木兰宽松许可证，第 2 版](LICENSE-MULAN)（SPDX：`(Apache-2.0 OR MulanPSL-2.0)`）。
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877)
+DOI: [10.5281/zenodo.25445877](https://doi.org/10.5281/zenodo.25445877)
