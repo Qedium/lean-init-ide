@@ -8,6 +8,7 @@ import { allStaticRoutes } from './prerender';
 import { canonicalRoutePath } from './router';
 import {
   buildAiCatalogJson,
+  buildLlmsFullTxt,
   buildLlmsTxt,
   buildRobotsTxt,
   buildSitemapXml,
@@ -208,7 +209,20 @@ describe('SEO 产物生成', () => {
     expect(links).toContain(`${SITE_ORIGIN}/zh/challenges/${CHALLENGES[0]!.slug}`);
     expect(links).toContain(`${SITE_ORIGIN}/en/game`);
     expect(links.some((link) => /\/(?:en|zh)\/game\/.+/.test(link))).toBe(false);
+    expect(llms).toContain('## Key Technical Facts');
+    expect(llms).toContain(`${SITE_ORIGIN}/llms-full.txt`);
     expect(llms.endsWith('\n')).toBe(true);
+  });
+
+  it('llms-full.txt 包含架构对比、双语 FAQ 与完整站点索引', () => {
+    const full = buildLlmsFullTxt();
+    expect(full.startsWith('# Lean Init IDE')).toBe(true);
+    expect(full).toContain('## Architecture & Comparison vs Server-Hosted Playgrounds');
+    expect(full).toContain('## FAQ (English)');
+    expect(full).toContain('## FAQ (中文)');
+    expect(full).toContain(`${SITE_ORIGIN}/en/playground`);
+    expect(full).toContain(`${SITE_ORIGIN}/zh/learn/what-is-lean`);
+    expect(full.endsWith('\n')).toBe(true);
   });
 
   it('ai-catalog.json 输出合法的 ARD 清单 JSON', () => {

@@ -108,14 +108,23 @@ describe('SSG 预渲染', () => {
     expect(enHtml).toContain('"featureList":["Browser-native Lean 4.36.0 IDE"');
 
     const zhScript = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(zhHtml)?.[1];
-    const zhJson = JSON.parse(zhScript!) as {
-      inLanguage: string;
-      description: string;
-      featureList: string[];
+    const zhParsed = JSON.parse(zhScript!) as {
+      '@graph': Array<{
+        '@type': string;
+        inLanguage?: string;
+        description?: string;
+        featureList?: string[];
+        mainEntity?: Array<{ name: string }>;
+      }>;
     };
-    expect(zhJson.inLanguage).toBe('zh-CN');
-    expect(zhJson.description).toBe(pageDescription({ page: 'home', locale: 'zh' }));
-    expect(zhJson.featureList[0]).toContain('浏览器原生');
+    const zhApp = zhParsed['@graph'].find((node) => node['@type'] === 'SoftwareApplication')!;
+    const zhSite = zhParsed['@graph'].find((node) => node['@type'] === 'WebSite')!;
+    const zhFaq = zhParsed['@graph'].find((node) => node['@type'] === 'FAQPage')!;
+    expect(zhSite.inLanguage).toBe('zh-CN');
+    expect(zhApp.inLanguage).toBe('zh-CN');
+    expect(zhApp.description).toBe(pageDescription({ page: 'home', locale: 'zh' }));
+    expect(zhApp.featureList?.[0]).toContain('浏览器原生');
+    expect(zhFaq.mainEntity?.length).toBeGreaterThanOrEqual(4);
   });
 
   it('按语种本地化分享图 alt、og:locale:alternate，并替换模板残留的站点级 JSON-LD', () => {
@@ -340,5 +349,30 @@ describe('SSG 预渲染', () => {
     ]);
     expect(challengeLd['@graph'][0]?.inLanguage).toBe('zh-CN');
     expect(challengeLd['@graph'][1]?.itemListElement).toHaveLength(3);
+  });
+
+  it('playground、reference、game、gameLevel 与 challenges 均注入对应结构化数据与面包屑', () => {
+    const cases: Array<{
+      route: Parameters<typeof injectPrerenderedHtml>[1];
+      expectedType: string;
+    }> = [
+      { route: { page: 'playground', locale: 'en' }, expectedType: 'SoftwareApplication' },
+      { route: { page: 'reference', locale: 'en' }, expectedType: 'TechArticle' },
+      { route: { page: 'game', locale: 'zh' }, expectedType: 'LearningResource' },
+      {
+        route: { page: 'gameLevel', locale: 'en', slug: 'power-10' },
+        expectedType: 'LearningResource',
+      },
+      { route: { page: 'challenges', locale: 'zh' }, expectedType: 'CollectionPage' },
+    ];
+    for (const { route, expectedType } of cases) {
+      const html = injectPrerenderedHtml(BASE_TEMPLATE, route);
+      const raw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1];
+      expect(raw, `${route.locale}:${route.page}`).toBeTruthy();
+      const parsed = JSON.parse(raw!) as { '@graph': Array<{ '@type': string }> };
+      const types = parsed['@graph'].map((node) => node['@type']);
+      expect(types, `${route.locale}:${route.page}`).toContain(expectedType);
+      expect(types, `${route.locale}:${route.page}`).toContain('BreadcrumbList');
+    }
   });
 });

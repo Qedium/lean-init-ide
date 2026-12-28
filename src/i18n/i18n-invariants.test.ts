@@ -153,7 +153,7 @@ describe('i18n 不变量', () => {
   });
 
   it('课程目录与所有语种的课程 slug 顺序一致', () => {
-    expect(LESSON_CATALOG).toEqual(
+    expect(LESSON_CATALOG.map(({ slug, track }) => ({ slug, track }))).toEqual(
       baseLocale.lessons.map((lesson) => ({ slug: lesson.slug, track: lesson.track ?? 'intro' })),
     );
     for (const entry of loaded) {

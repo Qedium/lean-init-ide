@@ -1,6 +1,6 @@
 import { challengeBySlug, CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
-import { ALL_GAME_LEVELS } from '../games/game-registry';
+import { ALL_GAME_LEVELS, gameLevelBySlug } from '../games/game-registry';
 import { LESSON_CATALOG, lessonsFor, LOCALES, messagesFor, type Locale } from '../i18n';
 import { alternateLocales, DEFAULT_LOCALE, isLocale, LOCALE_META } from '../i18n/locale-meta';
 import { localePathFor, ogImageAltFor, SITE_ORIGIN, twitterImageAltFor } from './meta';
@@ -37,15 +37,33 @@ const JSON_LD_FEATURES: Readonly<
   ],
 };
 
-/** 首页与 Playground 的 SoftwareApplication 结构化数据；内联到预渲染 HTML，爬虫无需执行 JS。 */
+const QEDIUM_ORG = {
+  '@type': 'Organization',
+  name: 'Qedium',
+  url: 'https://github.com/Qedium',
+} as const;
+
+const breadcrumbList = (items: ReadonlyArray<{ name: string; item: string }>) => ({
+  '@type': 'BreadcrumbList',
+  itemListElement: items.map((entry, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    name: entry.name,
+    item: entry.item,
+  })),
+});
+
+/** 首页与 Playground 的 @graph 结构化数据（WebSite + SoftwareApplication + FAQPage / BreadcrumbList）。 */
 const webApplicationJsonLd = (
   route: Route,
   canonical: string,
   title: string,
   description: string,
-): string =>
-  JSON.stringify({
-    '@context': 'https://schema.org',
+): string => {
+  const core = messagesFor(route.locale);
+  const homeUrl = `${SITE_ORIGIN}${LOCALE_META[route.locale].homePath}`;
+  const inLanguage = LOCALE_META[route.locale].htmlLang;
+  const appNode = {
     '@type': 'SoftwareApplication',
     name: 'Lean Init IDE',
     alternateName: title,
@@ -53,25 +71,68 @@ const webApplicationJsonLd = (
     codeRepository: REPO_URL,
     description,
     applicationCategory: 'EducationalApplication',
+    applicationSubCategory: 'DeveloperApplication',
     operatingSystem: 'Any',
     browserRequirements: 'Requires WebAssembly, Web Workers and cross-origin isolation',
-    inLanguage: LOCALE_META[route.locale].htmlLang,
+    inLanguage,
     isAccessibleForFree: true,
+    license: 'https://opensource.org/licenses/Apache-2.0',
     softwareVersion: '4.36.0',
+    softwareHelp: {
+      '@type': 'CreativeWork',
+      url: `${SITE_ORIGIN}/${route.locale}/reference`,
+    },
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    author: { '@type': 'Organization', name: 'Qedium', url: 'https://github.com/Qedium' },
-    publisher: { '@type': 'Organization', name: 'Qedium', url: 'https://github.com/Qedium' },
+    author: QEDIUM_ORG,
+    publisher: QEDIUM_ORG,
     sameAs: ['https://github.com/Qedium', REPO_URL],
     featureList: JSON_LD_FEATURES[route.locale] ?? JSON_LD_FEATURES[DEFAULT_LOCALE],
-  }).replaceAll('<', '\\u003c');
+  };
 
-const QEDIUM_ORG = {
-  '@type': 'Organization',
-  name: 'Qedium',
-  url: 'https://github.com/Qedium',
-} as const;
+  if (route.page === 'home') {
+    const graph = [
+      {
+        '@type': 'WebSite',
+        name: 'Lean Init IDE',
+        url: homeUrl,
+        inLanguage,
+        publisher: QEDIUM_ORG,
+        sameAs: ['https://github.com/Qedium', REPO_URL],
+      },
+      appNode,
+      {
+        '@type': 'FAQPage',
+        inLanguage,
+        mainEntity: core.home.faq.map((entry) => ({
+          '@type': 'Question',
+          name: entry.q,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: entry.a,
+          },
+        })),
+      },
+    ];
+    return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll(
+      '<',
+      '\u003c',
+    );
+  }
 
-/** 课程页与挑战页的 LearningResource + BreadcrumbList 结构化数据。 */
+  const graph = [
+    appNode,
+    breadcrumbList([
+      { name: core.nav.home, item: homeUrl },
+      { name: core.nav.playground, item: canonical },
+    ]),
+  ];
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll(
+    '<',
+    '\u003c',
+  );
+};
+
+/** 课程、挑战、速查表与证明游戏页的结构化数据 + 面包屑。 */
 const educationalJsonLd = (
   route: Route,
   canonical: string,
@@ -103,16 +164,13 @@ const educationalJsonLd = (
           publisher: QEDIUM_ORG,
           isPartOf: { '@type': 'Course', name: 'Lean Init IDE', url: homeUrl },
         },
-        {
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: nav.home, item: homeUrl },
-            { '@type': 'ListItem', position: 2, name: nav.lesson, item: sectionUrl },
-            { '@type': 'ListItem', position: 3, name: leafName, item: canonical },
-          ],
-        },
+        breadcrumbList([
+          { name: nav.home, item: homeUrl },
+          { name: nav.lesson, item: sectionUrl },
+          { name: leafName, item: canonical },
+        ]),
       ],
-    }).replaceAll('<', '\\u003c');
+    }).replaceAll('<', '\u003c');
   }
 
   if (route.page === 'challenge') {
@@ -135,16 +193,112 @@ const educationalJsonLd = (
           publisher: QEDIUM_ORG,
           isPartOf: { '@type': 'Course', name: 'Lean Init IDE', url: homeUrl },
         },
-        {
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: nav.home, item: homeUrl },
-            { '@type': 'ListItem', position: 2, name: nav.challenges, item: sectionUrl },
-            { '@type': 'ListItem', position: 3, name: leafName, item: canonical },
-          ],
-        },
+        breadcrumbList([
+          { name: nav.home, item: homeUrl },
+          { name: nav.challenges, item: sectionUrl },
+          { name: leafName, item: canonical },
+        ]),
       ],
-    }).replaceAll('<', '\\u003c');
+    }).replaceAll('<', '\u003c');
+  }
+
+  if (route.page === 'challenges') {
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'CollectionPage',
+          name: title,
+          description,
+          url: canonical,
+          inLanguage,
+          isAccessibleForFree: true,
+          author: QEDIUM_ORG,
+          publisher: QEDIUM_ORG,
+        },
+        breadcrumbList([
+          { name: nav.home, item: homeUrl },
+          { name: nav.challenges, item: canonical },
+        ]),
+      ],
+    }).replaceAll('<', '\u003c');
+  }
+
+  if (route.page === 'reference') {
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'TechArticle',
+          headline: title,
+          name: title,
+          description,
+          url: canonical,
+          inLanguage,
+          isAccessibleForFree: true,
+          author: QEDIUM_ORG,
+          publisher: QEDIUM_ORG,
+        },
+        breadcrumbList([
+          { name: nav.home, item: homeUrl },
+          { name: nav.reference, item: canonical },
+        ]),
+      ],
+    }).replaceAll('<', '\u003c');
+  }
+
+  if (route.page === 'game') {
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'LearningResource',
+          name: title,
+          description,
+          url: canonical,
+          inLanguage,
+          educationalUse: 'practice',
+          learningResourceType: 'interactive proof game',
+          isAccessibleForFree: true,
+          author: QEDIUM_ORG,
+          publisher: QEDIUM_ORG,
+          isPartOf: { '@type': 'Course', name: 'Lean Init IDE', url: homeUrl },
+        },
+        breadcrumbList([
+          { name: nav.home, item: homeUrl },
+          { name: nav.game, item: canonical },
+        ]),
+      ],
+    }).replaceAll('<', '\u003c');
+  }
+
+  if (route.page === 'gameLevel') {
+    const level = gameLevelBySlug(route.slug) ?? ALL_GAME_LEVELS[0]!;
+    const leafName = level.title[route.locale];
+    const sectionUrl = `${SITE_ORIGIN}/${route.locale}/game`;
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'LearningResource',
+          name: title,
+          description,
+          url: canonical,
+          inLanguage,
+          educationalUse: 'practice',
+          learningResourceType: 'interactive proof game level',
+          isAccessibleForFree: true,
+          author: QEDIUM_ORG,
+          publisher: QEDIUM_ORG,
+          isPartOf: { '@type': 'Course', name: 'Lean Init IDE', url: homeUrl },
+        },
+        breadcrumbList([
+          { name: nav.home, item: homeUrl },
+          { name: nav.game, item: sectionUrl },
+          { name: leafName, item: canonical },
+        ]),
+      ],
+    }).replaceAll('<', '\u003c');
   }
 
   return null;

@@ -38,7 +38,7 @@ export const coreEn: CoreMessages = {
     title: 'Write your first zero-gap mathematical proof right in the browser',
     lead: 'Not a calculator that just spits out answers, but a strict math tutor that checks every step of reasoning. The full Lean 4 proof checker runs locally in your browser with zero backend—try the 5-second demo or start Lesson 1.',
     seoDescription:
-      'Lean 4 Online Compiler for the Lean Language. Run Lean 4.36.0 via WebAssembly with zero backend, built-in Init, plus Std, Batteries & Mathlib 4.',
+      'Free browser-native Lean 4.36.0 online compiler for the Lean Language: interactive lessons, Natural Number Game, WebAssembly LSP, and Mathlib 4.',
     facts: (lessonCount) =>
       `Qedium · Lean Init IDE · Lean 4.36.0 runtime · client-side Web Worker · Init built in, Std / Batteries & wasm64 full Mathlib 4 (10,035 modules) on demand · zero backend · ${lessonCount} bilingual lessons · criticalthinking.de5.net`,
     factsRepo: 'GitHub repository',
@@ -81,6 +81,26 @@ export const coreEn: CoreMessages = {
     courseCta: 'Start learning',
     pathsTitle: 'Three learning paths',
     pathMeta: (count) => `${count} lessons`,
+    pathLessonsToggle: (count) => `Browse all ${count} lessons`,
+    faqTitle: 'Frequently asked questions',
+    faq: [
+      {
+        q: 'How is Lean Init IDE different from server-hosted Lean playgrounds?',
+        a: 'Lean Init IDE compiles the real Lean 4.36.0 compiler and language server to WebAssembly and runs them locally in a Web Worker. There is no remote server queue, no login, and your Lean code never leaves your browser.',
+      },
+      {
+        q: 'Which Lean 4 version and libraries are supported?',
+        a: 'It runs Lean 4.36.0 with Init built in by default. Standard wasm32 mode mounts Std and Batteries on demand, while experimental wasm64 mode loads full Mathlib 4 (10,035 modules) chunk-by-chunk from your specific module imports.',
+      },
+      {
+        q: 'Can I use the Lean 4 playground offline after the first load?',
+        a: 'Yes. The first start downloads roughly 102 MB of WebAssembly runtime in 4 MB ranges, verifies SHA-256 integrity, and stores it in persistent browser cache so later visits boot locally without re-downloading.',
+      },
+      {
+        q: 'What browsers and learning content are included?',
+        a: 'Chromium-based browsers with cross-origin isolation (COOP/COEP and SharedArrayBuffer) work best. The site includes 27 bilingual interactive lessons, a 1:1 port of the Natural Number Game (9 worlds, 79 levels), a tactics reference, and free-form challenges.',
+      },
+    ],
     gameTitle: 'Natural Number Game (1:1 NNG4 Port)',
     gameBody:
       'A 1:1 port of Kevin Buzzard’s classic Natural Number Game: all 9 worlds and 79 levels running locally on Lean 4.36.0 Init, from 2 + 2 = 4 all the way to the NNG version of Fermat’s Last Theorem!',
@@ -127,7 +147,7 @@ export const coreEn: CoreMessages = {
     editorLoadFailed: 'Failed to load the editor bundle. Check your network and retry.',
     editorAriaLabel: 'Lean 4 code editor. Press Ctrl+M to toggle Tab key focus navigation.',
     seoDescription:
-      'Open the Lean 4 Playground, a browser-based Lean 4 Online Compiler for the Lean Language: real WebAssembly LSP, built-in Init, and Mathlib 4 on demand.',
+      'Open the Lean 4 Playground online with zero backend or server queue. Browser-based Lean 4.36.0 WebAssembly LSP, built-in Init, Std & Mathlib 4.',
     facts: (lessonCount) =>
       `Lean 4.36.0 · WebAssembly in a Web Worker · Init built in, Std / Batteries & wasm64 full Mathlib 4 (10,035 modules) on demand · zero backend · ${lessonCount} bilingual lessons · open source`,
     factsRepo: 'GitHub repository',

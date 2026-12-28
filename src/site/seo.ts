@@ -142,6 +142,7 @@ export const buildSitemapXml = (
 export const buildRobotsTxt = (origin: string = SITE_ORIGIN): string =>
   [
     '# 公开课程、速查表与编辑器均允许抓取；运行时分片与指标接口不需要索引。',
+    `# AI / LLM discovery: ${origin}/llms.txt and ${origin}/llms-full.txt`,
     'User-agent: *',
     'Allow: /',
     ...NOT_INDEXED_PATHS.map((path) => `Disallow: ${path}`),
@@ -240,7 +241,15 @@ export const buildLlmsTxt = (
   return [
     '# Lean Init IDE',
     '',
-    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE (pure WebAssembly, real LSP in a Web Worker, Init + Std + Batteries on wasm32, full Mathlib 4 with 10,035 modules on demand on experimental wasm64, zero backend). Live: ${origin}. Source: ${REPO_URL}.`,
+    `> Lean Init IDE by Qedium — the browser-native Lean 4.36.0 IDE and online playground (pure WebAssembly, real LSP in a Web Worker, Init + Std + Batteries on wasm32, full Mathlib 4 with 10,035 modules on demand on experimental wasm64, zero backend, zero install). Live: ${origin}. Source: ${REPO_URL}.`,
+    '',
+    '## Key Technical Facts',
+    '',
+    '- Engine: Real Lean 4.36.0 compiler & language server compiled to WebAssembly, executing locally in a Web Worker (no remote server queue, no login, code never leaves the browser).',
+    '- Libraries: Init built in by default; Std and Batteries mount on demand on wasm32; experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk from specific module imports with a memory guard.',
+    '- Caching & Offline: First run downloads ~102 MB in 4 MB ranges with SHA-256 verification and persists in browser cache for fast local reuse.',
+    `- Learning Content: ${LESSON_CATALOG.length} bilingual (English & Chinese) interactive lessons, 1:1 Natural Number Game (NNG4) port (9 worlds, 79 levels), tactics reference, and free-form challenges.`,
+    `- [Full Technical & Curriculum Index (llms-full.txt)](${origin}/llms-full.txt): expanded architecture specs, comparison vs server-hosted playgrounds, bilingual FAQ, and complete route directory.`,
     '',
     '## Organization & Source',
     '',
@@ -249,6 +258,44 @@ export const buildLlmsTxt = (
     '- [lean4-wasm](https://github.com/Qedium/lean4-wasm): Lean 4.36.0 WebAssembly runtime soft fork.',
     '',
     ...sections,
+  ].join('\n');
+};
+
+/** 生成扩展版 llms-full.txt：在 llms.txt 导航索引基础上补齐对比说明与双语 FAQ，便于 AI 搜索引擎准确引用。 */
+export const buildLlmsFullTxt = (
+  origin: string = SITE_ORIGIN,
+  locales: readonly Locale[] = LOCALES,
+): string => {
+  const orderedLocales: Locale[] = [];
+  if (locales.includes(DEFAULT_LOCALE)) orderedLocales.push(DEFAULT_LOCALE);
+  for (const locale of locales) {
+    if (locale !== DEFAULT_LOCALE) orderedLocales.push(locale);
+  }
+
+  const faqSections: string[] = [];
+  for (const locale of orderedLocales) {
+    const t = messagesFor(locale);
+    const label = LOCALE_META[locale].label;
+    faqSections.push(
+      `## FAQ (${label})`,
+      '',
+      ...t.home.faq.flatMap((entry) => [`### ${entry.q}`, '', entry.a, '']),
+    );
+  }
+
+  return [
+    '# Lean Init IDE — Full Technical & Curriculum Reference',
+    '',
+    `> Canonical URL: ${origin} · Playground: ${origin}/en/playground · Chinese Home: ${origin}/zh/ · Source: ${REPO_URL} · License: Apache-2.0 OR MulanPSL-2.0.`,
+    '',
+    '## Architecture & Comparison vs Server-Hosted Playgrounds',
+    '',
+    '- Execution model: 100% client-side WebAssembly (Lean 4.36.0 + LSP in a Web Worker using COOP/COEP and SharedArrayBuffer), unlike server-hosted playgrounds such as live.lean-lang.org that run Lean on remote containers.',
+    '- Advantages: Zero server queue or rate limits, complete code privacy (source stays in browser memory), instant local re-runs once the ~102 MB runtime is cached, and built-in bilingual interactive lessons + 1:1 NNG4 game.',
+    '- Known boundaries: Requires cross-origin isolation (best on Chromium-based browsers); no local multi-file Lake projects; umbrella `import Mathlib` is blocked by the wasm64 memory guard in favor of targeted module imports.',
+    '',
+    ...faqSections,
+    buildLlmsTxt(origin, locales).replace(/^# Lean Init IDE\n+/, '## Complete Site Index\n\n'),
   ].join('\n');
 };
 

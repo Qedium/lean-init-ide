@@ -49,6 +49,7 @@ describe('首页入口与边缘安全/路由契约', () => {
     expect(headers).toContain('Cross-Origin-Embedder-Policy: require-corp');
     expect(headers).toContain('/vendor/*\n  Cache-Control: public, max-age=31536000, immutable');
     expect(headers).toContain('/llms.txt');
+    expect(headers).toContain('/llms-full.txt');
     expect(headers).toContain('/.well-known/ai-catalog.json');
     expect(headers).toContain('Content-Type: application/json; charset=utf-8');
   });
@@ -61,6 +62,7 @@ describe('首页入口与边缘安全/路由契约', () => {
       '/sitemap.xml',
       '/robots.txt',
       '/llms.txt',
+      '/llms-full.txt',
       '/.well-known/ai-catalog.json',
       '/ai-catalog.json',
       '/.well-known/ard.json',
