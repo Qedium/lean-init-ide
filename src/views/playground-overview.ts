@@ -21,7 +21,7 @@ const OVERVIEW_COPY: Record<Locale, OverviewCopy> = {
   en: {
     heading: 'About This Browser-Native Lean 4 Playground',
     directAnswer:
-      'Lean Init IDE runs the real Lean 4.36.0 compiler and language server directly inside your browser via WebAssembly and a Web Worker. Init is built in, Std and Batteries mount on demand on wasm32, and experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk—with zero backend, zero login, and complete local privacy.',
+      'Lean Init IDE runs the real Lean 4.36.0 compiler and language server directly inside your browser via WebAssembly and a Web Worker. Init is built in, Std and Batteries mount on demand on wasm32, and experimental wasm64 loads full Mathlib 4 (10,035 modules) chunk-by-chunk—with zero backend, zero login, and complete local privacy. Shareable #codez= links encode code in the URL hash, which is never sent in HTTP requests. Anonymous telemetry never uploads source code, respects Do Not Track, and collects only anonymous startup/performance metrics. The site also includes 3 interactive proof games totaling 16 worlds (Natural Number Game, Set Theory Game, Natural Deduction Game), and performance baselines come from config/perf-baseline.json (GitHub Actions ubuntu-latest, Chrome).',
     compareTitle: 'Client-Side WebAssembly vs. Server-Hosted Lean Playgrounds',
     colAspect: 'Dimension',
     colLocal: 'Lean Init IDE (Client-Side Wasm)',
@@ -66,7 +66,7 @@ const OVERVIEW_COPY: Record<Locale, OverviewCopy> = {
   zh: {
     heading: '关于本浏览器原生 Lean 4 在线编辑器',
     directAnswer:
-      'Lean Init IDE 通过 WebAssembly 与 Web Worker 直接在你的浏览器本地运行真实的 Lean 4.36.0 编译器与语言服务器。wasm32 模式内置 Init 并按需挂载 Std 与 Batteries，实验性 wasm64 模式支持按模块分片加载完整 Mathlib 4（10,035 个模块）——零后端、免登录、代码不离开本机。',
+      'Lean Init IDE 通过 WebAssembly 与 Web Worker 直接在你的浏览器本地运行真实的 Lean 4.36.0 编译器与语言服务器。wasm32 模式内置 Init 并按需挂载 Std 与 Batteries，实验性 wasm64 模式支持按模块分片加载完整 Mathlib 4（10,035 个模块）——零后端、免登录、代码不离开本机。#codez= 分享链接将代码编码在 URL 锚点中，不会随 HTTP 请求发送到服务端。匿名遥测不上传源码，遵循 Do Not Track，仅收集匿名启动与性能指标。站点还包含 3 个交互式证明游戏共 16 个世界（Natural Number Game、Set Theory Game、Natural Deduction Game），性能基线数据出自 config/perf-baseline.json（GitHub Actions ubuntu-latest / Chrome 实测）。',
     compareTitle: '客户端 WebAssembly 与服务端托管 Lean 编辑器对比',
     colAspect: '维度',
     colLocal: 'Lean Init IDE（纯浏览器 Wasm）',

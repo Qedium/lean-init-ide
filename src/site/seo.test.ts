@@ -210,6 +210,19 @@ describe('SEO 产物生成', () => {
     expect(llms).toContain('## Key Technical Facts');
     expect(llms).toContain(`${SITE_ORIGIN}/llms-full.txt`);
     expect(llms.endsWith('\n')).toBe(true);
+    // 4 项 GEO 关键事实：share link、游戏世界总数、匿名遥测边界与性能基线出处。
+    expect(llms).toContain('#codez=');
+    expect(llms).toContain('URL hash');
+    expect(llms).toContain('never sent in HTTP requests');
+    expect(llms).toContain('3 interactive proof games totaling 16 worlds');
+    expect(llms).toContain('Natural Number Game');
+    expect(llms).toContain('Set Theory Game');
+    expect(llms).toContain('Natural Deduction Game');
+    expect(llms).toContain('anonymous telemetry never uploads source code');
+    expect(llms).toContain('Do Not Track');
+    expect(llms).toContain('config/perf-baseline.json');
+    expect(llms).toContain('GitHub Actions ubuntu-latest');
+    expect(llms).toContain('Chrome');
   });
 
   it('llms-full.txt 自包含、无自引用、清洗游戏按钮提示并含完整双语索引', () => {
