@@ -82,4 +82,19 @@ describe('首页入口与边缘安全/路由契约', () => {
       expect(match, from).not.toBeNull();
     }
   });
+
+  it('_redirects 为常见猜测路径提供防御性 301 重定向', () => {
+    const redirects = readFileSync(resolve(root, 'public', '_redirects'), 'utf8');
+
+    for (const [from, to] of [
+      ['/docs', '/en/reference'],
+      ['/about', '/'],
+      ['/number-game', '/en/game'],
+    ]) {
+      const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const target = to.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = new RegExp(`^${escaped}\\s+${target}\\s+301$`, 'm').exec(redirects);
+      expect(match, from).not.toBeNull();
+    }
+  });
 });
