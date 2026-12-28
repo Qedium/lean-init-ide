@@ -10,7 +10,12 @@ import { loadLocale } from './index';
 import { LESSON_CATALOG } from './lesson-catalog';
 import { lessonMessagesFor, loadLessons } from './lessons';
 import { DEFAULT_LOCALE, LOCALES, type Locale } from './locale-meta';
+import { LOGIC_WORLDS } from '../games/games-logic';
+import { SET_THEORY_WORLDS } from '../games/games-set-theory';
+import { NNG_WORLDS } from '../games/nng-worlds';
 import { nngMessagesFor } from './nng';
+import { nngWorldBadgesEn } from './nng/en';
+import { nngWorldBadgesZh } from './nng/zh';
 import type { LessonBlock, LessonPage } from './types';
 import { maskLeanComments } from '../lean/lean-lexer';
 
@@ -290,6 +295,157 @@ describe('i18n 不变量', () => {
         expect(text, `coreZh.reference.${path} 应统一使用「策略」而非「战术」`).not.toContain(
           '战术',
         );
+      }
+    }
+  });
+
+  it('禁止在 src/views 与 src/components 新增内联 locale === "zh"/"en" 文案三元表达式', () => {
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...walkTs(full));
+        } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+
+    const localeTernaryRe = /\blocale\s*(?:===|!==)\s*['"](?:zh|en)['"]\s*\?/g;
+    // 基线仅记录当前 origin/main 尚未迁移的两处既有位置；严禁新增或扩大计数。
+    const legacyBaseline: Readonly<Record<string, number>> = {
+      'src/views/nng-level-template.ts': 1, // nng-poster-img alt 文案
+      'src/views/nng-level-view.ts': 1, // 默认玩家昵称回退
+    };
+
+    const scanRoots = [resolve(REPO_ROOT, 'src/views'), resolve(REPO_ROOT, 'src/components')];
+    for (const root of scanRoots) {
+      for (const file of walkTs(root)) {
+        const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+        const codeLines = readFileSync(file, 'utf8')
+          .split('\n')
+          .filter((line) => !line.trimStart().startsWith('//'))
+          .join('\n');
+        const matches = [...codeLines.matchAll(localeTernaryRe)];
+        const allowed = legacyBaseline[rel] ?? 0;
+        expect(
+          matches.length,
+          `${rel} 出现未允许的内联 locale 三元文案（当前 ${matches.length}，基线允许 ${allowed}），请迁入 i18n 词典`,
+        ).toBeLessThanOrEqual(allowed);
+      }
+    }
+  });
+
+  it('全部 16 个游戏世界（NNG 9 / Set Theory 4 / Logic 3）的 badge 均有本地化 en 与 zh 文案', () => {
+    expect(NNG_WORLDS).toHaveLength(9);
+    expect(SET_THEORY_WORLDS).toHaveLength(4);
+    expect(LOGIC_WORLDS).toHaveLength(3);
+
+    const allWorlds = [...NNG_WORLDS, ...SET_THEORY_WORLDS, ...LOGIC_WORLDS];
+    expect(allWorlds).toHaveLength(16);
+
+    const cjkRe = /[\u4e00-\u9fff]/;
+    const asciiLetterRe = /[A-Za-z]/;
+
+    for (const world of allWorlds) {
+      const key = world.badge;
+      const enBadge = nngWorldBadgesEn[key]?.trim() ?? '';
+      const zhBadge = nngWorldBadgesZh[key]?.trim() ?? '';
+
+      expect(enBadge, `缺少 en 世界徽章: ${key}`).not.toBe('');
+      expect(enBadge, `en 世界徽章不能仍是原始键名: ${key}`).not.toBe(key);
+
+      expect(zhBadge, `缺少 zh 世界徽章: ${key}`).not.toBe('');
+      expect(zhBadge, `zh 世界徽章不能仍是原始键名: ${key}`).not.toBe(key);
+      // 允许纯数学符号徽章（如 "07 · ≤"），其余中文徽章必须包含 CJK 字符。
+      expect(
+        cjkRe.test(zhBadge) || !asciiLetterRe.test(zhBadge),
+        `zh 世界徽章未中文化: ${key} -> "${zhBadge}"`,
+      ).toBe(true);
+    }
+  });
+
+  it('含反引号的说明文案（demo.wrong.note 与 challenge.hint[locale]）必须经 renderInlineCode 渲染', () => {
+    const homeSource = readFileSync(resolve(REPO_ROOT, 'src/views/home.ts'), 'utf8');
+    const challengeSource = readFileSync(
+      resolve(REPO_ROOT, 'src/views/challenge-markup.ts'),
+      'utf8',
+    );
+
+    expect(homeSource).toContain('renderInlineCode(demo.wrong.note)');
+    expect(homeSource).not.toMatch(/escapeHtml\(\s*demo\.wrong\.note\s*\)/);
+
+    expect(challengeSource).toContain('renderInlineCode(challenge.hint[locale])');
+    expect(challengeSource).not.toMatch(/escapeHtml\(\s*challenge\.hint\[locale\]\s*\)/);
+  });
+
+  it('src/views 模板中的 alt / aria-label / download 属性不包含未本地化的硬编码英文文案', () => {
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...walkTs(full));
+        } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+
+    const attrRe = /\b(alt|aria-label|download)="([^"]*)"/g;
+    const allowedTermsRe = /\b(?:rfl|Q\.E\.D\.|Lean|LSP|Init|Std|Mathlib|GitHub|NNG)\b/g;
+    const codeSpanRe = /<(?:code|pre)\b[^>]*>[\s\S]*?<\/(?:code|pre)>/gi;
+    const downloadFileRe = /^[\w.-]+\.(?:png|jpe?g|svg|json|txt|lean|md|zip)$/i;
+
+    const stripInterpolations = (value: string): string => {
+      let out = '';
+      let depth = 0;
+      for (let i = 0; i < value.length; i += 1) {
+        if (depth === 0 && value[i] === '$' && value[i + 1] === '{') {
+          depth = 1;
+          i += 1;
+          continue;
+        }
+        if (depth > 0) {
+          if (value[i] === '{') depth += 1;
+          else if (value[i] === '}') depth -= 1;
+          continue;
+        }
+        out += value[i];
+      }
+      return out;
+    };
+
+    const viewsRoot = resolve(REPO_ROOT, 'src/views');
+    for (const file of walkTs(viewsRoot)) {
+      const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+      const content = readFileSync(file, 'utf8');
+      for (const match of content.matchAll(attrRe)) {
+        const attrName = match[1]!;
+        const rawValue = match[2]!;
+        const staticPart = stripInterpolations(rawValue)
+          .replace(codeSpanRe, ' ')
+          .replace(allowedTermsRe, ' ')
+          .trim();
+
+        if (attrName === 'download') {
+          // 允许纯文件名占位（如 lean-proof-card.png 或含插值后残留的 .png）。
+          if (
+            downloadFileRe.test(rawValue) ||
+            downloadFileRe.test(staticPart.replace(/-+/g, '-'))
+          ) {
+            continue;
+          }
+          if (/^[\w.-]*$/.test(staticPart)) continue;
+        }
+
+        expect(
+          /[A-Za-z]{2,}/.test(staticPart),
+          `${rel} 的 ${attrName} 属性存在硬编码英文文案: "${rawValue}"`,
+        ).toBe(false);
       }
     }
   });
