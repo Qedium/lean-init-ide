@@ -33,15 +33,16 @@ import { isStaleChunkError } from './crash-recovery';
 type StatusKind = 'idle' | 'loading' | 'ready' | 'error';
 
 /**
- * fileProgress 兜底超时：Lean 在 WebAssembly 下运行复杂 `#eval` / `omega` / `simp`
- * 或首次加载扩展库时，单次校验常需 5–20 秒。设为 30 秒可避免正常长计算被过早误判为已完成。
+ * fileProgress 兜底超时：Lean 在 WebAssembly 下加载 Mathlib 或运行复杂战术（如 `ring` / `linarith` / `aesop`）
+ * 时单次校验常超过 30 秒。设为 120 秒可避免正常长计算被过早误判为“无法确认文件处理完成”。
  */
-export const PROCESSING_FALLBACK_MS = 30_000;
+export const PROCESSING_FALLBACK_MS = 120_000;
 
 /**
  * documentSymbol 屏障超时：仅在确认无错误且 fileProgress 已结束（或兜底触发）后探测 LSP 是否就绪。
+ * 放宽至 30 秒以容忍 Mathlib 重载入期间的短暂主循环繁忙。
  */
-export const RUN_BARRIER_TIMEOUT_MS = 15_000;
+export const RUN_BARRIER_TIMEOUT_MS = 30_000;
 
 export type DiagnosticsViewOptions = {
   readonly host: HTMLElement;

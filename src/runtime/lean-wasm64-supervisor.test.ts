@@ -5,6 +5,9 @@ import {
   type LeanProcessCallbacks,
   type LspMessage,
   type Wasm64SupervisorOptions,
+  DEFAULT_HEALTH_PROBE_TIMEOUT_MS,
+  DEFAULT_HEALTH_SILENCE_MS,
+  DEFAULT_OPEN_HEALTH_SILENCE_MS,
 } from './lean-wasm64-supervisor';
 
 class FakeProcess implements LeanProcess {
@@ -1084,5 +1087,11 @@ describe('createWasm64Supervisor', () => {
       expect(restarted.sent.filter((m) => m.method === 'textDocument/didChange')).toHaveLength(1);
       server.dispose();
     });
+  });
+
+  it('默认 LSP 看门狗超时对 Mathlib 长计算留出足够宽限期', () => {
+    expect(DEFAULT_HEALTH_SILENCE_MS).toBeGreaterThanOrEqual(30_000);
+    expect(DEFAULT_OPEN_HEALTH_SILENCE_MS).toBeGreaterThanOrEqual(120_000);
+    expect(DEFAULT_HEALTH_PROBE_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000);
   });
 });
