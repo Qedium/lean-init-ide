@@ -61,6 +61,8 @@ export type LeanPanelOptions = {
   ) => void;
   onReset?: () => void;
   requiredExtensions?: RuntimeExtensionId[];
+  /** 为 true 时隔离全局架构与扩展库会话，仅按需加载 requiredExtensions（默认 wasm32 + Init）。 */
+  isolateRuntime?: boolean;
   hiddenPrefix?: string;
   /** 可选：将故障告警节点挂载到编辑器面板之外的顶层容器（例如单步模式）。 */
   alertHost?: HTMLElement | null;
@@ -104,6 +106,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onDiagnostics,
     onReset,
     requiredExtensions = [],
+    isolateRuntime = false,
     hiddenPrefix,
     alertHost = null,
     omitAlertSlot = false,
@@ -190,6 +193,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     host,
     t,
     requiredExtensions,
+    isolateRuntime,
     log,
     setStatus,
     setExtensionProgress: statusCoordinator.setExtensionDownloadStatus,

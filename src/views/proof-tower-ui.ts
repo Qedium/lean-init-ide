@@ -790,6 +790,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         leanPanel = createLeanPanel(leanHostEl, {
           variant: 'compact',
           code: verifyingCode,
+          isolateRuntime: true,
           starterCode: floor.starterCode,
           locale,
           autoStart: false,
