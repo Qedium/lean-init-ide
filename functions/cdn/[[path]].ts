@@ -107,7 +107,9 @@ const BATCH_CORE_ASSETS: Record<'wasm32' | 'wasm64', RuntimeAsset[]> = {
 const CACHE_CONTROL = 'public,max-age=31536000,immutable';
 const MIRROR_POSITIVE_TTL_MS = 900_000;
 const MIRROR_NEGATIVE_TTL_SECONDS = 120;
-const MIRROR_RESOLVE_TIMEOUT_MS = 15_000;
+// 边缘单文件 HEAD 超时必须严格小于客户端 CN_MIRROR_TIMEOUT_MS（9s），
+// 避免冷缓存 batch 并发解析时单个文件卡死导致客户端整批中止、其余已解析文件连坐回退 R2。
+export const MIRROR_RESOLVE_TIMEOUT_MS = 6_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 // 仅对高扇出 / 上游解析的镜像端点做尽力而为限流，普通 /cdn/* 分片与 Range 探测绝不限流。
