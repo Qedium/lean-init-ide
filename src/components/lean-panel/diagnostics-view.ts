@@ -118,7 +118,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   let processingFallbackTimer: number | undefined;
 
   const updatePassedBadge = (list: LspDiagnostic[]) => {
-    if (!exerciseStarter) return;
+    if (!exerciseStarter || fileProcessing) return;
     const clientSolved = isExerciseSolved(starterCode, getCode(), list);
     const solved = hasOracleTargets
       ? lastOracleVerdict?.ok === true && clientSolved
@@ -260,7 +260,10 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     const { errors, warnings } = countBy(lastDiagnostics);
     const latency = computeDiagnosticsLatencyMs(options.getLastEditAt(), perfNow());
     if (!fromFallback) {
-      if (diagnosticSeq > 0) options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
+      if (diagnosticSeq > 0) {
+        options.setStatus(t.statusReady(diagnosticSeq, latency), 'ready');
+        updatePassedBadge(lastDiagnostics);
+      }
       if (lastDiagnostics.length === 0) {
         diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, t.statusNoDiagnostics(latency)));
       }
@@ -347,7 +350,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     }
 
     options.setModelMarkers(diagnostics);
-    updatePassedBadge(diagnostics);
+    if (!fileProcessing) updatePassedBadge(diagnostics);
     lastDiagnostics = diagnostics;
     options.onDiagnostics?.(diagnostics, lastOracleVerdict, { isProcessing: fileProcessing });
 
