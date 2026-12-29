@@ -308,13 +308,16 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
     const currentMem = options.getMemoryBytes?.() ?? null;
     const deltaMem =
       currentMem !== null && lastLoggedMemBytes !== null ? currentMem - lastLoggedMemBytes : null;
-    options.log(
-      t.logProgressHeartbeat(
-        activeLineRange,
-        elapsedSec,
-        formatProgressMemoryText(currentMem, deltaMem),
-      ),
+    const heartbeatText = t.logProgressHeartbeat(
+      activeLineRange,
+      elapsedSec,
+      formatProgressMemoryText(currentMem, deltaMem),
     );
+    options.log(heartbeatText);
+    options.setStatus(heartbeatText, 'loading');
+    if (fileProcessing && lastDiagnostics.length === 0) {
+      diagnosticsEl.replaceChildren(makeEl('li', mutedItemClass, heartbeatText));
+    }
     lastLoggedMemBytes = currentMem;
     lastLoggedLineRangeKey = lineRangeKey(activeLineRange);
     heartbeatCount += 1;
