@@ -59,3 +59,9 @@
 - **决定**：`src/runtime/wasm-worker-common.ts` 固化不可下穿的硬底线常量 `SERVER_PTHREAD_POOL_FLOOR = 8` 与 `WORKER_PTHREAD_POOL_FLOOR = 16`，`resolveWasmPthreadPoolSize` 在全部设备档位、是否 iOS、CPU 核数（`1..32` 与 `undefined`）及 `wasm32`/`wasm64` 架构下均必须满足 `--server >= 8`、`--worker >= 16`，并由单测矩阵强制守门（#614）。
 - **原因**：#610 曾尝试将预热池缩至 `4 / 10`（iOS `2 / 8`），因 Lean 4 `FileWorker` 除 `-jN` 算力线程外还会额外派生多个 `Task.Priority.dedicated` 专用线程，导致 4 核 CI 上 wasm32 端到端 100% 确定性静默卡死在 `loading` 阶段（启动与诊断超时 5 分钟、全量课程 4 分片全部超过 15 分钟）；恢复 `8 / 16` 后 `启动与诊断` 立刻回到 1 分 05 秒绿灯。
 - **禁止回退的方案**：禁止以省内存或平台适配为由把 Emscripten 预热 pthread 池降到 `8 / 16` 以下；后续调优只允许调整 `-j` 算力线程上限（`LEAN_NUM_THREADS`）、内存上限、护栏阈值或缓存预算。
+
+## ADR-10：统一采用 CalVer（日期版本号）替代 SemVer 三元组发版 {#adr-10}
+
+- **决定**：面向用户的 GitHub Release 统一采用 CalVer 日期版本号——`lean-init-ide` 与 `lean-techcore` 使用 `YYYY.MM.DD`（同日再发追加 `.1`），强绑定上游 Lean 版本的 `lean4-wasm` 使用 `YYYY.MM.DD-lean<上游>`（如 `2026.12.29-lean4.36`）；底层 CDN / R2 / 魔搭镜像与滚动归档槽位继续保留不可变内容哈希（如 `w64-7e39ec3f`），实现人机分离。
+- **原因**：持续部署的 Web IDE 与跟随上游的 Wasm 运行时不存在传统基础库的「次版本 vs 补丁版本」语义边界，硬套 SemVer（`MAJOR.MINOR.PATCH`）只会制造无意义的版本号争论；CalVer 天然按时间字典序递增，一眼可判新旧，且去掉前导零时同样兼容 npm 等包管理器校验。
+- **禁止回退的方案**：禁止在面向用户的正式 Release 上重新引入人为猜测的 SemVer 三元组（如 `v4.36.0-wasm.N`），也禁止拿可读日期版本号去替代底层 CDN/R2 的不可变内容哈希槽位。
