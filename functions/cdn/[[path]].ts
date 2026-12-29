@@ -60,7 +60,13 @@ const buildModelScopeHop1Url = (
   }
   const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
   // 魔搭镜像遵循 ADR-01 扁平布局：`<prefix>/<asset.name>`（扩展包不带 `extensions/<id>/` 子目录）。
-  const prefix = input.mirror?.prefix ?? input.cacheKey;
+  // 若独立发布的扩展资产（如 mathlib-full）驻留在旧版本槽位，从 asset.key 提取其自身槽位前缀。
+  const fallbackPrefix = input.mirror?.prefix ?? input.cacheKey;
+  const extIndex = asset.key.indexOf('/extensions/');
+  const prefix =
+    extIndex > 0 && (!fallbackPrefix || fallbackPrefix.startsWith('wasm-lean4/'))
+      ? asset.key.slice(0, extIndex)
+      : fallbackPrefix;
   const leafName = asset.name ?? asset.key.split('/').pop();
   if (!prefix || !leafName) return `${base}${asset.key}`;
   return `${base}${prefix}/${leafName}`;
