@@ -190,6 +190,8 @@ export type DownloadOptions = {
   parallel: number;
   /** 单个分片的总时间预算（含重试）。 */
   timeoutMs: number;
+  /** 等待响应头/首字节的超时（毫秒）；未设置时复用 stallTimeoutMs。 */
+  ttfbTimeoutMs?: number;
   /** 无新字节到达的卡死超时（毫秒）；触发后立刻中止并跳过二分，尽快回退备用源。 */
   stallTimeoutMs?: number;
   retries: number;
@@ -214,6 +216,8 @@ export type StreamDownloadOptions = {
   total: number;
   /** 整文件流式下载的时间预算（含重试）。 */
   timeoutMs: number;
+  /** 等待响应头/首字节的超时（毫秒）；未设置时复用 stallTimeoutMs。 */
+  ttfbTimeoutMs?: number;
   /** 无新字节到达的卡死超时（毫秒）；触发后立刻中止，尽快回退备用源。 */
   stallTimeoutMs?: number;
   retries: number;
@@ -254,12 +258,13 @@ type StallWatchdog = {
   readonly getStallError: () => DownloadStallError | null;
 };
 
-/** 监控响应头与读流阶段的无进展卡死：只要有新字节到达就顺延，超时立即中止本次请求。 */
+/** 监控响应头（TTFB）与读流阶段的无进展卡死：首字节前后可使用独立阈值，只要有新字节到达就顺延，超时立即中止本次请求。 */
 const createStallWatchdog = (
   parentSignal: AbortSignal,
   budgetMs: number,
   stallTimeoutMs: number | undefined,
   label: string,
+  ttfbTimeoutMs?: number,
 ): StallWatchdog => {
   const controller = new AbortController();
   let stallError: DownloadStallError | null = null;
@@ -280,19 +285,19 @@ const createStallWatchdog = (
     parentSignal.addEventListener('abort', onParentAbort, { once: true });
   }
 
-  const armStall = () => {
+  const armStall = (phaseTimeoutMs: number | undefined) => {
     if (stallTimer !== undefined) clearTimeout(stallTimer);
-    if (!stallTimeoutMs || stallTimeoutMs <= 0 || controller.signal.aborted) return;
+    if (!phaseTimeoutMs || phaseTimeoutMs <= 0 || controller.signal.aborted) return;
     stallTimer = setTimeout(() => {
-      stallError = new DownloadStallError(label, stallTimeoutMs);
+      stallError = new DownloadStallError(label, phaseTimeoutMs);
       controller.abort(stallError);
-    }, stallTimeoutMs);
+    }, phaseTimeoutMs);
   };
-  armStall();
+  armStall(ttfbTimeoutMs ?? stallTimeoutMs);
 
   return {
     signal: controller.signal,
-    touch: () => armStall(),
+    touch: () => armStall(stallTimeoutMs),
     stop: () => {
       clearTimeout(budgetTimer);
       if (stallTimer !== undefined) clearTimeout(stallTimer);
@@ -360,6 +365,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     chunkBytes,
     parallel,
     timeoutMs,
+    ttfbTimeoutMs,
     stallTimeoutMs,
     retries,
     minSplitBytes,
@@ -418,7 +424,7 @@ export const downloadRanges = async (options: DownloadOptions): Promise<ArrayBuf
     // 全局信号量只限制在途请求（含读流阶段），下载任务本身仍可排队等待。
     const release = await limiter.acquire(runSignal);
     const label = `range ${start}-${end}`;
-    const watchdog = createStallWatchdog(runSignal, budgetMs, stallTimeoutMs, label);
+    const watchdog = createStallWatchdog(runSignal, budgetMs, stallTimeoutMs, label, ttfbTimeoutMs);
     try {
       const response = await fetchImpl(url, {
         headers: { Range: `bytes=${start}-${end}` },
@@ -590,6 +596,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     url,
     total,
     timeoutMs,
+    ttfbTimeoutMs,
     stallTimeoutMs,
     retries,
     signal,
@@ -625,7 +632,7 @@ export const downloadStream = async (options: StreamDownloadOptions): Promise<Ar
     if (remaining <= 0) break;
     const label = `stream ${url}`;
     const release = await limiter.acquire(signal);
-    const watchdog = createStallWatchdog(signal, remaining, stallTimeoutMs, label);
+    const watchdog = createStallWatchdog(signal, remaining, stallTimeoutMs, label, ttfbTimeoutMs);
     try {
       const response = await fetchImpl(url, {
         signal: watchdog.signal,

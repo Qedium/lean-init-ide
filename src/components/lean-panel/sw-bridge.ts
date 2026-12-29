@@ -366,6 +366,11 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
       assetProgressSeen = false;
       assetTelemetry.started = false;
       assetTelemetry.completed = false;
+      try {
+        sw?.controller?.postMessage?.({ type: 'lean-reset-progress', arch: getSelectedArch() });
+      } catch {
+        // 忽略正在重启或已脱离的 Service Worker
+      }
       onProgressReset?.();
     },
     hasAssetProgress: () => assetProgressSeen,

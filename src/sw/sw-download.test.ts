@@ -1392,4 +1392,73 @@ describe('probeRangeSupport', () => {
     expect(rejectEvents.length).toBeGreaterThanOrEqual(1);
     expect(rejectEvents.at(-1)).toEqual({ loaded: 0, total: 4 });
   });
+
+  it('拆分 TTFB 与流卡死超时：慢首字节按 ttfbTimeoutMs 触发，首字节后按 stallTimeoutMs 监控', async () => {
+    vi.useFakeTimers();
+    try {
+      const slowTtfbFetch = vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          }),
+      );
+      const ttfbPromise = downloadRanges(
+        base({
+          fetchImpl: slowTtfbFetch as unknown as typeof fetch,
+          total: 4,
+          chunkBytes: 4,
+          retries: 0,
+          maxSplitDepth: 0,
+          timeoutMs: 30_000,
+          ttfbTimeoutMs: 500,
+          stallTimeoutMs: 5_000,
+        }),
+      );
+      const caughtTtfb = ttfbPromise.catch((err: unknown) => err);
+      await vi.advanceTimersByTimeAsync(600);
+      const ttfbErr = await caughtTtfb;
+      expect(ttfbErr).toBeInstanceOf(Error);
+      expect((ttfbErr as Error).message).toMatch(/stalled for 500ms/);
+
+      // 首字节及时返回但读流卡死超过 stallTimeoutMs 时，应按 stallTimeoutMs 中止
+      const streamStallFetch = vi.fn(
+        async (_input: RequestInfo | URL, init?: RequestInit) =>
+          ({
+            ok: true,
+            status: 206,
+            headers: new Headers({ 'Content-Range': 'bytes 0-3/4' }),
+            body: {
+              getReader: () => ({
+                read: () =>
+                  new Promise<ReadableStreamReadResult<Uint8Array>>((_resolve, reject) => {
+                    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+                  }),
+                cancel: vi.fn().mockResolvedValue(undefined),
+              }),
+            },
+          }) as unknown as Response,
+      );
+      const streamPromise = downloadRanges(
+        base({
+          fetchImpl: streamStallFetch as unknown as typeof fetch,
+          total: 4,
+          chunkBytes: 4,
+          retries: 0,
+          maxSplitDepth: 0,
+          timeoutMs: 30_000,
+          ttfbTimeoutMs: 500,
+          stallTimeoutMs: 1_200,
+        }),
+      );
+      const caughtStream = streamPromise.catch((err: unknown) => err);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(streamStallFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(700);
+      const streamErr = await caughtStream;
+      expect(streamErr).toBeInstanceOf(Error);
+      expect((streamErr as Error).message).toMatch(/stalled for 1200ms/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

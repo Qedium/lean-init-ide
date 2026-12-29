@@ -2,6 +2,8 @@ import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
 import {
   CN_MIRROR_BATCH_KEY,
+  CN_MIRROR_FORCE_QUERY_PARAM,
+  CN_MIRROR_FORCE_QUERY_VALUE,
   CN_MIRROR_QUERY_PARAM,
   CN_MIRROR_QUERY_VALUE,
   clampCacheTtlMs,
@@ -115,6 +117,23 @@ const MIRROR_NEGATIVE_TTL_SECONDS = 120;
 // 边缘单文件 HEAD 超时必须严格小于客户端 CN_MIRROR_TIMEOUT_MS（9s），
 // 避免冷缓存 batch 并发解析时单个文件卡死导致客户端整批中止、其余已解析文件连坐回退 R2。
 export const MIRROR_RESOLVE_TIMEOUT_MS = 6_000;
+/**
+ * 限时放行显式 `?source=mirror`（客户端附带 `force=1`）绕过 `cf.country === 'CN'` 门控的截止时间（UTC）。
+ * 到期后自动恢复为仅限大陆 IP 解析，仍始终受既有 IP 限流保护。
+ */
+export const CN_MIRROR_FORCE_ENABLED_UNTIL = '2027-01-31T23:59:59Z';
+const CN_MIRROR_FORCE_ENABLED_UNTIL_MS = Date.parse(CN_MIRROR_FORCE_ENABLED_UNTIL);
+
+export const isCnMirrorForceActive = (request: Request, now = Date.now()): boolean => {
+  if (
+    !Number.isFinite(CN_MIRROR_FORCE_ENABLED_UNTIL_MS) ||
+    now > CN_MIRROR_FORCE_ENABLED_UNTIL_MS
+  ) {
+    return false;
+  }
+  const url = new URL(request.url);
+  return url.searchParams.get(CN_MIRROR_FORCE_QUERY_PARAM) === CN_MIRROR_FORCE_QUERY_VALUE;
+};
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 // 仅对高扇出 / 上游解析的镜像端点做尽力而为限流，普通 /cdn/* 分片与 Range 探测绝不限流。
@@ -321,7 +340,7 @@ const handleCnMirrorResolve = async (
   }
 
   const country = request.cf?.country?.toUpperCase();
-  if (country !== 'CN') {
+  if (country !== 'CN' && !isCnMirrorForceActive(request)) {
     return jsonMirrorResponse({ url: null, reason: 'non-cn' }, 'BYPASS');
   }
 
@@ -353,7 +372,7 @@ const handleCnMirrorBatch = async (
   const arch: 'wasm32' | 'wasm64' = rawArch === 'wasm64' ? 'wasm64' : 'wasm32';
 
   const country = request.cf?.country?.toUpperCase();
-  if (country !== 'CN') {
+  if (country !== 'CN' && !isCnMirrorForceActive(request)) {
     return jsonMirrorResponse({ urls: {}, reason: 'non-cn' }, 'BYPASS');
   }
 

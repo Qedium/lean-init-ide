@@ -22,6 +22,8 @@ import {
 
 export const CN_MIRROR_QUERY_PARAM = 'mirror';
 export const CN_MIRROR_QUERY_VALUE = '1';
+export const CN_MIRROR_FORCE_QUERY_PARAM = 'force';
+export const CN_MIRROR_FORCE_QUERY_VALUE = '1';
 export const CN_MIRROR_BATCH_KEY = '_cn-mirror-batch';
 
 export type CnMirrorArch = 'wasm32' | 'wasm64';
@@ -181,13 +183,20 @@ export const extractCdnAssetKey = (cdnUrl: string, origin?: string): string | nu
   }
 };
 
-export const buildCnMirrorResolveUrl = (cdnUrl: string, origin?: string): string | null => {
+export const buildCnMirrorResolveUrl = (
+  cdnUrl: string,
+  origin?: string,
+  force = false,
+): string | null => {
   try {
     const base = origin ?? 'https://origin.invalid';
     const parsed = new URL(cdnUrl, base);
     if (!parsed.pathname.startsWith('/cdn/')) return null;
     if (origin && parsed.origin !== new URL(origin).origin) return null;
     parsed.searchParams.set(CN_MIRROR_QUERY_PARAM, CN_MIRROR_QUERY_VALUE);
+    if (force) {
+      parsed.searchParams.set(CN_MIRROR_FORCE_QUERY_PARAM, CN_MIRROR_FORCE_QUERY_VALUE);
+    }
     if (cdnUrl.startsWith('/')) {
       return `${parsed.pathname}${parsed.search}`;
     }
@@ -197,8 +206,14 @@ export const buildCnMirrorResolveUrl = (cdnUrl: string, origin?: string): string
   }
 };
 
-export const buildCnMirrorBatchUrl = (arch: CnMirrorArch, origin?: string): string => {
-  const path = `/cdn/${CN_MIRROR_BATCH_KEY}?arch=${arch}`;
+export const buildCnMirrorBatchUrl = (
+  arch: CnMirrorArch,
+  origin?: string,
+  force = false,
+): string => {
+  const params = new URLSearchParams({ arch });
+  if (force) params.set(CN_MIRROR_FORCE_QUERY_PARAM, CN_MIRROR_FORCE_QUERY_VALUE);
+  const path = `/cdn/${CN_MIRROR_BATCH_KEY}?${params.toString()}`;
   return origin ? new URL(path, origin).toString() : path;
 };
 
@@ -345,11 +360,13 @@ const prefetchBatchForArch = async (
   now: () => number,
   timeoutMs?: number,
   signal?: AbortSignal,
-): Promise<void> => {
-  const existing = inflightBatch.get(arch);
-  if (existing && !existing.controller.signal.aborted) {
-    await joinBatch(arch, existing, signal);
-    return;
+  force = false,
+): Promise<boolean> => {
+  const batchKey = arch;
+  const existing = inflightBatch.get(batchKey);
+  if (existing && !existing.controller.signal.aborted && !force) {
+    await joinBatch(batchKey, existing, signal);
+    return cnMirrorDisabledForSession;
   }
   const controller = new AbortController();
   const entry: InflightBatchEntry = {
@@ -357,8 +374,9 @@ const prefetchBatchForArch = async (
     controller,
     activeWaiters: 0,
   };
+  let returnedNonCn = false;
   entry.promise = (async () => {
-    const batchUrl = buildCnMirrorBatchUrl(arch, origin);
+    const batchUrl = buildCnMirrorBatchUrl(arch, origin, force);
     const payload = await fetchJsonWithOptionalTimeout(
       batchUrl,
       fetchImpl,
@@ -367,7 +385,8 @@ const prefetchBatchForArch = async (
     );
     if (!payload) return;
     if (payload.reason === 'non-cn') {
-      cnMirrorDisabledForSession = true;
+      returnedNonCn = true;
+      if (!force) cnMirrorDisabledForSession = true;
       return;
     }
     const urls = payload.urls;
@@ -379,10 +398,11 @@ const prefetchBatchForArch = async (
       }
     }
   })().finally(() => {
-    if (inflightBatch.get(arch) === entry) inflightBatch.delete(arch);
+    if (inflightBatch.get(batchKey) === entry) inflightBatch.delete(batchKey);
   });
-  inflightBatch.set(arch, entry);
-  await joinBatch(arch, entry, signal);
+  inflightBatch.set(batchKey, entry);
+  await joinBatch(batchKey, entry, signal);
+  return returnedNonCn || (!force && cnMirrorDisabledForSession);
 };
 
 export const resolveCnMirrorUrl = async (
@@ -394,7 +414,8 @@ export const resolveCnMirrorUrl = async (
     onUnavailable?.('forced-cdn');
     return null;
   }
-  if (cnMirrorDisabledForSession) {
+  const forceMirror = options.sourceMode === 'mirror';
+  if (!forceMirror && cnMirrorDisabledForSession) {
     onUnavailable?.('disabled-session');
     return null;
   }
@@ -415,8 +436,16 @@ export const resolveCnMirrorUrl = async (
   if (cached) return cached;
 
   if (arch) {
-    await prefetchBatchForArch(arch, fetchImpl, origin, now, timeoutMs, signal);
-    if (cnMirrorDisabledForSession) {
+    const batchNonCn = await prefetchBatchForArch(
+      arch,
+      fetchImpl,
+      origin,
+      now,
+      timeoutMs,
+      signal,
+      forceMirror,
+    );
+    if (batchNonCn) {
       onUnavailable?.('non-cn');
       return null;
     }
@@ -428,7 +457,7 @@ export const resolveCnMirrorUrl = async (
     if (fromBatch) return fromBatch;
   }
 
-  const resolveUrl = buildCnMirrorResolveUrl(cdnUrl, origin);
+  const resolveUrl = buildCnMirrorResolveUrl(cdnUrl, origin, forceMirror);
   if (!resolveUrl) {
     onUnavailable?.('invalid-key');
     return null;
@@ -441,7 +470,7 @@ export const resolveCnMirrorUrl = async (
   }
 
   if (payload.reason === 'non-cn') {
-    cnMirrorDisabledForSession = true;
+    if (!forceMirror) cnMirrorDisabledForSession = true;
     onUnavailable?.('non-cn');
     return null;
   }

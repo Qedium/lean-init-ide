@@ -5,9 +5,11 @@ import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
 import { CN_MIRROR_TIMEOUT_MS } from '../../src/sw/cn-mirror';
 import {
   CN_MIRROR_BATCH_RATE_LIMIT,
+  CN_MIRROR_FORCE_ENABLED_UNTIL,
   MIRROR_RESOLVE_TIMEOUT_MS,
   CN_MIRROR_RESOLVE_RATE_LIMIT,
   collectManifestAssets,
+  isCnMirrorForceActive,
   onRequest,
   resetCdnMirrorRateLimitForTests,
 } from './[[path]]';
@@ -975,5 +977,67 @@ describe('边缘缓存', () => {
     expect(headRes.headers.get('Cache-Control')).toBe('no-store');
     expect(headRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it('限时 force=1 仅在截止时间前放行非 CN 地区显式镜像解析，到期自动恢复为 non-cn', async () => {
+    const expiryMs = Date.parse(CN_MIRROR_FORCE_ENABLED_UNTIL);
+    const forcedReq = new Request('https://example.test/cdn/_cn-mirror-batch?arch=wasm64&force=1');
+    const plainReq = new Request('https://example.test/cdn/_cn-mirror-batch?arch=wasm64');
+    expect(isCnMirrorForceActive(forcedReq, expiryMs - 1_000)).toBe(true);
+    expect(isCnMirrorForceActive(plainReq, expiryMs - 1_000)).toBe(false);
+    expect(isCnMirrorForceActive(forcedReq, expiryMs + 1_000)).toBe(false);
+
+    const hopUrl = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/11/22/file?auth_key=7';
+    vi.stubGlobal('caches', undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 302, headers: { Location: hopUrl } })),
+    );
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(expiryMs - 10_000);
+      const reqBefore = new Request(`https://example.test/cdn/${sample.key}?mirror=1&force=1`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.10' },
+      });
+      Object.defineProperty(reqBefore, 'cf', { value: { country: 'US' } });
+      const resBefore = await onRequest({
+        request: reqBefore,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(resBefore.status).toBe(200);
+      expect(await resBefore.json()).toEqual({ url: hopUrl });
+
+      const batchBefore = new Request(
+        'https://example.test/cdn/_cn-mirror-batch?arch=wasm64&force=1',
+        { headers: { 'CF-Connecting-IP': '203.0.113.11' } },
+      );
+      Object.defineProperty(batchBefore, 'cf', { value: { country: 'US' } });
+      const batchResBefore = await onRequest({
+        request: batchBefore,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(batchResBefore.status).toBe(200);
+      const batchBody = (await batchResBefore.json()) as { urls: Record<string, string> };
+      expect(Object.keys(batchBody.urls).length).toBeGreaterThan(0);
+
+      // 到期后自动失效，恢复为 non-cn
+      vi.setSystemTime(expiryMs + 10_000);
+      const reqAfter = new Request(`https://example.test/cdn/${sample.key}?mirror=1&force=1`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.12' },
+      });
+      Object.defineProperty(reqAfter, 'cf', { value: { country: 'US' } });
+      const resAfter = await onRequest({
+        request: reqAfter,
+        env: createEnv(() => hit(sample.bytes)),
+        params: { path: sample.key },
+      });
+      expect(resAfter.status).toBe(200);
+      expect(await resAfter.json()).toEqual({ url: null, reason: 'non-cn' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
