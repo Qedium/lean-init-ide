@@ -4,6 +4,7 @@
  * 只需面对统一句柄，彻底告别上游第三方包补丁。
  */
 import { resolveRuntimeMemoryCeiling, type LeanRuntimeArch, type MemoryTier } from '../site/device';
+import type { AssetDownloadProgress } from './fetch-verified-asset';
 import type { LeanSessionServer } from './lean-session';
 import {
   createLeanWasm32Server,
@@ -41,6 +42,9 @@ export type CreateLeanRuntimeOptions = {
   readonly onWasm64FallbackLog?: () => void;
   readonly onWasm64LoadingLog?: () => void;
   readonly onWasm64Stage?: (stage: string) => void;
+  readonly onAssetProgress?: (
+    progress: AssetDownloadProgress & { readonly assetName: string },
+  ) => void;
   readonly onMathlibPlan?: (plan: {
     readonly modules: number;
     readonly chunks: number;
@@ -75,6 +79,7 @@ export const createLeanRuntime = async (
       maxMemoryBytes: resolveRuntimeMemoryCeiling('wasm64', options.memoryTier),
       ...(options.onDemandImports ? { onDemandImports: options.onDemandImports } : {}),
       ...(options.onWasm64Stage ? { onStage: options.onWasm64Stage } : {}),
+      ...(options.onAssetProgress ? { onAssetProgress: options.onAssetProgress } : {}),
       ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
       ...(options.onMaxMemoryBytes ? { onMaxMemoryBytes: options.onMaxMemoryBytes } : {}),
       onMemoryBytes: options.onMemoryBytes,

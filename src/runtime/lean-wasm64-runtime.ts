@@ -12,6 +12,7 @@ import {
 } from './manifest-schema';
 import type { SourceMode } from './asset-sources.mjs';
 import type { AssetLoaderPool } from './asset-loader-pool';
+import type { AssetDownloadProgress } from './fetch-verified-asset';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
 import {
   clearRecord,
@@ -99,6 +100,9 @@ export type LoadWasm64Options = {
   readonly createAssetLoaderPool?: () => AssetLoaderPool;
   readonly opfsStorage?: OpfsStorageLike;
   readonly onStage?: (stage: string) => void;
+  readonly onAssetProgress?: (
+    progress: AssetDownloadProgress & { readonly assetName: string },
+  ) => void;
   /** 按需扩展（mode === 'on-demand'）的用户 import 模块列表。 */
   readonly onDemandImports?: readonly string[];
   /** 设备内存档位（供按需 Mathlib 预算检查）。 */
@@ -181,6 +185,7 @@ export const loadWasm64Runtime = async (
     createAssetLoaderPool: options.createAssetLoaderPool,
     opfsStorage: options.opfsStorage,
     onStage: options.onStage,
+    onAssetProgress: options.onAssetProgress,
     assetTimeoutMs: options.assetTimeoutMs,
     sourceMode: options.sourceMode,
     candidateUrls: (asset) => wasm64CandidateUrls(manifest, asset),

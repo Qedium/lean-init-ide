@@ -7,6 +7,7 @@
  */
 import type { AssetLoaderPool } from './asset-loader-pool';
 import type { SourceMode } from './asset-sources.mjs';
+import type { AssetDownloadProgress } from './fetch-verified-asset';
 import { readSourceModePreference } from '../sw/cn-mirror';
 import {
   normalizePackLogicalName,
@@ -113,6 +114,9 @@ export type RuntimePipelineSessionOptions<TAsset extends RuntimeAssetLike> = {
   readonly createAssetLoaderPool?: () => AssetLoaderPool;
   readonly opfsStorage?: OpfsStorageLike;
   readonly onStage?: (stage: string) => void;
+  readonly onAssetProgress?: (
+    progress: AssetDownloadProgress & { readonly assetName: string },
+  ) => void;
   readonly assetTimeoutMs?: number;
   readonly sourceMode?: SourceMode | null;
   readonly candidateUrls: (asset: TAsset) => readonly string[];
@@ -162,6 +166,7 @@ export const createRuntimePipelineSession = async <TAsset extends RuntimeAssetLi
       timeoutMs: options.assetTimeoutMs,
       sourceMode,
       onStage: options.onStage,
+      onAssetProgress: options.onAssetProgress,
       candidateUrls: (asset) => [...options.candidateUrls(asset)],
       cacheUrl: options.cacheUrl,
       rawWasmCacheUrl: options.rawWasmCacheUrl,

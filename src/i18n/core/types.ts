@@ -273,6 +273,14 @@ export type CoreMessages = {
     ) => string;
     statusStarting: string;
     statusChunks: (loaded: string, total: string) => string;
+    statusMathlibChunks: (
+      current: number,
+      total: number,
+      percent?: string,
+      source?: string,
+    ) => string;
+    assetSourceMirror: string;
+    assetSourceCdn: string;
     statusChunkFallback: (name: string, message: string) => string;
     statusError: (message: string) => string;
     statusFailure: (message: string) => string;

@@ -280,6 +280,14 @@ end
       total > 1 ? `下载 ${label} (${current}/${total}) · ${percent}` : `下载 ${label} · ${percent}`,
     statusStarting: '启动 LSP…',
     statusChunks: (loaded, total) => `${loaded} / ${total} MB`,
+    statusMathlibChunks: (current, total, percent, source) => {
+      const parts = [percent, source].filter(Boolean);
+      return parts.length > 0
+        ? `下载 Mathlib (${current}/${total}) · ${parts.join(' · ')}`
+        : `下载 Mathlib (${current}/${total})…`;
+    },
+    assetSourceMirror: '魔搭',
+    assetSourceCdn: 'R2',
     statusChunkFallback: (name, message) => `分片回退 ${name}：${message}`,
     statusError: (message) => `错误：${message}`,
     statusFailure: (message) => `失败：${message}`,
@@ -398,7 +406,7 @@ end
     runtimeWasm64NoLibraries: '本课依赖的扩展库还没有 wasm64 版本；需要它时请切回 wasm32。',
     logRuntimeAutoStable: '本课需要扩展库，已自动切回稳定版 wasm32 运行时',
     libraryQuickFix: (library) => `一键启用 ${library} 并切回稳定运行时`,
-    libraryQuickFixDone: (library) => `已启用 ${library}，正在重启 Lean…`,
+    libraryQuickFixDone: (library) => `正在准备 ${library}，完成后自动重启…`,
     runtimeWasm64Unsupported: '当前浏览器不支持 Memory64，将继续使用 wasm32 运行时',
     runtimeWasm64AssetNote:
       'wasm64（64 位 Memory64）使用独立 64 位 Lean 4.36.0 运行包，非 iOS 设备支持最高 16 GiB 线性内存（iOS/iPadOS 采用保守 Jetsam 安全档位），根据顶层 import 语句自动按需加载 Std / Lean 核心与全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）。',

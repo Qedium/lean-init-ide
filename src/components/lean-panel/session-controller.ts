@@ -126,6 +126,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
   let suppressSync = false;
   let freshHandled = false;
   let lastStartError: string | null = null;
+  let mathlibPlanTotal = 0;
+  const mathlibSeenAssets = new Set<string>();
   let lastSyncedImports = extractImportLines(options.getCode());
   let loadedMathlibImports = new Set<string>();
   let lastHeaviestMathlibImport: string | null = null;
@@ -331,12 +333,64 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (isCurrentStart()) options.log(t.logWasm64Loading);
         },
         onWasm64Stage: (stage) => {
-          if (isCurrentStart()) options.log(t.logWasm64Stage(stage));
+          if (!isCurrentStart()) return;
+          options.log(t.logWasm64Stage(stage));
+          if (stage === 'compile') {
+            options.setStatus(t.statusStarting, 'loading');
+            return;
+          }
+          if (stage.startsWith('lean-mathlib-') && mathlibPlanTotal > 0) {
+            mathlibSeenAssets.add(stage);
+            const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
+            options.setStatus(t.statusMathlibChunks(current, mathlibPlanTotal), 'loading');
+            options.setProgress((current - 1) / mathlibPlanTotal);
+          }
+        },
+        onAssetProgress: ({ assetName, loaded, total, source }) => {
+          if (!isCurrentStart() || total <= 0) return;
+          const fraction = Math.min(1, Math.max(0, loaded / total));
+          const sourceLabel =
+            source === 'mirror'
+              ? t.assetSourceMirror
+              : source === 'cdn'
+                ? t.assetSourceCdn
+                : undefined;
+          if (assetName.startsWith('lean-mathlib-') && mathlibPlanTotal > 0) {
+            mathlibSeenAssets.add(assetName);
+            const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
+            const overall = Math.min(1, (current - 1 + fraction) / mathlibPlanTotal);
+            options.setStatus(
+              t.statusMathlibChunks(
+                current,
+                mathlibPlanTotal,
+                `${Math.round(overall * 100)}%`,
+                sourceLabel,
+              ),
+              'loading',
+            );
+            options.setProgress(overall);
+            return;
+          }
+          if (source === 'mirror' || source === 'remote' || !swBridge.hasAssetProgress()) {
+            const loadedMb = (loaded / (1024 * 1024)).toFixed(1);
+            const totalMb = (total / (1024 * 1024)).toFixed(1);
+            const text = sourceLabel
+              ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
+              : t.statusChunks(loadedMb, totalMb);
+            options.setStatus(text, 'loading');
+            options.setProgress(fraction);
+          }
         },
         onMathlibPlan: ({ modules, chunks, heaviestImport }) => {
           if (!isCurrentStart()) return;
           lastHeaviestMathlibImport = heaviestImport ?? null;
+          mathlibPlanTotal = chunks;
+          mathlibSeenAssets.clear();
           options.log(t.logMathlibOnDemandResolve(modules, chunks));
+          if (chunks > 0) {
+            options.setStatus(t.statusMathlibChunks(0, chunks), 'loading');
+            options.setProgress(0);
+          }
         },
       });
       if (!isCurrentStart()) {
@@ -512,6 +566,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
   const runStart = async (token: number): Promise<boolean> => {
     startingRuntime = true;
     lastStartError = null;
+    mathlibPlanTotal = 0;
+    mathlibSeenAssets.clear();
     swBridge.clearLastAssetFallback();
     swBridge.resetProgressState();
     diagnosticsView.resetForStart();
