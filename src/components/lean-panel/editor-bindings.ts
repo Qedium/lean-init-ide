@@ -90,10 +90,43 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
 
   const parsedUri = monaco.Uri.parse(uri);
   monaco.editor.getModel(parsedUri)?.dispose();
+  if (typeof monaco.editor.defineTheme === 'function') {
+    monaco.editor.defineTheme('lean-dark', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [],
+      colors: {
+        'menu.background': '#1e2433',
+        'menu.foreground': '#e9ecf2',
+        'menu.selectionBackground': '#2e3a52',
+        'menu.selectionForeground': '#ffffff',
+        'menu.border': '#354054',
+        'menu.separatorBackground': '#354054',
+        'editorWidget.background': '#1e2433',
+        'editorWidget.border': '#354054',
+      },
+    });
+    monaco.editor.defineTheme('lean-light', {
+      base: 'vs',
+      inherit: true,
+      rules: [],
+      colors: {
+        'menu.background': '#ffffff',
+        'menu.foreground': '#1a1f2b',
+        'menu.selectionBackground': '#e8ecf5',
+        'menu.selectionForeground': '#1a1f2b',
+        'menu.border': '#c3cad9',
+        'menu.separatorBackground': '#dfe3ec',
+        'editorWidget.background': '#ffffff',
+        'editorWidget.border': '#c3cad9',
+      },
+    });
+  }
+  const activeTheme = (theme: string) => (theme === 'light' ? 'lean-light' : 'lean-dark');
   const model = monaco.editor.createModel(draft?.code ?? starterCode, LEAN_LANGUAGE_ID, parsedUri);
   const editor = monaco.editor.create(host.querySelector<HTMLElement>('[data-role="editor"]')!, {
     model,
-    theme: getResolvedTheme() === 'light' ? 'vs' : 'vs-dark',
+    theme: activeTheme(getResolvedTheme()),
     automaticLayout: true,
     minimap: { enabled: false },
     fontSize: 15,
@@ -193,9 +226,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     });
   }
 
-  cleanups.push(
-    onResolvedThemeChange((theme) => monaco.editor.setTheme(theme === 'light' ? 'vs' : 'vs-dark')),
-  );
+  cleanups.push(onResolvedThemeChange((theme) => monaco.editor.setTheme(activeTheme(theme))));
 
   const expandAbbreviation = (offset: number): boolean => {
     if (composing) return false;
