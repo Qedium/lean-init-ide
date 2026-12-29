@@ -585,6 +585,16 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
       lastDiagnostics = [];
     },
     resetRunOk,
+    clearDiagnostics: () => {
+      resetCycle();
+      options.setModelMarkers([]);
+      const item = document.createElement('li');
+      item.className = mutedItemClass;
+      item.textContent = t.diagnosticsPlaceholder;
+      diagnosticsEl.replaceChildren(item);
+      diagCountEl.textContent = '0';
+      lastDiagnostics = [];
+    },
     resetForStart: resetCycle,
     resetForStop: resetCycle,
     skipRunBarrier: () => {

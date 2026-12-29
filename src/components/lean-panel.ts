@@ -68,6 +68,8 @@ export type LeanPanelOptions = {
   alertHost?: HTMLElement | null;
   /** 为 true 时不在编辑器面板内部重复渲染 alert-slot。 */
   omitAlertSlot?: boolean;
+  /** 为 true 时在工具栏渲染紧凑的「示例 ▾」下拉菜单。 */
+  showExamples?: boolean;
 };
 
 export type LeanPanel = {
@@ -84,6 +86,7 @@ export type LeanPanel = {
   getProgress: () => LeanPanelProgress;
   restart: () => Promise<boolean>;
   enableExtension?: (id: RuntimeExtensionId) => void;
+  syncMathlibSwitchBanner?: (code: string) => void;
   dispose: () => void;
 };
 
@@ -110,6 +113,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     hiddenPrefix,
     alertHost = null,
     omitAlertSlot = false,
+    showExamples = false,
   } = options;
   const hiddenLineOffset = normalizePrefix(hiddenPrefix).lineCount;
 
@@ -122,6 +126,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     host.innerHTML = renderLeanMarkup(locale, variant, t, lessonSlug, {
       hideShare,
       omitAlertSlot,
+      showExamples,
     });
   }
 
@@ -129,6 +134,10 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   const startEl = host.querySelector<HTMLButtonElement>('[data-role="start"]')!;
   startEl.disabled = false;
   const barEl = host.querySelector<HTMLElement>('[data-role="bar"]')!;
+  const progressStripEl = host.querySelector<HTMLElement>('[data-role="progress-strip"]');
+  const progressArchEl = host.querySelector<HTMLElement>('[data-role="progress-arch"]');
+  const progressLabelEl = host.querySelector<HTMLElement>('[data-role="progress-label"]');
+  const progressBytesEl = host.querySelector<HTMLElement>('[data-role="progress-bytes"]');
   const logEl = host.querySelector<HTMLPreElement>('[data-role="log"]')!;
   const goalEl = host.querySelector<HTMLPreElement>('[data-role="goal"]')!;
   const statementEl = host.querySelector<HTMLElement>('[data-role="goal-statement"]')!;
@@ -153,14 +162,26 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   let progressLabel = t.statusIdle;
   let progressKind: LeanPanelProgressKind = 'idle';
   let progressRatio: number | null = null;
+  let currentArchLabel = 'wasm32';
   const emitProgress = () =>
     onProgress?.({ label: progressLabel, kind: progressKind, ratio: progressRatio });
+  const syncProgressStrip = (text: string, kind: LeanPanelProgressKind) => {
+    if (!progressStripEl) return;
+    const show = kind === 'loading';
+    progressStripEl.hidden = !show;
+    if (!show) return;
+    if (progressArchEl) progressArchEl.textContent = currentArchLabel;
+    const bytesMatch = text.match(/(\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\s*(?:MiB|MB))/i);
+    if (progressBytesEl) progressBytesEl.textContent = bytesMatch ? bytesMatch[1]! : '';
+    if (progressLabelEl) progressLabelEl.textContent = text;
+  };
   const applyStatus = (text: string, kind: LeanPanelProgressKind = 'idle') => {
     statusEl.textContent = text;
     statusEl.title = text;
     statusEl.dataset.state = kind;
     progressLabel = text;
     progressKind = kind;
+    syncProgressStrip(text, kind);
     emitProgress();
   };
   const statusCoordinator = createStatusCoordinator(applyStatus, t.statusIdle);
@@ -194,17 +215,27 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     t,
     requiredExtensions,
     isolateRuntime,
+    getCode: editorBindings.getCode,
     log,
     setStatus,
     setExtensionProgress: statusCoordinator.setExtensionDownloadStatus,
     closeMenus: layout.closeMenus,
     isSessionActive: () => sessionCtrl.isActive(),
+    onBeforeArchRestart: () => {
+      sessionCtrl.prepareForArchSwitch();
+    },
     restartSession: async () => {
       await sessionCtrl.restartForExtensions();
     },
-    onArchChanged: (arch) => sessionCtrl.setArchCeiling(arch),
+    onArchChanged: (arch) => {
+      currentArchLabel = arch;
+      if (progressArchEl) progressArchEl.textContent = arch;
+      sessionCtrl.setArchCeiling(arch);
+    },
     onExtensionsChanged: () => sessionCtrl.setArchCeiling(extensions.getSelectedArch()),
   });
+  currentArchLabel = extensions.getSelectedArch();
+  if (progressArchEl) progressArchEl.textContent = currentArchLabel;
   if (extensions.wasAutoSwitchedFromWasm64()) log(t.logRuntimeAutoStable);
 
   const swBridge = createSwBridge({
@@ -264,6 +295,8 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     persistSession: (active) => extensions.persistSession(active),
     restoreSavedExtensions: extensions.restoreSavedExtensions,
     drainExtensionSelections: extensions.drainExtensionSelections,
+    syncExtensionsForCode: extensions.syncExtensionsForCode,
+    syncMathlibSwitchBanner: extensions.syncMathlibSwitchBanner,
     swBridge,
     diagnosticsView,
     getCrashRecovery: () => crashRecoveryRef.current!,
@@ -391,6 +424,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     getProgress: () => ({ label: progressLabel, kind: progressKind, ratio: progressRatio }),
     restart: sessionCtrl.restart,
     enableExtension: extensions.enableFromQuickFix,
+    syncMathlibSwitchBanner: extensions.syncMathlibSwitchBanner,
     dispose,
   };
 };

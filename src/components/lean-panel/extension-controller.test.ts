@@ -492,11 +492,11 @@ describe('createExtensionController', () => {
       kind: 'loading',
     });
     expect(statuses).toContainEqual({
-      text: t.statusLibraryProgress('Batteries', '75%', 2, 2),
+      text: t.statusLibraryProgress(t.libraryWithDeps('Batteries', 'Std'), '75%', 2, 2),
       kind: 'loading',
     });
     expect(statuses).toContainEqual({
-      text: t.statusLibraryProgress('Batteries', '100%', 2, 2),
+      text: t.statusLibraryProgress(t.libraryWithDeps('Batteries', 'Std'), '100%', 2, 2),
       kind: 'loading',
     });
     expect(buttonTextsDuringLoad).toEqual([t.libraryLoading('46%'), t.libraryLoading('75%')]);

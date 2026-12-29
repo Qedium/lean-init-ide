@@ -72,6 +72,8 @@ export type SessionControllerOptions = {
   readonly persistSession: (active: boolean) => void;
   readonly restoreSavedExtensions: () => Promise<void>;
   readonly drainExtensionSelections: () => Promise<void>;
+  readonly syncExtensionsForCode?: (code: string) => Promise<boolean>;
+  readonly syncMathlibSwitchBanner?: (code: string) => void;
   readonly swBridge: SwBridge;
   readonly diagnosticsView: DiagnosticsView;
   readonly getCrashRecovery: () => CrashRecoveryController;
@@ -118,6 +120,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
   /** 每次启动/停止递增；用于作废被 stop 打断的在途启动，避免陈旧结果覆盖新状态。 */
   let startToken = 0;
   let startingRuntime = false;
+  let switchingArch = false;
   let engineEverReady = false;
   let lastMemoryBytes: number | null = null;
   let suppressSync = false;
@@ -450,6 +453,15 @@ export const createSessionController = (options: SessionControllerOptions) => {
         void start();
         return;
       }
+      if (options.syncExtensionsForCode) {
+        lastSyncedImports = nextImports;
+        void options.syncExtensionsForCode(nextCode).then((mountedNew) => {
+          if (mountedNew && session.isReady) {
+            options.setStatus(t.libraryRestarting, 'loading');
+            void restartForExtensions();
+          }
+        });
+      }
     }
     lastSyncedImports = nextImports;
     lastEditAt = performance.now();
@@ -492,7 +504,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     options.setProgress(0);
     options.setGoalText(t.goalPlaceholder);
     statementEl.hidden = true;
-    startEl.textContent = t.start;
+    startEl.textContent = switchingArch ? t.switchingRuntime : t.start;
     options.persistSession(false);
     options.log(t.logStopped);
   };
@@ -523,11 +535,16 @@ export const createSessionController = (options: SessionControllerOptions) => {
       }
       if (token !== startToken) return false;
       const startCode = toSessionCode(options.getCode());
+      if (options.syncExtensionsForCode) {
+        await options.syncExtensionsForCode(startCode);
+        if (token !== startToken) return false;
+      }
       lastSyncedImports = extractImportLines(startCode);
       await session.start(startCode);
       // 启动期间可能被 stop()/内存回收打断；陈旧的启动结果不得再改 UI。
       if (token !== startToken) return false;
       flushChange();
+      switchingArch = false;
       startEl.textContent = t.stop;
       engineEverReady = true;
       diagnosticsView.hideLoadFailure();
@@ -605,6 +622,10 @@ export const createSessionController = (options: SessionControllerOptions) => {
         if (token === startToken) {
           startInflight = null;
           startEl.disabled = false;
+          if (!session.isReady) {
+            switchingArch = false;
+            startEl.textContent = t.start;
+          }
         }
       }
     })();
@@ -691,11 +712,19 @@ export const createSessionController = (options: SessionControllerOptions) => {
     onContentChange: () => {
       options.getCrashRecovery().clearCrashedCode();
       options.onUpdateStatement();
-      diagnosticsView.onContentChanged(options.getCode());
+      const liveCode = options.getCode();
+      options.syncMathlibSwitchBanner?.(liveCode);
+      diagnosticsView.onContentChanged(liveCode);
       if (suppressSync) return;
       changePending = true;
       window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(syncEditorChange, 350);
+    },
+    prepareForArchSwitch: () => {
+      switchingArch = true;
+      diagnosticsView.clearDiagnostics?.();
+      startEl.textContent = t.switchingRuntime;
+      startEl.disabled = true;
     },
     onCrashTeardown: () => {
       // 崩溃同样要作废在途启动并复位按钮，否则自动恢复会复用挂起的 startInflight。

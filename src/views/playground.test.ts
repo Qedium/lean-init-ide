@@ -295,29 +295,32 @@ describe('playground 页面', () => {
     expect(options.requiredExtensions).toEqual(['std']);
   });
 
-  it('独立进入 Playground 展示双语一键示例模板栏，点击 AxiomaticReal / Std / Mathlib 模板载入代码并按需启用扩展库', async () => {
+  it('独立进入 Playground 在工具栏渲染示例下拉菜单，不渲染编辑器下方模板栏或概览块，点击模板载入代码并同步 Mathlib 提示', async () => {
     document.body.innerHTML = renderPlayground('zh');
     await mountPlayground(document.body, 'zh');
 
     const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
-    const bar = document.body.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
-    expect(bar).not.toBeNull();
-    expect(bar.querySelectorAll('[data-template-id]')).toHaveLength(PLAYGROUND_TEMPLATES.length);
+    expect(document.body.querySelector('[data-role="playground-templates"]')).toBeNull();
+    expect(document.body.querySelector('[data-role="playground-geo"]')).toBeNull();
 
-    const status = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]')!;
+    const menu = document.body.querySelector<HTMLDetailsElement>('details[data-role="examples"]')!;
+    expect(menu).not.toBeNull();
+    expect(menu.querySelectorAll('[data-template-id]')).toHaveLength(PLAYGROUND_TEMPLATES.length);
 
     // 0. InitReal（wasm32 按需扩展）：载入代码并启用 init-real
-    const initRealBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="init-real"]')!;
+    const initRealBtn = menu.querySelector<HTMLButtonElement>('[data-template-id="init-real"]')!;
+    menu.open = true;
     initRealBtn.click();
     expect(panel.setCode).toHaveBeenLastCalledWith(expect.stringContaining('import InitReal'), {
       focus: true,
     });
     expect(panel.enableExtension).toHaveBeenCalledWith('init-real');
     expect(initRealBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(menu.open).toBe(false);
     panel.enableExtension.mockClear();
 
     // 1. AxiomaticReal（wasm32 零下载）：直接载入代码，不触发额外扩展库
-    const realBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
+    const realBtn = menu.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
     realBtn.click();
     expect(panel.setCode).toHaveBeenLastCalledWith(
       expect.stringContaining('structure AxiomaticReal'),
@@ -326,10 +329,9 @@ describe('playground 页面', () => {
     expect(panel.enableExtension).not.toHaveBeenCalled();
     expect(initRealBtn.getAttribute('aria-pressed')).toBe('false');
     expect(realBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(status.textContent).toContain('AxiomaticReal');
 
     // 2. Std / Batteries 模板：载入并启用 std
-    const stdBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="std-batteries"]')!;
+    const stdBtn = menu.querySelector<HTMLButtonElement>('[data-template-id="std-batteries"]')!;
     stdBtn.click();
     expect(panel.setCode).toHaveBeenLastCalledWith(expect.stringContaining('Std.Data.HashMap'), {
       focus: true,
@@ -338,8 +340,8 @@ describe('playground 页面', () => {
     expect(realBtn.getAttribute('aria-pressed')).toBe('false');
     expect(stdBtn.getAttribute('aria-pressed')).toBe('true');
 
-    // 3. Mathlib (wasm64) 模板：包含 ring / linarith / omega 并自动触发 mathlib 扩展
-    const mathlibBtn = bar.querySelector<HTMLButtonElement>(
+    // 3. Mathlib (wasm64) 模板：包含 ring / linarith / omega 并触发 mathlib 扩展
+    const mathlibBtn = menu.querySelector<HTMLButtonElement>(
       '[data-template-id="mathlib-tactics"]',
     )!;
     mathlibBtn.click();
@@ -349,65 +351,26 @@ describe('playground 页面', () => {
     expect(panel.enableExtension).toHaveBeenCalledWith('mathlib');
   });
 
-  it('渲染课堂典型误区 #codez= 入口，点击后载入快照并写入不含 lesson/challenge 参数的 hash', async () => {
-    document.body.innerHTML = renderPlayground('zh');
-    const anchors = Array.from(
-      document.body.querySelectorAll<HTMLAnchorElement>('[data-misconception-id]'),
-    );
-    expect(anchors).toHaveLength(PLAYGROUND_MISCONCEPTIONS.length);
-    for (const anchor of anchors) {
-      const href = anchor.getAttribute('href')!;
-      expect(href.startsWith('/zh/playground#codez=')).toBe(true);
-      expect(href).not.toContain('?lesson=');
-      expect(href).not.toContain('?challenge=');
-    }
-    expect(renderPlayground('en')).toContain('href="/en/playground#codez=');
-
-    await mountPlayground(document.body, 'zh');
-
-    const panel = createLeanPanel.mock.results[0]!.value as ReturnType<typeof makePanel>;
-    const preset = PLAYGROUND_MISCONCEPTIONS[1]!;
-    const anchor = document.body.querySelector<HTMLAnchorElement>(
-      `[data-misconception-id="${preset.id}"]`,
-    )!;
-    anchor.click();
-
-    expect(panel.setCode).toHaveBeenLastCalledWith(preset.code.zh, { focus: true });
-    expect(location.pathname).toBe('/zh/playground');
-    expect(location.search).toBe('');
-    expect(location.hash).toBe(preset.hashes.zh);
-    expect(
-      document.body.querySelector<HTMLElement>('[data-role="playground-misconception-status"]')
-        ?.textContent,
-    ).toBe(messagesFor('zh').playground.misconceptionLoaded(preset.title.zh));
-  });
-
-  it('确认重置代码后清空模板提示与按钮选中态，并清除 #codez= / #code= 分享 hash 但保留普通 hash', async () => {
+  it('确认重置代码后取消示例按钮选中态，并清除 #codez= / #code= 分享 hash 但保留普通 hash', async () => {
     document.body.innerHTML = renderPlayground('zh');
     await mountPlayground(document.body, 'zh');
 
     const [, options] = createLeanPanel.mock.calls[0] as [HTMLElement, { onReset?: () => void }];
     expect(typeof options.onReset).toBe('function');
 
-    const bar = document.body.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
-    const status = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]')!;
-    const realBtn = bar.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
+    const menu = document.body.querySelector<HTMLDetailsElement>('details[data-role="examples"]')!;
+    const realBtn = menu.querySelector<HTMLButtonElement>('[data-template-id="axiomatic-real"]')!;
 
     // 先载入模板并写入 #codez=... 分享 hash
     realBtn.click();
     expect(realBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(status.textContent).toBe(
-      messagesFor('zh').playground.templateLoaded('AxiomaticReal（ε-δ 极限）'),
-    );
     const sharedHash = await encodeSharedCode('#eval 42');
     history.replaceState(null, '', `/zh/playground${sharedHash}`);
     expect(location.hash).toBe(sharedHash);
 
-    // 确认重置后：模板提示恢复默认提示、按钮取消选中、分享 hash 被清除
+    // 确认重置后：按钮取消选中、分享 hash 被清除
     options.onReset?.();
     expect(realBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(status.textContent).toBe(messagesFor('zh').playground.templatesHint);
-    expect(status.textContent).not.toContain('AxiomaticReal');
     expect(location.hash).toBe('');
     expect(location.pathname).toBe('/zh/playground');
 
@@ -416,25 +379,24 @@ describe('playground 页面', () => {
     history.replaceState(null, '', '/zh/playground#custom-anchor');
     options.onReset?.();
     expect(realBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(status.textContent).toBe(messagesFor('zh').playground.templatesHint);
     expect(location.hash).toBe('#custom-anchor');
   });
 
-  it('英文模式也渲染完整一键示例模板，且在 ?lesson= / ?challenge= 模式下隐藏模板栏', async () => {
+  it('英文模式也渲染工具栏示例下拉菜单，且在 ?lesson= / ?challenge= 模式下隐藏', async () => {
     history.replaceState(null, '', '/en/playground');
     document.body.innerHTML = renderPlayground('en');
     await mountPlayground(document.body, 'en');
 
-    const enBar = document.body.querySelector<HTMLElement>('[data-role="playground-templates"]')!;
-    expect(enBar).not.toBeNull();
-    expect(enBar.textContent).toContain(messagesFor('en').playground.templatesTitle);
-    expect(enBar.textContent).toContain('AxiomaticReal');
-    expect(enBar.textContent).toContain('ring / linarith / omega');
+    const enMenu = document.body.querySelector<HTMLElement>('details[data-role="examples"]')!;
+    expect(enMenu).not.toBeNull();
+    expect(enMenu.textContent).toContain(messagesFor('en').playground.examplesTitle);
+    expect(enMenu.textContent).toContain('AxiomaticReal');
+    expect(enMenu.textContent).toContain('ring / linarith / omega');
 
     history.replaceState(null, '', '/en/playground?lesson=math-parity');
     document.body.innerHTML = renderPlayground('en');
     await mountPlayground(document.body, 'en');
-    expect(document.body.querySelector('[data-role="playground-templates"]')).toBeNull();
+    expect(document.body.querySelector('details[data-role="examples"]')).toBeNull();
   });
   it('编辑器主包加载失败时展示错误与重试按钮，点击重试可恢复挂载', async () => {
     vi.resetModules();

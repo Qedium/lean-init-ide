@@ -32,6 +32,7 @@ vi.mock('./lean-panel/extension-controller', () => ({
     getEnabledExtensions: vi.fn(() => []),
     getRequiredExtensions: vi.fn(() => []),
     getRuntimeArch: vi.fn(() => 'wasm32'),
+    getSelectedArch: vi.fn(() => 'wasm32'),
     isWasm64: vi.fn(() => false),
     shouldResumeRuntime: vi.fn(() => false),
     wasAutoSwitchedFromWasm64: vi.fn(() => false),

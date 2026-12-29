@@ -191,6 +191,7 @@ end
     goalObjectsLabel: 'Objects',
     goalAssumptionsLabel: 'Assumptions',
     goalTargetLabel: 'Goal',
+    examplesTitle: 'Examples',
     templatesTitle: 'Starter templates',
     templatesHint:
       'Click to load a runnable template (Mathlib templates enable wasm64 automatically)',
@@ -245,6 +246,14 @@ end
     libraryLoaded: 'Loaded',
     libraryRelease: 'Release',
     libraryReleaseAll: 'Release all',
+    mountedLibrariesTitle: 'Mounted libraries',
+    mountedLibrariesEmpty: 'Init only (built in)',
+    libraryAutoHint: 'Automatically loaded on demand from top-level imports.',
+    libraryWithDeps: (label, deps) => `${label} (incl. ${deps})`,
+    autoFetchingLibs: (labels) => `Loading ${labels}`,
+    mathlibSwitchBanner: 'Mathlib import detected while running wasm32.',
+    mathlibSwitchAction: 'Switch to wasm64 & load Mathlib',
+    switchingRuntime: 'Switching…',
     libraryRequiredBy: (dependents) =>
       `Required by ${dependents}; release ${dependents} first or use "Release all"`,
     libraryRestarting: 'Restarting Lean…',
@@ -414,7 +423,7 @@ end
     runtimeWasm64Unsupported:
       'Memory64 is not supported in this browser; staying on the stable wasm32 runtime',
     runtimeWasm64AssetNote:
-      'wasm64 uses a dedicated 64-bit Lean 4.36.0 runtime with up to 16 GiB linear memory (non-iOS; conservative Jetsam-safe profile on iOS/iPadOS) and loads the Std / Lean core plus full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) on demand by import closure from the libraries menu.',
+      'wasm64 uses a dedicated 64-bit Lean 4.36.0 runtime with up to 16 GiB linear memory (non-iOS; conservative Jetsam-safe profile on iOS/iPadOS) and automatically loads the Std / Lean core plus full Mathlib 4 (10,035 modules, including import Mathlib.Tactic) on demand from top-level imports.',
     runtimeWasm64NotPublished:
       'No published wasm64 runtime assets are configured yet; falling back to stable wasm32',
     logWasm64Loading: 'Loading wasm64 runtime pack (64-bit Lean 4.36.0 + Init)…',

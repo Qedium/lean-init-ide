@@ -17,7 +17,9 @@ import {
   takeAttachedOpfsNamespaceLease,
 } from '../../runtime/opfs-pack-store';
 import {
+  codeImportsMathlib,
   extensionById,
+  inferExtensionsFromImports,
   loadExtensionPacks,
   preferredMathlibExtensionId,
   resolveExtensionIds,
@@ -44,12 +46,14 @@ export type ExtensionControllerOptions = {
   readonly requiredExtensions: readonly RuntimeExtensionId[];
   /** 为 true 时隔离全局架构/扩展库会话（如自然数游戏、课程、挑战），不继承编辑器的 wasm64 与 Mathlib。 */
   readonly isolateRuntime?: boolean;
+  readonly getCode?: () => string;
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;
   /** 可选独立扩展下载进度槽位，避免与 SW 内核下载进度抢占同一状态胶囊。 */
   readonly setExtensionProgress?: (text: string | null) => void;
   readonly closeMenus: () => void;
   readonly isSessionActive: () => boolean;
+  readonly onBeforeArchRestart?: () => void;
   readonly restartSession: () => Promise<void>;
   readonly onArchChanged?: (arch: LeanRuntimeArch) => void;
   readonly onExtensionsChanged?: (extensions: readonly RuntimeExtensionId[]) => void;
@@ -156,6 +160,13 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   const mathlibOnDemandBtnEl = host.querySelector<HTMLButtonElement>(
     '[data-role="mathlib-ondemand-enable"]',
   );
+  const mountedLibrariesEl = host.querySelector<HTMLElement>('[data-role="mounted-libraries"]');
+  const mathlibSwitchBannerEl = host.querySelector<HTMLElement>(
+    '[data-role="mathlib-switch-banner"]',
+  );
+  const mathlibSwitchBtnEl = host.querySelector<HTMLButtonElement>(
+    '[data-role="mathlib-switch-btn"]',
+  );
   const releaseAllEl = host.querySelector<HTMLButtonElement>('[data-role="release-all-libraries"]');
   const runtimeArchLabelEl = host.querySelector<HTMLElement>('[data-role="runtime-arch-label"]');
   const runtimeArchNoteEl = host.querySelector<HTMLElement>('[data-role="runtime-arch-note"]');
@@ -216,7 +227,36 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       mathlibOnDemandBtnEl.disabled = !showCrossArch || blockedReason !== '';
       mathlibOnDemandBtnEl.title = blockedReason || t.mathlibOnDemandSwitchHint;
     }
+    if (mountedLibrariesEl) {
+      if (activeExtensions.size === 0) {
+        mountedLibrariesEl.textContent = t.mountedLibrariesEmpty;
+      } else {
+        const labels = [...activeExtensions].map(
+          (id) => extensionById(id, selectedArch)?.label ?? id,
+        );
+        mountedLibrariesEl.textContent = labels.join(' · ');
+      }
+    }
     if (releaseAllEl) releaseAllEl.disabled = activeExtensions.size === 0;
+  };
+
+  const formatExtensionLabelWithDeps = (id: RuntimeExtensionId, arch: RuntimeArch): string => {
+    const ext = extensionById(id, arch);
+    const label = ext?.label ?? id;
+    if (!ext || ext.requires.length === 0) return label;
+    const deps = ext.requires.map((depId) => extensionById(depId, arch)?.label ?? depId).join(', ');
+    return t.libraryWithDeps(label, deps);
+  };
+
+  const syncMathlibSwitchBanner = (code: string) => {
+    if (!mathlibSwitchBannerEl) return;
+    const mathlibId = resolveWasm64MathlibId();
+    const shouldShow =
+      selectedArch === 'wasm32' &&
+      mathlibId !== undefined &&
+      wasm64Note() === '' &&
+      codeImportsMathlib(code);
+    mathlibSwitchBannerEl.hidden = !shouldShow;
   };
 
   const syncDefaultCheckboxes = () => {
@@ -334,12 +374,12 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       for (let index = 0; index < total; index += 1) {
         const id = missing[index]!;
         const step = index + 1;
-        const fallbackLabel = extensionById(id, arch)?.label ?? id;
+        const fallbackLabel = formatExtensionLabelWithDeps(id, arch);
         const updateProgress = (ratio: number, progressLabel?: string) => {
           if (epoch !== archEpoch) return;
           const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
           const percent = `${Math.round(clamped * 100)}%`;
-          const label = progressLabel || fallbackLabel;
+          const label = progressLabel ? formatExtensionLabelWithDeps(id, arch) : fallbackLabel;
           const progressText = t.statusLibraryProgress(label, percent, step, total);
           if (setExtensionProgress) setExtensionProgress(progressText);
           else setStatus(progressText, 'loading');
@@ -451,9 +491,11 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     desiredExtensions = new Set(retained);
     options.onArchChanged?.(nextArch);
     syncRuntimeArchUi();
+    if (options.getCode) syncMathlibSwitchBanner(options.getCode());
     log(t.logRuntimeArchSelected(nextArch === 'wasm64' ? t.runtimeWasm64 : t.runtimeWasm32));
     if (nextArch === 'wasm64') log(t.runtimeWasm64AssetNote);
     closeMenus();
+    if (isSessionActive()) options.onBeforeArchRestart?.();
     if (retained.length > 0) {
       enqueueExtensionSelection(new Set(retained));
     } else if (isSessionActive()) {
@@ -566,6 +608,8 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       desiredExtensions = new Set();
       options.onArchChanged?.('wasm64');
       syncRuntimeArchUi();
+      if (mathlibSwitchBannerEl) mathlibSwitchBannerEl.hidden = true;
+      options.onBeforeArchRestart?.();
       log(t.logRuntimeArchSelected(t.runtimeWasm64));
       log(t.runtimeWasm64AssetNote);
     }
@@ -576,6 +620,10 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   mathlibOnDemandBtnEl?.addEventListener('click', () => {
     activateWasm64Mathlib();
   });
+  mathlibSwitchBtnEl?.addEventListener('click', () => {
+    activateWasm64Mathlib();
+  });
+  if (options.getCode) syncMathlibSwitchBanner(options.getCode());
 
   releaseAllEl?.addEventListener('click', () => {
     if (librariesUnavailable()) return;
@@ -589,6 +637,37 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     await drainExtensionSelections();
   };
 
+  /**
+   * 按编辑器顶层 `import` 语句自动解析并挂载当前架构所需的全部传递依赖扩展。
+   * 仅在用户启动/运行 Lean 或会话已就绪且新增 import 时调用（绝不在未启动时偷跑下载）。
+   * 返回 true 表示本次确实新挂载了至少一个扩展（调用方若在运行态需重启会话以生效）。
+   */
+  const syncExtensionsForCode = async (code: string): Promise<boolean> => {
+    const arch = selectedArch;
+    const epoch = archEpoch;
+    const inferred = resolveForArch(inferExtensionsFromImports(code, arch), arch);
+    const missing = inferred.filter((id) => !activeExtensions.has(id));
+    if (missing.length === 0) return false;
+    const merged = resolveForArch([...activeExtensions, ...missing], arch);
+    const labels = missing.map((id) => formatExtensionLabelWithDeps(id, arch)).join(' · ');
+    log(t.autoFetchingLibs(labels));
+    setStatus(t.autoFetchingLibs(labels), 'loading');
+    try {
+      await loadMissingPacks(merged, arch);
+      if (epoch !== archEpoch) return false;
+      commitExtensionSet(merged, arch, arch !== 'wasm64');
+      syncLibraryButtons();
+      persistSession(isSessionActive());
+      return true;
+    } catch (error) {
+      if (epoch !== archEpoch) return false;
+      const message = error instanceof Error ? error.message : String(error);
+      log(t.libraryError(message));
+      setStatus(t.libraryError(message), 'error');
+      return false;
+    }
+  };
+
   return {
     getSelectedArch: () => selectedArch,
     getActiveExtensions: () => [...activeExtensions],
@@ -597,6 +676,8 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     wasAutoSwitchedFromWasm64: () => autoStableFromWasm64,
     restoreSavedExtensions,
     drainExtensionSelections,
+    syncExtensionsForCode,
+    syncMathlibSwitchBanner,
     releaseAllExtensions,
     clearPackCache,
     dispose: () => {

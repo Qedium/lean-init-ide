@@ -276,7 +276,7 @@ export const createLayoutController = (
 
   const menuEls = [
     ...host.querySelectorAll<HTMLDetailsElement>(
-      'details[data-role="runtime-arch"], details[data-role="libraries"], details[data-role="panels"]',
+      'details[data-role="examples"], details[data-role="runtime-arch"], details[data-role="libraries"], details[data-role="panels"]',
     ),
   ];
   const closeMenus = (except?: HTMLDetailsElement) => {
