@@ -12,10 +12,9 @@ import { DEFAULT_LOCALE, pickLocalized } from '../i18n/locale-meta';
 import { progressiveHintsLabelEn } from '../i18n/core/en';
 import { progressiveHintsLabelZh } from '../i18n/core/zh';
 import { loadLessons, type LessonPage } from '../i18n/lessons';
-import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
+import { inferExtensionsFromImports } from '../runtime/runtime-extensions';
 import { getAutoStart } from '../site/settings';
 import { escapeHtml, renderInlineCode } from './html';
-import { renderPlaygroundOverview } from './playground-overview';
 
 const PROGRESSIVE_HINTS_LABELS: Partial<Record<Locale, (count: number) => string>> &
   Record<typeof DEFAULT_LOCALE, (count: number) => string> = {
@@ -113,79 +112,8 @@ theorem apply_order_misuse (P Q R : Prop) (h1 : P → Q) (h2 : Q → R) (hp : P)
   },
 ];
 
-/** 课程元数据没有声明时，从 starter 的 import 里兜底推断所需扩展库。 */
-const inferExtensions = (code: string): RuntimeExtensionId[] => {
-  const result = new Set<RuntimeExtensionId>();
-  if (/\bimport\s+Batteries(?:\.|\b)/.test(code)) {
-    result.add('std');
-    result.add('batteries');
-  } else if (/\bimport\s+Std(?:\.|\b)/.test(code)) {
-    result.add('std');
-  }
-  if (/\bimport\s+InitReal(?:\.|\b)/.test(code)) result.add('init-real');
-  if (/\bimport\s+TeachTactics(?:\.|\b)/.test(code)) result.add('teaching-tactics');
-  if (/\bimport\s+Aesop(?:\.|\b)/.test(code)) {
-    result.add('std');
-    result.add('batteries');
-    result.add('aesop');
-  }
-  if (/\bimport\s+Plausible(?:\.|\b)/.test(code)) {
-    result.add('std');
-    result.add('batteries');
-    result.add('plausible');
-  }
-  return [...result];
-};
-
-const renderMisconceptionsMarkup = (locale: Locale): string => {
-  const t = coreMessagesFor(locale).playground;
-  const links = PLAYGROUND_MISCONCEPTIONS.map((preset) => {
-    const href = `/${locale}/playground${preset.hashes[locale]}`;
-    return `
-      <a
-        href="${escapeHtml(href)}"
-        data-misconception-id="${preset.id}"
-        title="${escapeHtml(preset.summary[locale])}"
-        class="inline-flex min-h-8 max-[1024px]:min-h-11 touch:min-h-11 items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs text-fg transition hover:border-accent/60 hover:bg-accent-soft"
-      >
-        <span>${escapeHtml(preset.title[locale])}</span>
-        <span data-nosnippet class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">#codez=</span>
-      </a>`;
-  }).join('');
-  return `<div data-role="playground-misconceptions" class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
-      <span class="text-xs font-[650] uppercase tracking-[0.06em] text-accent">${escapeHtml(t.misconceptionsTitle)}</span>
-      <div class="flex flex-wrap items-center gap-1.5">${links}</div>
-      <span data-role="playground-misconception-status" role="status" aria-live="polite" class="text-xs text-muted">${escapeHtml(t.misconceptionsHint)}</span>
-    </div>`;
-};
-
-const renderStarterTemplatesMarkup = (locale: Locale): string => {
-  const t = coreMessagesFor(locale).playground;
-  const buttons = PLAYGROUND_TEMPLATES.map(
-    (tpl) => `
-      <button
-        type="button"
-        data-template-id="${tpl.id}"
-        aria-pressed="false"
-        title="${escapeHtml(tpl.summary[locale])}"
-        class="inline-flex min-h-8 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 py-1 text-xs text-fg transition hover:border-accent/60 hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-[650]"
-      >
-        <span>${escapeHtml(tpl.title[locale])}</span>
-        <span class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${escapeHtml(tpl.badge)}</span>
-      </button>`,
-  ).join('');
-  return `<section data-role="playground-templates" class="border-t border-line bg-panel-soft gutter-x py-2.5">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-xs font-[650] uppercase tracking-[0.06em] text-accent">${escapeHtml(t.templatesTitle)}</span>
-      <div class="flex flex-wrap items-center gap-1.5">${buttons}</div>
-      <span data-role="playground-template-status" role="status" aria-live="polite" class="text-xs text-muted">${escapeHtml(t.templatesHint)}</span>
-    </div>
-    ${renderMisconceptionsMarkup(locale)}
-  </section>`;
-};
-
 export const renderPlayground = (locale: Locale = 'zh'): string =>
-  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground)}${renderStarterTemplatesMarkup(locale)}${renderPlaygroundOverview(locale, PLAYGROUND_MISCONCEPTIONS)}</div>`;
+  `<div data-role="playground">${renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground, undefined, { showExamples: true })}</div>`;
 
 /**
  * 独立进入 Playground 时展示紧凑的一键示例模板栏，支持一键载入
@@ -312,7 +240,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
 
   // 课程页带过来的练习如果声明了 requires，跳转后自动挂载对应扩展库；
   // 没有声明的老课程再按 starter 里的 import 兜底。
-  const requiredExtensions = lesson?.requires ?? inferExtensions(code);
+  const requiredExtensions = lesson?.requires ?? inferExtensionsFromImports(code, 'wasm32');
 
   // 把 3.5MB Monaco 与 LSP 推迟到页面骨架渲染完再按需加载，不阻塞首屏 H1 绘制。
   let createLeanPanel: typeof import('../components/lean-panel').createLeanPanel;
@@ -322,7 +250,13 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     earlyStartEl?.removeEventListener('click', onEarlyStart);
     if (earlyStartEl) earlyStartEl.disabled = false;
     showEditorLoadFailure(host, coreMessagesFor(locale).playground, () => {
-      host.innerHTML = renderLeanMarkup(locale, 'full', coreMessagesFor(locale).playground);
+      host.innerHTML = renderLeanMarkup(
+        locale,
+        'full',
+        coreMessagesFor(locale).playground,
+        undefined,
+        { showExamples: !lesson && !challenge },
+      );
       void mountPlayground(root, locale);
     });
     return;
@@ -338,6 +272,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     locale,
     lessonSlug: lesson?.slug,
     draftKey,
+    showExamples: !lesson && !challenge,
     ...(sharedCode !== null ? { ignoreDraft: true } : {}),
     autoStart: getAutoStart() && currentMemoryTier() !== 'low',
     startImmediately: startRequested,
@@ -348,97 +283,43 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     },
   });
 
-  const existingTemplatesBar =
-    root.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
-    host.querySelector<HTMLElement>('[data-role="playground-templates"]');
+  const examplesMenu = host.querySelector<HTMLDetailsElement>('details[data-role="examples"]');
   if (lesson) {
-    existingTemplatesBar?.remove();
+    examplesMenu?.remove();
     const lessonNotice = renderLessonNotice(locale, lesson);
     if (lessonNotice) host.prepend(lessonNotice);
     return;
   }
 
   if (!challenge) {
-    let bar = existingTemplatesBar;
-    if (!bar) {
-      host.insertAdjacentHTML('afterend', renderStarterTemplatesMarkup(locale));
-      bar =
-        root.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
-        host.parentElement?.querySelector<HTMLElement>('[data-role="playground-templates"]') ??
-        null;
-      if (!bar) return;
-    }
-    const statusEl = bar.querySelector<HTMLElement>('[data-role="playground-template-status"]');
-    const misconceptionStatusEl = bar.querySelector<HTMLElement>(
-      '[data-role="playground-misconception-status"]',
-    );
-    const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>('[data-template-id]'));
-    const misconceptionLinks = Array.from(
-      bar.querySelectorAll<HTMLAnchorElement>('[data-misconception-id]'),
-    );
+    const buttons = examplesMenu
+      ? Array.from(examplesMenu.querySelectorAll<HTMLButtonElement>('[data-template-id]'))
+      : [];
     resetTemplatesState = () => {
       for (const button of buttons) {
         button.setAttribute('aria-pressed', 'false');
-      }
-      if (statusEl) {
-        statusEl.textContent = coreMessagesFor(locale).playground.templatesHint;
-      }
-      if (misconceptionStatusEl) {
-        misconceptionStatusEl.textContent = coreMessagesFor(locale).playground.misconceptionsHint;
       }
     };
     for (const button of buttons) {
       button.addEventListener('click', () => {
         const tpl = PLAYGROUND_TEMPLATES.find((item) => item.id === button.dataset.templateId);
         if (!tpl) return;
-        panel.setCode(tpl.code[locale], { focus: true });
+        const tplCode = tpl.code[locale];
+        panel.setCode(tplCode, { focus: true });
+        panel.syncMathlibSwitchBanner?.(tplCode);
         if (tpl.requiredExtension) {
           panel.enableExtension?.(tpl.requiredExtension);
         }
         for (const other of buttons) {
           other.setAttribute('aria-pressed', String(other === button));
         }
-        if (statusEl) {
-          statusEl.textContent = coreMessagesFor(locale).playground.templateLoaded(
-            tpl.title[locale],
-          );
-        }
-        if (misconceptionStatusEl) {
-          misconceptionStatusEl.textContent = coreMessagesFor(locale).playground.misconceptionsHint;
-        }
-      });
-    }
-    for (const link of misconceptionLinks) {
-      link.addEventListener('click', (event) => {
-        event.preventDefault();
-        const preset = PLAYGROUND_MISCONCEPTIONS.find(
-          (item) => item.id === link.dataset.misconceptionId,
-        );
-        if (!preset) return;
-        panel.setCode(preset.code[locale], { focus: true });
-        for (const button of buttons) {
-          button.setAttribute('aria-pressed', 'false');
-        }
-        const href = `/${locale}/playground${preset.hashes[locale]}`;
-        try {
-          history.replaceState(null, '', href);
-        } catch {
-          // history API 不可用时仍保留内存中的快照代码。
-        }
-        if (statusEl) {
-          statusEl.textContent = coreMessagesFor(locale).playground.templatesHint;
-        }
-        if (misconceptionStatusEl) {
-          misconceptionStatusEl.textContent = coreMessagesFor(
-            locale,
-          ).playground.misconceptionLoaded(preset.title[locale]);
-        }
+        if (examplesMenu) examplesMenu.open = false;
       });
     }
     return;
   }
 
-  existingTemplatesBar?.remove();
+  examplesMenu?.remove();
   const notice = renderChallengeNotice(
     locale,
     challenge.slug,

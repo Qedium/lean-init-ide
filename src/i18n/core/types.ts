@@ -147,6 +147,8 @@ export type CoreMessages = {
     goalObjectsLabel: string;
     goalAssumptionsLabel: string;
     goalTargetLabel: string;
+    /** Playground 工具栏「示例」下拉菜单标题。 */
+    examplesTitle: string;
     /** Playground 一键示例模板栏标题。 */
     templatesTitle: string;
     /** Playground 一键示例模板栏说明。 */
@@ -217,6 +219,19 @@ export type CoreMessages = {
     libraryRelease: string;
     /** 一次释放所有已挂载的扩展库。 */
     libraryReleaseAll: string;
+    /** 高级设置里的已加载扩展库标题与空状态。 */
+    mountedLibrariesTitle: string;
+    mountedLibrariesEmpty: string;
+    libraryAutoHint: string;
+    /** 扩展库标签带依赖说明（如 Mathlib (含依赖 Std)）。 */
+    libraryWithDeps: (label: string, deps: string) => string;
+    /** 自动按 import 拉取扩展库的提示文案。 */
+    autoFetchingLibs: (labels: string) => string;
+    /** wasm32 下检测到 Mathlib import 时的内联切换横幅。 */
+    mathlibSwitchBanner: string;
+    mathlibSwitchAction: string;
+    /** 切换 wasm32/wasm64 并重启时的主按钮文案。 */
+    switchingRuntime: string;
     /** 当前库正被其它已加载库依赖时的提示，禁止悄悄连带全放。 */
     libraryRequiredBy: (dependents: string) => string;
     libraryRestarting: string;

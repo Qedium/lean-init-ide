@@ -97,19 +97,31 @@ describe('renderLeanMarkup', () => {
     expect(svg.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('库菜单提供启动默认勾选与独立的全部释放按钮', () => {
+  it('移除顶部手动库菜单，在高级设置弹窗内提供已加载库与释放全部按钮，并渲染按需进度条与 Mathlib 切换提示', () => {
     const t = messagesFor('zh').playground;
     const html = renderLeanMarkup('zh', 'full', t);
-    expect(html).toContain('data-library-default="std"');
-    expect(html).toContain('data-library-default="batteries"');
-    expect(html).toContain(`Std · ${t.libraryDefault}`);
-    expect(html).toContain(`Batteries · ${t.libraryDefault}`);
+    expect(html).not.toContain('data-role="libraries"');
+    expect(html).not.toContain('data-library-default="std"');
+    expect(html).not.toContain(t.hint);
+    expect(html).toContain('data-role="mounted-libraries"');
     expect(html).toContain('data-role="release-all-libraries"');
     expect(html).toContain(t.libraryReleaseAll);
-    // 单个库的释放按钮仍然存在，释放全部是独立控件。
-    expect(html).toContain('data-library="std"');
-    expect(html).toContain(t.librariesScope);
+    expect(html).toContain(t.libraryAutoHint);
     expect(html).toContain('docs/MATHLIB-SUBSET.md');
+
+    document.body.innerHTML = html;
+    const strip = document.body.querySelector<HTMLElement>('[data-role="progress-strip"]')!;
+    expect(strip).not.toBeNull();
+    expect(strip.hidden).toBe(true);
+    expect(strip.querySelector('[data-role="progress-arch"]')).not.toBeNull();
+    expect(strip.querySelector('[data-role="progress-label"]')).not.toBeNull();
+    expect(strip.querySelector('[data-role="progress-bytes"]')).not.toBeNull();
+    expect(strip.querySelector('[data-role="bar"]')).not.toBeNull();
+
+    const banner = document.body.querySelector<HTMLElement>('[data-role="mathlib-switch-banner"]')!;
+    expect(banner).not.toBeNull();
+    expect(banner.hidden).toBe(true);
+    expect(banner.querySelector('[data-role="mathlib-switch-btn"]')).not.toBeNull();
   });
 
   it('分隔条支持键盘聚焦与 ARIA 数值，并暴露防抖播报区与符号无障碍名称', () => {
@@ -135,10 +147,8 @@ describe('renderLeanMarkup', () => {
     expect(full).toContain('aria-valuemax="800"');
     expect(full).toContain(`aria-label="${t.symbolsTitle}: → (\\to)"`);
     document.body.innerHTML = full;
-    for (const role of ['libraries', 'runtime-arch']) {
-      const summary = document.body.querySelector(`details[data-role="${role}"] > summary`)!;
-      expect(summary.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    }
+    const summary = document.body.querySelector('details[data-role="runtime-arch"] > summary')!;
+    expect(summary.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('完整变体提供默认 wasm32、wasm64（64 位）手动切换、安全菜单浮层，且清理失效换源按钮并保留重试/刷新', () => {
@@ -149,11 +159,15 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('data-runtime-arch="wasm64"');
     expect(html).toContain(t.runtimeExperimentalWarning);
     expect(html).toContain('data-active="true"');
-    expect((html.match(/data-role="menu-popover"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-role="menu-popover"/g) ?? []).length).toBe(2);
     expect(html).toContain('calc(100vw-24px)');
     expect(html).toContain('data-role="retry-load"');
     expect(html).toContain('data-role="reload-page"');
     expect(html).not.toContain('data-source=');
+
+    const htmlWithExamples = renderLeanMarkup('zh', 'full', t, undefined, { showExamples: true });
+    expect(htmlWithExamples).toContain('data-role="examples"');
+    expect((htmlWithExamples.match(/data-role="menu-popover"/g) ?? []).length).toBe(3);
   });
 
   it('加载失败与崩溃告警位于 Diagnostics 面板之外的顶层插槽，compact 也不会被限高截断', () => {

@@ -65,7 +65,7 @@ const SSG_CHECK_PATHS = [
 
 /**
  * 校验弹窗/浮层元素完整落在当前视口内部且宽度可见。
- * PR 2 修复 Playground 下拉菜单定位后，直接复用本函数断言 runtime-arch / libraries / panels。
+ * PR 2 修复 Playground 下拉菜单定位后，直接复用本函数断言 runtime-arch / examples / panels。
  */
 export const assertWithinViewport = async (page, selector, label) => {
   const issue = findPopoverIssue(await readPopoverBox(page, selector), `${label} (${selector})`);
@@ -111,16 +111,16 @@ const main = async () => {
           await page.waitForSelector('[data-role="editor"]');
           await page.waitForTimeout(100);
 
-          for (const menuRole of ['runtime-arch', 'libraries', 'panels']) {
+          for (const menuRole of ['runtime-arch', 'examples', 'panels']) {
             await page.click(`[data-role="${menuRole}"] summary`);
             await assertWithinViewport(
               page,
               `[data-role="${menuRole}"] [data-role="menu-popover"]`,
               `${vp.name} ${menuRole} 菜单`,
             );
+            // 收起当前菜单，避免浮层遮挡后续工具栏按钮或污染初始状态。
+            await page.click(`[data-role="${menuRole}"] summary`);
           }
-          // 再次点击当前打开的 panels 收起，保持页面初始清洁状态。
-          await page.click('[data-role="panels"] summary');
 
           const pgState = await page.evaluate(() => {
             const doc = globalThis.document;

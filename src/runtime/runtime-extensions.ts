@@ -19,6 +19,7 @@ import {
   type RuntimeExtensionManifest,
   type RuntimeExtensionsManifest,
 } from './manifest-schema';
+import { isMathlibImport, parseLeanImports } from './mathlib-on-demand';
 import {
   acquireOpfsNamespaceLock,
   attachOpfsNamespaceLease,
@@ -116,6 +117,58 @@ export const resolveExtensionIds = (
   };
   for (const id of ids) visit(id);
   return [...resolved];
+};
+
+const matchesImportPrefix = (moduleName: string, prefix: string): boolean =>
+  moduleName === prefix || moduleName.startsWith(`${prefix}.`);
+
+const W32_IMPORT_PREFIX_MAP: ReadonlyArray<readonly [string, RuntimeExtensionId]> = [
+  ['Batteries', 'batteries'],
+  ['Std', 'std'],
+  ['InitReal', 'init-real'],
+  ['TeachTactics', 'teaching-tactics'],
+  ['Aesop', 'aesop'],
+  ['Plausible', 'plausible'],
+];
+
+/** 判断 Lean 源码顶部是否导入了 Mathlib 家族模块（Mathlib / Aesop / Qq / ProofWidgets / Plausible）。 */
+export const codeImportsMathlib = (code: string): boolean =>
+  parseLeanImports(code).some(
+    (mod) =>
+      matchesImportPrefix(mod, 'Mathlib') ||
+      matchesImportPrefix(mod, 'Qq') ||
+      matchesImportPrefix(mod, 'ProofWidgets'),
+  );
+
+/**
+ * 解析源码顶部 `import` 语句并按目标架构展开全部传递依赖扩展 ID。
+ * 覆盖 wasm32（std / batteries / init-real / teaching-tactics / aesop / plausible）
+ * 与 wasm64（std / mathlib-full）。
+ */
+export const inferExtensionsFromImports = (
+  code: string,
+  arch: RuntimeArch = 'wasm32',
+): RuntimeExtensionId[] => {
+  const imports = parseLeanImports(code);
+  if (imports.length === 0) return [];
+  const requested = new Set<RuntimeExtensionId>();
+  const mathlibId = preferredMathlibExtensionId(arch);
+  for (const mod of imports) {
+    if (arch === 'wasm64') {
+      if (isMathlibImport(mod) && mathlibId) {
+        requested.add(mathlibId);
+      } else if (matchesImportPrefix(mod, 'Std')) {
+        requested.add('std');
+      }
+    } else {
+      for (const [prefix, extId] of W32_IMPORT_PREFIX_MAP) {
+        if (matchesImportPrefix(mod, prefix)) {
+          requested.add(extId);
+        }
+      }
+    }
+  }
+  return resolveExtensionIds(requested, arch);
 };
 
 const toSharedBuffer = (bytes: Uint8Array): SharedArrayBuffer => {

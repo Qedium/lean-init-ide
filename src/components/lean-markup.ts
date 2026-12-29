@@ -4,7 +4,7 @@ import { LESSON_CATALOG } from '../i18n/lessons';
 import runtimeManifest from '../../config/lean4-runtime.json';
 import { REPO_URL } from '../site/feedback';
 import { QUICK_SYMBOLS } from '../lean/lean-abbreviations';
-import { runtimeExtensions } from '../runtime/runtime-extensions';
+import { PLAYGROUND_TEMPLATES } from '../views/playground-templates';
 import type { LeanPanelVariant } from '../runtime/lean-recovery';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from './ui';
 
@@ -21,7 +21,7 @@ export const panelHeadingClass =
   'm-0 flex items-center justify-between gap-2 border-b border-line px-3.5 py-[11px] text-xs font-[650] uppercase tracking-[0.07em] text-muted';
 
 export const pillClass =
-  'inline-block h-9 min-w-0 max-w-[300px] min-[1025px]:max-w-[460px] truncate rounded-full border border-line px-3 text-[13px] leading-[34px] text-muted data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
+  'inline-block h-9 shrink-0 min-w-0 max-w-[300px] min-[1025px]:w-[220px] min-[1025px]:max-w-[220px] min-[1025px]:text-center truncate rounded-full border border-line px-3 text-[13px] leading-[34px] text-muted data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
 
 export const mutedItemClass = 'mb-1 px-2 py-2 text-[13px] text-muted';
 
@@ -272,14 +272,52 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
 export type LeanMarkupOptions = {
   /**
    * 挑战详情页自己渲染题目标题，这里关掉面板自带的 H1 区，
-   * 只保留状态、启动与库/面板菜单，避免一页出现两个 H1。
+   * 只保留状态、启动与面板菜单，避免一页出现两个 H1。
    */
   heading?: boolean;
   /** 挑战详情页顶部已有独立分享入口，隐藏编辑器工具栏重复的分享按钮。 */
   hideShare?: boolean;
   /** 为 true 时跳过内部 alert-slot，交由页面顶层告警容器承载（例如单步模式）。 */
   omitAlertSlot?: boolean;
+  /** 在独立 Playground 工具栏渲染紧凑的「示例 ▾」下拉菜单（lesson/challenge/compact 模式下隐藏）。 */
+  showExamples?: boolean;
 };
+
+const renderProgressStrip = (t: CoreMessages['playground'], compact: boolean) => `
+  <div
+    data-role="progress-strip"
+    hidden
+    role="status"
+    aria-live="polite"
+    class="shrink-0 border-b border-line bg-panel-soft ${compact ? 'px-3 py-1.5' : 'gutter-x py-1.5'}"
+  >
+    <div class="flex items-center justify-between gap-2 text-xs">
+      <div class="flex min-w-0 items-center gap-2">
+        <span data-role="progress-arch" class="shrink-0 rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10px] font-[650] uppercase text-accent">wasm32</span>
+        <span data-role="progress-label" class="min-w-0 truncate text-fg">${t.statusLoading}</span>
+      </div>
+      <span data-role="progress-bytes" class="shrink-0 font-mono text-[11px] tabular-nums text-muted"></span>
+    </div>
+    <div class="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-line/70" aria-hidden="true">
+      <div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div>
+    </div>
+  </div>`;
+
+const renderMathlibSwitchBanner = (t: CoreMessages['playground']) => `
+  <div
+    data-role="mathlib-switch-banner"
+    data-nosnippet
+    hidden
+    role="note"
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-warn/40 bg-warn/10 gutter-x py-2 text-xs text-fg"
+  >
+    <span class="min-w-0">${t.mathlibSwitchBanner}</span>
+    <button
+      type="button"
+      data-role="mathlib-switch-btn"
+      class="inline-flex min-h-8 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 cursor-pointer items-center rounded-lg bg-accent px-3 py-1 text-xs font-[650] text-accent-contrast hover:opacity-90"
+    >${t.mathlibSwitchAction}</button>
+  </div>`;
 
 export const renderLeanMarkup = (
   locale: Locale,
@@ -323,41 +361,31 @@ export const renderLeanMarkup = (
       </div>
     </details>`;
 
-  const librariesMenu = () => `
-    <details class="relative shrink-0" data-role="libraries">
-      <summary class="${ghostButtonClass} cursor-pointer list-none" title="${t.librariesTitle}">
-        ${t.librariesTitle}
+  const examplesMenu = () => `
+    <details class="relative shrink-0" data-role="examples">
+      <summary class="${ghostButtonClass} cursor-pointer list-none" title="${t.templatesTitle}">
+        ${t.examplesTitle}
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
-      <div data-role="menu-popover" class="absolute left-0 min-[1025px]:left-auto min-[1025px]:right-0 top-[calc(100%+6px)] z-20 w-[min(256px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2 shadow-[var(--shadow)]">
-        <div class="flex items-center justify-between gap-2 px-1.5 py-1 text-[13px]">
-          <span class="min-w-0 truncate">Init</span>
-          <span class="shrink-0 rounded border border-line px-1.5 py-0.5 text-xs text-muted">${t.libraryBuiltin}</span>
+      <div data-role="menu-popover" class="absolute left-0 top-[calc(100%+6px)] z-20 w-[min(320px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2 shadow-[var(--shadow)]">
+        <p class="m-0 mb-1.5 px-1.5 text-xs font-[650] uppercase tracking-[0.06em] text-muted">${t.templatesTitle}</p>
+        <div class="flex flex-col gap-1">
+          ${PLAYGROUND_TEMPLATES.map(
+            (tpl) => `
+          <button
+            type="button"
+            data-template-id="${tpl.id}"
+            aria-pressed="false"
+            class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs text-fg transition hover:border-line hover:bg-panel-soft aria-pressed:border-accent aria-pressed:bg-accent-soft"
+          >
+            <span class="flex w-full items-center justify-between gap-2">
+              <span class="font-[650] truncate">${tpl.title[locale]}</span>
+              <span class="shrink-0 rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${tpl.badge}</span>
+            </span>
+            <span class="text-[11px] leading-snug text-muted">${tpl.summary[locale]}</span>
+          </button>`,
+          ).join('')}
         </div>
-        ${runtimeExtensions
-          .map(
-            (extension) => `
-          <div class="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[13px] hover:bg-panel-soft" data-extension-row="${extension.id}" data-extension-arch="${extension.arch}">
-            <label class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 min-w-0 cursor-pointer items-center gap-2">
-              <input type="checkbox" class="size-4 shrink-0 accent-[var(--accent)]" data-library-default="${extension.id}" data-extension-arch="${extension.arch}" aria-label="${extension.label} · ${t.libraryDefault}" />
-              <span class="min-w-0 truncate">${extension.label}</span>
-            </label>
-            <button type="button" class="${toolbarButtonClass}" data-library="${extension.id}" data-extension-arch="${extension.arch}" data-state="idle">${t.libraryLoad}</button>
-          </div>`,
-          )
-          .join('')}
-        <div class="mt-1 flex items-center justify-between gap-2 rounded-md border-t border-line/70 px-1.5 pb-1 pt-1.5 text-[13px] hover:bg-panel-soft" data-role="mathlib-ondemand-row" hidden>
-          <span class="min-w-0 truncate" title="${t.mathlibOnDemandSwitchHint}">${t.mathlibOnDemandEntry}</span>
-          <button type="button" class="${toolbarButtonClass}" data-role="mathlib-ondemand-enable" data-state="idle" title="${t.mathlibOnDemandSwitchHint}">${t.libraryLoad}</button>
-        </div>
-        <button
-          type="button"
-          data-role="release-all-libraries"
-          disabled
-          class="${toolbarButtonClass} mt-1 w-full"
-        >${t.libraryReleaseAll}</button>
-        <p class="m-0 mt-1 px-1.5 text-xs leading-normal text-muted">${t.librariesHint}</p>
-        <a class="mt-1 inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center px-1.5 text-xs leading-normal text-accent no-underline hover:underline" href="${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${docSuffixFor(locale)}.md" target="_blank" rel="noreferrer">${t.librariesScope}</a>
       </div>
     </details>`;
 
@@ -367,7 +395,7 @@ export const renderLeanMarkup = (
         ${t.advancedTitle}
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
-      <div data-role="menu-popover" class="absolute left-0 min-[1025px]:left-auto min-[1025px]:right-0 top-[calc(100%+6px)] z-20 w-[min(288px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2.5 shadow-[var(--shadow)]">
+      <div data-role="menu-popover" class="absolute right-0 top-[calc(100%+6px)] z-20 w-[min(288px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2.5 shadow-[var(--shadow)]">
         <!-- 运行时切换折叠在高级设置里，默认使用轻量的 wasm32 -->
         <p data-role="runtime-arch-label" class="m-0 mb-1.5 px-1 text-xs font-[650] uppercase tracking-[0.06em] text-muted">${t.runtimeTitle}: wasm32</p>
         <!-- 运行时与内存档位说明：wasm32 默认轻量，wasm64 支持 64 位线性内存与全量 Mathlib 4 -->
@@ -393,6 +421,18 @@ export const renderLeanMarkup = (
           >${t.runtimeWasm64}</button>
         </div>
         <p data-role="runtime-arch-note" class="m-0 mt-2 px-1 text-xs leading-normal text-muted"></p>
+        <div class="mt-2.5 border-t border-line pt-2.5">
+          <p class="m-0 mb-1 px-1 text-xs font-[650] uppercase tracking-[0.06em] text-muted">${t.mountedLibrariesTitle}</p>
+          <p data-role="mounted-libraries" class="m-0 mb-2 px-1 text-xs leading-normal text-fg">${t.mountedLibrariesEmpty}</p>
+          <button
+            type="button"
+            data-role="release-all-libraries"
+            disabled
+            class="${toolbarButtonClass} w-full"
+          >${t.libraryReleaseAll}</button>
+          <p class="m-0 mt-1.5 px-1 text-[11px] leading-normal text-muted">${t.libraryAutoHint}</p>
+          <a class="mt-1 inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center px-1 text-[11px] leading-normal text-accent no-underline hover:underline" href="${REPO_URL}/blob/main/docs/MATHLIB-SUBSET${docSuffixFor(locale)}.md" target="_blank" rel="noreferrer">${t.librariesScope}</a>
+        </div>
       </div>
     </details>`;
 
@@ -403,18 +443,17 @@ export const renderLeanMarkup = (
         ${
           heading
             ? `<div
-          class="flex items-end justify-between gap-4 border-b border-line gutter-x py-2.5 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-3"
+          class="flex items-center justify-between gap-4 border-b border-line gutter-x py-2 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-2.5"
         >
           <div data-embed-hide class="min-w-0 flex-1 max-w-[540px]">
-            <p class="mt-0 mb-1 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
-            <h1 class="m-0 text-[clamp(20px,2.6vw,26px)] font-bold">${t.title}</h1>
-            <p class="mt-1 mb-0 text-xs text-muted">${t.hint}</p>
+            <p class="m-0 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
+            <h1 class="m-0 text-[clamp(18px,2.2vw,24px)] font-bold leading-tight">${t.title}</h1>
           </div>
-          <div data-nosnippet class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>
+          <div data-nosnippet class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${panelsMenu(false)}${status}${start}</div>
         </div>`
-            : `<div data-nosnippet class="flex flex-wrap items-center justify-end gap-2 border-b border-line gutter-x py-2">${runtimeMenu()}${librariesMenu()}${panelsMenu(false)}${status}${start}</div>`
+            : `<div data-nosnippet class="flex flex-wrap items-center justify-end gap-2 border-b border-line gutter-x py-2">${runtimeMenu()}${panelsMenu(false)}${status}${start}</div>`
         }
-        <div class="h-[3px] bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
+        ${renderProgressStrip(t, false)}
         ${options.omitAlertSlot ? '' : renderAlertSlot(t)}
         <div data-nosnippet class="flex flex-wrap items-center gap-2 border-b border-line gutter-x py-2">
           ${
@@ -422,6 +461,7 @@ export const renderLeanMarkup = (
               ? `<a class="${ghostButtonClass}" href="/${locale}/learn/${encodeURIComponent(lessonSlug)}">← ${t.backToLesson}</a>`
               : ''
           }
+          ${options.showExamples ? examplesMenu() : ''}
           <button class="${ghostButtonClass} data-[armed=true]:border-err/60 data-[armed=true]:bg-err/10 data-[armed=true]:text-err" type="button" data-role="reset">${t.resetCode}</button>
           <button class="${ghostButtonClass}" type="button" data-role="export">${t.exportCode}</button>
           <button class="${ghostButtonClass}" type="button" data-role="import">${t.importCode}</button>
@@ -431,6 +471,7 @@ export const renderLeanMarkup = (
           ${options.hideShare ? '' : '<span data-role="share-status" role="status" aria-live="polite" class="text-xs text-muted"></span>'}
           <span data-role="passed" hidden class="ml-auto inline-flex items-center gap-1.5 rounded-full border border-ok/45 bg-ok/10 px-3 py-1 text-xs font-[650] text-ok">✓ ${t.lessonPassed}</span>
         </div>
+        ${renderMathlibSwitchBanner(t)}
         <div
           id="lean-symbols-bar"
           data-role="symbols-bar"
@@ -447,7 +488,7 @@ export const renderLeanMarkup = (
         ${renderWorkspace(t, false)}
         ${
           heading
-            ? `<p data-role="seo-facts" data-embed-hide class="m-0 border-t border-line gutter-x py-2.5 text-xs leading-relaxed text-muted">
+            ? `<p data-role="seo-facts" data-embed-hide class="mt-auto mb-0 border-t border-line gutter-x py-2.5 text-xs leading-relaxed text-muted">
           ${t.facts(LESSON_CATALOG.length)}
           <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
         </p>`
@@ -466,7 +507,7 @@ export const renderLeanMarkup = (
         </div>
         <div class="flex shrink-0 items-center gap-2">${status}${panelsMenu(true)}${start}</div>
       </div>
-      <div class="h-[3px] shrink-0 bg-transparent" aria-hidden="true"><div data-role="bar" class="h-full w-0 bg-[linear-gradient(90deg,var(--accent),var(--ok))] transition-[width] duration-[250ms] ease-out"></div></div>
+      ${renderProgressStrip(t, true)}
       ${options.omitAlertSlot ? '' : renderAlertSlot(t)}
       ${renderWorkspace(t, true)}
       <div class="shrink-0 px-3.5 pb-3 pt-1.5 text-right text-xs">

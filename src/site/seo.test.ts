@@ -167,7 +167,6 @@ describe('SEO 产物生成', () => {
     expect(routeSourceFiles({ page: 'playground', locale: 'en' })).toEqual([
       'src/i18n/core/en.ts',
       'src/views/playground.ts',
-      'src/views/playground-overview.ts',
     ]);
     expect(routeSourceFiles({ page: 'challenge', locale: 'zh', slug: 'add-comm' })).toEqual([
       'src/views/challenge.ts',

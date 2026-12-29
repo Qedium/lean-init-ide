@@ -36,21 +36,25 @@ theorem mathlib_e2e_set_subset (s : Set Nat) : s ⊆ s := by
 
 const formatMb = (bytes) => (typeof bytes === 'number' ? `${(bytes / MIB).toFixed(1)} MiB` : 'N/A');
 
-const waitForHydratedMathlibEntry = async (page) => {
+const waitForHydratedMathlibBanner = async (page) => {
+  await page.waitForFunction(() => Boolean(globalThis.__editor), { timeout: 30_000 });
+  await page.evaluate((source) => {
+    globalThis.__editor.setValue(source);
+  }, MATHLIB_PROOF_SOURCE);
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const state = await page.evaluate(() => {
-      const row = globalThis.document.querySelector('[data-role="mathlib-ondemand-row"]');
-      const btn = globalThis.document.querySelector('[data-role="mathlib-ondemand-enable"]');
-      if (!row || !btn) return 'missing';
-      if (row.hidden) return 'hidden';
+      const banner = globalThis.document.querySelector('[data-role="mathlib-switch-banner"]');
+      const btn = globalThis.document.querySelector('[data-role="mathlib-switch-btn"]');
+      if (!banner || !btn) return 'missing';
+      if (banner.hidden) return 'hidden';
       if (btn.disabled) return 'disabled';
       return 'ready';
     });
     if (state === 'ready') return;
     await page.waitForTimeout(300);
   }
-  throw new Error('Mathlib 按需入口在 wasm32 库菜单中未就绪（缺失、隐藏或被禁用）');
+  throw new Error('Mathlib 切换横幅在输入 import Mathlib.* 后未就绪（缺失、隐藏或被禁用）');
 };
 
 const waitForMathlibLoaded = async (page, pageErrors) => {
@@ -62,17 +66,14 @@ const waitForMathlibLoaded = async (page, pageErrors) => {
     }
     const snapshot = await page.evaluate(() => {
       const w64Radio = globalThis.document.querySelector('[data-runtime-arch="wasm64"]');
-      const mathlibBtns = [
-        ...globalThis.document.querySelectorAll('[data-extension-arch="wasm64"][data-library]'),
-      ];
-      const loadedIds = mathlibBtns
-        .filter((btn) => btn.dataset.state === 'loaded')
-        .map((btn) => btn.dataset.library);
+      const mountedText =
+        globalThis.document.querySelector('[data-role="mounted-libraries"]')?.textContent?.trim() ??
+        '';
       const status = globalThis.document.querySelector('[data-role="status"]');
       const log = globalThis.document.querySelector('[data-role="log"]')?.textContent ?? '';
       return {
         isWasm64: w64Radio?.getAttribute('aria-checked') === 'true',
-        loadedIds,
+        mountedText,
         statusState: status?.dataset.state ?? '',
         statusText: status?.textContent ?? '',
         log,
@@ -81,13 +82,11 @@ const waitForMathlibLoaded = async (page, pageErrors) => {
     if (snapshot.statusState === 'error') {
       throw new Error(`Mathlib 扩展下载失败：${snapshot.statusText}\n${snapshot.log}`);
     }
-    if (
-      snapshot.isWasm64 &&
-      snapshot.loadedIds.some(
-        (id) => id === 'mathlib' || id === 'mathlib-core-tactics' || id === 'mathlib-full',
-      )
-    ) {
-      return snapshot.loadedIds;
+    if (snapshot.isWasm64 && /mathlib/i.test(snapshot.mountedText)) {
+      return snapshot.mountedText
+        .split('·')
+        .map((part) => part.trim())
+        .filter(Boolean);
     }
   }
   throw new Error('等待 wasm64 Mathlib 扩展准备超时');
@@ -139,17 +138,20 @@ const main = async () => {
       throw new Error(`浏览器缺少 Memory64/OPFS 能力：${JSON.stringify(capabilities)}`);
     }
 
-    // 阶段 1：默认 wasm32 零预下载 + 库菜单展示按需 Mathlib 入口
-    await waitForHydratedMathlibEntry(page);
+    // 阶段 1：默认 wasm32 零预下载 + 输入 import Mathlib.* 后显示一键切换横幅
     if (mathlibNetworkRequests.length > 0) {
       throw new Error(`未启用 Mathlib 前意外发起了请求：${JSON.stringify(mathlibNetworkRequests)}`);
     }
-    console.log(`[${stamp()}] phase 1 PASS: 默认 wasm32 零 Mathlib 预下载，按需入口可见`);
+    await waitForHydratedMathlibBanner(page);
+    if (mathlibNetworkRequests.length > 0) {
+      throw new Error(
+        `未点击切换前意外发起了 Mathlib 请求：${JSON.stringify(mathlibNetworkRequests)}`,
+      );
+    }
+    console.log(`[${stamp()}] phase 1 PASS: 默认 wasm32 零 Mathlib 预下载，一键切换横幅可见`);
 
-    // 点击库菜单中的 Mathlib（wasm64 · 按需）按钮，自动切架构并预热扩展
-    await page.evaluate(() => {
-      globalThis.document.querySelector('[data-role="mathlib-ondemand-enable"]')?.click();
-    });
+    // 点击横幅按钮，自动切换 wasm64 并挂载按需 Mathlib 扩展
+    await page.click('[data-role="mathlib-switch-btn"]');
     const loadedExtensionIds = await waitForMathlibLoaded(page, pageErrors);
     console.log(
       `[${stamp()}] phase 1b PASS: 已自动切换 wasm64 并启用扩展 ${loadedExtensionIds.join(', ')}`,
@@ -243,7 +245,7 @@ const main = async () => {
       );
     }
 
-    if (loadedExtensionIds.includes('mathlib-full')) {
+    if (loadedExtensionIds.some((id) => /mathlib/i.test(id))) {
       if (!depIndexFetched) {
         throw new Error('启用 mathlib-full 但未请求 mathlib-ondemand-index.json.zst');
       }
