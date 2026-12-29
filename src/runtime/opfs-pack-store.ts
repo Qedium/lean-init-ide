@@ -107,18 +107,42 @@ export const opfsPackFileName = (logicalName: string, sha256: string): string =>
 const TEMP_FILE_TTL_MS = 10 * 60 * 1000;
 const TEMP_SUFFIX_RE = /\.tmp\.([0-9a-z]+)\.[0-9a-z]+$/;
 const READY_MARKER_SUFFIX = '.ready';
+const WRITING_MARKER_SUFFIX = '.writing';
 
 const makeTempFileName = (fileName: string): string =>
   `${fileName}.tmp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10) || '0'}`;
 
 const makeReadyMarkerName = (fileName: string): string => `${fileName}${READY_MARKER_SUFFIX}`;
+const makeWritingMarkerName = (fileName: string): string => `${fileName}${WRITING_MARKER_SUFFIX}`;
 
 const isKeptFile = (name: string, keepFileNames: ReadonlySet<string>): boolean => {
   if (keepFileNames.has(name)) return true;
   if (name.endsWith(READY_MARKER_SUFFIX)) {
     return keepFileNames.has(name.slice(0, -READY_MARKER_SUFFIX.length));
   }
+  if (name.endsWith(WRITING_MARKER_SUFFIX)) {
+    return keepFileNames.has(name.slice(0, -WRITING_MARKER_SUFFIX.length));
+  }
   return false;
+};
+
+const hasWritingMarker = async (
+  dirHandle: OpfsDirectoryHandle,
+  fileName: string,
+): Promise<boolean> => {
+  try {
+    await dirHandle.getFileHandle(makeWritingMarkerName(fileName));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const writeWritingMarker = async (
+  dirHandle: OpfsDirectoryHandle,
+  fileName: string,
+): Promise<void> => {
+  await dirHandle.getFileHandle(makeWritingMarkerName(fileName), { create: true });
 };
 
 const hasReadyMarker = async (
@@ -335,6 +359,9 @@ export const openOpfsPackStore = async (
     async has(logicalName, sha256, expectedBytes) {
       const fileName = opfsPackFileName(logicalName, sha256);
       try {
+        if (await hasWritingMarker(dirHandle, fileName)) {
+          return null;
+        }
         const handle = await dirHandle.getFileHandle(fileName);
         const file = await handle.getFile();
         if (file.size === expectedBytes) {
@@ -376,11 +403,23 @@ export const openOpfsPackStore = async (
           moveSupported = false;
           await dirHandle.removeEntry(tmpName).catch(() => undefined);
           await dirHandle.removeEntry(makeReadyMarkerName(fileName)).catch(() => undefined);
-          handle = await dirHandle.getFileHandle(fileName, { create: true });
+          await writeWritingMarker(dirHandle, fileName);
+          try {
+            handle = await dirHandle.getFileHandle(fileName, { create: true });
+          } catch (error) {
+            await dirHandle.removeEntry(makeWritingMarkerName(fileName)).catch(() => undefined);
+            throw error;
+          }
         }
       } else {
         await dirHandle.removeEntry(makeReadyMarkerName(fileName)).catch(() => undefined);
-        handle = await dirHandle.getFileHandle(fileName, { create: true });
+        await writeWritingMarker(dirHandle, fileName);
+        try {
+          handle = await dirHandle.getFileHandle(fileName, { create: true });
+        } catch (error) {
+          await dirHandle.removeEntry(makeWritingMarkerName(fileName)).catch(() => undefined);
+          throw error;
+        }
       }
 
       const commitWrite = async (): Promise<void> => {
@@ -393,13 +432,23 @@ export const openOpfsPackStore = async (
           }
           return;
         }
-        // 回退模式仅在句柄 close() 成功后落盘 `.ready` 标记，供并发标签页区分在途写入与损坏残片。
-        await writeReadyMarker(dirHandle, fileName);
+        // 回退模式仅在句柄 close() 成功后落盘 `.ready` 标记，供并发标签页区分在途写入与损坏残片；
+        // `.ready` 落盘失败时 fail-closed 删除目标文件，并在 finally 清理 `.writing` 在途标记。
+        try {
+          await writeReadyMarker(dirHandle, fileName);
+        } catch (error) {
+          await dirHandle.removeEntry(fileName).catch(() => undefined);
+          throw error;
+        } finally {
+          await dirHandle.removeEntry(makeWritingMarkerName(fileName)).catch(() => undefined);
+        }
       };
 
       const cleanupTemp = async (): Promise<void> => {
         if (useAtomicMove) {
           await dirHandle.removeEntry(targetName).catch(() => undefined);
+        } else {
+          await dirHandle.removeEntry(makeWritingMarkerName(fileName)).catch(() => undefined);
         }
       };
 
@@ -438,6 +487,9 @@ export const openOpfsPackStore = async (
             await dirHandle
               .removeEntry(useAtomicMove ? targetName : fileName)
               .catch(() => undefined);
+            if (!useAtomicMove) {
+              await dirHandle.removeEntry(makeWritingMarkerName(fileName)).catch(() => undefined);
+            }
             throw error;
           }
           await commitWrite();
@@ -467,6 +519,9 @@ export const openOpfsPackStore = async (
       } catch (error) {
         await writable.abort?.(error).catch(() => undefined);
         await dirHandle.removeEntry(useAtomicMove ? targetName : fileName).catch(() => undefined);
+        if (!useAtomicMove) {
+          await dirHandle.removeEntry(makeWritingMarkerName(fileName)).catch(() => undefined);
+        }
         throw error;
       }
       await commitWrite();
