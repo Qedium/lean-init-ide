@@ -646,3 +646,53 @@ describe('resolveCnMirrorUrl onUnavailable', () => {
     expect(failReasons).toEqual(['resolve-failed']);
   });
 });
+
+describe('resolveCnMirrorUrl force mirror override', () => {
+  it('sourceMode=mirror 时附加 force=1 并绕过先前的会话级 non-cn 熔断，且不污染普通模式状态', async () => {
+    const hopUrl = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/test?auth_key=99';
+    const seenUrls: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url.includes('force=1')) {
+        return jsonResponse({ urls: { 'wasm-lean4/a.bin': hopUrl } });
+      }
+      return jsonResponse({ urls: {}, reason: 'non-cn' });
+    }) as unknown as typeof fetch;
+
+    // 先触发普通模式的 non-cn 会话级熔断
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/a.bin', { fetchImpl, arch: 'wasm64' }),
+    ).toBeNull();
+    // 显式 sourceMode='mirror' 仍应带着 force=1 解析成功
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/a.bin', {
+        fetchImpl,
+        arch: 'wasm64',
+        sourceMode: 'mirror',
+      }),
+    ).toBe(hopUrl);
+    expect(seenUrls.some((u) => u.includes('/cdn/_cn-mirror-batch?arch=wasm64&force=1'))).toBe(
+      true,
+    );
+
+    // 到期后 force=1 返回 non-cn 不应覆盖/报错，并按 non-cn 返回 null
+    resetCnMirrorSessionState();
+    const expiredUrls: string[] = [];
+    const expiredFetch = vi.fn(async (input: RequestInfo | URL) => {
+      expiredUrls.push(String(input));
+      return jsonResponse({ url: null, urls: {}, reason: 'non-cn' });
+    }) as unknown as typeof fetch;
+    const reasons: string[] = [];
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/b.bin', {
+        fetchImpl: expiredFetch,
+        arch: 'wasm64',
+        sourceMode: 'mirror',
+        onUnavailable: (r) => reasons.push(r),
+      }),
+    ).toBeNull();
+    expect(expiredUrls[0]).toContain('force=1');
+    expect(reasons).toEqual(['non-cn']);
+  });
+});

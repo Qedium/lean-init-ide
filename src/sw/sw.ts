@@ -31,6 +31,7 @@ import {
   isCnMirrorFallbackEscalated,
   markCnMirrorFallbackEscalated,
   readSourceModePreference,
+  resetCnMirrorSessionState,
   resolveCnMirrorPolicy,
   resolveCnMirrorUrl,
 } from './cn-mirror';
@@ -92,18 +93,22 @@ const RANGE_TOTAL_BYTES = sumBytes(RANGE_ASSETS);
 const progressTracker = createProgressTracker(RANGE_TOTAL_BYTES);
 const progressTracker64 = createProgressTracker(sumBytes(RANGE_ASSETS_64));
 
-// 单资产并发 4 路且由 sw-download.ts 的共享信号量兜底（全局最多 6 条在途 Range 请求），
-// 单分片 120s 预算（4MiB 只需 35KB/s），遇 429/503 按 Retry-After 退避并禁止二分放大。
-const CHUNK_BYTES = 4 * 1024 * 1024;
+// 单资产并发 4 路且由 sw-download.ts 的共享信号量兜底（全局最多 6 条在途 Range 请求）；
+// 2MiB 分片让 11–13MiB wasm64 核心包可切出 6 片吃满并发并降低单分片重传代价。
+// 单分片 120s 根预算（含重试与二分），拆分 TTFB 与流卡死超时避免代理抖动误杀健康分片；
+// 遇 429/503 按 Retry-After 退避并禁止二分放大。
+const CHUNK_BYTES = 2 * 1024 * 1024;
 const MAX_PARALLEL = 4;
 const RETRIES = 3;
 const CHUNK_TIMEOUT_MS = 120_000;
-const R2_DIRECT_STALL_TIMEOUT_MS = 8_000;
+const R2_DIRECT_TTFB_TIMEOUT_MS = 12_000;
+const R2_DIRECT_STALL_TIMEOUT_MS = 15_000;
+const SAME_ORIGIN_TTFB_TIMEOUT_MS = 25_000;
 const SAME_ORIGIN_STALL_TIMEOUT_MS = 25_000;
 const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
 
-// R2 直连源级会话熔断器：任一分片触发 8s 卡死即立刻熔断并中止同源在途兄弟请求。
-const r2DirectCircuit = createSourceCircuitBreaker();
+// R2 直连源级会话熔断器：连续 2 次卡死/失败才熔断并中止同源兄弟请求，避免单次代理抖动误伤。
+const r2DirectCircuit = createSourceCircuitBreaker({ stallFailureThreshold: 2 });
 const MAX_SPLIT_DEPTH = 2;
 
 const getOrderedSources = (sources: AssetSource[], mode: SourceMode | null): AssetSource[] => {
@@ -166,10 +171,20 @@ sw.addEventListener('activate', (event) => {
 });
 
 sw.addEventListener('message', (event) => {
-  const data = event.data as { type?: string; mode?: string | null };
+  const data = event.data as { type?: string; mode?: string | null; arch?: string };
   if (data?.type === 'lean-source-mode') {
     sourceMode = isSourceMode(data.mode) ? data.mode : null;
     r2DirectCircuit.reset();
+    if (sourceMode === 'mirror') resetCnMirrorSessionState();
+    return;
+  }
+  if (data?.type === 'lean-reset-progress') {
+    if (data.arch === 'wasm64') progressTracker64.clear();
+    else if (data.arch === 'wasm32') progressTracker.clear();
+    else {
+      progressTracker.clear();
+      progressTracker64.clear();
+    }
     return;
   }
   if (data?.type === 'lean-invalidate-cn-mirror') {
@@ -271,6 +286,7 @@ sw.addEventListener('fetch', (event) => {
             url: mirrorUrl,
             total: asset.bytes,
             timeoutMs: CHUNK_TIMEOUT_MS,
+            ttfbTimeoutMs: R2_DIRECT_TTFB_TIMEOUT_MS,
             stallTimeoutMs: SAME_ORIGIN_STALL_TIMEOUT_MS,
             retries: 1,
             anonymousCors: true,
@@ -328,6 +344,7 @@ sw.addEventListener('fetch', (event) => {
               chunkBytes: CHUNK_BYTES,
               parallel: MAX_PARALLEL,
               timeoutMs: CHUNK_TIMEOUT_MS,
+              ttfbTimeoutMs: isDirectR2 ? R2_DIRECT_TTFB_TIMEOUT_MS : SAME_ORIGIN_TTFB_TIMEOUT_MS,
               stallTimeoutMs: isDirectR2
                 ? R2_DIRECT_STALL_TIMEOUT_MS
                 : SAME_ORIGIN_STALL_TIMEOUT_MS,

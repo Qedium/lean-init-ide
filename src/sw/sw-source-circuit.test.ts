@@ -92,4 +92,30 @@ describe('createSourceCircuitBreaker', () => {
     breaker.recordFailure('r2-direct', new DownloadStallError('chunk 0', 8_000));
     expect(finished.signal.aborted).toBe(false);
   });
+
+  it('配置 stallFailureThreshold=2 时，单次抖动不误杀兄弟分片，连续两次卡死才熔断', () => {
+    const breaker = createSourceCircuitBreaker({ stallFailureThreshold: 2 });
+    const sibling = new AbortController();
+    breaker.registerInflight('r2-direct', sibling);
+
+    expect(breaker.recordFailure('r2-direct', new DownloadStallError('chunk 0', 12_000))).toBe(
+      false,
+    );
+    expect(breaker.isOpen('r2-direct')).toBe(false);
+    expect(sibling.signal.aborted).toBe(false);
+
+    // 中途成功一次应清零连续卡死计数
+    breaker.recordSuccess('r2-direct');
+    expect(breaker.recordFailure('r2-direct', new DownloadStallError('chunk 1', 12_000))).toBe(
+      false,
+    );
+    expect(breaker.isOpen('r2-direct')).toBe(false);
+
+    // 连续第二次卡死立刻熔断并中止兄弟请求
+    expect(breaker.recordFailure('r2-direct', new DownloadStallError('chunk 2', 15_000))).toBe(
+      true,
+    );
+    expect(breaker.isOpen('r2-direct')).toBe(true);
+    expect(sibling.signal.aborted).toBe(true);
+  });
 });

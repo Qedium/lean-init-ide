@@ -11,6 +11,8 @@ import { isStallError } from './sw-download';
 export const DEFAULT_SOURCE_CIRCUIT_COOLDOWN_MS = 5 * 60_000;
 /** 非卡死类错误连续触发熔断的默认阈值。 */
 export const DEFAULT_SOURCE_CIRCUIT_FAILURE_THRESHOLD = 2;
+/** 读流卡死（DownloadStallError）连续触发熔断的默认阈值。 */
+export const DEFAULT_SOURCE_CIRCUIT_STALL_THRESHOLD = 1;
 
 /** 同源兄弟请求因会话级熔断被主动中止时抛出的错误，供上层静默切源而非当作用户取消。 */
 export class SourceCircuitTrippedError extends Error {
@@ -33,6 +35,8 @@ export const isSourceCircuitTrippedError = (error: unknown): error is SourceCirc
 export type SourceCircuitOptions = {
   readonly cooldownMs?: number;
   readonly failureThreshold?: number;
+  /** 连续触发 DownloadStallError 后开熔断的阈值（默认 1，可在弱网/代理场景调高为 2 避免单分片抖动误杀兄弟请求）。 */
+  readonly stallFailureThreshold?: number;
   readonly now?: () => number;
 };
 
@@ -59,6 +63,10 @@ export const createSourceCircuitBreaker = (
   const failureThreshold = Math.max(
     1,
     options.failureThreshold ?? DEFAULT_SOURCE_CIRCUIT_FAILURE_THRESHOLD,
+  );
+  const stallFailureThreshold = Math.max(
+    1,
+    options.stallFailureThreshold ?? DEFAULT_SOURCE_CIRCUIT_STALL_THRESHOLD,
   );
   const now = options.now ?? Date.now;
 
@@ -114,8 +122,12 @@ export const createSourceCircuitBreaker = (
     const entry = getOrCreateEntry(key);
     const reason = errorReason(error);
     if (isStallError(error)) {
-      openCircuit(key, entry, reason);
-      return true;
+      entry.failures += 1;
+      if (entry.failures >= stallFailureThreshold) {
+        openCircuit(key, entry, reason);
+        return true;
+      }
+      return isOpen(key);
     }
     entry.failures += 1;
     if (entry.failures >= failureThreshold) {

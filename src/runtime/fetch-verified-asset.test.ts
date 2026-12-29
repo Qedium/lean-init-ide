@@ -289,7 +289,7 @@ describe('fetchVerifiedAsset', () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
       seenUrls.push(url);
-      if (url === '/cdn/_cn-mirror-batch?arch=wasm64') {
+      if (url === '/cdn/_cn-mirror-batch?arch=wasm64&force=1') {
         return new Response(
           JSON.stringify({
             urls: {
@@ -320,7 +320,7 @@ describe('fetchVerifiedAsset', () => {
     });
 
     expect(result).toEqual(payload);
-    expect(seenUrls).toEqual(['/cdn/_cn-mirror-batch?arch=wasm64', mirrorUrl]);
+    expect(seenUrls).toEqual(['/cdn/_cn-mirror-batch?arch=wasm64&force=1', mirrorUrl]);
   });
 
   it('海外时区健康直连 R2 时零调用 _cn-mirror-batch 与 /cdn/', async () => {
