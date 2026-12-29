@@ -113,6 +113,7 @@ export type LoadWasm64Options = {
   readonly onMathlibPlan?: (plan: {
     readonly modules: number;
     readonly chunks: number;
+    readonly totalBytes?: number;
     readonly heaviestImport?: string;
   }) => void;
   readonly concurrency?: number;
@@ -281,6 +282,7 @@ export const loadWasm64Runtime = async (
     options.onMathlibPlan?.({
       modules: plan.modules.length,
       chunks: selectedChunkAssets.length,
+      totalBytes: selectedChunkAssets.reduce((sum, item) => sum + item.bytes, 0),
       ...(plan.heaviestImport ? { heaviestImport: plan.heaviestImport.module } : {}),
     });
 

@@ -71,6 +71,7 @@ export type Wasm64ServerOptions = {
   readonly onMathlibPlan?: (plan: {
     readonly modules: number;
     readonly chunks: number;
+    readonly totalBytes?: number;
     readonly heaviestImport?: string;
   }) => void;
   /** 线性内存上限（字节）；非 iOS 16 GiB / iOS 2 GiB。 */
