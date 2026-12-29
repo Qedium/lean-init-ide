@@ -2,18 +2,6 @@ name: Security · CodeQL
 run-name: Security CodeQL · ${{ github.ref_name }}
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'functions/**'
-      - 'scripts/**'
-      - '*.ts'
-      - '*.js'
-      - '*.mjs'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/codeql.yml'
   pull_request:
     branches: [main]
   schedule:
