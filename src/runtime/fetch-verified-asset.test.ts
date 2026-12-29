@@ -799,4 +799,81 @@ describe('fetchVerifiedAsset', () => {
     expect(result).toEqual(payload);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('直连与镜像下载时通过 onProgress 上报字节进度与来源标签', async () => {
+    const partA = new Uint8Array([1, 2, 3, 4]);
+    const partB = new Uint8Array([5, 6, 7, 8]);
+    const payload = new Uint8Array([...partA, ...partB]);
+    const asset = makeAsset(payload);
+    const events: Array<{ loaded: number; total: number; source: string }> = [];
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(partA);
+        controller.enqueue(partB);
+        controller.close();
+      },
+    });
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(stream, { status: 200 }));
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['https://cdn.example.com/asset.bin'],
+      cacheUrl: '/cdn/wasm-lean4-64/r1/asset.bin',
+      fetchImpl,
+      retries: 0,
+      onProgress: (progress) => events.push(progress),
+    });
+
+    expect(result).toEqual(payload);
+    expect(events.length).toBeGreaterThanOrEqual(1);
+    expect(events[events.length - 1]).toEqual({
+      loaded: payload.byteLength,
+      total: payload.byteLength,
+      source: 'remote',
+    });
+  });
+
+  it('国内镜像（ModelScope）命中时 onProgress 标记 source 为 mirror', async () => {
+    const payload = new Uint8Array(1024 * 1024);
+    payload.fill(7);
+    const asset = makeAsset(payload);
+    const events: Array<{ loaded: number; total: number; source: string }> = [];
+    const mirrorUrl =
+      'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/lean-mathlib-64-00?auth_key=1';
+
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/cdn/_cn-mirror-batch')) {
+        return new Response(
+          JSON.stringify({
+            urls: {
+              'wasm-lean4/4.36.0-wasm64/lean-mathlib-64-00.pack.zst.bin': mirrorUrl,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(payload, { status: 200 });
+    });
+
+    const result = await fetchVerifiedAsset({
+      asset,
+      candidateUrls: ['/cdn/wasm-lean4/4.36.0-wasm64/lean-mathlib-64-00.pack.zst.bin?r=w64'],
+      cacheUrl: '/cdn/wasm-lean4/4.36.0-wasm64/lean-mathlib-64-00.pack.zst.bin?r=w64',
+      arch: 'wasm64',
+      fetchImpl,
+      timeZone: 'Asia/Shanghai',
+      sourceMode: 'mirror',
+      retries: 0,
+      onProgress: (progress) => events.push(progress),
+    });
+
+    expect(result).toEqual(payload);
+    expect(events[events.length - 1]).toEqual({
+      loaded: payload.byteLength,
+      total: payload.byteLength,
+      source: 'mirror',
+    });
+  });
 });

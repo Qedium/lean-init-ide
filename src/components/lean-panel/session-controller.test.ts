@@ -1206,4 +1206,24 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
   });
+
+  describe('wasm64 按需 Mathlib 与镜像进度展示', () => {
+    it('onMathlibPlan / onWasm64Stage / onAssetProgress 更新顶部状态胶囊与进度条', async () => {
+      const h = makeHarness(true, { arch: 'wasm64' });
+      expect(await h.controller.start()).toBe(true);
+      const captured = h.getCapturedRuntime();
+      expect(captured?.onAssetProgress).toBeTypeOf('function');
+      h.emitMathlibPlan({ modules: 12, chunks: 4 });
+      h.emitWasm64Stage('lean-mathlib-full-64-01.pack.zst.bin');
+      captured?.onAssetProgress?.({
+        assetName: 'lean-mathlib-full-64-01.pack.zst.bin',
+        loaded: 512 * 1024,
+        total: 1024 * 1024,
+        source: 'mirror',
+      });
+      expect(h.statuses.some((s) => s.includes('Mathlib (1/4)'))).toBe(true);
+      expect(h.statuses.some((s) => s.includes('魔搭'))).toBe(true);
+      h.controller.dispose();
+    });
+  });
 });

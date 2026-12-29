@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_ASSET_TIMEOUT_MS,
   fetchVerifiedAsset as fetchVerifiedAssetWithRetry,
+  type AssetDownloadProgress,
 } from './fetch-verified-asset';
 import type { OpfsPackRef, OpfsPackStore, OpfsStorageLike } from './opfs-pack-store';
 import { runtimeCacheName, type RuntimeCacheArch } from './runtime-cache-names';
@@ -188,6 +189,9 @@ export type AssetPipelineConfig<T extends PipelineAsset> = {
   readonly timeoutMs?: number;
   readonly sourceMode: SourceMode | null;
   readonly onStage?: (stage: string) => void;
+  readonly onAssetProgress?: (
+    progress: AssetDownloadProgress & { readonly assetName: string },
+  ) => void;
   readonly candidateUrls: (asset: T) => string[];
   readonly cacheUrl: (asset: T) => string;
   readonly rawWasmCacheUrl: (sha256: string) => string;
@@ -223,6 +227,7 @@ export const createAssetPipeline = <T extends PipelineAsset>(
     timeoutMs = DEFAULT_ASSET_TIMEOUT_MS,
     sourceMode,
     onStage,
+    onAssetProgress,
     candidateUrls,
     cacheUrl,
     rawWasmCacheUrl,
@@ -252,6 +257,12 @@ export const createAssetPipeline = <T extends PipelineAsset>(
       arch,
       sourceMode,
       label,
+      ...(onAssetProgress
+        ? {
+            onProgress: (progress: AssetDownloadProgress) =>
+              onAssetProgress({ ...progress, assetName: asset.name }),
+          }
+        : {}),
     });
 
   const cacheCompressedPack = async (asset: T, compressed: Uint8Array): Promise<void> => {

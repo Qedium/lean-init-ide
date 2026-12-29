@@ -289,6 +289,14 @@ end
         : `Downloading ${label} · ${percent}`,
     statusStarting: 'Starting the LSP…',
     statusChunks: (loaded, total) => `${loaded} / ${total} MB`,
+    statusMathlibChunks: (current, total, percent, source) => {
+      const parts = [percent, source].filter(Boolean);
+      return parts.length > 0
+        ? `Downloading Mathlib (${current}/${total}) · ${parts.join(' · ')}`
+        : `Downloading Mathlib (${current}/${total})…`;
+    },
+    assetSourceMirror: 'ModelScope',
+    assetSourceCdn: 'R2',
     statusChunkFallback: (name, message) => `Chunk fallback ${name}: ${message}`,
     statusError: (message) => `Error: ${message}`,
     statusFailure: (message) => `Failed: ${message}`,
@@ -419,7 +427,7 @@ end
     logRuntimeAutoStable:
       'This lesson needs an extension library; switched back to the stable wasm32 runtime',
     libraryQuickFix: (library) => `Enable ${library} and switch to the stable runtime`,
-    libraryQuickFixDone: (library) => `${library} enabled; restarting Lean…`,
+    libraryQuickFixDone: (library) => `Preparing ${library}; Lean will restart when ready…`,
     runtimeWasm64Unsupported:
       'Memory64 is not supported in this browser; staying on the stable wasm32 runtime',
     runtimeWasm64AssetNote:

@@ -4,6 +4,7 @@
  * Memory64 时使用；默认生产路径为自研 wasm32 运行时。
  */
 import type { MemoryTier } from '../site/device';
+import type { AssetDownloadProgress } from './fetch-verified-asset';
 import { wasm64Available } from './lean-wasm64-available';
 import {
   WASM64_WASM,
@@ -81,6 +82,9 @@ export type Wasm64ServerOptions = {
   /** 进程崩溃等终态错误。 */
   readonly onError?: (message: string) => void;
   readonly onStage?: (stage: string) => void;
+  readonly onAssetProgress?: (
+    progress: AssetDownloadProgress & { readonly assetName: string },
+  ) => void;
   readonly startupTimeoutMs?: number;
   /** 测试注入：覆盖能力缓存存储（传 null 禁用）。 */
   readonly initCapsStorage?: Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -120,6 +124,7 @@ export const createWasm64LanguageServer = async (
     ...(options.memoryTier ? { memoryTier: options.memoryTier } : {}),
     ...(options.onMathlibPlan ? { onMathlibPlan: options.onMathlibPlan } : {}),
     ...(options.onStage ? { onStage: options.onStage } : {}),
+    ...(options.onAssetProgress ? { onAssetProgress: options.onAssetProgress } : {}),
   });
   try {
     const createFactory =

@@ -27,6 +27,15 @@ const DEFAULT_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 250;
 const MAX_BACKOFF_MS = 5_000;
 const CN_MIRROR_MIN_BYTES = 1024 * 1024;
+const PROGRESS_THROTTLE_MS = 120;
+
+export type AssetDownloadSource = 'mirror' | 'cdn' | 'sw' | 'remote';
+
+export type AssetDownloadProgress = {
+  readonly loaded: number;
+  readonly total: number;
+  readonly source: AssetDownloadSource;
+};
 
 export type VerifiableAsset = {
   readonly name: string;
@@ -58,6 +67,8 @@ export type FetchVerifiedAssetOptions = {
   readonly sleep?: (ms: number) => Promise<void>;
   /** 失败汇总前缀（如 `wasm32` / `wasm64`）。 */
   readonly label?: string;
+  /** 下载进度回调（覆盖直连/国内镜像绕过 SW 的字节流）。 */
+  readonly onProgress?: (progress: AssetDownloadProgress) => void;
 };
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -95,6 +106,7 @@ const readResponseWithWatchdog = async (
   signal: AbortSignal,
   touch: () => void,
   maxBytes: number,
+  onBytes?: (loaded: number) => void,
 ): Promise<Uint8Array> => {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -127,6 +139,7 @@ const readResponseWithWatchdog = async (
       if (buffer.byteLength > maxBytes) {
         throw new AssetLengthExceededError(buffer.byteLength, maxBytes);
       }
+      onBytes?.(buffer.byteLength);
       return new Uint8Array(buffer);
     } finally {
       if (onAbort) signal.removeEventListener('abort', onAbort);
@@ -149,6 +162,8 @@ const readResponseWithWatchdog = async (
 
   const chunks: Uint8Array[] = [];
   let received = 0;
+  let lastProgressAt = 0;
+  let lastEmitted = 0;
   try {
     for (;;) {
       const { done, value } = await Promise.race([reader.read(), abortPromise]);
@@ -164,7 +179,18 @@ const readResponseWithWatchdog = async (
         touch();
         chunks.push(value);
         received = nextReceived;
+        if (onBytes) {
+          const now = performance.now();
+          if (lastProgressAt === 0 || now - lastProgressAt >= PROGRESS_THROTTLE_MS) {
+            lastProgressAt = now;
+            lastEmitted = received;
+            onBytes(received);
+          }
+        }
       }
+    }
+    if (onBytes && received > 0 && received !== lastEmitted) {
+      onBytes(received);
     }
   } catch (error) {
     await reader.cancel().catch(() => {});
@@ -202,6 +228,7 @@ export const fetchVerifiedAsset = async (
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     sleep = defaultSleep,
     label,
+    onProgress,
   } = options;
 
   if (cache) {
@@ -242,6 +269,13 @@ export const fetchVerifiedAsset = async (
   ): Promise<Uint8Array | null> => {
     const sameOrigin = url.startsWith('/') && !url.startsWith('//');
     const isSwRangedUrl = url.startsWith('/wasm-lean4/') || url.startsWith('/wasm-lean4-64/');
+    const source: AssetDownloadSource = sourceCdnUrl
+      ? 'mirror'
+      : isSwRangedUrl
+        ? 'sw'
+        : url.startsWith('/cdn/')
+          ? 'cdn'
+          : 'remote';
     const headerStallTimeoutMs =
       stallTimeoutMs <= 0
         ? 0
@@ -302,6 +336,7 @@ export const fetchVerifiedAsset = async (
             controller.signal,
             () => armStall(stallTimeoutMs),
             asset.bytes,
+            onProgress ? (loaded) => onProgress({ loaded, total: asset.bytes, source }) : undefined,
           );
           if (delivered.byteLength !== asset.bytes) {
             errors.push(`${url}: length ${delivered.byteLength} != ${asset.bytes}`);
