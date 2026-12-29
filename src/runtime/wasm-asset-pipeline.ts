@@ -389,7 +389,6 @@ export const createAssetPipeline = <T extends PipelineAsset>(
         asset.uncompressedBytes!,
       );
       if (hit) {
-        onStage?.(asset.name);
         targets.opfsPacks[logicalName] = hit;
         return;
       }

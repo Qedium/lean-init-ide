@@ -64,6 +64,8 @@ export type SessionControllerOptions = {
   readonly setCodeSilently: (code: string) => void;
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;
+  readonly setCoreProgress?: (text: string | null) => void;
+  readonly setExtensionProgress?: (text: string | null) => void;
   readonly setProgress: (ratio: number | null) => void;
   readonly setGoalText: (text: string) => void;
   readonly getSelectedArch: () => LeanRuntimeArch;
@@ -94,6 +96,16 @@ const formatMb = (bytes: number): string => Math.round(bytes / (1024 * 1024)).to
 
 export const createSessionController = (options: SessionControllerOptions) => {
   const { t, memoryTier, startEl, statementEl, swBridge, diagnosticsView } = options;
+  const setCoreProgress =
+    options.setCoreProgress ??
+    ((text: string | null) => {
+      if (text) options.setStatus(text, 'loading');
+    });
+  const setExtProgress =
+    options.setExtensionProgress ??
+    ((text: string | null) => {
+      if (text) options.setStatus(text, 'loading');
+    });
   const createRuntime = options.createRuntime ?? createLeanRuntime;
   const hiddenPrefix = normalizePrefix(options.hiddenPrefix);
   let verificationStarter =
@@ -336,13 +348,15 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (!isCurrentStart()) return;
           options.log(t.logWasm64Stage(stage));
           if (stage === 'compile') {
+            setExtProgress(null);
+            setCoreProgress(null);
             options.setStatus(t.statusStarting, 'loading');
             return;
           }
           if (stage.startsWith('lean-mathlib-') && mathlibPlanTotal > 0) {
             mathlibSeenAssets.add(stage);
             const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
-            options.setStatus(t.statusMathlibChunks(current, mathlibPlanTotal), 'loading');
+            setExtProgress(t.statusMathlibChunks(current, mathlibPlanTotal));
             options.setProgress((current - 1) / mathlibPlanTotal);
           }
         },
@@ -359,14 +373,13 @@ export const createSessionController = (options: SessionControllerOptions) => {
             mathlibSeenAssets.add(assetName);
             const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
             const overall = Math.min(1, (current - 1 + fraction) / mathlibPlanTotal);
-            options.setStatus(
+            setExtProgress(
               t.statusMathlibChunks(
                 current,
                 mathlibPlanTotal,
                 `${Math.round(overall * 100)}%`,
                 sourceLabel,
               ),
-              'loading',
             );
             options.setProgress(overall);
             return;
@@ -377,7 +390,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
             const text = sourceLabel
               ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
               : t.statusChunks(loadedMb, totalMb);
-            options.setStatus(text, 'loading');
+            setCoreProgress(text);
             options.setProgress(fraction);
           }
         },
@@ -388,7 +401,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
           mathlibSeenAssets.clear();
           options.log(t.logMathlibOnDemandResolve(modules, chunks));
           if (chunks > 0) {
-            options.setStatus(t.statusMathlibChunks(0, chunks), 'loading');
+            setExtProgress(t.statusMathlibChunks(0, chunks));
             options.setProgress(0);
           }
         },
@@ -568,6 +581,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
     lastStartError = null;
     mathlibPlanTotal = 0;
     mathlibSeenAssets.clear();
+    setExtProgress(null);
+    setCoreProgress(null);
     swBridge.clearLastAssetFallback();
     swBridge.resetProgressState();
     diagnosticsView.resetForStart();

@@ -287,6 +287,8 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     setCodeSilently: (nextCode) => editorBindings.model.setValue(nextCode),
     log,
     setStatus,
+    setCoreProgress: statusCoordinator.setCoreDownloadStatus,
+    setExtensionProgress: statusCoordinator.setExtensionDownloadStatus,
     setProgress,
     setGoalText,
     getSelectedArch: extensions.getSelectedArch,
