@@ -146,4 +146,14 @@ describe('速查表页面', () => {
     copyBtn.click();
     await vi.waitFor(() => expect(copyBtn.textContent).toContain('✓'));
   });
+
+  it('长说明标签允许换行，避免在 1024px 横屏视口横向溢出', () => {
+    document.body.innerHTML = renderReference('en');
+    const longChip = [...document.body.querySelectorAll('code')].find((el) =>
+      el.textContent?.includes('import Mathlib (bare full umbrella blocked)'),
+    );
+    expect(longChip).toBeTruthy();
+    expect(longChip?.className).not.toContain('whitespace-nowrap');
+    expect(longChip?.className).toContain('break-words');
+  });
 });

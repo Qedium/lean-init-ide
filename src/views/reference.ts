@@ -5,8 +5,11 @@ import { docSuffixFor } from '../i18n/locale-meta';
 import { FIRST_LESSON_SLUG } from '../site/router';
 import { escapeHtml } from './html';
 
+const chipClass = (value: string): string =>
+  !/\s/.test(value) && value.length <= 28 ? 'whitespace-nowrap' : 'max-w-full break-words';
+
 const chip = (value: string): string =>
-  `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-fg whitespace-nowrap">${escapeHtml(value)}</code>`;
+  `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-fg ${chipClass(value)}">${escapeHtml(value)}</code>`;
 
 const chipList = (values: readonly string[]): string =>
   `<span class="flex flex-wrap gap-1.5">${values.map(chip).join('')}</span>`;
@@ -17,8 +20,8 @@ const isProseNote = (value: string): boolean =>
 const renderInlineLeanTokens = (text: string): string => {
   const escaped = escapeHtml(text);
   return escaped.replace(
-    /\b(import\s+Mathlib(?:\.[A-Za-z0-9_.*]+)?|Mathlib(?:\.[A-Za-z0-9_.*]+)+|Batteries(?:\.[A-Za-z0-9_.*]+)*|polyrith|wasm64|wasm32)\b/g,
-    '<code class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[12.5px] text-fg whitespace-nowrap">$1</code>',
+    /\b(import\s+Mathlib(?:\.[A-Za-z0-9_*]+)*|Mathlib(?:\.[A-Za-z0-9_*]+)+|Batteries(?:\.[A-Za-z0-9_*]+)*|polyrith|wasm64|wasm32)\b/g,
+    '<code class="rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[12.5px] text-fg break-words">$1</code>',
   );
 };
 
@@ -32,7 +35,7 @@ const missingNoteList = (values: readonly string[]): string =>
     .join('')}</div>`;
 
 const mutedChip = (value: string): string =>
-  `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-muted whitespace-nowrap">${escapeHtml(value)}</code>`;
+  `<code class="inline-block rounded bg-panel-soft px-2 py-0.5 font-mono text-[13px] leading-relaxed text-muted ${chipClass(value)}">${escapeHtml(value)}</code>`;
 
 const copyButton = (value: string, label: string): string =>
   `<button type="button" class="min-h-9 max-[1024px]:min-h-11 touch:min-h-11 shrink-0 cursor-pointer rounded-md border border-line bg-panel-soft px-2 py-1 text-xs font-medium text-muted transition-colors hover:border-line-strong hover:text-fg" data-ref-copy="${escapeHtml(value)}" aria-label="${escapeHtml(`${label} ${value}`)}">${escapeHtml(label)}</button>`;
@@ -184,11 +187,11 @@ export const renderReference = (locale: Locale): string => {
       <h3 class="mt-8 mb-1.5 text-base font-bold">${escapeHtml(t.mathlib.tactics.title)}</h3>
       <p class="mt-0 mb-3 text-sm leading-relaxed text-muted">${escapeHtml(t.mathlib.tactics.lead)}</p>
       <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)]">
-        <div class="rounded-2xl border border-line bg-panel p-4">
+        <div class="min-w-0 rounded-2xl border border-line bg-panel p-4">
           <p class="mt-0 mb-2.5 text-xs font-[650] uppercase tracking-[0.08em] text-ok">${escapeHtml(t.mathlib.tactics.availableTitle)}</p>
           <ul class="m-0 list-none p-0">${availableTactics}</ul>
         </div>
-        <div class="rounded-2xl border border-line bg-panel p-4">
+        <div class="min-w-0 rounded-2xl border border-line bg-panel p-4">
           <p class="mt-0 mb-2.5 text-xs font-[650] uppercase tracking-[0.08em] text-muted">${escapeHtml(t.mathlib.tactics.unavailableTitle)}</p>
           <span class="flex flex-wrap gap-1.5">${unavailableTactics}</span>
         </div>
