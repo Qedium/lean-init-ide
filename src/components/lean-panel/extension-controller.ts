@@ -609,7 +609,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       options.onArchChanged?.('wasm64');
       syncRuntimeArchUi();
       if (mathlibSwitchBannerEl) mathlibSwitchBannerEl.hidden = true;
-      options.onBeforeArchRestart?.();
+      if (isSessionActive()) options.onBeforeArchRestart?.();
       log(t.logRuntimeArchSelected(t.runtimeWasm64));
       log(t.runtimeWasm64AssetNote);
     }

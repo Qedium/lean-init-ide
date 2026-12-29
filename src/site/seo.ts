@@ -440,9 +440,6 @@ export const routeSourceFiles = (route: Route): string[] => {
   }
   const view = VIEW_SOURCE[route.page];
   if (view) files.push(view);
-  if (route.page === 'playground') {
-    files.push('src/views/playground-overview.ts');
-  }
   if (route.page === 'lesson') {
     files.push(`src/i18n/lessons/${route.locale}.ts`, `src/i18n/lessons-content/${route.locale}`);
   }

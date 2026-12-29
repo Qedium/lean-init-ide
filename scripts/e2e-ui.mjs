@@ -118,9 +118,9 @@ const main = async () => {
               `[data-role="${menuRole}"] [data-role="menu-popover"]`,
               `${vp.name} ${menuRole} 菜单`,
             );
+            // 收起当前菜单，避免浮层遮挡后续工具栏按钮或污染初始状态。
+            await page.click(`[data-role="${menuRole}"] summary`);
           }
-          // 再次点击当前打开的 panels 收起，保持页面初始清洁状态。
-          await page.click('[data-role="panels"] summary');
 
           const pgState = await page.evaluate(() => {
             const doc = globalThis.document;
