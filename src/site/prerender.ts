@@ -18,6 +18,10 @@ import { renderReference } from '../views/reference';
 
 export { pageDescription, pageTitle, renderNotFound };
 
+/** 序列化 JSON-LD 并转义 `<` 为字面量 `\u003c`，防止 `</script>` 提前闭合标签。 */
+export const serializeJsonLd = (value: unknown): string =>
+  JSON.stringify(value).replaceAll('<', '\\u003c');
+
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const JSON_LD_FEATURES: Readonly<
@@ -138,10 +142,7 @@ const webApplicationJsonLd = (
         })),
       },
     ];
-    return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll(
-      '<',
-      '\u003c',
-    );
+    return serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph });
   }
 
   const graph = [
@@ -151,10 +152,7 @@ const webApplicationJsonLd = (
       { name: core.nav.playground, item: canonical },
     ]),
   ];
-  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll(
-    '<',
-    '\u003c',
-  );
+  return serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph });
 };
 
 /** 课程、挑战、速查表与证明游戏页的结构化数据 + 面包屑。 */
@@ -173,7 +171,7 @@ const educationalJsonLd = (
     const lesson = lessons.find((item) => item.slug === route.slug) ?? lessons[0];
     const leafName = lesson?.title ?? title;
     const sectionUrl = `${SITE_ORIGIN}/${route.locale}/learn/${FIRST_LESSON_SLUG}`;
-    return JSON.stringify({
+    return serializeJsonLd({
       '@context': 'https://schema.org',
       '@graph': [
         {
@@ -195,14 +193,14 @@ const educationalJsonLd = (
           { name: leafName, item: canonical },
         ]),
       ],
-    }).replaceAll('<', '\u003c');
+    });
   }
 
   if (route.page === 'challenge') {
     const challenge = challengeBySlug(route.slug) ?? CHALLENGES[0]!;
     const leafName = challenge.title[route.locale];
     const sectionUrl = `${SITE_ORIGIN}/${route.locale}/challenges`;
-    return JSON.stringify({
+    return serializeJsonLd({
       '@context': 'https://schema.org',
       '@graph': [
         {
@@ -224,11 +222,11 @@ const educationalJsonLd = (
           { name: leafName, item: canonical },
         ]),
       ],
-    }).replaceAll('<', '\u003c');
+    });
   }
 
   if (route.page === 'challenges') {
-    return JSON.stringify({
+    return serializeJsonLd({
       '@context': 'https://schema.org',
       '@graph': [
         {
@@ -246,11 +244,11 @@ const educationalJsonLd = (
           { name: nav.challenges, item: canonical },
         ]),
       ],
-    }).replaceAll('<', '\u003c');
+    });
   }
 
   if (route.page === 'reference') {
-    return JSON.stringify({
+    return serializeJsonLd({
       '@context': 'https://schema.org',
       '@graph': [
         {
@@ -269,11 +267,11 @@ const educationalJsonLd = (
           { name: nav.reference, item: canonical },
         ]),
       ],
-    }).replaceAll('<', '\u003c');
+    });
   }
 
   if (route.page === 'game') {
-    return JSON.stringify({
+    return serializeJsonLd({
       '@context': 'https://schema.org',
       '@graph': [
         {
@@ -294,14 +292,14 @@ const educationalJsonLd = (
           { name: nav.game, item: canonical },
         ]),
       ],
-    }).replaceAll('<', '\u003c');
+    });
   }
 
   if (route.page === 'gameLevel') {
     const level = gameLevelBySlug(route.slug) ?? ALL_GAME_LEVELS[0]!;
     const leafName = level.title[route.locale];
     const sectionUrl = `${SITE_ORIGIN}/${route.locale}/game`;
-    return JSON.stringify({
+    return serializeJsonLd({
       '@context': 'https://schema.org',
       '@graph': [
         {
@@ -323,7 +321,7 @@ const educationalJsonLd = (
           { name: leafName, item: canonical },
         ]),
       ],
-    }).replaceAll('<', '\u003c');
+    });
   }
 
   return null;
