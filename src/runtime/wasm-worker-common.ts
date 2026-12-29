@@ -180,10 +180,18 @@ export const WASM64_MAX_LEAN_NUM_THREADS = 8;
 export const IOS_MAX_LEAN_NUM_THREADS = 2;
 const FALLBACK_LEAN_NUM_THREADS = 2;
 
-export const SERVER_PTHREAD_POOL_SIZE = 8;
+/**
+ * Emscripten pthread 预热池不可下穿的安全底线（#610 死锁复盘 / #614 回归门禁）：
+ * Lean 4 `--worker` 除 `-jN` 算力线程外，FileWorker 还会额外派生多个 dedicated 线程，
+ * 将预热池压到 4/10 会导致 4 核 CI 100% 确定性静默卡死在 loading 阶段。
+ */
+export const SERVER_PTHREAD_POOL_FLOOR = 8;
+export const WORKER_PTHREAD_POOL_FLOOR = 16;
+
+export const SERVER_PTHREAD_POOL_SIZE = SERVER_PTHREAD_POOL_FLOOR;
 
 export const WORKER_PTHREAD_POOL_MIN = 8;
-export const WORKER_PTHREAD_POOL_MAX = 16;
+export const WORKER_PTHREAD_POOL_MAX = WORKER_PTHREAD_POOL_FLOOR;
 
 export type PthreadPoolOptions = {
   readonly isServerBootstrap?: boolean;
@@ -227,9 +235,9 @@ export const resolveLeanNumThreads = (
  */
 export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
   if (options.isServerBootstrap === true) {
-    return SERVER_PTHREAD_POOL_SIZE;
+    return Math.max(SERVER_PTHREAD_POOL_FLOOR, SERVER_PTHREAD_POOL_SIZE);
   }
-  return WORKER_PTHREAD_POOL_MAX;
+  return Math.max(WORKER_PTHREAD_POOL_FLOOR, WORKER_PTHREAD_POOL_MAX);
 };
 
 /**

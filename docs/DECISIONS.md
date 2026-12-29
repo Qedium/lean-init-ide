@@ -53,3 +53,9 @@
 - **决定**：仓库根目录 `README.md`（英文主本）与 `README.zh-CN.md`（中文译本）遵循 GitHub 国际默认门面惯例；`docs/` 与 `CONTRIBUTING` 统一采用「无后缀为中文主本、`.en.md` 为英文译本」并由 `pnpm run verify:docs` 强制 1:1 配对；跨仓运行时升级统一以 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm) 发版为源头，同步更新本仓 `config/lean4-*.json` 清单并核验 `Qedium/.github` 组织主页版本号。
 - **原因**：根目录英文默认兼顾国际开源社区首屏体验，`docs/` 中文无后缀降低高频维护摩擦；明确写入 ADR 后避免后续贡献者或 AI 擅自重命名破坏外链，同时切断多仓手工版本数字漂移。
 - **禁止回退的方案**：禁止单边重命名 `docs/*.md` 或 `README.zh-CN.md` 导致历史锚点与 `verify:docs` 断裂，也禁止未更新 `config/lean4-*.json` 即手工改写文档中的 Lean 版本号或体积数据。
+
+## ADR-09：Emscripten pthread 预热池统一锁定 `8 / 16` 安全底线 {#adr-09}
+
+- **决定**：`src/runtime/wasm-worker-common.ts` 固化不可下穿的硬底线常量 `SERVER_PTHREAD_POOL_FLOOR = 8` 与 `WORKER_PTHREAD_POOL_FLOOR = 16`，`resolveWasmPthreadPoolSize` 在全部设备档位、是否 iOS、CPU 核数（`1..32` 与 `undefined`）及 `wasm32`/`wasm64` 架构下均必须满足 `--server >= 8`、`--worker >= 16`，并由单测矩阵强制守门（#614）。
+- **原因**：#610 曾尝试将预热池缩至 `4 / 10`（iOS `2 / 8`），因 Lean 4 `FileWorker` 除 `-jN` 算力线程外还会额外派生多个 `Task.Priority.dedicated` 专用线程，导致 4 核 CI 上 wasm32 端到端 100% 确定性静默卡死在 `loading` 阶段（启动与诊断超时 5 分钟、全量课程 4 分片全部超过 15 分钟）；恢复 `8 / 16` 后 `启动与诊断` 立刻回到 1 分 05 秒绿灯。
+- **禁止回退的方案**：禁止以省内存或平台适配为由把 Emscripten 预热 pthread 池降到 `8 / 16` 以下；后续调优只允许调整 `-j` 算力线程上限（`LEAN_NUM_THREADS`）、内存上限、护栏阈值或缓存预算。

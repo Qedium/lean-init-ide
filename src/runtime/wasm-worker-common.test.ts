@@ -11,6 +11,8 @@ import {
   installGlobalWorkerErrorHandlers,
   prepareLeanFilesystem,
   resolveLeanNumThreads,
+  SERVER_PTHREAD_POOL_FLOOR,
+  WORKER_PTHREAD_POOL_FLOOR,
   resolveWasmPthreadPoolSize,
   runCallMain,
   type PostScope,
@@ -267,5 +269,40 @@ describe('wasm-worker-common', () => {
       }),
     ).toBe(16);
     expect(resolveLeanNumThreads(10, 8, true)).toBe(2);
+  });
+
+  it('enforces fail-closed 8/16 pthread pool floor across full matrix (#614)', () => {
+    expect(SERVER_PTHREAD_POOL_FLOOR).toBe(8);
+    expect(WORKER_PTHREAD_POOL_FLOOR).toBe(16);
+
+    const concurrencies: (number | undefined)[] = [
+      undefined,
+      ...Array.from({ length: 32 }, (_, idx) => idx + 1),
+    ];
+    const maxWorkerCandidates: (number | undefined)[] = [undefined, 1, 2, 4, 8, 16];
+
+    for (const isIOS of [false, true]) {
+      for (const hardwareConcurrency of concurrencies) {
+        for (const maxWorkerThreads of maxWorkerCandidates) {
+          const serverPool = resolveWasmPthreadPoolSize({
+            isServerBootstrap: true,
+            isIOS,
+            hardwareConcurrency,
+            maxWorkerThreads,
+          });
+          expect(serverPool).toBeGreaterThanOrEqual(SERVER_PTHREAD_POOL_FLOOR);
+          expect(serverPool).toBe(8);
+
+          const workerPool = resolveWasmPthreadPoolSize({
+            isServerBootstrap: false,
+            isIOS,
+            hardwareConcurrency,
+            maxWorkerThreads,
+          });
+          expect(workerPool).toBeGreaterThanOrEqual(WORKER_PTHREAD_POOL_FLOOR);
+          expect(workerPool).toBe(16);
+        }
+      }
+    }
   });
 });
