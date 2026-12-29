@@ -13,11 +13,10 @@ marks the branch or action so similar runs do not get mixed up.
 
 | Workflow | Trigger | Purpose | Output / impact |
 | --- | --- | --- | --- |
-| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR (`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`) | Invokes the SHA-pinned `Qedium/.github/.github/actions/pr-governance` composite action (zero `pnpm install`): gate freshness (`pr-refresh-policy.ts --check-freshness`), anti-tamper (`.github/anti-tamper.json`), bilingual PR body & checklist (with `human:fast-track` exemption), and Actions runtime / SHA pinning | PR governance verdict (editing PR body or labels never re-triggers full app CI) |
+| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR (`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`) | Invokes the SHA-pinned `Qedium/.github/.github/actions/pr-governance` composite action (zero `pnpm install`): anti-tamper (`.github/anti-tamper.json`), bilingual PR body & checklist (with `human:fast-track` exemption), and Actions runtime / SHA pinning (`check-freshness` disabled on 2026-12-29) | PR governance verdict (editing PR body or labels never re-triggers full app CI) |
 | [pr-diff-summary.yml](../.github/workflows/pr-diff-summary.yml) `PR Diff Summary` | PR (`opened`/`synchronize`/`reopened`) | Zero-checkout Stage 1 trigger for the pure-API PR diff control plane: never checks out or executes PR code, only emits a trusted trigger signal for `PR Diff Commenter` | Triggers Stage 2 control plane |
 | [pr-diff-comment.yml](../.github/workflows/pr-diff-comment.yml) `PR Diff Commenter` | `workflow_run` (`PR Diff Summary` completed) | Zero-checkout pure-API minimal-TCB Stage 2: invokes the SHA-pinned reusable `Qedium/.github` control-plane workflow (`_reusable-pr-comment.yml`) to resolve the PR and changed files via GitHub API only, upsert the sticky PR summary comment (`<!-- qedium-pr-summary -->`), and sync allowlisted `review:*`/`impact:*` labels | Sticky PR radar comment & auto-triage labels |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR (`opened`/`synchronize`/`reopened`), `merge_group` (forced full run, never cancelled by concurrency), manual, `Deploy` reuse | `changes` classifies changed files: docs-only/workflow/dependency changes run lightweight conditional steps inside `static` (`verify:docs` / `actionlint` / `pnpm audit` without installing `node_modules`); code changes run full `static` (including `verify:docs` and i18n invariants) / `test` / `build` in parallel; lessons/views run incremental/canary `e2e`, UI changes run `e2e-ui` (both en-US/UTC and zh-CN/Asia-Shanghai contexts; the latter verifies the domestic mirror preference, plus the lightweight offline/fault-injection `e2e-resilience`), and runtime-consumption/gateway changes run sharded parallel `e2e-lessons-full` | PR check results; no deployment |
-| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main` (PR gate paths), manual | Calls the SHA-pinned reusable `Qedium/.github` control-plane workflow (Domino v2) to classify open same-repo PRs: auto-merges `main` via `CI_BOT_TOKEN` only when a conflict-free, non-draft PR falls under the upgraded PR gate scope (skipping unrelated PRs and non-PR workflows such as `deploy`/`smoke`/`perf`) | Affected in-flight PR branches |
 | [mathlib-memory-e2e.yml](../.github/workflows/mathlib-memory-e2e.yml) `CI · Mathlib 内存与编译验证` | PR (Mathlib / wasm64 / memory-guard paths only), manual | Runs real Chrome + OPFS checks for zero default Mathlib preload in wasm32, umbrella `import Mathlib` budget blocking, real Mathlib proof compilation, and logs `wasmMemory` / JS heap peaks to Step Summary | PR Mathlib memory & compile verdict (zero-OOM gate) |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR label `perf-ab`, manual | Builds `main` and the current branch in the same workflow, samples twice per branch; covers wasm32 and wasm64 cold/hot startup, first-diagnostic latency, main-thread JS heap peaks, Wasm linear memory, OPFS hits and CacheStorage leftovers | PR performance verdict; fails when either architecture regresses cold/hot by >15% or OPFS / double-storage regresses |
 | [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | manual (`workflow_dispatch`) | Samples `main` wasm32 + wasm64 medians on standard `ubuntu-latest` + Chrome, updates `config/perf-baseline.json` via `scripts/sync-perf-docs.mjs` (`--from-logs`) and renders bilingual managed doc tables | Opens/updates a baseline sync PR (CI-only ground truth) |
@@ -42,9 +41,8 @@ marks the branch or action so similar runs do not get mixed up.
   builds, stack patches, five-layer consistency gates and R2 / ModelScope upload workflows for Lean wasm32
   and the wasm64 soft fork (both based on 4.36.0) have moved to [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm).
 - Repository-native `delete_branch_on_merge` ensures temporary branches are cleaned after PR merges;
-  `main` protection uses `strict: false` + `ci-refresh-open-prs.yml` + the `pr-governance.yml` gate-freshness
-  hard check (see [DECISIONS](DECISIONS.en.md#adr-04)). Day-to-day parallel PRs do not need to re-run for
-  unrelated commits, but once the gate is upgraded every in-flight PR must pass the new CI.
+  `main` protection uses `strict: false`; the scheduled 6-hour refresh workflow and `check-freshness`
+  were retired on 2026-12-29 (see [DECISIONS](DECISIONS.en.md#adr-04)) to avoid unnecessary CI churn.
 
 > Before merging, both `CI · PR 治理门禁` and `CI · 应用` must be fully green. **Day-to-day changes do not need
 > heavy local E2E** — push a branch and open a PR, and GitHub Actions verifies it automatically. A direct push
@@ -56,7 +54,6 @@ marks the branch or action so similar runs do not get mixed up.
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages deployment (`deploy.yml`) |
 | `CD_ENABLED` | When `true`, `Deploy · 应用` runs on pushes to `main` |
-| `CI_BOT_TOKEN` | Optional PAT / GitHub App token so [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) can merge `main` into open PRs without hitting the bot approval gate |
 
 ## Common operations
 

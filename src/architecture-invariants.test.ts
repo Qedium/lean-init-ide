@@ -134,10 +134,9 @@ describe('架构与 CI 防呆不变量', () => {
     }
   });
 
-  it('主应用、部署与刷新工作流禁止使用 continue-on-error: true 掩盖失败', () => {
+  it('主应用、部署与检查工作流禁止使用 continue-on-error: true 掩盖失败', () => {
     const gatedNames = new Set([
       'ci.yml',
-      'ci-refresh-open-prs.yml',
       'deploy.yml',
       'smoke.yml',
       'codeql.yml',

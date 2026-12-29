@@ -11,11 +11,10 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 
 | 工作流 | 触发 | 用途 | 产物 / 影响 |
 | --- | --- | --- | --- |
-| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR（`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`） | 调用锁定 SHA 的 `Qedium/.github/.github/actions/pr-governance` 复合 Action（零 `pnpm install`）：门禁新鲜度硬校验（`pr-refresh-policy.ts --check-freshness`）、防篡改（`.github/anti-tamper.json`）、双语与复选框防摆设（支持 `human:fast-track` 豁免）、Actions 运行时与全 SHA 锁定 | PR 治理门禁结论（改正文或打标签无需重跑应用 CI） |
+| [pr-governance.yml](../.github/workflows/pr-governance.yml) `CI · PR 治理门禁` | PR（`opened`/`edited`/`reopened`/`synchronize`/`labeled`/`unlabeled`） | 调用锁定 SHA 的 `Qedium/.github/.github/actions/pr-governance` 复合 Action（零 `pnpm install`）：防篡改（`.github/anti-tamper.json`）、双语与复选框防摆设（支持 `human:fast-track` 豁免）、Actions 运行时与全 SHA 锁定（已于 2026-12-29 关闭 `check-freshness`） | PR 治理门禁结论（改正文或打标签无需重跑应用 CI） |
 | [pr-diff-summary.yml](../.github/workflows/pr-diff-summary.yml) `PR Diff Summary` | PR（`opened`/`synchronize`/`reopened`） | 零检出纯 API 两段式 PR Diff 触发器第一阶段：不检出也不执行任何 PR 代码，仅向 `PR Diff Commenter` 发出可信触发信号 | 触发第二阶段控制面 |
 | [pr-diff-comment.yml](../.github/workflows/pr-diff-comment.yml) `PR Diff Commenter` | `workflow_run`（`PR Diff Summary` 完成） | 零检出纯 API 最小 TCB 第二阶段：调用锁定 SHA 的 `Qedium/.github` 可复用控制面工作流（`_reusable-pr-comment.yml`），仅经 GitHub API 解析 `head_sha` 对应 PR 与变更文件，更新粘性 PR 雷达评论（`<!-- qedium-pr-summary -->`）并同步白名单 `review:*`/`impact:*` 标签 | 粘性 PR 雷达评论与自动分层标签 |
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR（`opened`/`synchronize`/`reopened`）、`merge_group`（强制全量且不被并发取消）、手动、`Deploy` 复用 | 由 `changes` 分类：纯文档/工作流/依赖变动走 `static` 内快速条件 step（`verify:docs` / `actionlint` / `pnpm audit`，不装 `node_modules`）；代码改动走完整 `static`（含 `verify:docs` 与 i18n 不变量）/ `test` / `build` 并行；课程/视图走增量/金丝雀 `e2e`，UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显，并运行轻量离线/故障注入 `e2e-resilience`），运行时消费/网关改动走 `e2e-lessons-full` 分片并行 | PR 检查结果，不部署 |
-| [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) `CI · 门禁升级自动刷新在途 PR` | push `main`（PR 门禁路径）、手动 | 调用 `Qedium/.github` 锁定 SHA 的可复用控制面工作流（Domino v2）对在途 PR 分类：仅当受影响类别（且无合并冲突、非 Draft）命中了升级后的 PR 门禁且配置 `CI_BOT_TOKEN` 时自动合并 `main` 触发重跑；无关 PR 与非 PR 工作流（`deploy`/`smoke`/`perf` 等）直接跳过 | 受影响的在途 PR 分支 |
 | [mathlib-memory-e2e.yml](../.github/workflows/mathlib-memory-e2e.yml) `CI · Mathlib 内存与编译验证` | PR（仅 Mathlib / wasm64 / 内存护栏路径）、手动 | 在真实 Chrome + OPFS 下验证默认 wasm32 零 Mathlib 预下载、全量伞形 `import Mathlib` 预算拦截、真实 Mathlib 代码编译通过，并采样输出 `wasmMemory` 与 JS 堆峰值至 Step Summary | PR Mathlib 内存与编译结论（零 OOM 回归门禁） |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR 打 `perf-ab` 标签、手动 | 同一工作流内分别构建 `main` 与当前分支，各采样 2 次；同时覆盖 wasm32 与 wasm64 的冷/热启动、首诊断耗时、主线程 JS 堆峰值、Wasm 线性内存、OPFS 命中与 CacheStorage 残留 | PR 性能结论；任一架构冷/热回退 >15% 或 OPFS / 双份占盘回归直接失败 |
 | [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | 手动（`workflow_dispatch`） | 在标准 `ubuntu-latest` + Chrome 下采样 `main` 的 wasm32 + wasm64 中位数，通过 `scripts/sync-perf-docs.mjs`（`--from-logs`）泵入 `config/perf-baseline.json` 并渲染双语托管文档 | 自动创建/更新基线同步 PR（仅采信 CI 实测） |
@@ -32,7 +31,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 ## 命名与触发约定
 
 - 应用 CI 只叫 `CI · 应用`，PR 轻量治理只叫 `CI · PR 治理门禁`。Lean wasm32 与软 Fork wasm64（均基于 4.36.0）的编译器构建、堆栈改造、5 层一致性门禁及 R2 / 魔搭上传工作流已拆入 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
-- 仓库原生的 `delete_branch_on_merge` 保障 PR 合并后自动清理临时分支；`main` 保护采用 `strict: false` + `ci-refresh-open-prs.yml` + `pr-governance.yml` 门禁新鲜度硬校验组合（见 [DECISIONS](DECISIONS.md#adr-04)），日常并行 PR 无需为了无关提交重跑，但一旦门禁升级全体在途 PR 必须重过新版 CI。
+- 仓库原生的 `delete_branch_on_merge` 保障 PR 合并后自动清理临时分支；`main` 保护采用 `strict: false`，已于 2026-12-29 停用每 6 小时定时刷新工作流与 `check-freshness`（见 [DECISIONS](DECISIONS.md#adr-04)），减少无谓重跑。
 
 > 合并前必须让 PR 的 `CI · PR 治理门禁` 与 `CI · 应用` 全绿。**日常改动无需在本地硬跑重型 E2E**——推送分支提 PR 即由 GitHub Actions 自动验证。direct push `main` 会先复用 `CI · 应用` 再部署。
 
@@ -42,7 +41,6 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages 部署（`deploy.yml`） |
 | `CD_ENABLED` | 为 `true` 时 push `main` 的 `Deploy · 应用` 才执行 |
-| `CI_BOT_TOKEN` | 可选 PAT / GitHub App Token：配置后 [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) 才直接向在途 PR 推送合并提交；未配置时仅触发校验并评论，避免机器人提交被审批策略拦截 |
 
 ## 常见操作
 

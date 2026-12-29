@@ -24,11 +24,11 @@
 - **原因**：实测已证明如 `simpLoop.visitPreContinue` 等参数签名变更后，混用官方未打补丁 `.olean` 会触发链接符号或运行时结构错位。
 - **禁止回退的方案**：禁止为了省去编译步骤而用 `continue-on-error: true` 掩盖 `lake exe cache get` 等失败后把未打补丁 `.olean` 直接塞进扩展包。
 
-## ADR-04：用自动刷新 + 新鲜度校验替代 GitHub `strict: true` {#adr-04}
+## ADR-04：`main` 保持 `strict: false`，停用定时刷新与 `check-freshness` {#adr-04}
 
-- **决定**：`main` 分支保护保持 `strict: false`，同时由 `Qedium/.github` 控制的 `pr-refresh-policy.ts` 统一驱动 [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) 与 [pr-governance.yml](../.github/workflows/pr-governance.yml) 的分级门禁新鲜度判定：只有当 `main` 升级了 PR 实际命中的 CI/CD 门禁且 PR 非草稿、无合并冲突时，才由 `CI_BOT_TOKEN` 自动同步（无 `CI_BOT_TOKEN` 时仅触发校验失效并评论提示），无关分类与非 PR 工作流改动互不打扰。
-- **原因**：高频并发开发下 `strict: true` 会让毫不相关的 PR 连环重跑 10 分钟 E2E；而纯靠 `strict: false` 又无法阻止旧 PR 带着过时门禁的绿灯合入。
-- **禁止回退的方案**：禁止在关闭 `strict: true` 的同时移除 `ci-refresh-open-prs.yml` 或 `changes` 内的最新门禁祖先检查。
+- **决定**：`main` 分支保护保持 `strict: false`；已于 2026-12-29 移除每 6 小时定时巡检的 `ci-refresh-open-prs.yml` 并在 [pr-governance.yml](../.github/workflows/pr-governance.yml) 关闭 `check-freshness: 'false'`，仅在真正需要同步 `main` 时手动更新分支。
+- **原因**：定时自动刷分支与频繁的新鲜度红灯消耗大量 CI 配额与人工排查成本；日常并行 PR 依靠清晰的域隔离与必要的 CI 门禁即可。
+- **更新记录**：早期方案曾配合 `ci-refresh-open-prs.yml` + `check-freshness: 'true'`，现已按 2026-12-29 治理收口决策精简退役。
 
 ## ADR-05：所有逻辑文件受 `max-lines` 与 Vitest 覆盖率白名单约束 {#adr-05}
 
