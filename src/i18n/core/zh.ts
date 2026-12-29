@@ -356,7 +356,7 @@ end
     statusWaitingDiagnostics: '等待诊断…',
     statusChecking: '正在检查文件…',
     statusRunUnconfirmed: '检查尚未确认完成',
-    statusReady: (count, ms) => `就绪 · 诊断 #${count} ${ms}ms`,
+    statusReady: (_count, ms) => `运行通过 · ${ms}ms`,
     statusNoDiagnostics: (ms) => `无诊断 · ${ms}ms`,
     diagnosticsUnconfirmed: 'Lean 仍在深度处理中或响应较慢，可继续等待，或点击「关闭 Lean」中断',
     logSwReady: 'Service Worker 就绪，Lean 运行时将按当前源策略分片下发',

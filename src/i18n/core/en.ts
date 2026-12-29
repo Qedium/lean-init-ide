@@ -370,7 +370,7 @@ end
     statusWaitingDiagnostics: 'Waiting for diagnostics…',
     statusChecking: 'Checking file…',
     statusRunUnconfirmed: 'File check unconfirmed',
-    statusReady: (count, ms) => `Ready · diagnostics #${count} ${ms} ms`,
+    statusReady: (_count, ms) => `Passed · ${ms} ms`,
     statusNoDiagnostics: (ms) => `No diagnostics · ${ms} ms`,
     diagnosticsUnconfirmed:
       'Lean is still busy or responding slowly — keep waiting or click Stop Lean to interrupt',

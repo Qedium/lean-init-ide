@@ -237,19 +237,6 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       </section>
       <section data-panel="diagnostics" aria-labelledby="lean-diagnostics-title" class="${panelClass(compact)} min-h-0 flex-1">
         <h2 id="lean-diagnostics-title" class="${panelHeadingClass}">${t.diagnosticsTitle} <span data-role="count" class="min-w-6 rounded-full bg-panel-soft px-[7px] py-px text-center text-xs text-fg">0</span></h2>
-        <div
-          data-role="run-ok"
-          hidden
-          role="status"
-          aria-live="polite"
-          class="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-ok/45 bg-ok/10 px-2.5 py-2 text-[12.5px] leading-normal text-ok"
-        >
-          <span aria-hidden="true" class="text-[13px] font-bold leading-[1.4]">✓</span>
-          <span class="min-w-0">
-            <strong data-role="run-ok-title" class="font-[650]"></strong>
-            <span data-role="run-ok-detail" class="block text-xs text-muted"></span>
-          </span>
-        </div>
         <ul data-role="diagnostics" aria-label="${t.diagnosticsTitle}" class="m-0 min-h-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
           <li class="${mutedItemClass}">${t.diagnosticsPlaceholder}</li>
         </ul>
