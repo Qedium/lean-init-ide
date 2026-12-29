@@ -80,7 +80,7 @@ describe('createSwBridge', () => {
       source: 'cdn',
     });
     expect(bridge.hasAssetProgress()).toBe(true);
-    expect(statuses.at(-1)?.text).toBe(t.statusChunks('1.0', '10.0'));
+    expect(statuses.at(-1)?.text).toBe(`${t.statusChunks('1.0', '10.0')} · ${t.assetSourceCdn}`);
     expect(progresses.at(-1)).toBeCloseTo(0.1);
 
     sw.emit({

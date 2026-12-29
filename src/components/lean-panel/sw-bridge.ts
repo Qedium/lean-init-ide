@@ -348,12 +348,21 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
         arch,
       });
     }
+    const sourceLabel =
+      data.source === 'mirror'
+        ? t.assetSourceMirror
+        : data.source === 'r2' || data.source === 'cdn'
+          ? t.assetSourceCdn
+          : undefined;
+    const chunkText = t.statusChunks((loaded / MIB).toFixed(1), (total / MIB).toFixed(1));
     setStatus(
       downloaded
         ? t.statusStarting
         : total < 0.1 * MIB
           ? t.statusLoading
-          : t.statusChunks((loaded / MIB).toFixed(1), (total / MIB).toFixed(1)),
+          : sourceLabel
+            ? `${chunkText} · ${sourceLabel}`
+            : chunkText,
       'loading',
     );
     setProgress(loaded / total);

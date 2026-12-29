@@ -375,3 +375,21 @@ html[data-embed='true'] [data-ssr-markup='full'] [data-role='aside'] {
   height: calc(100svh - 176px);
   min-height: 280px;
 }
+
+/* Fix transparent Monaco right-click context menu under Tailwind v4 */
+.monaco-editor .context-view .monaco-menu-container,
+.monaco-menu-container {
+  background-color: var(--panel) !important;
+  color: var(--fg) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--shadow) !important;
+  z-index: 60 !important;
+}
+.monaco-menu .monaco-action-bar.vertical .action-menu-item {
+  color: var(--fg) !important;
+}
+.monaco-menu .monaco-action-bar.vertical .action-menu-item:hover,
+.monaco-menu .monaco-action-bar.vertical .action-menu-item.focused {
+  background-color: var(--panel-soft) !important;
+}

@@ -21,7 +21,7 @@ export const panelHeadingClass =
   'm-0 flex items-center justify-between gap-2 border-b border-line px-3.5 py-[11px] text-xs font-[650] uppercase tracking-[0.07em] text-muted';
 
 export const pillClass =
-  'inline-block h-9 shrink-0 min-w-0 max-w-[300px] min-[1025px]:w-[220px] min-[1025px]:max-w-[220px] min-[1025px]:text-center truncate rounded-full border border-line px-3 text-[13px] leading-[34px] text-muted data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
+  'inline-block h-9 shrink-0 min-w-0 max-w-[300px] min-[1025px]:min-w-[220px] min-[1025px]:max-w-[440px] min-[1025px]:w-auto min-[1025px]:text-center truncate rounded-full border border-line px-3 text-[13px] leading-[34px] text-muted data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
 
 export const mutedItemClass = 'mb-1 px-2 py-2 text-[13px] text-muted';
 
@@ -242,12 +242,12 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
           hidden
           role="status"
           aria-live="polite"
-          class="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-ok/45 bg-ok/10 px-2.5 py-2 text-[12.5px] leading-normal text-ok"
+          class="sr-only"
         >
-          <span aria-hidden="true" class="text-[13px] font-bold leading-[1.4]">✓</span>
-          <span class="min-w-0">
-            <strong data-role="run-ok-title" class="font-[650]"></strong>
-            <span data-role="run-ok-detail" class="block text-xs text-muted"></span>
+          <span aria-hidden="true">✓</span>
+          <span>
+            <strong data-role="run-ok-title"></strong>
+            <span data-role="run-ok-detail"></span>
           </span>
         </div>
         <ul data-role="diagnostics" aria-label="${t.diagnosticsTitle}" class="m-0 min-h-0 flex-1 list-none overflow-y-auto overflow-x-hidden p-2 max-[1024px]:max-h-[280px]">
