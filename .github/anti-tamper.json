@@ -21,7 +21,6 @@
     "scripts/detect-changes.mjs",
     "scripts/local-gateway.mjs",
     "scripts/smoke.mjs",
-    "scripts/sync-issue-checklist.mjs",
     "scripts/sync-perf-docs.mjs",
     "scripts/lib/lean-verify-runner.mjs",
     "scripts/lib/e2e-common.mjs",
