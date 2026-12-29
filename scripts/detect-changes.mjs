@@ -88,7 +88,6 @@ const NON_DEPLOY_SCRIPTS = new Set([
   'scripts/verify-tower-lean.mjs',
   'scripts/lib/lean-verify-runner.mjs',
   'scripts/detect-changes.mjs',
-  'scripts/sync-issue-checklist.mjs',
   'scripts/probe-sources.mjs',
   'scripts/smoke.mjs',
   'scripts/submit-indexnow.mjs',
