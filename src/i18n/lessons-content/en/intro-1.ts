@@ -41,7 +41,7 @@ export const lessonsEnIntro1: LessonPage[] = [
       },
       {
         kind: 'note',
-        text: 'Try it in the editor (code blocks above are read-only): click “Try it in the editor” and change `#eval 6 * 7` to `#eval 6 *`. Watch where Lean draws the red line: it fails before it can even finish reading the expression.',
+        text: 'Try it in the exercise editor: the code blocks above are read-only examples (`#eval 2 + 3`). Click “Try it in the editor” below to open the exercise starter, then change `#eval 6 * 7` to `#eval 6 *` and watch where Lean draws the red line.',
         tone: 'warn',
       },
       {

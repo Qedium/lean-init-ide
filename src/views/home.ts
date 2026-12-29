@@ -103,9 +103,9 @@ export const renderHome = (
   const features = t.features
     .map(
       (feature) => `
-      <article class="rounded-[14px] border border-line bg-panel p-5">
+      <article class="flex h-full flex-col rounded-[14px] border border-line bg-panel p-5">
         <h3 class="mt-0 mb-2 text-[16px] font-bold">${feature.title}</h3>
-        <p class="m-0 text-[15px] leading-relaxed text-muted">${feature.body}</p>
+        <p class="m-0 flex-1 text-[14.5px] leading-relaxed text-muted">${feature.body}</p>
       </article>`,
     )
     .join('');
@@ -203,7 +203,7 @@ export const renderHome = (
         <h2 class="m-0 text-[14px] uppercase tracking-[0.08em] text-muted">${t.featuresTitle}</h2>
         <p class="m-0 font-mono text-[13.5px] text-muted">${escapeHtml(t.featuresLead)}</p>
       </div>
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4">${features}</div>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">${features}</div>
     </section>
 
     <section class="mt-[clamp(40px,5vw,64px)]">

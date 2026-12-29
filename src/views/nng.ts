@@ -54,9 +54,9 @@ const GAME_TAB_ACTIVE_CLASS =
   'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-accent bg-accent px-3.5 py-1.5 text-xs font-bold text-bg shadow-sm transition max-[1024px]:min-h-11 touch:min-h-11';
 
 const WORLD_TAB_INACTIVE_CLASS =
-  'flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-xl border border-line bg-panel-soft px-3 py-2 text-left transition hover:border-accent hover:bg-accent-soft max-lg:w-auto max-lg:min-w-[155px]';
+  'flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-xl border border-line bg-panel-soft px-2.5 py-1.5 text-left transition hover:border-accent hover:bg-accent-soft max-lg:w-auto max-lg:min-w-[155px]';
 const WORLD_TAB_ACTIVE_CLASS =
-  'flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-xl border border-accent bg-accent-soft px-3 py-2 text-left shadow-sm transition max-lg:w-auto max-lg:min-w-[155px]';
+  'flex w-full shrink-0 cursor-pointer flex-col gap-1 rounded-xl border border-accent bg-accent-soft px-2.5 py-1.5 text-left shadow-sm transition max-lg:w-auto max-lg:min-w-[155px]';
 
 const renderWorldSidebarButton = (
   locale: Locale,
@@ -161,10 +161,10 @@ const renderGameSections = (locale: Locale): string => {
       .join('');
     return `
       <section id="${gameAnchorId(game.id)}" data-nng-game-section="${game.id}"${isDefaultGame ? '' : ' hidden'} class="scroll-mt-24">
-        <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 class="m-0 text-[20px] font-bold">${escapeHtml(g.multiGame.tabs[game.id])}</h2>
-            <p class="mt-1 mb-0 text-xs font-medium text-muted">${escapeHtml(
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+          <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h2 class="m-0 text-[15px] font-bold text-fg">${escapeHtml(g.multiGame.tabs[game.id])}</h2>
+            <p class="m-0 text-xs font-medium text-muted">${escapeHtml(
               g.multiGame.sectionMeta(worlds.length, levels),
             )}</p>
           </div>
@@ -172,10 +172,10 @@ const renderGameSections = (locale: Locale): string => {
             g.worldProgress(0, levels),
           )}</span>
         </div>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-          <aside class="min-w-0">
-            <p class="mt-0 mb-2 text-[13px] font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.multiGame.worldDirectoryTitle)}</p>
-            <div role="tablist" class="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">${sidebarItems}</div>
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(250px,300px)_minmax(0,1fr)]">
+          <aside class="min-w-0 lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-108px)] lg:overflow-y-auto lg:pr-1.5">
+            <p class="mt-0 mb-2 text-[12px] font-bold uppercase tracking-[0.08em] text-muted">${escapeHtml(g.multiGame.worldDirectoryTitle)}</p>
+            <div role="tablist" class="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">${sidebarItems}</div>
           </aside>
           <div class="min-w-0">${worldPanels}</div>
         </div>
@@ -207,6 +207,18 @@ const ACHIEVEMENT_BADGES: Record<GameAchievementId, string> = {
   'all-games': 'ALL',
 };
 
+const ACHIEVEMENT_BADGES_ZH: Record<GameAchievementId, string> = {
+  'nng-all-clear': '自然数',
+  'stg-master': '集合论',
+  'logic-master': '逻辑',
+  'all-games': '全部游戏',
+};
+
+const ACHIEVEMENT_BADGES_BY_LOCALE: Record<Locale, Record<GameAchievementId, string>> = {
+  en: ACHIEVEMENT_BADGES,
+  zh: ACHIEVEMENT_BADGES_ZH,
+};
+
 const EMPTY_PROGRESS: NngProgressData = { version: 1, levels: {} };
 
 const renderAchievementCards = (
@@ -214,6 +226,7 @@ const renderAchievementCards = (
   achievements: readonly GameAchievement[],
 ): string => {
   const g = nngMessagesFor(locale);
+  const badgeMap = ACHIEVEMENT_BADGES_BY_LOCALE[locale];
   return achievements
     .map((achievement) => {
       const pct =
@@ -226,7 +239,7 @@ const renderAchievementCards = (
         }"
       >
         <div class="mb-2 flex items-center justify-between gap-2">
-          <span class="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[10px] font-bold text-accent">${ACHIEVEMENT_BADGES[achievement.id]}</span>
+          <span class="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[10px] font-bold text-accent">${badgeMap[achievement.id]}</span>
           <span class="font-mono text-[10px] font-bold ${
             achievement.unlocked ? 'text-ok' : 'text-muted'
           }">${
@@ -263,30 +276,34 @@ export const renderGameHub = (locale: Locale): string => {
       <p class="mt-0 mb-2 text-xs uppercase tracking-[0.12em] text-accent">${escapeHtml(g.eyebrow)}</p>
       <h1 class="mt-0 mb-2 text-[clamp(26px,4vw,40px)] tracking-[-0.02em]">${escapeHtml(g.title)}</h1>
       <p class="mt-0 mb-4 max-w-[680px] text-sm leading-relaxed text-muted">${escapeHtml(g.lead)}</p>
-      <div class="mb-4 rounded-2xl border border-line bg-panel p-4">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <span data-role="nng-total-progress" class="text-sm font-bold text-fg">${escapeHtml(
-            g.multiGame.allGamesProgress(0, ALL_GAME_LEVELS.length),
-          )}</span>
-          <button type="button" data-role="nng-reset-progress" class="${ghostButtonClass} text-xs">${escapeHtml(g.resetProgress)}</button>
-        </div>
-        <div class="h-2 w-full overflow-hidden rounded-full bg-panel-soft">
-          <div data-role="nng-total-bar" class="h-full rounded-full bg-ok transition-all duration-300" style="width: 0%"></div>
-        </div>
-        <div class="mt-3.5 flex flex-wrap gap-2.5">
-          <a data-role="nng-continue-cta" href="/${locale}/game/${encodeURIComponent(firstLevel.slug)}" class="${buttonClass}">${escapeHtml(g.startFirstLevel)}</a>
-          <button type="button" data-role="nng-export-progress" class="${ghostButtonClass} text-xs">${escapeHtml(g.multiGame.exportProgress)}</button>
-          <label class="${ghostButtonClass} cursor-pointer text-xs">
+    </section>
+
+    <div class="mb-4 rounded-2xl border border-line bg-panel p-4">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span data-role="nng-total-progress" class="text-sm font-bold text-fg">${escapeHtml(
+          g.multiGame.allGamesProgress(0, ALL_GAME_LEVELS.length),
+        )}</span>
+        <button type="button" data-role="nng-reset-progress" class="${ghostButtonClass} border-transparent px-2 text-xs text-muted/80 hover:border-line hover:text-fg">${escapeHtml(g.resetProgress)}</button>
+      </div>
+      <div class="h-2 w-full overflow-hidden rounded-full bg-panel-soft">
+        <div data-role="nng-total-bar" class="h-full rounded-full bg-ok transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+        <a data-role="nng-continue-cta" href="/${locale}/game/${encodeURIComponent(firstLevel.slug)}" class="${buttonClass}">${escapeHtml(g.startFirstLevel)}</a>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-role="nng-export-progress" class="${ghostButtonClass} border-transparent px-2.5 text-xs hover:border-line">${escapeHtml(g.multiGame.exportProgress)}</button>
+          <label class="${ghostButtonClass} cursor-pointer border-transparent px-2.5 text-xs hover:border-line">
             ${escapeHtml(g.multiGame.importProgress)}
             <input type="file" accept="application/json,.json" data-role="nng-import-progress" class="sr-only" />
           </label>
         </div>
-        <p data-role="nng-import-status" hidden class="mt-3 mb-0 text-xs font-medium"></p>
       </div>
-      <div role="tablist" class="mb-4 flex flex-wrap gap-2" aria-label="${escapeHtml(g.title)}">${renderGameTabs(locale)}</div>
-    </section>
+      <p data-role="nng-import-status" hidden class="mt-3 mb-0 text-xs font-medium"></p>
+    </div>
 
-    <div class="mt-4">
+    <div role="tablist" class="mb-4 flex flex-wrap gap-2" aria-label="${escapeHtml(g.title)}">${renderGameTabs(locale)}</div>
+
+    <div class="mt-3">
       ${renderGameSections(locale)}
     </div>
 

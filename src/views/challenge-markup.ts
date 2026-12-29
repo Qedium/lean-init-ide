@@ -95,7 +95,7 @@ const challengeCard = (locale: Locale, challenge: Challenge, index: number): str
       <p class="m-0 mb-3 flex-1 text-sm leading-relaxed text-muted">${escapeHtml(challenge.summary[locale])}</p>
       <p data-role="card-badges" class="m-0 mb-1.5 text-xs leading-relaxed text-ok"></p>
       <p data-role="card-best" class="m-0 mb-3 text-xs text-muted" hidden></p>
-      <div class="flex flex-wrap gap-2">
+      <div class="mt-auto flex flex-wrap gap-2">
         <a class="${buttonClass}" href="${challengePath(locale, challenge.slug)}">${t.cardCta}</a>
         <a class="${ghostButtonClass}" href="${playgroundLink(locale, challenge.slug)}">${t.detail.openInPlayground}</a>
       </div>
@@ -120,7 +120,7 @@ export const renderChallenges = (locale: Locale): string => {
           </div>
           <span class="rounded-full border px-2.5 py-1 text-xs font-[650] ${style.chip}">${escapeHtml(t.modeCount(items.length))}</span>
         </header>
-        <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3">${items
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">${items
           .map((challenge, index) => challengeCard(locale, challenge, index))
           .join('')}</div>
       </section>`;
@@ -168,7 +168,7 @@ export const renderChallenges = (locale: Locale): string => {
           <div data-role="summary-progress-bar" class="h-full rounded-full bg-ok transition-all duration-300" style="width: 0%"></div>
         </div>
       </section>
-      <div class="mt-4 max-w-[760px]">${renderIntro(locale, false)}</div>
+      <div class="mt-4">${renderIntro(locale, false)}</div>
       <section
         data-role="challenge-list"
         class="mt-5 flex flex-col gap-4"
