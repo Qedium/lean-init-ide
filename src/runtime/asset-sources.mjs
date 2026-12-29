@@ -102,8 +102,17 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
 
   const addMirror = () => {
     if (!manifest.mirror) return;
-    // 魔搭目录可用 prefix 固定（如 wasm-lean4），否则按 cacheKey 分目录。
-    const prefix = manifest.mirror.prefix ?? manifest.cacheKey;
+    // 魔搭目录可用 prefix 固定（如 wasm-lean4），否则按 cacheKey 分目录；
+    // 当独立发布的扩展（如 mathlib-full）驻留在旧槽位（wasm-lean4/4.36.0-wasm64/extensions/...）
+    // 而核心运行时已切至新哈希槽位时，按资产自身 key 的槽位前缀拼接，避免魔搭 404。
+    const fallbackPrefix = manifest.mirror.prefix ?? manifest.cacheKey;
+    let prefix = fallbackPrefix;
+    if (typeof asset?.key === 'string') {
+      const extIndex = asset.key.indexOf('/extensions/');
+      if (extIndex > 0 && (!fallbackPrefix || fallbackPrefix.startsWith('wasm-lean4/'))) {
+        prefix = asset.key.slice(0, extIndex);
+      }
+    }
     add(manifest.mirror.label, manifest.mirror.baseUrl, `${prefix}/${asset.name}`, {
       cacheKey: false,
     });
