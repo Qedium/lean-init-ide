@@ -41,10 +41,15 @@ export type SourceCircuitOptions = {
 };
 
 export type SourceCircuitBreaker = {
-  readonly isOpen: (key: string) => boolean;
-  readonly recordSuccess: (key: string) => void;
-  readonly recordFailure: (key: string, error: unknown) => boolean;
-  readonly registerInflight: (key: string, controller: AbortController) => () => void;
+  readonly getGeneration: () => number;
+  readonly isOpen: (key: string, generation?: number) => boolean;
+  readonly recordSuccess: (key: string, generation?: number) => void;
+  readonly recordFailure: (key: string, error: unknown, generation?: number) => boolean;
+  readonly registerInflight: (
+    key: string,
+    controller: AbortController,
+    generation?: number,
+  ) => () => void;
   readonly reset: () => void;
 };
 
@@ -72,6 +77,9 @@ export const createSourceCircuitBreaker = (
 
   const entries = new Map<string, CircuitEntry>();
   const inflight = new Map<string, Set<AbortController>>();
+  let currentGeneration = 0;
+
+  const getGeneration = (): number => currentGeneration;
 
   const getOrCreateEntry = (key: string): CircuitEntry => {
     let entry = entries.get(key);
@@ -82,7 +90,8 @@ export const createSourceCircuitBreaker = (
     return entry;
   };
 
-  const isOpen = (key: string): boolean => {
+  const isOpen = (key: string, generation = currentGeneration): boolean => {
+    if (generation !== currentGeneration) return false;
     const entry = entries.get(key);
     if (!entry || entry.openUntil <= 0) return false;
     if (now() < entry.openUntil) return true;
@@ -108,16 +117,18 @@ export const createSourceCircuitBreaker = (
     abortInflight(key, reason);
   };
 
-  const recordSuccess = (key: string): void => {
+  const recordSuccess = (key: string, generation = currentGeneration): void => {
+    if (generation !== currentGeneration) return;
     const entry = entries.get(key);
     if (!entry) return;
     entry.failures = 0;
     entry.openUntil = 0;
   };
 
-  const recordFailure = (key: string, error: unknown): boolean => {
+  const recordFailure = (key: string, error: unknown, generation = currentGeneration): boolean => {
+    if (generation !== currentGeneration) return false;
     if (isSourceCircuitTrippedError(error)) {
-      return isOpen(key);
+      return isOpen(key, generation);
     }
     const entry = getOrCreateEntry(key);
     const reason = errorReason(error);
@@ -127,38 +138,47 @@ export const createSourceCircuitBreaker = (
         openCircuit(key, entry, reason);
         return true;
       }
-      return isOpen(key);
+      return isOpen(key, generation);
     }
     entry.failures += 1;
     if (entry.failures >= failureThreshold) {
       openCircuit(key, entry, reason);
       return true;
     }
-    return isOpen(key);
+    return isOpen(key, generation);
   };
 
-  const registerInflight = (key: string, controller: AbortController): (() => void) => {
+  const registerInflight = (
+    key: string,
+    controller: AbortController,
+    generation = currentGeneration,
+  ): (() => void) => {
+    if (generation !== currentGeneration) {
+      return () => {};
+    }
     let set = inflight.get(key);
     if (!set) {
       set = new Set<AbortController>();
       inflight.set(key, set);
     }
     set.add(controller);
+    const registeredSet = set;
     return () => {
-      const current = inflight.get(key);
-      if (!current) return;
-      current.delete(controller);
-      if (current.size === 0) {
+      registeredSet.delete(controller);
+      if (registeredSet.size === 0 && inflight.get(key) === registeredSet) {
         inflight.delete(key);
       }
     };
   };
 
   const reset = (): void => {
+    currentGeneration += 1;
     entries.clear();
+    inflight.clear();
   };
 
   return {
+    getGeneration,
     isOpen,
     recordSuccess,
     recordFailure,

@@ -118,4 +118,33 @@ describe('createSourceCircuitBreaker', () => {
     expect(breaker.isOpen('r2-direct')).toBe(true);
     expect(sibling.signal.aborted).toBe(true);
   });
+
+  it('reset 递增代际后，旧代际在途请求失败不会误触发新代际熔断或中止新请求', () => {
+    const breaker = createSourceCircuitBreaker();
+    const staleGen = breaker.getGeneration();
+    const staleController = new AbortController();
+    const unregisterStale = breaker.registerInflight('r2-direct', staleController, staleGen);
+
+    breaker.reset();
+    const freshGen = breaker.getGeneration();
+    expect(freshGen).toBeGreaterThan(staleGen);
+
+    const freshController = new AbortController();
+    const unregisterFresh = breaker.registerInflight('r2-direct', freshController, freshGen);
+
+    // 旧代际卡死上报必须被丢弃，不得熔断新代际或中止新请求
+    expect(
+      breaker.recordFailure('r2-direct', new DownloadStallError('chunk 0', 8_000), staleGen),
+    ).toBe(false);
+    expect(breaker.isOpen('r2-direct', freshGen)).toBe(false);
+    expect(freshController.signal.aborted).toBe(false);
+
+    // 旧代际注销不得影响新代际的在途集合
+    unregisterStale();
+    expect(
+      breaker.recordFailure('r2-direct', new DownloadStallError('chunk 1', 8_000), freshGen),
+    ).toBe(true);
+    expect(freshController.signal.aborted).toBe(true);
+    unregisterFresh();
+  });
 });

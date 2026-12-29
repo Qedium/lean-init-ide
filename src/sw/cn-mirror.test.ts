@@ -695,4 +695,80 @@ describe('resolveCnMirrorUrl force mirror override', () => {
     expect(expiredUrls[0]).toContain('force=1');
     expect(reasons).toEqual(['non-cn']);
   });
+
+  it('并发 force=true 与 force=false 批量请求按模式隔离键，且 resetCnMirrorSessionState 隔离旧会话回写', async () => {
+    const hopUrl = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/forced?auth_key=77';
+    let releaseForce!: () => void;
+    const forceGate = new Promise<void>((resolve) => {
+      releaseForce = resolve;
+    });
+    let releaseAuto!: () => void;
+    const autoGate = new Promise<void>((resolve) => {
+      releaseAuto = resolve;
+    });
+    const seenUrls: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url.includes('force=1')) {
+        await forceGate;
+        return jsonResponse({ urls: { 'wasm-lean4/f.bin': hopUrl } });
+      }
+      await autoGate;
+      return jsonResponse({ urls: {}, reason: 'non-cn' });
+    }) as unknown as typeof fetch;
+
+    const pForce = resolveCnMirrorUrl('/cdn/wasm-lean4/f.bin', {
+      fetchImpl,
+      arch: 'wasm64',
+      sourceMode: 'mirror',
+    });
+    const autoReasons: string[] = [];
+    const pAuto = resolveCnMirrorUrl('/cdn/wasm-lean4/f.bin', {
+      fetchImpl,
+      arch: 'wasm64',
+      onUnavailable: (r) => autoReasons.push(r),
+    });
+
+    releaseForce();
+    expect(await pForce).toBe(hopUrl);
+
+    // auto 模式走独立批量键，不会被 force=1 的结果泄漏覆盖，并按 non-cn 熔断
+    releaseAuto();
+    expect(await pAuto).toBeNull();
+    expect(autoReasons).toEqual(['non-cn']);
+    expect(seenUrls.some((u) => u.includes('/cdn/_cn-mirror-batch?arch=wasm64&force=1'))).toBe(
+      true,
+    );
+    expect(seenUrls.some((u) => u.endsWith('/cdn/_cn-mirror-batch?arch=wasm64'))).toBe(true);
+
+    // 在途请求跨越 resetCnMirrorSessionState 后，旧响应不得污染新会话的 non-cn 熔断状态
+    resetCnMirrorSessionState();
+    let releaseStale!: () => void;
+    const staleGate = new Promise<void>((resolve) => {
+      releaseStale = resolve;
+    });
+    const staleFetch = vi.fn(async () => {
+      await staleGate;
+      return jsonResponse({ urls: {}, reason: 'non-cn' });
+    }) as unknown as typeof fetch;
+
+    const pStale = resolveCnMirrorUrl('/cdn/wasm-lean4/stale.bin', {
+      fetchImpl: staleFetch,
+      arch: 'wasm64',
+    });
+    resetCnMirrorSessionState();
+    releaseStale();
+    await pStale;
+
+    const freshFetch = vi.fn(async () =>
+      jsonResponse({ urls: { 'wasm-lean4/fresh.bin': hopUrl } }),
+    ) as unknown as typeof fetch;
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/fresh.bin', {
+        fetchImpl: freshFetch,
+        arch: 'wasm64',
+      }),
+    ).toBe(hopUrl);
+  });
 });
