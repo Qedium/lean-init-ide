@@ -435,7 +435,8 @@ end
     runtimeWasm64NotPublished:
       'No published wasm64 runtime assets are configured yet; falling back to stable wasm32',
     logWasm64Loading: 'Loading wasm64 runtime pack (64-bit Lean 4.36.0 + Init)…',
-    logWasm64Stage: (stage) => `wasm64 asset: ${stage}`,
+    logWasm64Stage: (stage) =>
+      stage === 'compile' ? 'Compiling Lean Wasm kernel…' : `wasm64 asset: ${stage}`,
     logRuntimeArchSelected: (arch) => `Runtime preference switched to ${arch}`,
   },
   reference: {

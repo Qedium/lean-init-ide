@@ -48,6 +48,7 @@ export type CreateLeanRuntimeOptions = {
   readonly onMathlibPlan?: (plan: {
     readonly modules: number;
     readonly chunks: number;
+    readonly totalBytes?: number;
     readonly heaviestImport?: string;
   }) => void;
   /** 测试注入：覆盖 wasm64 可用性判定与各架构服务端工厂。 */

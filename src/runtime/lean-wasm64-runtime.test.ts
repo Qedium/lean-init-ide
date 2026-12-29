@@ -819,7 +819,9 @@ describe('loadWasm64Runtime — extension dependency resolution & on-demand Math
 
     expect(requested).toContain('lean-mathlib-full-64-00.pack.zst.bin');
     expect(requested).not.toContain('lean-mathlib-full-64-01.pack.zst.bin');
-    expect(plans).toEqual([{ modules: 2, chunks: 1, heaviestImport: 'Mathlib.Data.Set.Defs' }]);
+    expect(plans).toEqual([
+      { modules: 2, chunks: 1, totalBytes: 5, heaviestImport: 'Mathlib.Data.Set.Defs' },
+    ]);
 
     const filteredIndex = JSON.parse(
       decoder.decode(new Uint8Array(runtime.library['lean-mathlib-full-64.index.json']!)),

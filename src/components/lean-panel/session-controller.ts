@@ -64,6 +64,8 @@ export type SessionControllerOptions = {
   readonly setCodeSilently: (code: string) => void;
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: StatusKind) => void;
+  readonly setCoreProgress?: (text: string | null) => void;
+  readonly setExtensionProgress?: (text: string | null) => void;
   readonly setProgress: (ratio: number | null) => void;
   readonly setGoalText: (text: string) => void;
   readonly getSelectedArch: () => LeanRuntimeArch;
@@ -94,6 +96,16 @@ const formatMb = (bytes: number): string => Math.round(bytes / (1024 * 1024)).to
 
 export const createSessionController = (options: SessionControllerOptions) => {
   const { t, memoryTier, startEl, statementEl, swBridge, diagnosticsView } = options;
+  const setCoreProgress =
+    options.setCoreProgress ??
+    ((text: string | null) => {
+      if (text) options.setStatus(text, 'loading');
+    });
+  const setExtProgress =
+    options.setExtensionProgress ??
+    ((text: string | null) => {
+      if (text) options.setStatus(text, 'loading');
+    });
   const createRuntime = options.createRuntime ?? createLeanRuntime;
   const hiddenPrefix = normalizePrefix(options.hiddenPrefix);
   let verificationStarter =
@@ -127,7 +139,11 @@ export const createSessionController = (options: SessionControllerOptions) => {
   let freshHandled = false;
   let lastStartError: string | null = null;
   let mathlibPlanTotal = 0;
+  let mathlibPlanTotalBytes = 0;
   const mathlibSeenAssets = new Set<string>();
+  const mathlibAssetBytes = new Map<string, { loaded: number; total: number }>();
+  const coreAssetBytes = new Map<string, { loaded: number; total: number }>();
+  let maxReportedProgress = 0;
   let lastSyncedImports = extractImportLines(options.getCode());
   let loadedMathlibImports = new Set<string>();
   let lastHeaviestMathlibImport: string | null = null;
@@ -336,19 +352,22 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (!isCurrentStart()) return;
           options.log(t.logWasm64Stage(stage));
           if (stage === 'compile') {
+            setExtProgress(null);
+            setCoreProgress(null);
             options.setStatus(t.statusStarting, 'loading');
             return;
           }
           if (stage.startsWith('lean-mathlib-') && mathlibPlanTotal > 0) {
             mathlibSeenAssets.add(stage);
-            const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
-            options.setStatus(t.statusMathlibChunks(current, mathlibPlanTotal), 'loading');
-            options.setProgress((current - 1) / mathlibPlanTotal);
+            if (mathlibAssetBytes.size === 0) {
+              const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
+              setExtProgress(t.statusMathlibChunks(current, mathlibPlanTotal));
+            }
           }
         },
         onAssetProgress: ({ assetName, loaded, total, source }) => {
           if (!isCurrentStart() || total <= 0) return;
-          const fraction = Math.min(1, Math.max(0, loaded / total));
+          const clampedLoaded = Math.min(total, Math.max(0, loaded));
           const sourceLabel =
             source === 'mirror'
               ? t.assetSourceMirror
@@ -357,38 +376,69 @@ export const createSessionController = (options: SessionControllerOptions) => {
                 : undefined;
           if (assetName.startsWith('lean-mathlib-') && mathlibPlanTotal > 0) {
             mathlibSeenAssets.add(assetName);
+            const prev = mathlibAssetBytes.get(assetName);
+            mathlibAssetBytes.set(assetName, {
+              loaded: Math.max(prev?.loaded ?? 0, clampedLoaded),
+              total: Math.max(prev?.total ?? 0, total),
+            });
+            let sumLoaded = 0;
+            let sumTotal = 0;
+            for (const entry of mathlibAssetBytes.values()) {
+              sumLoaded += entry.loaded;
+              sumTotal += entry.total;
+            }
+            const denom = Math.max(mathlibPlanTotalBytes, sumTotal, 1);
+            const overall = Math.min(1, sumLoaded / denom);
             const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
-            const overall = Math.min(1, (current - 1 + fraction) / mathlibPlanTotal);
-            options.setStatus(
+            const loadedMb = (sumLoaded / (1024 * 1024)).toFixed(1);
+            const totalMb = (denom / (1024 * 1024)).toFixed(1);
+            setExtProgress(
               t.statusMathlibChunks(
                 current,
                 mathlibPlanTotal,
-                `${Math.round(overall * 100)}%`,
+                t.statusChunks(loadedMb, totalMb),
                 sourceLabel,
               ),
-              'loading',
             );
-            options.setProgress(overall);
+            maxReportedProgress = Math.max(maxReportedProgress, overall);
+            options.setProgress(maxReportedProgress);
             return;
           }
           if (source === 'mirror' || source === 'remote' || !swBridge.hasAssetProgress()) {
-            const loadedMb = (loaded / (1024 * 1024)).toFixed(1);
-            const totalMb = (total / (1024 * 1024)).toFixed(1);
+            const prev = coreAssetBytes.get(assetName);
+            coreAssetBytes.set(assetName, {
+              loaded: Math.max(prev?.loaded ?? 0, clampedLoaded),
+              total: Math.max(prev?.total ?? 0, total),
+            });
+            let sumLoaded = 0;
+            let sumTotal = 0;
+            for (const entry of coreAssetBytes.values()) {
+              sumLoaded += entry.loaded;
+              sumTotal += entry.total;
+            }
+            const denom = Math.max(sumTotal, 1);
+            const ratio = Math.min(1, sumLoaded / denom);
+            const loadedMb = (sumLoaded / (1024 * 1024)).toFixed(1);
+            const totalMb = (denom / (1024 * 1024)).toFixed(1);
             const text = sourceLabel
               ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
               : t.statusChunks(loadedMb, totalMb);
-            options.setStatus(text, 'loading');
-            options.setProgress(fraction);
+            setCoreProgress(text);
+            maxReportedProgress = Math.max(maxReportedProgress, ratio);
+            options.setProgress(maxReportedProgress);
           }
         },
-        onMathlibPlan: ({ modules, chunks, heaviestImport }) => {
+        onMathlibPlan: ({ modules, chunks, totalBytes, heaviestImport }) => {
           if (!isCurrentStart()) return;
           lastHeaviestMathlibImport = heaviestImport ?? null;
           mathlibPlanTotal = chunks;
+          mathlibPlanTotalBytes = totalBytes ?? 0;
           mathlibSeenAssets.clear();
+          mathlibAssetBytes.clear();
+          maxReportedProgress = 0;
           options.log(t.logMathlibOnDemandResolve(modules, chunks));
           if (chunks > 0) {
-            options.setStatus(t.statusMathlibChunks(0, chunks), 'loading');
+            setExtProgress(t.statusMathlibChunks(0, chunks));
             options.setProgress(0);
           }
         },
@@ -567,7 +617,13 @@ export const createSessionController = (options: SessionControllerOptions) => {
     startingRuntime = true;
     lastStartError = null;
     mathlibPlanTotal = 0;
+    mathlibPlanTotalBytes = 0;
     mathlibSeenAssets.clear();
+    mathlibAssetBytes.clear();
+    coreAssetBytes.clear();
+    maxReportedProgress = 0;
+    setExtProgress(null);
+    setCoreProgress(null);
     swBridge.clearLastAssetFallback();
     swBridge.resetProgressState();
     diagnosticsView.resetForStart();
