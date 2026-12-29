@@ -65,7 +65,7 @@ const SSG_CHECK_PATHS = [
 
 /**
  * 校验弹窗/浮层元素完整落在当前视口内部且宽度可见。
- * PR 2 修复 Playground 下拉菜单定位后，直接复用本函数断言 runtime-arch / libraries / panels。
+ * PR 2 修复 Playground 下拉菜单定位后，直接复用本函数断言 runtime-arch / examples / panels。
  */
 export const assertWithinViewport = async (page, selector, label) => {
   const issue = findPopoverIssue(await readPopoverBox(page, selector), `${label} (${selector})`);
@@ -111,7 +111,7 @@ const main = async () => {
           await page.waitForSelector('[data-role="editor"]');
           await page.waitForTimeout(100);
 
-          for (const menuRole of ['runtime-arch', 'libraries', 'panels']) {
+          for (const menuRole of ['runtime-arch', 'examples', 'panels']) {
             await page.click(`[data-role="${menuRole}"] summary`);
             await assertWithinViewport(
               page,
