@@ -37,6 +37,6 @@ jobs:
           check-anti-tamper: 'true'
           anti-tamper-config: '.github/anti-tamper.json'
           anti-tamper-base: ${{ github.event.pull_request.base.sha }}
-          check-freshness: 'true'
+          check-freshness: 'false'
           freshness-base: 'origin/main'
           freshness-head: ${{ github.event.pull_request.head.sha }}

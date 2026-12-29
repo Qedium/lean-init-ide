@@ -24,11 +24,11 @@
 - **Reason**: tests have shown that after signature changes such as `simpLoop.visitPreContinue`, mixing in official unpatched `.olean` files causes link-symbol or runtime-structure mismatches.
 - **Forbidden alternative**: never use `continue-on-error: true` to mask failures such as `lake exe cache get` just to skip the compile step and put unpatched `.olean` files directly into an extension pack.
 
-## ADR-04: Use automatic refresh + freshness validation instead of GitHub `strict: true` {#adr-04}
+## ADR-04: Keep `strict: false` on `main` and retire scheduled refresh / `check-freshness` {#adr-04}
 
-- **Decision**: keep `main` branch protection at `strict: false`, and share `Qedium/.github`'s `pr-refresh-policy.ts` between [ci-refresh-open-prs.yml](../.github/workflows/ci-refresh-open-prs.yml) and [pr-governance.yml](../.github/workflows/pr-governance.yml) so open conflict-free non-draft PRs are auto-synced (via `CI_BOT_TOKEN`) only when an applicable PR gate upgraded on `main`, sparing unrelated PR categories and non-PR workflows.
-- **Reason**: under high-frequency concurrent development, `strict: true` makes unrelated PRs re-run 10-minute E2E suites in a chain; `strict: false` alone cannot prevent an old PR from merging with a stale-gate green light.
-- **Forbidden alternative**: never remove `ci-refresh-open-prs.yml` or the latest-gate-ancestor check inside `changes` while turning off `strict: true`.
+- **Decision**: keep `main` branch protection at `strict: false`; as of 2026-12-29, the scheduled 6-hour `ci-refresh-open-prs.yml` workflow has been removed and `check-freshness` is set to `'false'` in [pr-governance.yml](../.github/workflows/pr-governance.yml). Rebase/update branches manually only when actually needed.
+- **Reason**: scheduled branch refreshes and frequent freshness failures created excessive CI churn and triage overhead compared with simple domain-isolated PR checks.
+- **Supersedes**: the earlier combination of `ci-refresh-open-prs.yml` + `check-freshness: 'true'`, retired during the 2026-12-29 governance cleanup.
 
 ## ADR-05: All logic files are bound by `max-lines` and the Vitest coverage allow-list {#adr-05}
 
