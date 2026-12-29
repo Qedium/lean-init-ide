@@ -125,7 +125,7 @@ export const gamesZhAchievements = {
     description: '完整通关自然数游戏的九大世界，从 0 与 succ 一路证到算法世界。',
   },
   'stg-master': {
-    title: 'STG 大师',
+    title: '集合论大师',
     description: '通关集合论游戏的全部世界：集合、并交补、德摩根律与幂集。',
   },
   'logic-master': {
@@ -133,7 +133,7 @@ export const gamesZhAchievements = {
     description: '通关逻辑游戏的全部世界：自然演绎、否定反证与量词转换。',
   },
   'all-games': {
-    title: '全游通关',
-    description: '点亮自然数、集合论与逻辑游戏的全部关卡，集齐全游徽章。',
+    title: '全部游戏通关',
+    description: '点亮自然数、集合论与逻辑游戏的全部关卡，集齐全部游戏徽章。',
   },
 };

@@ -34,9 +34,9 @@ export const challengesEnContent = {
       ],
     },
     'add-comm': {
-      title: 'Why is 3 + 4 the same as 4 + 3?',
+      title: 'Why is a + 2 the same as 2 + a?',
       summary: 'Rewrite a + 2 into 2 + a with an already proven commutativity lemma.',
-      body: 'Put 3 apples and 4 apples together and the total is 7 no matter which pile you count first. This “commutativity of addition” looks obvious, yet mathematics still proves it. Lean’s Init already ships the general proof; you just need to invoke it.',
+      body: 'Put a pile of a apples and a pile of 2 apples together and the total is the same no matter which pile you count first. This “commutativity of addition” looks obvious, yet mathematics still proves it. Lean’s Init already ships the general proof; you just need to invoke it.',
       hint: '`Nat.add_comm a b` has exactly the type `a + b = b + a`. The cards show omega, rw, and a direct proof term.',
       starter:
         "-- Goal: prove a + 2 = 2 + a\n-- This is a special case of commutativity; Lean's Init already proves the general version\ntheorem add_two_swap (a : Nat) : a + 2 = 2 + a := by\n  -- rw means rewrite: apply an equation to the goal\n  -- Use Nat.add_comm here to turn a + 2 into 2 + a\n  sorry\n",

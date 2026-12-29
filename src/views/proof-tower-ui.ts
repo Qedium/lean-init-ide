@@ -117,13 +117,13 @@ export const renderProofTower = (locale: Locale): string => {
           <p data-role="tower-inspect" class="m-0 mt-1.5 rounded-lg border border-line bg-panel px-2.5 py-1.5 font-mono text-[11px] text-muted" hidden></p>
         </div>
 
-        <div class="mt-3 min-w-0 rounded-xl border border-accent/40 bg-panel p-3.5">
+        <div class="mt-3 min-w-0 rounded-xl border border-accent/40 bg-panel p-3">
           <p class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">${escapeHtml(tw.activeGoalLabel)}</p>
           <p data-role="tower-goal" class="m-0 mt-1 min-w-0 break-words font-mono text-[clamp(16px,2.2vw,22px)] font-extrabold text-fg">⊢ ${escapeHtml(firstFloor.initialGoals[0]!.target)}</p>
-          <div class="mt-2 min-h-[2.25rem]">
+          <div class="mt-1.5 min-h-[2.25rem]">
             <div data-role="tower-goal-preview" class="min-h-[2.25rem] rounded-lg border border-dashed border-accent/60 bg-accent/5 px-2.5 py-1.5 font-mono text-xs text-accent opacity-90" hidden></div>
           </div>
-          <div data-role="tower-queued-goals" class="mt-2 flex flex-wrap gap-2" hidden></div>
+          <div data-role="tower-queued-goals" class="mt-1.5 flex flex-wrap gap-2" hidden></div>
         </div>
 
         <p data-role="tower-log" aria-live="polite" class="m-0 mt-2.5 text-xs font-[650] text-muted">${escapeHtml(tw.idleLog)}</p>

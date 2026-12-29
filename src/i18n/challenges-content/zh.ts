@@ -32,9 +32,9 @@ export const challengesZhContent = {
       ],
     },
     'add-comm': {
-      title: '3 + 4 和 4 + 3 为什么一样？',
+      title: 'a + 2 和 2 + a 为什么一样？',
       summary: '用一条已经证明过的交换律，把 a + 2 直接改写成 2 + a。',
-      body: '把 3 个苹果和 4 个苹果放到一起，无论先数哪一堆，总数都是 7。这个「加法交换律」看似显然，数学上却需要证明。Lean 的 Init 已经替你证好了通用的版本，你只要学会调用它。',
+      body: '把一堆 a 个苹果和另一堆 2 个苹果放到一起，无论先数哪一堆，总数都一样。这个「加法交换律」看似显然，数学上却需要证明。Lean 的 Init 已经替你证好了通用的版本，你只要学会调用它。',
       hint: '`Nat.add_comm a b` 的类型正是 `a + b = b + a`。出招卡分别展示 omega、rw 和直接给出证明项三种写法。',
       starter:
         '-- 目标：证明 a + 2 = 2 + a\n-- 这只是加法交换律的一个特例：Lean 的 Init 已经证好了通用版本\ntheorem add_two_swap (a : Nat) : a + 2 = 2 + a := by\n  -- rw 是 rewrite（改写）：把一条等式套到目标上\n  -- 这里用 Nat.add_comm，把 a + 2 改写成 2 + a\n  sorry\n',

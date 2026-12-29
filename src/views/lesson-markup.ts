@@ -251,9 +251,9 @@ const renderBlocks = (
 
       if (block.kind === 'goal') {
         return `
-          <div class="my-5 rounded-xl border border-line bg-panel-soft px-4 py-3.5">
-            <p class="m-0 mb-2 text-[13px] font-[650] uppercase tracking-[0.08em] text-muted">${escapeHtml(goalLabel)}</p>
-            <pre class="m-0 overflow-auto whitespace-pre-wrap font-mono text-[14.5px] leading-[1.7] text-fg"><code>${escapeHtml(block.text)}</code></pre>
+          <div class="my-5 rounded-r-lg border-l-2 border-accent/45 bg-panel-soft/60 px-4 py-3">
+            <p class="m-0 mb-1.5 text-[12.5px] font-[650] tracking-[0.02em] text-muted">${escapeHtml(goalLabel)}</p>
+            <pre class="m-0 overflow-auto whitespace-pre-wrap font-mono text-[14px] leading-[1.65] text-fg"><code>${escapeHtml(block.text)}</code></pre>
           </div>`;
       }
 
@@ -456,7 +456,7 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
         class="sticky top-[84px] overflow-hidden rounded-xl border border-line bg-panel max-[1040px]:static"
       >
         <div class="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <h2 class="m-0 text-[13.5px] font-[650] uppercase tracking-[0.07em] text-muted">${escapeHtml(t.goalPanelTitle)}</h2>
+          <h2 class="m-0 text-[13.5px] font-[650] tracking-[0.02em] text-muted">${escapeHtml(t.goalPanelTitle)}</h2>
           <span data-role="lesson-goal-badge" class="${goalBadgeClass()}">${
             goalSteps.length > 0
               ? escapeHtml(t.goalStepLabel(initialAnchor.stepIndex + 1, goalSteps.length))
@@ -506,10 +506,10 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
 
   return `
     <div data-role="lesson-grid" class="grid grid-cols-[220px_minmax(0,1fr)_340px] items-start gap-8 xl:grid-cols-[240px_minmax(0,1fr)_380px] max-[1040px]:grid-cols-1">
-      <nav data-embed-hide class="sticky top-[84px] max-h-[calc(100vh-100px)] overflow-auto max-[1040px]:hidden" aria-label="${escapeHtml(t.tocTitle)}">
-        <div class="mb-2 flex items-baseline justify-between gap-2 px-3">
+      <nav data-embed-hide class="sticky top-[84px] max-h-[calc(100vh-100px)] overflow-auto pr-2 max-[1040px]:hidden" aria-label="${escapeHtml(t.tocTitle)}">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b border-line/60 px-3 pb-2.5">
           <p class="m-0 text-[13.5px] uppercase tracking-[0.08em] text-muted">${escapeHtml(t.tocTitle)}</p>
-          <span data-role="toc-progress" class="font-mono text-[13.5px] tabular-nums text-muted"></span>
+          <span data-role="toc-progress" class="font-mono text-[12.5px] tabular-nums text-muted"></span>
         </div>
         <ol class="m-0 list-none space-y-0.5 p-0">${toc}</ol>
       </nav>

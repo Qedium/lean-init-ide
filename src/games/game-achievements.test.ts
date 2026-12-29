@@ -58,9 +58,9 @@ describe('跨游戏成就统计', () => {
     expect(achievements.every((item) => item.unlocked)).toBe(true);
     expect(unlockedAchievementTitles(all, 'zh')).toEqual([
       '九大世界全清',
-      'STG 大师',
+      '集合论大师',
       '逻辑大师',
-      '全游通关',
+      '全部游戏通关',
     ]);
     expect(unlockedAchievementTitles(all, 'en')).toEqual([
       'All Nine Worlds Cleared',

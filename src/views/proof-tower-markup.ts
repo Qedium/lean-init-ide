@@ -83,7 +83,7 @@ export const formatShieldBadgeText = (locale: Locale, count: number): string =>
   challengesMessagesFor(locale).tower.shieldBadge(count);
 
 export const FLOOR_PILL_BASE =
-  'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold transition';
+  'inline-flex min-h-11 min-w-[56px] cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-bold tabular-nums transition';
 
 export const TOWER_ACTION_BTN =
   'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs text-muted transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-40';

@@ -230,6 +230,48 @@
   .tower-boss-hit {
     animation: tower-boss-hit 0.32s ease-out;
   }
+
+  /* 全局折叠卡片指示箭头：跳过顶栏下拉菜单及已自带 SVG 箭头的自定义摘要行。 */
+  details:not([data-role='runtime-arch']):not([data-role='libraries']):not([data-role='panels'])
+    > summary:not(:has(svg)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    list-style: none;
+  }
+
+  details:not([data-role='runtime-arch']):not([data-role='libraries']):not([data-role='panels'])
+    > summary:not(:has(svg))::-webkit-details-marker {
+    display: none;
+  }
+
+  details:not([data-role='runtime-arch']):not([data-role='libraries']):not([data-role='panels'])
+    > summary:not(:has(svg))::after {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    flex-shrink: 0;
+    margin-inline-end: 0.15rem;
+    border-right: 1.75px solid var(--muted);
+    border-bottom: 1.75px solid var(--muted);
+    transform: rotate(45deg);
+    transition:
+      transform 0.18s ease,
+      border-color 0.18s ease;
+  }
+
+  details:not([data-role='runtime-arch']):not([data-role='libraries']):not([data-role='panels'])
+    > summary:not(:has(svg)):hover::after {
+    border-color: var(--fg);
+  }
+
+  details[open]:not([data-role='runtime-arch']):not([data-role='libraries']):not(
+      [data-role='panels']
+    )
+    > summary:not(:has(svg))::after {
+    transform: rotate(-135deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -238,6 +280,10 @@
   .arcade-confetti-piece,
   .tower-boss-hit {
     animation: none !important;
+  }
+
+  details > summary::after {
+    transition: none !important;
   }
 }
 
