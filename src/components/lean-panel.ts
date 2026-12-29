@@ -224,6 +224,9 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onBeforeArchRestart: () => {
       sessionCtrl.prepareForArchSwitch();
     },
+    onArchRestartCancelled: () => {
+      sessionCtrl.cancelArchSwitch();
+    },
     restartSession: async () => {
       await sessionCtrl.restartForExtensions();
     },

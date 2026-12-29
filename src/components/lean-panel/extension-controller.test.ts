@@ -1544,4 +1544,62 @@ describe('createExtensionController', () => {
     expect(isolatedLesson.getActiveExtensions()).toEqual(['std']);
     isolatedLesson.dispose();
   });
+
+  it('架构切换重下扩展失败时触发 onArchRestartCancelled 解除按钮锁定，陈旧代际失败不误触发', async () => {
+    const host = buildHost();
+    const onBeforeArchRestart = vi.fn();
+    const onArchRestartCancelled = vi.fn();
+    let rejectFirst: ((err: Error) => void) | undefined;
+    let callCount = 0;
+    const loadPacks = vi.fn(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ 'Std.olean': new Uint8Array([1]) });
+      }
+      if (callCount === 2) {
+        return Promise.reject(new Error('network down'));
+      }
+      return new Promise<Record<string, Uint8Array>>((_, reject) => {
+        rejectFirst = reject;
+      });
+    });
+
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: vi.fn(),
+      setStatus: vi.fn(),
+      closeMenus: vi.fn(),
+      isSessionActive: () => true,
+      onBeforeArchRestart,
+      onArchRestartCancelled,
+      restartSession: vi.fn(async () => {}),
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+      hasExtensionOnArch: () => true,
+      loadPacks: loadPacks as never,
+    });
+
+    const stdBtn = host.querySelector<HTMLButtonElement>('[data-library="std"]')!;
+    stdBtn.click();
+    await controller.drainExtensionSelections();
+    expect(onArchRestartCancelled).not.toHaveBeenCalled();
+
+    const wasm64Btn = host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm64"]')!;
+    wasm64Btn.click();
+    await controller.drainExtensionSelections();
+    expect(onBeforeArchRestart).toHaveBeenCalledTimes(1);
+    expect(onArchRestartCancelled).toHaveBeenCalledTimes(1);
+
+    const wasm32Btn = host.querySelector<HTMLButtonElement>('[data-runtime-arch="wasm32"]')!;
+    wasm32Btn.click();
+    wasm64Btn.click();
+    rejectFirst?.(new Error('stale epoch failure'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onArchRestartCancelled).toHaveBeenCalledTimes(1);
+
+    controller.dispose();
+  });
 });
