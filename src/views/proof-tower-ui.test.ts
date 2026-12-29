@@ -579,6 +579,26 @@ describe('证明爬塔天梯视图', () => {
     expect(new TowerProgressStore().snapshot().verified).toEqual([]);
   });
 
+  it('点击验证后在 lean-panel 异步加载完成前切层，不会以空代码启动面板并清理宿主壳子', async () => {
+    document.body.innerHTML = renderProofTower('zh');
+    mountProofTower(document.body, 'zh');
+
+    document.body.querySelector<HTMLButtonElement>('[data-tower-card="rfl"]')!.click();
+    const verifyBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-role="tower-verify-btn"]',
+    )!;
+    const host = document.body.querySelector<HTMLElement>('[data-role="tower-lean-host"]')!;
+
+    verifyBtn.click();
+    // 同步切层：此时 dynamic import('../components/lean-panel') 仍处于微任务在途
+    document.body.querySelector<HTMLButtonElement>('[data-tower-floor="f2"]')!.click();
+
+    await vi.waitFor(() => expect(verifyBtn.disabled).toBe(false));
+    expect(createLeanPanel).not.toHaveBeenCalled();
+    expect(host.hidden).toBe(true);
+    expect(host.innerHTML).toBe('');
+  });
+
   it('R2-6: 真实 Lean 编译进行中绝不闪现 verifyErrorStatus，仅在失败落定后提示错误', async () => {
     document.body.innerHTML = renderProofTower('zh');
     mountProofTower(document.body, 'zh');
