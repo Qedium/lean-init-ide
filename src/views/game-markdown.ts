@@ -37,14 +37,44 @@ export const renderInlineCode = (text: string): string =>
     transformText: renderMathSpans,
   });
 
-const inlineMarkdown = (text: string): string =>
-  renderInlineCode(text)
+const renderInlineMarkdownSegment = (escapedSegment: string): string => {
+  // 先抽出 `$...$` 行内公式为碰撞安全占位符，避免公式中的 `*` / `**` / 链接语法被误替换，
+  // 同时仍允许 `**粗体含 $x$ 公式**` 这类跨数学片段的强调正常生效。
+  let tokenPrefix = '\uE000MATH';
+  while (escapedSegment.includes(tokenPrefix)) {
+    tokenPrefix += '_';
+  }
+  const mathTokens: string[] = [];
+  const protectedText = escapedSegment.replace(/\$([^$\n]+)\$/g, (_m, expr: string) => {
+    const idx = mathTokens.length;
+    mathTokens.push(
+      `<span class="whitespace-nowrap rounded bg-panel-soft px-1 py-0.5 font-serif italic text-[0.96em] text-fg">${formatInlineLatex(
+        expr,
+      )}</span>`,
+    );
+    return `${tokenPrefix}${idx}\uE001`;
+  });
+
+  const formatted = protectedText
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>')
     .replace(
       /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
       '<a class="text-accent underline decoration-accent/40 underline-offset-2" href="$2" target="_blank" rel="noreferrer noopener">$1</a>',
     );
+
+  if (mathTokens.length === 0) return formatted;
+  return formatted.replace(
+    new RegExp(`${tokenPrefix}(\\d+)\uE001`, 'g'),
+    (_m, rawIndex: string) => mathTokens[Number(rawIndex)] ?? '',
+  );
+};
+
+const inlineMarkdown = (text: string): string =>
+  renderBaseInlineCode(text, {
+    codeClass: GAME_INLINE_CODE_CLASS,
+    transformText: renderInlineMarkdownSegment,
+  });
 
 const headingClass = (level: number): string => {
   if (level <= 1) return 'mt-4 mb-2 text-lg font-bold text-fg first:mt-0';

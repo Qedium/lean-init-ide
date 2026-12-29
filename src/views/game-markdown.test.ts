@@ -166,4 +166,30 @@ describe('renderGameMarkdown', () => {
     expect(html).toContain('<li>b</li>');
     expect(html).not.toContain('\r');
   });
+
+  it('行内代码与数学公式中的 *、** 和链接语法不被误解析为强调或超链接', () => {
+    const mulDoc = renderGameMarkdown(
+      '`mul_le_mul_right a b t` is a proof that `a ≤ b → a * t ≤ b * t`.',
+    );
+    expect(mulDoc).toContain('>a ≤ b → a * t ≤ b * t</code>');
+    expect(mulDoc).not.toContain('<em>');
+
+    const crossSpan = renderGameMarkdown('`x * y` and `z * w` plus `a ** b ** c`');
+    expect(crossSpan).toContain('>x * y</code>');
+    expect(crossSpan).toContain('>z * w</code>');
+    expect(crossSpan).toContain('>a ** b ** c</code>');
+    expect(crossSpan).not.toContain('<em>');
+    expect(crossSpan).not.toContain('<strong>');
+
+    const codeLink = renderGameMarkdown('`[foo](https://example.com)` and $a * b * c$');
+    expect(codeLink).toContain('>[foo](https://example.com)</code>');
+    expect(codeLink).toContain('>a * b * c</span>');
+    expect(codeLink).not.toContain('<a ');
+    expect(codeLink).not.toContain('<em>');
+
+    // 粗体包裹数学公式仍正常渲染，且外层 HTML 转义不退化
+    const boldMath = renderGameMarkdown('**value $a * b$ > 0**');
+    expect(boldMath).toContain('<strong>value <span');
+    expect(boldMath).toContain('>a * b</span> &gt; 0</strong>');
+  });
 });
