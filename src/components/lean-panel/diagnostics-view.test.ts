@@ -187,7 +187,10 @@ describe('createDiagnosticsView', () => {
     expect(host.querySelector('[data-role="diagnostics"]')!.textContent).toBe(t.statusChecking);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(view.isFileProcessing()).toBe(true);
-    expect(statuses.at(-1)).toEqual({ text: t.statusChecking, kind: 'loading' });
+    expect(statuses.at(-1)).toEqual({
+      text: t.logProgressHeartbeat(null, 10, null),
+      kind: 'loading',
+    });
     await vi.advanceTimersByTimeAsync(PROCESSING_FALLBACK_MS - 10_000);
     expect(view.isFileProcessing()).toBe(false);
     await vi.advanceTimersByTimeAsync(150);
@@ -883,6 +886,7 @@ describe('createDiagnosticsView', () => {
     const logs: string[] = [];
     let nowMs = 1_000;
     let memBytes = 600 * 1024 * 1024;
+    const setStatus = vi.fn();
     const view = createDiagnosticsView({
       host,
       uri: URI,
@@ -899,7 +903,7 @@ describe('createDiagnosticsView', () => {
       getLastEditAt: () => 0,
       getMemoryBytes: () => memBytes,
       log: (msg) => logs.push(msg),
-      setStatus: vi.fn(),
+      setStatus,
       onProcessingChange: vi.fn(),
       onRunPassed: vi.fn(),
       onQuickFixLibrary: vi.fn(),
@@ -924,6 +928,7 @@ describe('createDiagnosticsView', () => {
     expect(logs).toHaveLength(1);
     expect(logs[0]).toContain('第 1–5 行');
     expect(logs[0]).toContain('已耗时 5s');
+    expect(setStatus).toHaveBeenCalledWith(logs[0], 'loading');
     expect(logs[0]).toContain('648 MiB (+48 MiB)');
 
     // 已进入长计算后，行号推进立即补打一条进度日志。

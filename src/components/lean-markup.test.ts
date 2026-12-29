@@ -14,6 +14,7 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('data-ssr-markup="full"');
     expect(html).toContain(`>${messagesFor('zh').playground.title}</h1>`);
     expect(html).toContain('data-role="editor"');
+    expect(html).toContain('min-[1025px]:h-[calc(100svh-61px)]');
     // 编辑器容器不能有 paint/layout containment，否则 hover 浮层会被裁剪。
     expect(html).not.toContain('[contain:');
     expect(html).toContain('data-role="editor-loading"');

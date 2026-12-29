@@ -159,7 +159,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
                <span data-role="clip-hint" role="status" aria-live="polite" class="ml-1 min-w-0 truncate text-xs text-muted"></span>
              </div>`
       }
-      <div class="relative min-h-0 flex-1" data-role="editor">
+      <div class="relative min-h-0 flex-1 overflow-hidden" data-role="editor">
         <div
           data-role="editor-loading"
           data-nosnippet
@@ -439,7 +439,7 @@ export const renderLeanMarkup = (
   if (!compact) {
     const heading = options.heading !== false;
     return `
-      <section data-ssr-markup="full" class="flex min-h-[calc(100svh-61px)] flex-col max-[1024px]:min-h-0">
+      <section data-ssr-markup="full" class="flex min-h-[calc(100svh-61px)] flex-col min-[1025px]:h-[calc(100svh-61px)] min-[1025px]:overflow-hidden max-[1024px]:min-h-0">
         ${
           heading
             ? `<div
