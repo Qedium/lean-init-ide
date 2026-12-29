@@ -12,6 +12,7 @@ import {
   pageTitle,
   renderNotFound,
   renderStaticApp,
+  serializeJsonLd,
 } from './prerender';
 
 const BASE_TEMPLATE = `<!doctype html>
@@ -373,6 +374,27 @@ describe('SSG 预渲染', () => {
       const types = parsed['@graph'].map((node) => node['@type']);
       expect(types, `${route.locale}:${route.page}`).toContain(expectedType);
       expect(types, `${route.locale}:${route.page}`).toContain('BreadcrumbList');
+    }
+  });
+
+  it('serializeJsonLd 将所有 < 转义为字面量 \\u003c，防止 </script> 闭合注入且保持 JSON 可逆', () => {
+    const payload = {
+      text: 'a < b </script><script>alert(1)</script>',
+      nested: [{ formula: 'x ≤ y && y < z' }],
+    };
+    const encoded = serializeJsonLd(payload);
+    expect(encoded).not.toContain('<');
+    expect(encoded).toContain('\\u003c/script>');
+    expect(JSON.parse(encoded)).toEqual(payload);
+  });
+
+  it('静态预渲染注入的所有 JSON-LD 均不包含原始 < 字符', () => {
+    for (const route of allStaticRoutes()) {
+      const html = injectPrerenderedHtml(BASE_TEMPLATE, route);
+      const raw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1];
+      if (!raw) continue;
+      expect(raw, `${route.locale}:${route.page}`).not.toContain('<');
+      expect(() => JSON.parse(raw)).not.toThrow();
     }
   });
 });
