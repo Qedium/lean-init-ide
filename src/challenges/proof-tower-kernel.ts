@@ -647,11 +647,15 @@ export const stepKernel = (
       }
       if (goal.k === 'forall') {
         const newHyp: TowerHyp = { name: action.name, type: v(goal.type) };
+        const nextBody =
+          action.name === goal.binder
+            ? goal.body
+            : substExpr(goal.body, goal.binder, v(action.name));
         return updateActiveGoal(
           state,
           cardId,
           { k: 'intro', name: action.name },
-          goal.body,
+          nextBody,
           msg(
             `⚔️ intro ${action.name}：引入全称变量`,
             `⚔️ intro ${action.name}: introduced binder`,

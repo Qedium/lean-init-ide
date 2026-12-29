@@ -499,4 +499,53 @@ describe('proof-tower rfl/BFS guards', () => {
     expect(res.solvable).toBe(true);
     expect(res.solution).toEqual(['cases_h', 'exact_hl']);
   });
+
+  it('stepKernel intro 对 forall 改名时执行防捕获变量替换', () => {
+    const baseFloor = towerFloorById('f5');
+    // 1. 基础改名：∀ x : Nat, x = x 经 intro n 后变为 n = n
+    const renameGoal = all('x', 'Nat', eq(v('x'), v('x')));
+    const renameFloor = {
+      ...baseFloor,
+      initialHypotheses: [],
+      initialHyps: [],
+      initialGoals: [
+        {
+          id: 'g0',
+          expr: renameGoal,
+          target: printExpr(renameGoal),
+          label: { zh: '∀ x, x = x', en: '∀ x, x = x' },
+          hyps: [],
+        },
+      ],
+    };
+    const s0 = createInitialTowerState(renameFloor.id, { floorOverride: renameFloor });
+    const s1 = stepKernel(s0, renameFloor, 'intro_n', { k: 'intro', name: 'n' });
+    expect(s1.lastError).toBeNull();
+    expect(s1.goals[0]!.expr).toEqual(eq(v('n'), v('n')));
+    expect(s1.goals[0]!.hyps).toEqual([{ name: 'n', type: v('Nat') }]);
+
+    // 2. 防捕获：∀ x : Nat, ∀ y : Nat, x = y 经 intro y 后内层 y 必须 alpha 重命名避免捕获
+    const captureGoal = all('x', 'Nat', all('y', 'Nat', eq(v('x'), v('y'))));
+    const captureFloor = {
+      ...renameFloor,
+      initialGoals: [
+        {
+          id: 'g0',
+          expr: captureGoal,
+          target: printExpr(captureGoal),
+          label: { zh: '∀ x y, x = y', en: '∀ x y, x = y' },
+          hyps: [],
+        },
+      ],
+    };
+    const c0 = createInitialTowerState(captureFloor.id, { floorOverride: captureFloor });
+    const c1 = stepKernel(c0, captureFloor, 'intro_y', { k: 'intro', name: 'y' });
+    expect(c1.lastError).toBeNull();
+    const inner = c1.goals[0]!.expr;
+    expect(inner.k).toBe('forall');
+    if (inner.k === 'forall') {
+      expect(inner.binder).not.toBe('y');
+      expect(inner.body).toEqual(eq(v('y'), v(inner.binder)));
+    }
+  });
 });
