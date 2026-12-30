@@ -16,7 +16,7 @@ on:
       - 'src/components/lean-panel/extension-controller.ts'
       - 'src/components/lean-panel/crash-recovery.ts'
       - 'config/lean4-wasm64-runtime.json'
-      - 'scripts/e2e-mathlib.mjs'
+      - 'scripts/e2e-mathlib.ts'
       - '.github/workflows/mathlib-memory-e2e.yml'
 
 concurrency:
@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           gateway_log="/tmp/gateway-mathlib.log"
-          node scripts/local-gateway.mjs >"$gateway_log" 2>&1 &
+          node scripts/local-gateway.ts >"$gateway_log" 2>&1 &
           gateway_pid=$!
           for _ in $(seq 1 50); do
             if curl -fsS "http://127.0.0.1:4174/__health" >/dev/null; then

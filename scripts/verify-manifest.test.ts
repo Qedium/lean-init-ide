@@ -14,7 +14,7 @@ import {
   validateRuntimeManifest,
   validateWasm64Manifest,
   verifyLocalAssets,
-} from './verify-manifest.mjs';
+} from './verify-manifest.ts';
 
 const VALID_SHA = 'a'.repeat(64);
 const VALID_SHA_2 = 'b'.repeat(64);
@@ -643,7 +643,7 @@ describe('runCli and CLI entry guard', () => {
   });
 
   it('runs cleanly as a standalone CLI against the repository manifests', () => {
-    const scriptPath = resolve(process.cwd(), 'scripts/verify-manifest.mjs');
+    const scriptPath = resolve(process.cwd(), 'scripts/verify-manifest.ts');
     const stdout = execFileSync(process.execPath, [scriptPath], { encoding: 'utf8' });
     expect(stdout).toContain('资产清单校验通过');
   });

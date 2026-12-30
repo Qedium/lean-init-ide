@@ -1,5 +1,5 @@
 **何时读我**：发版前、Show HN / 外部宣发前，或重大前端交互改版后，需要派浏览器 Agent 执行端到端人工视角验收时阅读。
-**单一事实来源**：自动化无 WASM UI 契约见 [e2e-ui.mjs](../scripts/e2e-ui.mjs)，游戏与课程真核路由见 [nng.ts](../src/views/nng.ts) 与 [lesson-catalog.ts](../src/i18n/lesson-catalog.ts)。
+**单一事实来源**：自动化无 WASM UI 契约见 [e2e-ui.ts](../scripts/e2e-ui.ts)，游戏与课程真核路由见 [nng.ts](../src/views/nng.ts) 与 [lesson-catalog.ts](../src/i18n/lesson-catalog.ts)。
 **维护边界**：只记录浏览器 Agent 可直接执行的 QA 验收清单、关键断言与报告格式；不复制架构原理与 CI 工作流细节（见 [ARCHITECTURE](ARCHITECTURE.md) 与 [CI](CI.md)）。
 
 简体中文 | [English](BROWSER-QA.en.md)

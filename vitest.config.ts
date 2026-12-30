@@ -5,17 +5,12 @@ export default defineConfig({
     pool: 'vmThreads',
     environment: 'jsdom',
     setupFiles: ['src/test-setup.ts'],
-    include: [
-      'src/**/*.test.ts',
-      'functions/**/*.test.ts',
-      'scripts/**/*.test.mjs',
-      'scripts/**/*.test.ts',
-    ],
+    include: ['src/**/*.test.ts', 'functions/**/*.test.ts', 'scripts/**/*.test.ts'],
     restoreMocks: true,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
-      include: ['src/**/*.ts', 'src/**/*.mjs', 'functions/**/*.ts'],
+      include: ['src/**/*.ts', 'functions/**/*.ts'],
       exclude: [
         'src/**/*.test.ts',
         'functions/**/*.test.ts',

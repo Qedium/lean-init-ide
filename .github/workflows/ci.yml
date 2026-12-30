@@ -66,9 +66,9 @@ jobs:
           FORCE_FULL: ${{ (inputs.full || github.event_name == 'merge_group') && 'true' || 'false' }}
         run: |
           if [ "$FORCE_FULL" = "true" ]; then
-            node scripts/detect-changes.mjs --full
+            node scripts/detect-changes.ts --full
           else
-            node scripts/detect-changes.mjs --base "$BASE"
+            node scripts/detect-changes.ts --base "$BASE"
           fi
 
   static:
@@ -96,7 +96,7 @@ jobs:
           node-version-file: .node-version
       - name: 文档不变量校验（纯文档 / 工作流快速路径）
         if: needs.changes.outputs.static != 'true' && (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.workflows == 'true')
-        run: node scripts/verify-docs.mjs
+        run: node scripts/verify-docs.ts
       - name: 安装 Node 与 pnpm（仅审计路径）
         if: needs.changes.outputs.deps == 'true' && needs.changes.outputs.static != 'true'
         uses: Qedium/.github/.github/actions/node-pnpm@a4a9412301911e601c87bae3a5be5fd1b2fa171b
@@ -203,7 +203,7 @@ jobs:
           path: dist
       - name: 启动本地等价网关
         run: |
-          node scripts/local-gateway.mjs > /tmp/gateway.log 2>&1 &
+          node scripts/local-gateway.ts > /tmp/gateway.log 2>&1 &
           for _ in $(seq 1 50); do
             if curl -fsS http://127.0.0.1:4174/__health >/dev/null; then
               exit 0
@@ -215,11 +215,11 @@ jobs:
       - name: 多视口 UI 契约（手机 / 平板 / 桌面）
         env:
           LEAN_E2E_CHANNEL: chrome
-        run: node scripts/e2e-ui.mjs
+        run: node scripts/e2e-ui.ts
       - name: 轻量容灾与故障注入 E2E
         env:
           LEAN_E2E_CHANNEL: chrome
-        run: node scripts/e2e-resilience.mjs
+        run: node scripts/e2e-resilience.ts
       - name: 失败时保留网关日志
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -251,7 +251,7 @@ jobs:
         env:
           LEAN_E2E_CHANNEL: chrome
           LEAN_E2E_WASM64: '1'
-        run: node scripts/e2e-lean.mjs
+        run: node scripts/e2e-lean.ts
       - name: 失败时保留网关日志
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -295,7 +295,7 @@ jobs:
           LEAN_E2E_WORKERS: 1
           LEAN_E2E_SHARDS: 4
           LEAN_E2E_SHARD: ${{ matrix.shard }}
-        run: node scripts/e2e-lessons.mjs
+        run: node scripts/e2e-lessons.ts
       - name: 失败时保留网关日志
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -330,7 +330,7 @@ jobs:
           # 未改动的类别由分类器输出 `-`，脚本据此跳过。
           LEAN_E2E_LESSONS: ${{ needs.changes.outputs.lesson_slugs }}
           LEAN_E2E_CHALLENGES: ${{ needs.changes.outputs.challenge_slugs }}
-        run: node scripts/e2e-lessons.mjs
+        run: node scripts/e2e-lessons.ts
       - name: 失败时保留网关日志
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

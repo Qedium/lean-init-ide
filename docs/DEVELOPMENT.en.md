@@ -102,7 +102,7 @@ The Set Theory and Logic game data modules live in
 level with the real Lean 4.36.0 kernel:
 
 ```bash
-LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.mjs
+LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.ts
 ```
 
 The script compiles both Chinese and English variants of each level's `starter` (allowing `sorry`)

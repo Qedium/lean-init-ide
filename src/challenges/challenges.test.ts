@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CHALLENGE_SLUGS } from '../../scripts/e2e-lessons.mjs';
+import { CHALLENGE_SLUGS } from '../../scripts/e2e-lessons';
 import {
   challengeBySlug,
   challengePath,

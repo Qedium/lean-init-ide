@@ -107,7 +107,7 @@ jobs:
             local gateway_log="/tmp/gateway-${target}-${index}.log"
             local sample_log="/tmp/${target}-${index}.log"
 
-            node "${dir}/scripts/local-gateway.mjs" >"$gateway_log" 2>&1 &
+            node "${dir}/scripts/local-gateway.ts" >"$gateway_log" 2>&1 &
             local gateway_pid=$!
             for _ in $(seq 1 50); do
               if curl -fsS "http://127.0.0.1:4174/__health" >/dev/null; then
@@ -117,7 +117,7 @@ jobs:
             done
 
             set +e
-            node head/scripts/e2e-lean.mjs >"$sample_log" 2>&1
+            node head/scripts/e2e-lean.ts >"$sample_log" 2>&1
             local status=$?
             set -e
 
@@ -144,7 +144,7 @@ jobs:
         env:
           PERF_AB_THRESHOLD: '0.15'
           PERF_AB_RUNS: '2'
-        run: node head/scripts/perf-ab-summary.mjs /tmp
+        run: node head/scripts/perf-ab-summary.ts /tmp
       - name: 上传 A/B 日志
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

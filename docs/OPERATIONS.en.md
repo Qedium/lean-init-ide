@@ -141,10 +141,10 @@ When changing CSP, remember four points: removing `'wasm-unsafe-eval'` stops Lea
 removing `blob:` breaks dynamic module imports inside the Worker; removing
 `static.cloudflareinsights.com` silently disables Web Analytics; and `data:` in `connect-src` is required
 for `public/vendor/zstddec.mjs` to load its embedded wasm, without which zstd assets fail at startup.
-Local E2E reads the same `_headers` through `scripts/local-gateway.mjs`, so a bad CSP is exposed by the CI
+Local E2E reads the same `_headers` through `scripts/local-gateway.ts`, so a bad CSP is exposed by the CI
 browser tests before deployment.
 
-`sitemap.xml` and `robots.txt` are no longer kept in `public/`: `scripts/generate-seo.mjs` writes them
+`sitemap.xml` and `robots.txt` are no longer kept in `public/`: `scripts/generate-seo.ts` writes them
 into `dist/` during `build` / `build:web`. Sitemap routes come from `sitemapRoutes` in
 `src/site/seo.ts` (sharing the same source as `allStaticRoutes` in `src/site/prerender.ts` but
 excluding `gameLevel` game levels and `notFound`, keeping only core pages, lessons, challenges and the
@@ -158,7 +158,7 @@ All valid routes are statically prerendered, so `public/_redirects` no longer ha
 SPA fallback: it only provides 200 pass-through aliases for discovery files such as sitemap, robots,
 llms.txt and ai-catalog, and permanently redirects legacy `/en` and `/en/` to `/`. Unknown paths get the
 build-time `dist/404.html` from Cloudflare Pages natively (with `noindex, nofollow`, a real HTTP 404).
-`scripts/prerender.mjs` also injects `LearningResource` and `BreadcrumbList` JSON-LD into lesson and
+`scripts/prerender.ts` also injects `LearningResource` and `BreadcrumbList` JSON-LD into lesson and
 challenge pages.
 
 ## One-time pre-deployment setup
@@ -210,7 +210,7 @@ pnpm run verify:manifest      # verify the structure of config/lean4-runtime.jso
   `LEAN_ASSETS` binding and needs no R2 S3 write key.
 
 Asset manifests and distribution sources are defined by `config/lean4-runtime.json` +
-`src/runtime/asset-sources.ts` and shared by `functions/`, `scripts/fetch-assets.mjs` and `src/sw/sw.ts`, so byte
+`src/runtime/asset-sources.ts` and shared by `functions/`, `scripts/fetch-assets.ts` and `src/sw/sw.ts`, so byte
 counts and key names cannot drift.
 
 For assets with `encoding: "zstd"`, the manifest keeps the upstream `.gz.bin` key name, but the delivered

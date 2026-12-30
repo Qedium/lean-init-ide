@@ -73,7 +73,7 @@ jobs:
             echo "::group::基线第 ${index} 次采样"
             gateway_log="/tmp/gateway-baseline-${index}.log"
             sample_log="/tmp/baseline-${index}.log"
-            node scripts/local-gateway.mjs >"$gateway_log" 2>&1 &
+            node scripts/local-gateway.ts >"$gateway_log" 2>&1 &
             gateway_pid=$!
             for _ in $(seq 1 50); do
               if curl -fsS "http://127.0.0.1:4174/__health" >/dev/null; then
@@ -83,7 +83,7 @@ jobs:
             done
 
             set +e
-            node scripts/e2e-lean.mjs >"$sample_log" 2>&1
+            node scripts/e2e-lean.ts >"$sample_log" 2>&1
             status=$?
             set -e
 
@@ -102,7 +102,7 @@ jobs:
         env:
           PERF_BASELINE_RUNS: ${{ inputs.runs || '2' }}
         run: |
-          node scripts/sync-perf-docs.mjs --from-logs /tmp
+          node scripts/sync-perf-docs.ts --from-logs /tmp
           pnpm exec prettier --write config/perf-baseline.json docs/OPERATIONS.md docs/OPERATIONS.en.md
           pnpm run verify:docs
 

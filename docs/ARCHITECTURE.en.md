@@ -179,9 +179,9 @@ wrangler.toml             Pages project configuration and R2 binding
 
 The repository does not keep generated JS artifacts: `src/sw/sw.ts` is compiled to `public/sw.js` by
 `pnpm run build:sw` (not committed); `sitemap.xml` and `robots.txt` are written into `dist/` by
-`scripts/generate-seo.mjs` only during a build. Sitemap routes come from `sitemapRoutes` in
+`scripts/generate-seo.ts` only during a build. Sitemap routes come from `sitemapRoutes` in
 `src/site/seo.ts` (filtering `gameLevel` and `notFound` out of `allStaticRoutes`), and the lesson data
-source remains `src/i18n/*.ts`. `scripts/prerender.mjs` also writes `dist/404.html` and injects
+source remains `src/i18n/*.ts`. `scripts/prerender.ts` also writes `dist/404.html` and injects
 `LearningResource` and `BreadcrumbList` JSON-LD into lesson and challenge pages.
 The repository uses dual manifests: `config/lean4-runtime.json` defines the default wasm32 runtime
 (`assets` for the required Init runtime, `extensions` for `Std`, `Batteries`, and on-demand packs

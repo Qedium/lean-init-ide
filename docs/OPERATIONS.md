@@ -121,10 +121,10 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 改 CSP 时注意四点：去掉 `'wasm-unsafe-eval'` 会让 Lean 直接起不来；去掉 `blob:` 会让 Worker
 里的动态模块导入失败；去掉 `static.cloudflareinsights.com` 会让 Web Analytics 静默失效；
 `connect-src` 的 `data:` 是 `public/vendor/zstddec.mjs` 加载内嵌 wasm 所需，去掉后 zstd 资产会在启动时失败。
-本地 e2e 由 `scripts/local-gateway.mjs` 读取同一份 `_headers`，所以 CSP 写错会在 CI 的浏览器测试里暴露，
+本地 e2e 由 `scripts/local-gateway.ts` 读取同一份 `_headers`，所以 CSP 写错会在 CI 的浏览器测试里暴露，
 不需要等到部署后才发现。
 
-`sitemap.xml` 与 `robots.txt` 不再保存在 `public/` 里：`scripts/generate-seo.mjs` 在
+`sitemap.xml` 与 `robots.txt` 不再保存在 `public/` 里：`scripts/generate-seo.ts` 在
 `build` / `build:web` 时写入 `dist/`。sitemap 路由来自 `src/site/seo.ts` 的 `sitemapRoutes`
 （与 `src/site/prerender.ts` 的 `allStaticRoutes` 同源，但排除 `gameLevel` 游戏单关与
 `notFound`，只保留核心页、课程页、挑战页与游戏总入口），课程数据源是 `src/i18n/*.ts`；
@@ -135,7 +135,7 @@ SW 只在首次安装时 `skipWaiting`；已有旧版本时等所有受控页面
 全站合法路由均已静态预渲染，因此 `public/_redirects` 不再提供 `/* /index.html 200` 的
 SPA 兜底：它只为 sitemap/robots/llms/ai-catalog 等发现文件提供 200 直出别名，并把旧
 `/en`、`/en/` 永久重定向到 `/`。未知路径由 Cloudflare Pages 原生返回构建期生成的
-`dist/404.html`（带 `noindex, nofollow`，真实 HTTP 404）。`scripts/prerender.mjs` 还会为
+`dist/404.html`（带 `noindex, nofollow`，真实 HTTP 404）。`scripts/prerender.ts` 还会为
 课程页与挑战页注入 `LearningResource` + `BreadcrumbList` JSON-LD 结构化数据。
 
 ## 部署前一次性配置
@@ -176,7 +176,7 @@ pnpm run verify:manifest      # 校验 config/lean4-runtime.json 与 wasm64 清�
 - 桶级 R2 凭据最小权限原则：本仓线上 Pages 仅依赖 `LEAN_ASSETS` binding（只读），无需任何 R2 S3 写入密钥。
 
 资产清单与分发源由 `config/lean4-runtime.json` + `src/runtime/asset-sources.ts` 统一定义，
-`functions/`、`scripts/fetch-assets.mjs` 与 `src/sw/sw.ts` 共用，避免字节数或键名漂移。
+`functions/`、`scripts/fetch-assets.ts` 与 `src/sw/sw.ts` 共用，避免字节数或键名漂移。
 
 清单里 `encoding: "zstd"` 的资产保留上游 `.gz.bin` 键名，但交付字节是 zstd；`fetch:assets` 会优先从 R2 `/cdn/` 或魔搭镜像直接拉取匹配 `bytes`/`sha256` 的 zstd 字节，缺失或不一致时再从 GitHub Release 下载上游 gzip、校验 `upstreamBytes`/`upstreamSha256`、解压后用 level 19 重新压缩（构建机需要 **Node 24+** 内置 `zlib.zstdCompressSync`）。
 R2 与魔搭镜像托管 zstd 字节；Release 没有 CORS 响应头且在 COOP/COEP 下无法跨源读取，**浏览器端无 Release 回退源**（仅作可选归档发布与构建期参考，见 [ADR-01](DECISIONS.md#adr-01)；发版工具链不配 `RELEASE_TOKEN` 不影响线上主源 R2 `/cdn/` 与魔搭镜像），浏览器最终回退为同源静态副本。

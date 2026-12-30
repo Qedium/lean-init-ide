@@ -1,5 +1,5 @@
 **Read this when**: running an end-to-end human-perspective browser QA pass with a Browser Agent before a release, Show HN launch, or major UI/game redesign.
-**Single source of truth**: automated WASM-free UI contracts live in [e2e-ui.mjs](../scripts/e2e-ui.mjs); game and lesson routes are defined in [nng.ts](../src/views/nng.ts) and [lesson-catalog.ts](../src/i18n/lesson-catalog.ts).
+**Single source of truth**: automated WASM-free UI contracts live in [e2e-ui.ts](../scripts/e2e-ui.ts); game and lesson routes are defined in [nng.ts](../src/views/nng.ts) and [lesson-catalog.ts](../src/i18n/lesson-catalog.ts).
 **Maintenance boundary**: contains only the executable Browser Agent QA checklist, assertions, and verdict template; architecture and CI details live in [ARCHITECTURE](ARCHITECTURE.en.md) and [CI](CI.en.md).
 
 [简体中文](BROWSER-QA.md) | English

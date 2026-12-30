@@ -80,7 +80,7 @@ CI 按改动类型自动分档（纯文档、纯工作流、仅单测、增量�
 [`src/games/games-logic.ts`](../src/games/games-logic.ts)。除常规单测外，用真实 Lean 4.36.0 逐关验证：
 
 ```bash
-LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.mjs
+LEAN_BIN=/path/to/lean-4.36.0/bin/lean node scripts/verify-games-lean.ts
 ```
 
 脚本分别编译每关 `starter`（允许 `sorry`）与 `solution`（零报错、零警告、零 `sorry`）的中英双语字段；
