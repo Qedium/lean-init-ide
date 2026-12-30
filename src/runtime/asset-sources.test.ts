@@ -13,8 +13,8 @@ import {
   resolveR2DirectBaseUrl,
   resolveSourceGroup,
   withCacheKey,
-} from './asset-sources.mjs';
-import type { RuntimeManifest } from './asset-sources.mjs';
+} from './asset-sources';
+import type { RuntimeManifest } from './asset-sources';
 
 const manifest = manifestJson as unknown as RuntimeManifest;
 const assetByName = (name: string) => {

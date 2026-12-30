@@ -4,7 +4,7 @@
  * 从 sw.ts 抽出来，目的是让「R2 直连主源 → 同源 /cdn/ 回退」（本地/预览仅走 /cdn/）
  * 与响应合成逻辑可以被 Vitest 直接覆盖；sw.ts 只保留 fetch 事件接线。
  */
-import type { AssetSource } from '../runtime/asset-sources.mjs';
+import type { AssetSource } from '../runtime/asset-sources';
 import { isSourceCircuitTrippedError } from './sw-source-circuit';
 
 export type RangeDownloader = (

@@ -1,5 +1,5 @@
 **何时读我**：理解应用层 / 语言层 / 资产层三层解耦、Service Worker 与 R2 网关流向及 CacheStorage 归属时阅读。
-**单一事实来源**：资产源与清单见 [asset-sources.mjs](../src/runtime/asset-sources.mjs) 与 [lean4-runtime.json](../config/lean4-runtime.json)。
+**单一事实来源**：资产源与清单见 [asset-sources.ts](../src/runtime/asset-sources.ts) 与 [lean4-runtime.json](../config/lean4-runtime.json)。
 **维护边界**：不写本地命令清单（见 [DEVELOPMENT](DEVELOPMENT.md)）或 CI 工作流（见 [CI](CI.md)）；设计权衡与禁用方案见 [DECISIONS](DECISIONS.md)。
 
 简体中文 | [English](ARCHITECTURE.en.md)
@@ -42,7 +42,7 @@ Cache Rule 开启 `Ignore query string`），使全球健康冷启动的 `/cdn/*
 同源 `/cdn/<key>` 网关（Pages Functions 通过 `LEAN_ASSETS` binding 读取 R2）完整保留为回退通道、
 诊断开关 `?source=cdn` 目标，以及本地开发、`127.0.0.1` 网关和 `*.pages.dev` 预览环境的默认入口。
 
-- **主源**：生产主站由 `src/runtime/asset-sources.mjs` 解析为 R2 自定义域直连（`R2 Direct`，不附带 `?r=`），支持 Range；Service Worker 按 4 MiB 分片并行下载并携带匿名 CORS（`mode: 'cors', credentials: 'omit'`）后组装成同源响应，全程保留 COOP/COEP、`SharedArrayBuffer` 与强制字节数 + SHA-256 校验。
+- **主源**：生产主站由 `src/runtime/asset-sources.ts` 解析为 R2 自定义域直连（`R2 Direct`，不附带 `?r=`），支持 Range；Service Worker 按 4 MiB 分片并行下载并携带匿名 CORS（`mode: 'cors', credentials: 'omit'`）后组装成同源响应，全程保留 COOP/COEP、`SharedArrayBuffer` 与强制字节数 + SHA-256 校验。
   跨资产共享全局在途请求上限（6 条）；遇到 `429/503` 时按 `Retry-After` 或指数退避 + 抖动等待，
   且**禁止二分拆分**——限流窗口内拆分会把一次失败放大成数十次请求，改为快速失败交由上层换源或统一指数退避重试。
 - **回退与按需大陆加速**：直连 R2 失败时自动退回同源 `/cdn/` 网关（R2 binding），再失败则回退同源 `dist/wasm-lean4/` 静态副本。
@@ -105,7 +105,7 @@ src/
   sw/sw.ts                Range 分片下载 Service Worker（编译为 public/sw.js）
   sw/cdn-range.ts         Range 头解析（与 Pages Functions 共用）
   sw/cn-mirror.ts         中国大陆魔搭 OSS 二跳直连解析（SW 与主线程共用）
-  runtime/asset-sources.mjs  资产源解析（Node / SW / Functions 共用）
+  runtime/asset-sources.ts  资产源解析（Node / SW / Functions 共用）
   runtime/asset-source.ts 页面侧 ?source= 强制源开关
   site/telemetry.ts       启动链路指标与错误上报（sendBeacon）
   site/device.ts          设备分档：缓存预算与自动启动策略

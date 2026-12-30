@@ -20,7 +20,7 @@
 | `config/lean4-runtime.json` | `src/sw/sw.ts`、`functions/cdn/`、`scripts/fetch-assets.mjs`、`src/runtime/lean-wasm32-runtime.ts`、`pnpm run verify:manifest` |
 | `config/lean4-wasm64-runtime.json` | `src/runtime/lean-wasm64-*.ts`、`src/runtime/runtime-extensions.ts`、`docs/MATHLIB-SUBSET.md`、`src/i18n/`、`pnpm run verify:docs` |
 | `config/perf-baseline.json` | 仅 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 写入；`pnpm run sync:perf-docs` 同步 `docs/OPERATIONS.md` |
-| `src/runtime/asset-sources.mjs` | `src/sw/sw.ts`、`src/runtime/asset-source.ts`、`src/runtime/asset-sources.d.mts`、`scripts/` |
+| `src/runtime/asset-sources.ts` | `src/sw/sw.ts`、`src/runtime/asset-source.ts`、`scripts/` |
 | `src/sw/cdn-range.ts` | `functions/cdn/[[path]].ts`、`src/sw/cdn-range.test.ts` |
 | `public/_headers` / `public/_routes.json` | `scripts/verify-build.mjs`、`scripts/local-gateway.mjs`、`scripts/smoke.mjs`（仅 `/cdn/*`、`/api/telemetry`） |
 | `wrangler.toml` | `LEAN_ASSETS` 三环境一致 |

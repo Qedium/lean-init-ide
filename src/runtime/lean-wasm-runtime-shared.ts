@@ -6,7 +6,7 @@
  * - OPFS 分片保留集合裁剪与对象清理。
  */
 import type { AssetLoaderPool } from './asset-loader-pool';
-import type { SourceMode } from './asset-sources.mjs';
+import type { SourceMode } from './asset-sources';
 import type { AssetDownloadProgress } from './fetch-verified-asset';
 import { readSourceModePreference } from '../sw/cn-mirror';
 import {

@@ -10,7 +10,7 @@ import {
   type RuntimeAsset,
   type RuntimeManifest,
   type SourceMode,
-} from './asset-sources.mjs';
+} from './asset-sources';
 import {
   DEFAULT_ASSET_TIMEOUT_MS,
   fetchVerifiedAsset as fetchVerifiedAssetWithRetry,

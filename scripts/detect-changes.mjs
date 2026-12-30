@@ -41,7 +41,7 @@ export const RUNTIME_EXACT = new Set([
   'index.html',
   'vite.config.ts',
   'wrangler.toml',
-  'src/runtime/asset-sources.mjs',
+  'src/runtime/asset-sources.ts',
   'src/runtime/asset-source.ts',
   'src/site/device.ts',
   'src/runtime/runtime-extensions.ts',

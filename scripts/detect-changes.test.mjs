@@ -196,7 +196,7 @@ describe('CI 变更分类', () => {
       'src/site/device.ts',
       'src/runtime/lean-recovery.ts',
       'src/runtime/lean-memory-guard.ts',
-      'src/runtime/asset-sources.mjs',
+      'src/runtime/asset-sources.ts',
       'src/runtime/runtime-extensions.ts',
       'config/lean4-runtime.json',
       'functions/cdn/[[path]].ts',

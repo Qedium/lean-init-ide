@@ -13,7 +13,7 @@ import {
   type Wasm32Manifest,
 } from './manifest-schema';
 import type { AssetLoaderPool } from './asset-loader-pool';
-import type { SourceMode } from './asset-sources.mjs';
+import type { SourceMode } from './asset-sources';
 import { normalizeChunkLogicalName } from './lean-library-mount';
 import {
   clearRecord,

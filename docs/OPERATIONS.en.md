@@ -1,5 +1,5 @@
 **Read this when**: you are deploying to Cloudflare Pages, uploading or inspecting R2 / ModelScope assets, adjusting CSP/rate limits/telemetry fields, or troubleshooting production incidents.
-**Single source of truth**: manifests and source definitions live in [lean4-runtime.json](../config/lean4-runtime.json) and [asset-sources.mjs](../src/runtime/asset-sources.mjs); response headers live in [\_headers](../public/_headers).
+**Single source of truth**: manifests and source definitions live in [lean4-runtime.json](../config/lean4-runtime.json) and [asset-sources.ts](../src/runtime/asset-sources.ts); response headers live in [\_headers](../public/_headers).
 **Maintenance boundary**: hard decisions such as the browser-side GitHub ban and the flat mirror layout live in [DECISIONS.en.md](DECISIONS.en.md); daily local commands live in [DEVELOPMENT.en.md](DEVELOPMENT.en.md).
 
 [简体中文](OPERATIONS.md) | English
@@ -210,7 +210,7 @@ pnpm run verify:manifest      # verify the structure of config/lean4-runtime.jso
   `LEAN_ASSETS` binding and needs no R2 S3 write key.
 
 Asset manifests and distribution sources are defined by `config/lean4-runtime.json` +
-`src/runtime/asset-sources.mjs` and shared by `functions/`, `scripts/fetch-assets.mjs` and `src/sw/sw.ts`, so byte
+`src/runtime/asset-sources.ts` and shared by `functions/`, `scripts/fetch-assets.mjs` and `src/sw/sw.ts`, so byte
 counts and key names cannot drift.
 
 For assets with `encoding: "zstd"`, the manifest keeps the upstream `.gz.bin` key name, but the delivered

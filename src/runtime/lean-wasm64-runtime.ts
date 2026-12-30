@@ -10,7 +10,7 @@ import {
   type Wasm64Extension,
   type Wasm64Manifest,
 } from './manifest-schema';
-import type { SourceMode } from './asset-sources.mjs';
+import type { SourceMode } from './asset-sources';
 import type { AssetLoaderPool } from './asset-loader-pool';
 import type { AssetDownloadProgress } from './fetch-verified-asset';
 import { probeStorageFreeBytes, type MemoryTier } from '../site/device';
