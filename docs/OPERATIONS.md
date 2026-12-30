@@ -1,5 +1,5 @@
 **何时读我**：执行 Cloudflare Pages 部署、上传或巡检 R2 / 魔搭资产、调整 CSP/限流/遥测字段或排查线上故障时阅读。
-**单一事实来源**：清单与源定义见 [lean4-runtime.json](../config/lean4-runtime.json) 与 [asset-sources.mjs](../src/runtime/asset-sources.mjs)，响应头见 [\_headers](../public/_headers)。
+**单一事实来源**：清单与源定义见 [lean4-runtime.json](../config/lean4-runtime.json) 与 [asset-sources.ts](../src/runtime/asset-sources.ts)，响应头见 [\_headers](../public/_headers)。
 **维护边界**：浏览器禁用 GitHub 源及镜像扁平结构等硬决策见 [DECISIONS.md](DECISIONS.md)；日常本地命令见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 简体中文 | [English](OPERATIONS.en.md)
@@ -175,7 +175,7 @@ pnpm run verify:manifest      # 校验 config/lean4-runtime.json 与 wasm64 清�
 - `LEAN_ASSET_ORIGIN`（默认 `https://criticalthinking.de5.net`）给本仓构建/探针脚本提供站点域名；`LEAN_ASSET_BASE_URL` 可完全覆盖主源。
 - 桶级 R2 凭据最小权限原则：本仓线上 Pages 仅依赖 `LEAN_ASSETS` binding（只读），无需任何 R2 S3 写入密钥。
 
-资产清单与分发源由 `config/lean4-runtime.json` + `src/runtime/asset-sources.mjs` 统一定义，
+资产清单与分发源由 `config/lean4-runtime.json` + `src/runtime/asset-sources.ts` 统一定义，
 `functions/`、`scripts/fetch-assets.mjs` 与 `src/sw/sw.ts` 共用，避免字节数或键名漂移。
 
 清单里 `encoding: "zstd"` 的资产保留上游 `.gz.bin` 键名，但交付字节是 zstd；`fetch:assets` 会优先从 R2 `/cdn/` 或魔搭镜像直接拉取匹配 `bytes`/`sha256` 的 zstd 字节，缺失或不一致时再从 GitHub Release 下载上游 gzip、校验 `upstreamBytes`/`upstreamSha256`、解压后用 level 19 重新压缩（构建机需要 **Node 24+** 内置 `zlib.zstdCompressSync`）。

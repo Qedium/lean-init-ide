@@ -3,7 +3,7 @@
  * 所有来自构建产物或网络的 JSON 都必须先经这里解析成明确类型，
  * 避免 `as unknown as` 双重强转与无校验的 `JSON.parse`。
  */
-import type { RuntimeAsset, RuntimeManifest } from './asset-sources.mjs';
+import type { RuntimeAsset, RuntimeManifest } from './asset-sources';
 
 export type RuntimeArch = 'wasm32' | 'wasm64';
 

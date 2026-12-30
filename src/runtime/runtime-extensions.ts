@@ -8,7 +8,7 @@ import {
 } from './asset-loader-core';
 import { createAssetLoaderPool, type AssetLoaderPool } from './asset-loader-pool';
 import type { AssetSourcePreference } from './asset-source';
-import { browserAssetSources, isR2DirectUrl, type SourceMode } from './asset-sources.mjs';
+import { browserAssetSources, isR2DirectUrl, type SourceMode } from './asset-sources';
 import {
   parsePackIndexJson,
   parseRuntimeExtensionsManifest,

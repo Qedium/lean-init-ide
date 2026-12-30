@@ -18,7 +18,7 @@ import {
   SOURCE_PREFERENCE_CACHE,
   SOURCE_PREFERENCE_KEY,
   type SourceMode,
-} from '../runtime/asset-sources.mjs';
+} from '../runtime/asset-sources';
 
 export const CN_MIRROR_QUERY_PARAM = 'mirror';
 export const CN_MIRROR_QUERY_VALUE = '1';

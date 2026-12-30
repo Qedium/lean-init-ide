@@ -48,7 +48,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/runtime/**/*.ts', 'src/runtime/**/*.mjs'],
+    files: ['src/runtime/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -78,18 +78,13 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
-    // 共享模块同时被 Node 构建脚本、Service Worker 与 Vitest 引用。
-    files: ['src/**/*.mjs'],
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
-  },
-  {
     files: ['functions/**/*.ts'],
     languageOptions: {
       globals: { ...globals.browser, ...globals.serviceworker, ReadableStream: 'readonly' },
     },
   },
   {
-    files: ['scripts/**/*.mjs', 'eslint.config.js'],
+    files: ['scripts/**/*.mjs', 'scripts/**/*.ts', 'eslint.config.js'],
     languageOptions: { globals: globals.node },
   },
   {

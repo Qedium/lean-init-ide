@@ -564,11 +564,12 @@ describe('runCli and CLI entry guard', () => {
     const runtimeJson = JSON.stringify(createValidRuntimeManifest());
     const wasm64Json = JSON.stringify(createValidWasm64Manifest());
 
-    const readFileFn = vi.fn(async (target: string) => {
-      if (target.endsWith('config/lean4-runtime.json')) return runtimeJson;
-      if (target.endsWith('config/lean4-wasm64-runtime.json')) return wasm64Json;
+    const readFileFn = vi.fn(async (target: unknown) => {
+      const path = String(target);
+      if (path.endsWith('config/lean4-runtime.json')) return runtimeJson;
+      if (path.endsWith('config/lean4-wasm64-runtime.json')) return wasm64Json;
       throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
-    });
+    }) as unknown as typeof import('node:fs/promises').readFile;
 
     const code = await runCli({ rootDir: '/repo', readFileFn, log, error });
     expect(code).toBe(0);
@@ -582,10 +583,11 @@ describe('runCli and CLI entry guard', () => {
     const error = vi.fn();
     const runtimeJson = JSON.stringify(createValidRuntimeManifest());
 
-    const readFileFn = vi.fn(async (target: string) => {
-      if (target.endsWith('config/lean4-runtime.json')) return runtimeJson;
+    const readFileFn = vi.fn(async (target: unknown) => {
+      const path = String(target);
+      if (path.endsWith('config/lean4-runtime.json')) return runtimeJson;
       throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
-    });
+    }) as unknown as typeof import('node:fs/promises').readFile;
 
     const code = await runCli({ rootDir: '/repo', readFileFn, log, error });
     expect(code).toBe(0);
@@ -608,15 +610,16 @@ describe('runCli and CLI entry guard', () => {
     error.mockClear();
     const invalidWasm64Code = await runCli({
       rootDir: '/repo',
-      readFileFn: vi.fn(async (target: string) => {
-        if (target.endsWith('config/lean4-runtime.json')) {
+      readFileFn: vi.fn(async (target: unknown) => {
+        const path = String(target);
+        if (path.endsWith('config/lean4-runtime.json')) {
           return JSON.stringify(createValidRuntimeManifest());
         }
-        if (target.endsWith('config/lean4-wasm64-runtime.json')) {
+        if (path.endsWith('config/lean4-wasm64-runtime.json')) {
           return JSON.stringify({ arch: 'wasm32' });
         }
         throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
-      }),
+      }) as unknown as typeof import('node:fs/promises').readFile,
       log,
       error,
     });
@@ -626,12 +629,13 @@ describe('runCli and CLI entry guard', () => {
 
   it('rethrows unexpected non-ENOENT wasm64 read errors', async () => {
     const boom = Object.assign(new Error('EACCES'), { code: 'EACCES' });
-    const readFileFn = vi.fn(async (target: string) => {
-      if (target.endsWith('config/lean4-runtime.json')) {
+    const readFileFn = vi.fn(async (target: unknown) => {
+      const path = String(target);
+      if (path.endsWith('config/lean4-runtime.json')) {
         return JSON.stringify(createValidRuntimeManifest());
       }
       throw boom;
-    });
+    }) as unknown as typeof import('node:fs/promises').readFile;
 
     await expect(
       runCli({ rootDir: '/repo', readFileFn, log: vi.fn(), error: vi.fn() }),

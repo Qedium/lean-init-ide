@@ -16,7 +16,7 @@ import {
   type CnMirrorArch,
 } from '../sw/cn-mirror';
 import { sha256Hex } from './asset-loader-core';
-import type { SourceMode } from './asset-sources.mjs';
+import type { SourceMode } from './asset-sources';
 
 export const DEFAULT_ASSET_TIMEOUT_MS = 60 * 60_000;
 const DEFAULT_STALL_TIMEOUT_MS = 25_000;

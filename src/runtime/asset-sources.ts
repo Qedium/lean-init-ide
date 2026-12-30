@@ -2,8 +2,9 @@
  * Lean 运行时资产的分发源解析。
  *
  * 这个模块同时被浏览器 Service Worker（由 esbuild 打包）、Pages Functions 和
- * Node 构建脚本引用，因此保持为不依赖任何宿主 API 的纯 .mjs。资产的字节数、
- * SHA-256 与键名统一来自 config/lean4-runtime.json，避免多处清单漂移。
+ * Node 构建脚本引用，因此保持为不依赖任何宿主 API、且仅使用可擦除 TypeScript 语法
+ * （Node 24/26 原生直跑）的纯模块。资产的字节数、SHA-256 与键名统一来自
+ * config/lean4-runtime.json，避免多处清单漂移。
  *
  * 浏览器侧主源优先走已绑定 CORS/CORP 与 Ignore query string 的 R2 自定义域直连，
  * 并保留同源 `/cdn/` 网关（Pages Function → R2 binding）作为回退；本地开发、CI 网关与
@@ -12,13 +13,75 @@
  * Node 侧可以用 LEAN_ASSET_BASE_URL 或 LEAN_ASSET_ORIGIN 把相对主源解析成可 fetch 的绝对地址。
  */
 
+export interface AssetSource {
+  label: string;
+  url: string;
+}
+
+export interface RuntimeAsset {
+  name: string;
+  key: string;
+  source?: string;
+  local?: string;
+  bytes: number;
+  sha256: string;
+  contentType: string;
+  ranged?: boolean;
+  /** 交付字节的压缩格式；缺省为 identity。 */
+  encoding?: 'gzip' | 'zstd';
+  /** zstd 资产的构建来源（上游 gzip 文件名与校验值）。 */
+  upstream?: string;
+  upstreamBytes?: number;
+  upstreamSha256?: string;
+  uncompressedBytes?: number;
+  uncompressedSha256?: string;
+}
+
+export interface BrowserAssetSourceOptions {
+  /** 覆盖当前页面 origin（Node 单测或 Service Worker 可显式传入）。 */
+  pageOrigin?: string;
+  /** 显式覆盖 R2 直连基础地址（仅供测试或自定义网关配置）。 */
+  directBaseUrl?: string;
+  /** 诊断 `?source=cdn` 时优先走同源 `/cdn/` 网关。 */
+  preferCdn?: boolean;
+}
+
+export interface RuntimeManifest {
+  revision: string;
+  cacheKey: string;
+  runtime: string;
+  bucket: string;
+  primary: { label: string; baseUrl: string };
+  fallback: { label: string; baseUrl: string };
+  /** 可选 R2 自定义域直连基础地址；缺省使用 `R2_DIRECT_ORIGIN`。 */
+  directBaseUrl?: string;
+  /** 国内镜像（魔搭）。文件按 <prefix 或 cacheKey>/<name> 存放，URL 不带 ?r= 版本键。 */
+  mirror?: { label: string; baseUrl: string; prefix?: string };
+  assets: RuntimeAsset[];
+}
+
+export interface AssetSourceOptions {
+  /** 浏览器侧优先走国内镜像。 */
+  mirrorFirst?: boolean;
+  /** 在 primary 之后插入镜像（Node 构建一般不需要）。 */
+  includeMirror?: boolean;
+  /** 诊断用：GitHub 回退源排在最前，其它源仍保留；zstd 资产会被跳过。 */
+  githubFirst?: boolean;
+}
+
+/** 诊断用的强制源开关：?source=mirror|cdn|github */
+export type SourceMode = 'mirror' | 'cdn' | 'github';
+
 export const R2_DIRECT_ORIGIN = 'https://assets.criticalthinking.de5.net';
 export const R2_DIRECT_LABEL = 'R2 Direct';
-export const R2_DIRECT_ALLOWED_PAGE_ORIGINS = new Set(['https://criticalthinking.de5.net']);
+export const R2_DIRECT_ALLOWED_PAGE_ORIGINS: ReadonlySet<string> = new Set([
+  'https://criticalthinking.de5.net',
+]);
 
-const isAbsoluteUrl = (value) => /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+const isAbsoluteUrl = (value: string): boolean => /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
 
-const normalizeTrailingSlash = (value) => (value.endsWith('/') ? value : `${value}/`);
+const normalizeTrailingSlash = (value: string): string =>
+  value.endsWith('/') ? value : `${value}/`;
 
 /**
  * 解析当前页面环境下可用的 R2 自定义域直连地址。
@@ -26,7 +89,11 @@ const normalizeTrailingSlash = (value) => (value.endsWith('/') ? value : `${valu
  * - 仅对已在 R2 CORS 白名单放行的生产主站启用直连，避免本地 `127.0.0.1` / `localhost`
  *   及 `*.pages.dev` 预览触发无意义的跨源失败。
  */
-export const resolveR2DirectBaseUrl = (pageOrigin, manifest, overrideBaseUrl) => {
+export const resolveR2DirectBaseUrl = (
+  pageOrigin?: string | null,
+  manifest?: Pick<RuntimeManifest, 'directBaseUrl'>,
+  overrideBaseUrl?: string,
+): string | null => {
   if (typeof overrideBaseUrl === 'string' && overrideBaseUrl.trim()) {
     const trimmed = overrideBaseUrl.trim();
     return isAbsoluteUrl(trimmed) ? normalizeTrailingSlash(trimmed) : null;
@@ -48,7 +115,10 @@ export const resolveR2DirectBaseUrl = (pageOrigin, manifest, overrideBaseUrl) =>
 };
 
 /** 判断给定 URL 是否指向 R2 自定义域直连源。 */
-export const isR2DirectUrl = (rawUrl, directBaseUrl = R2_DIRECT_ORIGIN) => {
+export const isR2DirectUrl = (
+  rawUrl: string,
+  directBaseUrl: string = R2_DIRECT_ORIGIN,
+): boolean => {
   if (typeof rawUrl !== 'string' || !isAbsoluteUrl(rawUrl) || !isAbsoluteUrl(directBaseUrl)) {
     return false;
   }
@@ -60,20 +130,20 @@ export const isR2DirectUrl = (rawUrl, directBaseUrl = R2_DIRECT_ORIGIN) => {
 };
 
 /** 给 URL 附加 revision 参数：换 revision 即换缓存键，也能绕开旧缓存变体。 */
-export const withCacheKey = (rawUrl, cacheKey) => {
+export const withCacheKey = (rawUrl: string, cacheKey: string): string => {
   if (!cacheKey) return rawUrl;
   if (!isAbsoluteUrl(rawUrl)) {
     const [path, query] = rawUrl.split('?');
     const params = new URLSearchParams(query ?? '');
     params.set('r', cacheKey);
-    return `${path}?${params.toString()}`;
+    return `${path ?? ''}?${params.toString()}`;
   }
   const url = new URL(rawUrl);
   url.searchParams.set('r', cacheKey);
   return url.href;
 };
 
-const composeUrl = (baseUrl, path) => {
+const composeUrl = (baseUrl: string, path: string): string => {
   if (isAbsoluteUrl(baseUrl)) {
     const normalized = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     return new URL(path, normalized).href;
@@ -87,11 +157,21 @@ const composeUrl = (baseUrl, path) => {
  * GitHub Release 可选归档地址（浏览器端无 Release 回退源，跨源会被 CORS/COEP 拦掉）。
  * 镜像文件按 <cacheKey>/<name> 存放，避免在 resolve 地址上再带 ?r= 查询参数。
  */
-export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
-  const sources = [];
-  const seen = new Set();
+export const assetSources = (
+  manifest: RuntimeManifest,
+  asset: RuntimeAsset,
+  primaryBaseUrl?: string,
+  options: AssetSourceOptions = {},
+): AssetSource[] => {
+  const sources: AssetSource[] = [];
+  const seen = new Set<string>();
 
-  const add = (label, baseUrl, path, { cacheKey = true } = {}) => {
+  const add = (
+    label: string | undefined,
+    baseUrl: string | undefined,
+    path: string | undefined,
+    { cacheKey = true }: { cacheKey?: boolean } = {},
+  ): void => {
     if (!label || !baseUrl || !path) return;
     const composed = composeUrl(baseUrl, path);
     const url = cacheKey ? withCacheKey(composed, manifest.cacheKey) : composed;
@@ -100,7 +180,7 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
     sources.push({ label, url });
   };
 
-  const addMirror = () => {
+  const addMirror = (): void => {
     if (!manifest.mirror) return;
     // 魔搭目录可用 prefix 固定（如 wasm-lean4），否则按 cacheKey 分目录；
     // 当独立发布的扩展（如 mathlib-full）驻留在旧槽位（wasm-lean4/4.36.0-wasm64/extensions/...）
@@ -118,7 +198,7 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
     });
   };
 
-  const addFallback = () => {
+  const addFallback = (): void => {
     // zstd 资产不指向 GitHub Release（且浏览器端无 Release 回退源，仅作可选归档/构建期参考）。
     // 浏览器侧由 browserAssetSources 走生产主站 R2 直连优先 + 同源 /cdn/ 回退（见下方）。
     if (asset.encoding === 'zstd') return;
@@ -141,20 +221,25 @@ export const assetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
  * - 始终保留同源 `/cdn/` 作为回退（本地 dev、`127.0.0.1`、`*.pages.dev` 预览则仅返回 `/cdn/`）；
  * - 绝不把无 CORS 的 `modelscope.cn` 或 GitHub Release 排入默认浏览器请求队列。
  */
-export const browserAssetSources = (manifest, asset, primaryBaseUrl, options = {}) => {
+export const browserAssetSources = (
+  manifest: RuntimeManifest,
+  asset: RuntimeAsset,
+  primaryBaseUrl?: string,
+  options: BrowserAssetSourceOptions = {},
+): AssetSource[] => {
   const sameOriginSources = assetSources(manifest, asset, primaryBaseUrl).filter((source) =>
     source.url.startsWith('/'),
   );
-  const pageOrigin =
-    options.pageOrigin ??
-    (typeof globalThis !== 'undefined' && globalThis.location?.origin
-      ? globalThis.location.origin
-      : undefined);
+  const globalLoc =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { location?: { origin?: string } }).location
+      : undefined;
+  const pageOrigin = options.pageOrigin ?? (globalLoc?.origin ? globalLoc.origin : undefined);
   const directBaseUrl = resolveR2DirectBaseUrl(pageOrigin, manifest, options.directBaseUrl);
   if (!directBaseUrl || !asset?.key) {
     return sameOriginSources;
   }
-  const directSource = {
+  const directSource: AssetSource = {
     label: R2_DIRECT_LABEL,
     url: composeUrl(directBaseUrl, asset.key),
   };
@@ -164,13 +249,18 @@ export const browserAssetSources = (manifest, asset, primaryBaseUrl, options = {
 };
 
 /** 只有大文件走 Range 分片；小文件由构建脚本直接下载/复制。 */
-export const rangedAssets = (manifest) => manifest.assets.filter((asset) => asset.ranged === true);
+export const rangedAssets = (manifest: RuntimeManifest): RuntimeAsset[] =>
+  manifest.assets.filter((asset) => asset.ranged === true);
 
 /**
  * 合并 HTTP Accept-Language 头（若存在）与 Service Worker 侧的 navigator.languages / language。
  * 浏览器发起的子资源 fetch() 在进入 SW 时通常不带 Accept-Language 头，只读头会恒为 null。
  */
-export const pickClientLanguages = (headerValue, navigatorLanguages, navigatorLanguage) => {
+export const pickClientLanguages = (
+  headerValue: string | null | undefined,
+  navigatorLanguages?: readonly string[] | null,
+  navigatorLanguage?: string | null,
+): string | null => {
   const fromHeader = typeof headerValue === 'string' ? headerValue.trim() : '';
   if (fromHeader) return fromHeader;
   if (Array.isArray(navigatorLanguages) && navigatorLanguages.length > 0) {
@@ -199,7 +289,7 @@ const MIRROR_FIRST_TIMEZONES = new Set([
   'Asia/Kashgar',
 ]);
 
-export const prefersDomesticMirror = (timeZone) =>
+export const prefersDomesticMirror = (timeZone?: string | null): boolean =>
   typeof timeZone === 'string' && MIRROR_FIRST_TIMEZONES.has(timeZone.trim());
 
 /* ---------------------------------------------------------------------------
@@ -209,8 +299,10 @@ export const prefersDomesticMirror = (timeZone) =>
  * ------------------------------------------------------------------------- */
 
 /** 可强制的资产源；与 assetSources 的选项一一对应。 */
-export const isSourceMode = (value) => value === 'mirror' || value === 'cdn' || value === 'github';
+export const isSourceMode = (value: string | null | undefined): value is SourceMode =>
+  value === 'mirror' || value === 'cdn' || value === 'github';
 
+/** 页面与 Service Worker 共享强制源配置的 CacheStorage 名与键。 */
 export const SOURCE_PREFERENCE_CACHE = 'lean-source';
 
 export const SOURCE_PREFERENCE_KEY = '/__lean/source-preference';
@@ -220,7 +312,11 @@ export const SOURCE_PREFERENCE_KEY = '/__lean/source-preference';
  * 语言参数仅为兼容既有调用签名保留，不参与判断。
  * 抽成纯函数便于单测，避免把分支留给被覆盖率排除的 sw.ts。
  */
-export const resolveSourceGroup = (mode, _acceptLanguage, timeZone) => {
+export const resolveSourceGroup = (
+  mode: SourceMode | null | undefined,
+  _acceptLanguage: string | null | undefined,
+  timeZone?: string | null,
+): 'domestic' | 'overseas' | 'github' => {
   if (mode === 'mirror') return 'domestic';
   if (mode === 'cdn') return 'overseas';
   if (mode === 'github') return 'github';

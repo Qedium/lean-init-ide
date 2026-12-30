@@ -4,7 +4,7 @@
  * Service Worker 看不到页面 URL，而 CacheStorage 在同一 origin 的页面与 SW 两侧都可读写，
  * 也能跨 SW 重启保留；再补一次 postMessage，让已经运行的 SW 立刻切换而不必重载。
  */
-import { isSourceMode, SOURCE_PREFERENCE_CACHE, SOURCE_PREFERENCE_KEY } from './asset-sources.mjs';
+import { isSourceMode, SOURCE_PREFERENCE_CACHE, SOURCE_PREFERENCE_KEY } from './asset-sources';
 
 export type AssetSourcePreference = 'cdn' | 'mirror' | 'github' | null;
 

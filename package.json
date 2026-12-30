@@ -24,7 +24,7 @@
     "e2e:ui": "node scripts/e2e-ui.mjs",
     "e2e:nng": "node scripts/e2e-nng.mjs",
     "e2e:resilience": "node scripts/e2e-resilience.mjs",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && tsc -p tsconfig.functions.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && tsc -p tsconfig.functions.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

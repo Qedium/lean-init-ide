@@ -1,5 +1,5 @@
 **Read this when**: you want to understand the decoupled application / language / asset layers, the Service Worker and R2 gateway flow, or where CacheStorage ownership lives.
-**Single source of truth**: asset sources and manifests are defined in [asset-sources.mjs](../src/runtime/asset-sources.mjs) and [lean4-runtime.json](../config/lean4-runtime.json).
+**Single source of truth**: asset sources and manifests are defined in [asset-sources.ts](../src/runtime/asset-sources.ts) and [lean4-runtime.json](../config/lean4-runtime.json).
 **Maintenance boundary**: this document does not list local commands (see [DEVELOPMENT](DEVELOPMENT.en.md)) or CI workflows (see [CI](CI.en.md)); design trade-offs and forbidden alternatives live in [DECISIONS](DECISIONS.en.md).
 
 [简体中文](ARCHITECTURE.md) | English
@@ -46,7 +46,7 @@ using anonymous CORS (configured with main-site CORS and `Range` preflight, a Tr
 remains intact as the fallback path, `?source=cdn` diagnostic target, and default source for local
 development, `127.0.0.1` gateways, and `*.pages.dev` previews.
 
-- **Primary source**: on the production origin, `src/runtime/asset-sources.mjs` resolves to the R2
+- **Primary source**: on the production origin, `src/runtime/asset-sources.ts` resolves to the R2
   custom domain (`R2 Direct`, without `?r=`) with Range support; the Service Worker downloads 4 MiB
   ranges in parallel using anonymous CORS (`mode: 'cors', credentials: 'omit'`) and assembles a
   same-origin response while preserving COOP/COEP, `SharedArrayBuffer`, and mandatory byte-length plus
@@ -154,7 +154,7 @@ src/
   sw/sw.ts                Range chunk Service Worker (compiled to public/sw.js)
   sw/cdn-range.ts         Range header parsing (shared with Pages Functions)
   sw/cn-mirror.ts         Mainland China ModelScope OSS two-hop resolver (shared by SW and main thread)
-  runtime/asset-sources.mjs  Asset source resolution (shared by Node / SW / Functions)
+  runtime/asset-sources.ts  Asset source resolution (shared by Node / SW / Functions)
   runtime/asset-source.ts Page-side ?source= forced-source switch
   site/telemetry.ts       Startup-chain metrics and error reporting (sendBeacon)
   site/device.ts          Device tiers: cache budget and auto-start policy

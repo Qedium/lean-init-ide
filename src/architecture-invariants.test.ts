@@ -10,7 +10,7 @@ import routesConfig from '../public/_routes.json';
 import * as e2eLessons from '../scripts/e2e-lessons.mjs';
 import e2eLessonsSource from '../scripts/e2e-lessons.mjs?raw';
 import vitestConfigSource from '../vitest.config.ts?raw';
-import { assetSources, type RuntimeAsset, type RuntimeManifest } from './runtime/asset-sources.mjs';
+import { assetSources, type RuntimeAsset, type RuntimeManifest } from './runtime/asset-sources';
 import { CHALLENGES } from './challenges/challenges';
 import { LESSON_CATALOG } from './i18n/lesson-catalog';
 import { lessonsEn } from './i18n/lessons-en';
@@ -151,7 +151,7 @@ describe('架构与 CI 防呆不变量', () => {
 
   it('视图层不直接跨层导入 Service Worker、Range 分片、资产源清单与服务端函数模块', () => {
     const forbiddenImport =
-      /(?:from\s+|import\s*\()\s*['"][^'"]*(?:\/sw(?:-[a-z-]+)?|\/cdn-range|\/asset-sources(?:\.mjs)?|\bfunctions\/)[^'"]*['"]/;
+      /(?:from\s+|import\s*\()\s*['"][^'"]*(?:\/sw(?:-[a-z-]+)?|\/cdn-range|\/asset-sources(?:\.(?:mjs|ts))?|\bfunctions\/)[^'"]*['"]/;
     for (const [path, content] of Object.entries(VIEW_RAW_MODULES)) {
       if (path.endsWith('.test.ts')) continue;
       expect(content, path).not.toMatch(forbiddenImport);
