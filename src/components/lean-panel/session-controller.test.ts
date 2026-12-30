@@ -1353,5 +1353,65 @@ describe('createSessionController', () => {
 
       h.controller.dispose();
     });
+
+    it('syncExtensionsForCode 返回 false 后应推进 lastSyncedImports 避免后续编辑反复触发，且不吞掉并发新增 import', async () => {
+      let resolveSync: (mounted: boolean) => void = () => {};
+      const syncSpy = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveSync = resolve;
+          }),
+      );
+      const h = makeHarness(true, { syncExtensionsForCode: syncSpy });
+      const startP = h.controller.start();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(1));
+      resolveSync?.(false);
+      expect(await startP).toBe(true);
+
+      // 首次新增 import，但 syncExtensionsForCode 返回 false（例如无需新挂载或拉取失败）
+      h.setCodeValue('import Std\nexample : True := trivial');
+      h.controller.onContentChange();
+      h.controller.flushChange();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(2));
+
+      // 仍在同步期间用户改了正文（未改 import），结算后应推进 lastSyncedImports = nextImports
+      const beforeSettle = h.sentNotifications.filter(
+        (n) => n.method === 'textDocument/didChange',
+      ).length;
+      resolveSync?.(false);
+      await vi.waitFor(() =>
+        expect(
+          h.sentNotifications.filter((n) => n.method === 'textDocument/didChange').length,
+        ).toBe(beforeSettle + 1),
+      );
+
+      // 后续仅改证明正文，不应再重复触发 syncExtensionsForCode
+      h.setCodeValue('import Std\nexample : True := by trivial');
+      h.controller.onContentChange();
+      h.controller.flushChange();
+      expect(syncSpy).toHaveBeenCalledTimes(2);
+
+      // 再次测试：syncExtensionsForCode 挂起期间用户输入了新的 import，不能被吞掉
+      h.setCodeValue('import Std\nimport Batteries\nexample : True := by trivial');
+      h.controller.onContentChange();
+      h.controller.flushChange();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(3));
+      h.setCodeValue('import Std\nimport Batteries\nimport Aesop\nexample : True := by trivial');
+      resolveSync?.(false);
+      await vi.waitFor(() =>
+        expect(
+          h.sentNotifications.filter((n) => n.method === 'textDocument/didChange').length,
+        ).toBe(beforeSettle + 3),
+      );
+
+      // 下一次编辑仍能检测到并发新增的 import Aesop
+      h.setCodeValue('import Std\nimport Batteries\nimport Aesop\nexample : True := trivial');
+      h.controller.onContentChange();
+      h.controller.flushChange();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(4));
+      resolveSync?.(false);
+
+      h.controller.dispose();
+    });
   });
 });

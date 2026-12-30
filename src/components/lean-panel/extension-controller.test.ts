@@ -1602,4 +1602,64 @@ describe('createExtensionController', () => {
 
     controller.dispose();
   });
+
+  it('syncExtensionsForCode 下载期间用户点击释放扩展，不会复活已释放的扩展', async () => {
+    const host = buildHost();
+    let resolveLoad: (packs: Record<string, Uint8Array>) => void = () => {};
+    const loadPacks = vi.fn(
+      () =>
+        new Promise<Record<string, Uint8Array>>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    const controller = createExtensionController({
+      host,
+      t,
+      requiredExtensions: [],
+      log: vi.fn(),
+      setStatus: vi.fn(),
+      closeMenus: vi.fn(),
+      isSessionActive: () => true,
+      restartSession: vi.fn(async () => {}),
+      probeMemory64: () => true,
+      isWasm64Published: () => true,
+      hasExtensionOnArch: () => true,
+      loadPacks: loadPacks as never,
+    });
+
+    // 先手动挂载 std，让「释放全部扩展」按钮处于可点击态
+    let callCount = 0;
+    loadPacks.mockImplementation(
+      () =>
+        new Promise<Record<string, Uint8Array>>((resolve) => {
+          callCount += 1;
+          if (callCount === 1) {
+            resolve({ std: new Uint8Array([1]) });
+            return;
+          }
+          resolveLoad = resolve;
+        }),
+    );
+    const stdBtn = host.querySelector<HTMLButtonElement>('[data-library="std"]')!;
+    stdBtn.click();
+    await controller.drainExtensionSelections();
+    expect(controller.getActiveExtensions()).toEqual(['std']);
+
+    const syncP = controller.syncExtensionsForCode('import Batteries\n#check 1');
+    await vi.waitFor(() => expect(loadPacks).toHaveBeenCalledTimes(2));
+
+    // 下载尚未完成时用户点击「释放全部扩展」（仅走 enqueueExtensionSelection，不改 archEpoch）
+    const releaseBtn = host.querySelector<HTMLButtonElement>('[data-role="release-all-libraries"]');
+    expect(releaseBtn).not.toBeNull();
+    expect(releaseBtn!.disabled).toBe(false);
+    releaseBtn!.click();
+    await controller.drainExtensionSelections();
+
+    resolveLoad?.({ std: new Uint8Array([1]), batteries: new Uint8Array([2]) });
+    expect(await syncP).toBe(false);
+    expect(controller.getActiveExtensions()).toEqual([]);
+
+    controller.dispose();
+  });
 });

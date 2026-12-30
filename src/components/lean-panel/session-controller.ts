@@ -580,6 +580,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
             void restartForExtensions();
             return;
           }
+          lastSyncedImports = nextImports;
           const latestCode = toSessionCode(options.getCode());
           lastEditAt = performance.now();
           session.change(latestCode);
