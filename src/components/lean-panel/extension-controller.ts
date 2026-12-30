@@ -89,8 +89,12 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     restartSession,
   } = options;
   const loadPacks = options.loadPacks ?? loadExtensionPacks;
-  const memory64Supported = (options.probeMemory64 ?? probeMemory64Support)();
-  const wasm64Published = (options.isWasm64Published ?? wasm64Available)();
+  const memory64Supported = options.probeMemory64
+    ? options.probeMemory64()
+    : probeMemory64Support();
+  const wasm64Published = options.isWasm64Published
+    ? options.isWasm64Published()
+    : wasm64Available();
   let selectedArch: LeanRuntimeArch =
     !isolateRuntime && getRuntimeArch() === 'wasm64' && memory64Supported && wasm64Published
       ? 'wasm64'
