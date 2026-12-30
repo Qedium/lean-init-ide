@@ -156,4 +156,19 @@ describe('sanitizeDiagnosticText', () => {
     const redactedCapped = sanitizeDiagnosticText(shortAfterRedaction);
     expect(redactedCapped).toBe('Bearer [redacted]…');
   });
+
+  it('sanitizeDiagnosticText 会剔除相对路径 URL（含百分号编码）上的查询参数与分享代码 hash', () => {
+    const raw =
+      'Navigation failed: /en/playground#codez=eJz7z8gAAQAA ' +
+      'and /zh/playground#code=cHJpdmF0ZSBsZWFu ' +
+      'and GET /en/playground%20v2?debug=private-value&lesson=intro';
+    const clean = sanitizeDiagnosticText(raw);
+
+    expect(clean).not.toContain('#codez=');
+    expect(clean).not.toContain('#code=');
+    expect(clean).not.toContain('?debug=private-value');
+    expect(clean).toContain('/en/playground');
+    expect(clean).toContain('/zh/playground');
+    expect(clean).toContain('/en/playground%20v2');
+  });
 });
