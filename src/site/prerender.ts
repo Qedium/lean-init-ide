@@ -507,6 +507,11 @@ export const injectPrerenderedHtml = (
     } else {
       injectJsonLd = true;
     }
+  } else {
+    templateForRoute = templateForRoute.replace(
+      /[ \t]*<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\r?\n?/gi,
+      '',
+    );
   }
 
   const headExtra = [

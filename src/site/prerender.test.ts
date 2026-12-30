@@ -312,6 +312,20 @@ describe('SSG 预渲染', () => {
     expect(html).not.toContain('application/ld+json');
   });
 
+  it('notFound 与 privacy 路由清理模板中已有的 JSON-LD 块', () => {
+    const templateWithJsonLd = BASE_TEMPLATE.replace(
+      '</head>',
+      '    <script type="application/ld+json">{"@type":"SoftwareApplication"}</script>\n    <script type="application/ld+json">{"@type":"WebSite"}</script>\n  </head>',
+    );
+    const html404 = injectPrerenderedHtml(templateWithJsonLd, { page: 'notFound', locale: 'en' });
+    const htmlPrivacy = injectPrerenderedHtml(templateWithJsonLd, {
+      page: 'privacy',
+      locale: 'en',
+    });
+    expect(html404).not.toContain('application/ld+json');
+    expect(htmlPrivacy).not.toContain('application/ld+json');
+  });
+
   it('课程页与挑战页注入 LearningResource 与 BreadcrumbList 结构化数据', () => {
     const lessonHtml = injectPrerenderedHtml(BASE_TEMPLATE, {
       page: 'lesson',
