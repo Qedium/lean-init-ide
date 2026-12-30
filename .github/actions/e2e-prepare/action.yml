@@ -51,7 +51,7 @@ runs:
     - name: 启动本地等价网关
       shell: bash
       run: |
-        node scripts/local-gateway.mjs > /tmp/gateway.log 2>&1 &
+        node scripts/local-gateway.ts > /tmp/gateway.log 2>&1 &
         for _ in $(seq 1 50); do
           if curl -fsS http://127.0.0.1:4174/__health >/dev/null; then
             exit 0

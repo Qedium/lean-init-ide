@@ -84,7 +84,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs', 'scripts/**/*.ts', 'eslint.config.js'],
+    files: ['scripts/**/*.ts', 'eslint.config.js'],
     languageOptions: { globals: globals.node },
   },
   {

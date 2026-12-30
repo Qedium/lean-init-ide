@@ -1,7 +1,7 @@
 /**
  * 站点 SEO 与智能体发现产物的唯一构造入口：sitemap.xml、robots.txt、llms.txt 与 ai-catalog.json。
  *
- * 构建期由 scripts/generate-seo.mjs 调用；路由不在这里枚举，
+ * 构建期由 scripts/generate-seo.ts 调用；路由不在这里枚举，
  * 而是复用 src/prerender.ts 的 allStaticRoutes，与预渲染页面保持同一份数据源。
  */
 import { CHALLENGES } from '../challenges/challenges';

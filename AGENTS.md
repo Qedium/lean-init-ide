@@ -17,17 +17,17 @@
 
 | 单一事实来源 | 联动消费者 |
 | --- | --- |
-| `config/lean4-runtime.json` | `src/sw/sw.ts`、`functions/cdn/`、`scripts/fetch-assets.mjs`、`src/runtime/lean-wasm32-runtime.ts`、`pnpm run verify:manifest` |
+| `config/lean4-runtime.json` | `src/sw/sw.ts`、`functions/cdn/`、`scripts/fetch-assets.ts`、`src/runtime/lean-wasm32-runtime.ts`、`pnpm run verify:manifest` |
 | `config/lean4-wasm64-runtime.json` | `src/runtime/lean-wasm64-*.ts`、`src/runtime/runtime-extensions.ts`、`docs/MATHLIB-SUBSET.md`、`src/i18n/`、`pnpm run verify:docs` |
 | `config/perf-baseline.json` | 仅 [perf-baseline.yml](.github/workflows/perf-baseline.yml) 写入；`pnpm run sync:perf-docs` 同步 `docs/OPERATIONS.md` |
 | `src/runtime/asset-sources.ts` | `src/sw/sw.ts`、`src/runtime/asset-source.ts`、`scripts/` |
 | `src/sw/cdn-range.ts` | `functions/cdn/[[path]].ts`、`src/sw/cdn-range.test.ts` |
-| `public/_headers` / `public/_routes.json` | `scripts/verify-build.mjs`、`scripts/local-gateway.mjs`、`scripts/smoke.mjs`（仅 `/cdn/*`、`/api/telemetry`） |
+| `public/_headers` / `public/_routes.json` | `scripts/verify-build.ts`、`scripts/local-gateway.ts`、`scripts/smoke.ts`（仅 `/cdn/*`、`/api/telemetry`） |
 | `wrangler.toml` | `LEAN_ASSETS` 三环境一致 |
 
 ## 3. 五域按需 SOP
 
-1. **前端 UI**（`src/views/`、`src/components/`）：纯渲染与事件绑定；改文案同步 `src/i18n/`，交互补单测与 `scripts/e2e-ui.mjs`。
+1. **前端 UI**（`src/views/`、`src/components/`）：纯渲染与事件绑定；改文案同步 `src/i18n/`，交互补单测与 `scripts/e2e-ui.ts`。
 2. **课程/挑战/游戏**（`src/i18n/`、`src/challenges/`、`src/games/`）：先读 [src/i18n/AGENTS.md](src/i18n/AGENTS.md)；入门课与挑战仅用 `Init`，双语 1:1 对齐。
 3. **边缘/SW/运行时**（`src/sw/`、`src/runtime/`、`functions/`）：先读 [ARCHITECTURE](docs/ARCHITECTURE.md)；SW 分片固定 `cache: 'no-store'`；单测跑 `functions/` 与 `src/sw/`。
 4. **脚本/门禁/E2E**（`scripts/`、`.github/workflows/`）：先读 [scripts/AGENTS.md](scripts/AGENTS.md) 与 [CI](docs/CI.md)；新增 `verify:*`/`check:*` 双语登记，禁硬编码生产域名。

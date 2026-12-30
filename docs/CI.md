@@ -1,5 +1,5 @@
 **何时读我**：修改 `.github/workflows/`、变更分类规则、PR 检查档位、分支保护 required checks 或触发线上部署/巡检时阅读。
-**单一事实来源**：变更分档逻辑见 [detect-changes.mjs](../scripts/detect-changes.mjs)，各工作流实现见 `.github/workflows/*.yml`。
+**单一事实来源**：变更分档逻辑见 [detect-changes.ts](../scripts/detect-changes.ts)，各工作流实现见 `.github/workflows/*.yml`。
 **维护边界**：本文件只管本仓 GitHub Actions 工作流、触发矩阵与 Secrets；文档清单与工作流文件名必须保持 1:1 严格一致（`verify:docs` 强制校验）。运行时构建工作流见 [Qedium/lean4-wasm](https://github.com/Qedium/lean4-wasm)。
 
 简体中文 | [English](CI.en.md)
@@ -17,7 +17,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 | [ci.yml](../.github/workflows/ci.yml) `CI · 应用` | PR（`opened`/`synchronize`/`reopened`）、`merge_group`（强制全量且不被并发取消）、手动、`Deploy` 复用 | 由 `changes` 分类：纯文档/工作流/依赖变动走 `static` 内快速条件 step（`verify:docs` / `actionlint` / `pnpm audit`，不装 `node_modules`）；代码改动走完整 `static`（含 `verify:docs` 与 i18n 不变量）/ `test` / `build` 并行；课程/视图走增量/金丝雀 `e2e`，UI 改动走 `e2e-ui`（含 en-US/UTC 与 zh-CN/Asia-Shanghai 双环境，后者校验国内镜像偏好回显，并运行轻量离线/故障注入 `e2e-resilience`），运行时消费/网关改动走 `e2e-lessons-full` 分片并行 | PR 检查结果，不部署 |
 | [mathlib-memory-e2e.yml](../.github/workflows/mathlib-memory-e2e.yml) `CI · Mathlib 内存与编译验证` | PR（仅 Mathlib / wasm64 / 内存护栏路径）、手动 | 在真实 Chrome + OPFS 下验证默认 wasm32 零 Mathlib 预下载、全量伞形 `import Mathlib` 预算拦截、真实 Mathlib 代码编译通过，并采样输出 `wasmMemory` 与 JS 堆峰值至 Step Summary | PR Mathlib 内存与编译结论（零 OOM 回归门禁） |
 | [perf-ab.yml](../.github/workflows/perf-ab.yml) `Perf · wasm32 + wasm64 A/B` | PR 打 `perf-ab` 标签、手动 | 同一工作流内分别构建 `main` 与当前分支，各采样 2 次；同时覆盖 wasm32 与 wasm64 的冷/热启动、首诊断耗时、主线程 JS 堆峰值、Wasm 线性内存、OPFS 命中与 CacheStorage 残留 | PR 性能结论；任一架构冷/热回退 >15% 或 OPFS / 双份占盘回归直接失败 |
-| [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | 手动（`workflow_dispatch`） | 在标准 `ubuntu-latest` + Chrome 下采样 `main` 的 wasm32 + wasm64 中位数，通过 `scripts/sync-perf-docs.mjs`（`--from-logs`）泵入 `config/perf-baseline.json` 并渲染双语托管文档 | 自动创建/更新基线同步 PR（仅采信 CI 实测） |
+| [perf-baseline.yml](../.github/workflows/perf-baseline.yml) `Perf · 性能基线同步` | 手动（`workflow_dispatch`） | 在标准 `ubuntu-latest` + Chrome 下采样 `main` 的 wasm32 + wasm64 中位数，通过 `scripts/sync-perf-docs.ts`（`--from-logs`）泵入 `config/perf-baseline.json` 并渲染双语托管文档 | 自动创建/更新基线同步 PR（仅采信 CI 实测） |
 | [deploy.yml](../.github/workflows/deploy.yml) `Deploy · 应用` | push `main`、手动 | 先判定来源与 `deployable`：非可部署改动直接跳过；PR 合并直接构建部署并 smoke；direct push 先复用 `CI · 应用`，通过后再部署 | 生产站点 |
 | [sync-issue-checklist.yml](../.github/workflows/sync-issue-checklist.yml) `Sync Issue Checklist` | push（忽略 `gh-pages`） | 解析 commit message 中的 `Check: #<Issue号> <关键词>` / `Done:` 指令并自动勾选对应 Issue 的 `- [ ]` 复选框（附 commit 短 SHA），免除 Agent 对 `gh` CLI 的强制依赖 | 对应 GitHub Issue 进度看板 |
 | [auto-merge.yml](../.github/workflows/auto-merge.yml) `Auto-Merge Eligible Agent PRs` | PR（`opened`/`reopened`/`ready_for_review`/`edited`/`labeled`/`unlabeled`/`synchronize`） | 薄包装调用 `Qedium/.github` 锁定 SHA 的可复用工作流；仅对同仓、白名单分支且无阻断标签的 PR 自动开启 Squash Auto-Merge（不检出 PR 代码） | 目标 PR 的自动合并开关 |

@@ -7,7 +7,7 @@
  * 切成 4MiB 分片并发下载并按预期字节数校验后合成同源响应交还给 Lean 加载器。
  *
  * 资产清单与分发源来自 config/lean4-runtime.json + src/runtime/asset-sources.ts，
- * 与 Pages Functions、构建脚本 scripts/fetch-assets.mjs 共用同一份定义。
+ * 与 Pages Functions、构建脚本 scripts/fetch-assets.ts 共用同一份定义。
  *
  * 构建期由 `pnpm run build:sw` 编译为 public/sw.js，仓库里不保留手写 JS。
  */

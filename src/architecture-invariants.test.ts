@@ -7,8 +7,8 @@ import wasm64Manifest from '../config/lean4-wasm64-runtime.json';
 import { collectManifestAssets, onRequest } from '../functions/cdn/[[path]]';
 import headersSource from '../public/_headers?raw';
 import routesConfig from '../public/_routes.json';
-import * as e2eLessons from '../scripts/e2e-lessons.mjs';
-import e2eLessonsSource from '../scripts/e2e-lessons.mjs?raw';
+import * as e2eLessons from '../scripts/e2e-lessons';
+import e2eLessonsSource from '../scripts/e2e-lessons.ts?raw';
 import vitestConfigSource from '../vitest.config.ts?raw';
 import { assetSources, type RuntimeAsset, type RuntimeManifest } from './runtime/asset-sources';
 import { CHALLENGES } from './challenges/challenges';
@@ -240,7 +240,7 @@ describe('架构与 CI 防呆不变量', () => {
     );
   });
 
-  it('scripts/e2e-lessons.mjs 直接复用 LESSON_CATALOG 与 CHALLENGES 单一事实来源，无硬编码 slug 数组', () => {
+  it('scripts/e2e-lessons.ts 直接复用 LESSON_CATALOG 与 CHALLENGES 单一事实来源，无硬编码 slug 数组', () => {
     expect(e2eLessons.SLUGS).toEqual(LESSON_CATALOG.map((entry) => entry.slug));
     expect(e2eLessons.CHALLENGE_SLUGS).toEqual(CHALLENGES.map((entry) => entry.slug));
 

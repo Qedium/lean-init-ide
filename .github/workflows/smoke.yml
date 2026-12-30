@@ -36,6 +36,6 @@ jobs:
       # 探测 pages.dev 而不是自定义域：机房 IP 会被 zone 的机器人规则拦成 403，
       # 那是安全策略生效，不是站点故障。自定义域由浏览器侧人工确认。
       - name: 探测主站
-        run: node scripts/smoke.mjs
+        run: node scripts/smoke.ts
         env:
           LEAN_SITE_ORIGIN: ${{ inputs.origin || 'https://lean-init-ide.pages.dev' }}

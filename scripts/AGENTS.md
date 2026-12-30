@@ -6,7 +6,7 @@
 
 ## 1. 脚本职责与运行环境
 
-- `scripts/*.mjs`（`fetch-assets`、`generate-seo`、`prerender`、`verify-*`、`e2e-*`、`detect-changes`、`smoke`、`local-gateway`、`probe-sources`）均使用 **Node 24+ 原生 ESM**，无编译步骤，受根目录 ESLint 与 `vitest.config.ts` 管理。
+- `scripts/*.ts`（`fetch-assets`、`generate-seo`、`prerender`、`verify-*`、`e2e-*`、`detect-changes`、`smoke`、`local-gateway`、`probe-sources`）均使用 **Node 24+ 原生 ESM**，无编译步骤，受根目录 ESLint 与 `vitest.config.ts` 管理。
 
 ## 2. 路径与安全红线
 
@@ -16,7 +16,7 @@
 
 ## 3. 强联动
 
-- **CI 变更分档与工作流清单**：`scripts/detect-changes.mjs` ↔ `.github/workflows/ci.yml`；`scripts/verify-docs.mjs` ↔ `docs/CI.md` 与 `package.json`。
+- **CI 变更分档与工作流清单**：`scripts/detect-changes.ts` ↔ `.github/workflows/ci.yml`；`scripts/verify-docs.ts` ↔ `docs/CI.md` 与 `package.json`。
 
 ## 4. 验收标准
 

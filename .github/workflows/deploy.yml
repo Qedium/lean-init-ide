@@ -66,7 +66,7 @@ jobs:
             echo "deployable=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          node scripts/detect-changes.mjs --base "$BASE"
+          node scripts/detect-changes.ts --base "$BASE"
 
   ci:
     name: 直接 push 的 CI
@@ -146,7 +146,7 @@ jobs:
           LEAN_SITE_ORIGIN: https://lean-init-ide.pages.dev
         run: |
           for attempt in 1 2 3 4 5; do
-            if node scripts/smoke.mjs; then
+            if node scripts/smoke.ts; then
               exit 0
             fi
             echo "第 ${attempt} 次冒烟未通过，10 秒后重试"
@@ -184,4 +184,4 @@ jobs:
         env:
           LEAN_SITE_ORIGIN: https://criticalthinking.de5.net
           INDEXNOW_FULL: ${{ inputs.indexnow_full && '1' || '0' }}
-        run: node scripts/submit-indexnow.mjs
+        run: node scripts/submit-indexnow.ts

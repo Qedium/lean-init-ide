@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from 'vitest';
-import { SLUGS as E2E_LESSON_SLUGS } from '../../scripts/e2e-lessons.mjs';
+import { SLUGS as E2E_LESSON_SLUGS } from '../../scripts/e2e-lessons';
 import { loadChallengesContent } from './challenges-content';
 import { loadGamesContent } from './games-content';
 import { loadLocale } from './index';
