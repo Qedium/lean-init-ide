@@ -62,6 +62,6 @@
 
 ## ADR-10：统一采用 CalVer（日期版本号）替代 SemVer 三元组发版 {#adr-10}
 
-- **决定**：面向用户的 GitHub Release 统一采用 CalVer 日期版本号，并支持在日期后按需自由附加可读后缀（`-<label>`，如 `-beta`、`-rc1` 或任意合法 Git tag 标签）——`lean-init-ide` 与 `lean-techcore` 使用 `YYYY.MM.DD[-<label>]`（同日再发可加 `.1` 或自定义后缀），强绑定上游 Lean 版本的 `lean4-wasm` 使用 `YYYY.MM.DD-lean<上游>[-<label>]`（如 `2026.12.29-lean4.36`、`2026.12.29-lean4.36-beta`）；底层 CDN / R2 / 魔搭镜像与滚动归档槽位继续保留不可变内容哈希（如 `w64-7e39ec3f`），实现人机分离。
+- **决定**：面向用户的 GitHub Release 统一采用带前导 `v` 的 CalVer 日期版本号，并支持在日期或兼容后缀后按需附加可读后缀（`-<label>`，如 `-beta`、`-rc1` 或任意合法 Git tag 标签），以便复用标准 `v*.*.*` 发版触发器——`lean-init-ide` 使用 `vYYYY.MM.DD[-<label>]`（同日再发可加 `.1` 或自定义后缀），绑定上游 Lean 版本的 `lean4-wasm` 与 `lean-techcore` 使用 `vYYYY.MM.DD-lean<上游>[-<label>]`（如 `v2026.12.30-lean4.36`、`v2026.12.30-lean4.36-beta`）；包清单（`lakefile.toml`、`package.json` 等）保持标准 SemVer 与生态工具兼容，底层 CDN / R2 / 魔搭镜像与滚动归档槽位继续保留不可变内容哈希（如 `w64-7e39ec3f`），实现三层人机解耦。
 - **原因**：持续部署的 Web IDE 与跟随上游的 Wasm 运行时不存在传统基础库的「次版本 vs 补丁版本」语义边界，硬套 SemVer（`MAJOR.MINOR.PATCH`）只会制造无意义的版本号争论；CalVer 天然按时间字典序递增，一眼可判新旧，且去掉前导零时同样兼容 npm 等包管理器校验。
 - **禁止回退的方案**：禁止在面向用户的正式 Release 上重新引入人为猜测的 SemVer 三元组（如 `v4.36.0-wasm.N`），也禁止拿可读日期版本号去替代底层 CDN/R2 的不可变内容哈希槽位。
