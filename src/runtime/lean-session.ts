@@ -262,6 +262,8 @@ export class LeanSession {
 
   change(code: string): void {
     if (!this.isReady || !this.connection) return;
+    this.lastRunCode = null;
+    this.lastRunDiagnostics = null;
     this.version += 1;
     if (this.reopening) {
       // 重开窗口内文档已 didClose，didChange 会被 Lean 丢弃；缓存最新文本，等 didOpen 一并发送。
