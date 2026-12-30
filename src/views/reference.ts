@@ -246,6 +246,9 @@ export const mountReference = (root: HTMLElement, locale: Locale): void => {
     if ((event as InputEvent).isComposing) return;
     applyFilter();
   });
+  input?.addEventListener('compositionend', () => {
+    applyFilter();
+  });
   input?.addEventListener('keydown', (event) => {
     if (event.isComposing || event.keyCode === 229 || event.key === 'Process') return;
     if (event.key === 'Escape' && input.value) {

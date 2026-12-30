@@ -103,6 +103,10 @@ describe('速查表页面', () => {
     input.value = 'zzz-no-such-tactic';
     input.dispatchEvent(composingInput);
     expect(empty.hidden).toBe(true);
+
+    // compositionend 确认输入后应立即触发筛选，无需等待下一次按键
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    expect(empty.hidden).toBe(false);
   });
 
   it('点击符号或策略复制按钮后写入剪贴板并给出已复制反馈', async () => {

@@ -786,12 +786,19 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     loadingPromise = (async (): Promise<TowerLeanPanel | null> => {
       try {
         const { createLeanPanel } = await import('../components/lean-panel');
-        if (!leanHostEl) return null;
+        if (!leanHostEl || !verifyingFloorId || activeVerifySeq !== verifySeq) {
+          if (leanHostEl) {
+            leanHostEl.innerHTML = '';
+            leanHostEl.hidden = true;
+          }
+          return null;
+        }
+        const activeFloor = towerFloorById(verifyingFloorId);
         leanPanel = createLeanPanel(leanHostEl, {
           variant: 'compact',
           code: verifyingCode,
           isolateRuntime: true,
-          starterCode: floor.starterCode,
+          starterCode: activeFloor.starterCode,
           locale,
           autoStart: false,
           startImmediately: true,
@@ -835,11 +842,14 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
         });
         return leanPanel;
       } catch {
-        if (leanHostEl) {
+        if (leanHostEl && verifyingFloorId && activeVerifySeq === verifySeq) {
           showEditorLoadFailure(leanHostEl, panelMessages, () => {
             leanPanel = null;
             verifyBtn.click();
           });
+        } else if (leanHostEl) {
+          leanHostEl.innerHTML = '';
+          leanHostEl.hidden = true;
         }
         return null;
       }
