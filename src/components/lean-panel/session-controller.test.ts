@@ -92,6 +92,8 @@ describe('createSessionController', () => {
       recoveryPending?: boolean;
       crashMessage?: string;
       echoSilentChange?: boolean;
+      setExtensionProgress?: (text: string | null) => void;
+      syncExtensionsForCode?: (code: string) => Promise<boolean>;
     },
   ) => {
     Object.defineProperty(globalThis, 'crossOriginIsolated', {
@@ -175,6 +177,8 @@ describe('createSessionController', () => {
       },
       log: (m) => logs.push(m),
       setStatus: (s) => statuses.push(s),
+      setExtensionProgress: opts?.setExtensionProgress,
+      syncExtensionsForCode: opts?.syncExtensionsForCode,
       setProgress: vi.fn(),
       setGoalText: vi.fn(),
       getSelectedArch: () => opts?.arch ?? 'wasm32',
@@ -1223,6 +1227,130 @@ describe('createSessionController', () => {
       });
       expect(h.statuses.some((s) => s.includes('Mathlib (1/4)'))).toBe(true);
       expect(h.statuses.some((s) => s.includes('魔搭'))).toBe(true);
+      h.controller.dispose();
+    });
+
+    it('stop、启动失败与崩溃回收仅清理由本控制器写入的 Mathlib 扩展进度，不误清外部并发进度', async () => {
+      const extSlots: Array<string | null> = [];
+      const h = makeHarness(true, {
+        arch: 'wasm64',
+        setExtensionProgress: (text) => extSlots.push(text),
+      });
+      // 未写入过 Mathlib 进度时，stop() 不应误发 null 清除 extension-controller 的槽位
+      h.controller.stop();
+      expect(extSlots).toEqual([]);
+
+      expect(await h.controller.start()).toBe(true);
+      h.emitMathlibPlan({ modules: 8, chunks: 2 });
+      expect(extSlots.at(-1)).toContain('Mathlib (0/2)');
+      h.controller.stop();
+      expect(extSlots.at(-1)).toBeNull();
+
+      // 启动完成且未收到 compile 阶段时也会清理本控制器写入的 Mathlib 进度
+      extSlots.length = 0;
+      const h2 = makeHarness(true, {
+        arch: 'wasm64',
+        deferRuntime: true,
+        setExtensionProgress: (text) => extSlots.push(text),
+      });
+      const startP = h2.controller.start();
+      await vi.waitFor(() => expect(h2.getCapturedRuntime()).toBeDefined());
+      h2.emitMathlibPlan({ modules: 4, chunks: 1 });
+      expect(extSlots.at(-1)).toContain('Mathlib (0/1)');
+      h2.resolveRuntime();
+      expect(await startP).toBe(true);
+      expect(extSlots.at(-1)).toBeNull();
+
+      // onCrashTeardown 清理 Mathlib 进度并复位 switchingArch，后续 stop() 不回显切换中
+      h2.emitMathlibPlan({ modules: 4, chunks: 1 });
+      h2.controller.prepareForArchSwitch();
+      expect(h2.startEl.disabled).toBe(true);
+      expect(h2.startEl.textContent).toBe(t.switchingRuntime);
+      h2.controller.onCrashTeardown();
+      expect(extSlots.at(-1)).toBeNull();
+      expect(h2.startEl.disabled).toBe(false);
+      expect(h2.startEl.textContent).toBe(t.start);
+      h2.controller.stop();
+      expect(h2.startEl.textContent).toBe(t.start);
+
+      h.controller.dispose();
+      h2.controller.dispose();
+    });
+
+    it('cancelArchSwitch 在架构切换下载失败后恢复按钮可点击态与文案', async () => {
+      const h = makeHarness(true, { arch: 'wasm32' });
+      expect(await h.controller.start()).toBe(true);
+      h.controller.prepareForArchSwitch();
+      expect(h.startEl.disabled).toBe(true);
+      expect(h.startEl.textContent).toBe(t.switchingRuntime);
+
+      h.controller.cancelArchSwitch();
+      expect(h.startEl.disabled).toBe(false);
+      expect(h.startEl.textContent).toBe(t.stop);
+
+      h.controller.stop();
+      h.controller.prepareForArchSwitch();
+      h.controller.cancelArchSwitch();
+      expect(h.startEl.disabled).toBe(false);
+      expect(h.startEl.textContent).toBe(t.start);
+      h.controller.dispose();
+    });
+
+    it('syncEditorChange 等待 syncExtensionsForCode 并用 startToken 拦截陈旧重启', async () => {
+      let resolveSync: ((mounted: boolean) => void) | undefined;
+      const syncSpy = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveSync = resolve;
+          }),
+      );
+      const h = makeHarness(true, {
+        arch: 'wasm32',
+        initialCode: 'example : True := trivial',
+        syncExtensionsForCode: syncSpy,
+      });
+      const startP = h.controller.start();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(1));
+      resolveSync?.(false);
+      expect(await startP).toBe(true);
+
+      const didChangeBefore = h.sentNotifications.filter(
+        (n) => n.method === 'textDocument/didChange',
+      ).length;
+      h.setCodeValue('import Std\nexample : True := trivial');
+      h.controller.onContentChange();
+      h.controller.flushChange();
+      expect(syncSpy).toHaveBeenCalledTimes(2);
+      expect(h.sentNotifications.filter((n) => n.method === 'textDocument/didChange').length).toBe(
+        didChangeBefore,
+      );
+
+      const staleResolve = resolveSync;
+      h.controller.stop();
+      const restartP = h.controller.start();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(3));
+      resolveSync?.(false);
+      expect(await restartP).toBe(true);
+      const eventsBefore = h.events.length;
+      staleResolve?.(true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(h.events.length).toBe(eventsBefore);
+
+      h.setCodeValue('import Std\nimport Init.Data.List\nexample : True := trivial');
+      h.controller.onContentChange();
+      h.controller.flushChange();
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(4));
+      const beforeSettle = h.sentNotifications.filter(
+        (n) => n.method === 'textDocument/didChange',
+      ).length;
+      resolveSync?.(false);
+      await vi.waitFor(() =>
+        expect(
+          h.sentNotifications.filter((n) => n.method === 'textDocument/didChange').length,
+        ).toBe(beforeSettle + 1),
+      );
+
       h.controller.dispose();
     });
   });

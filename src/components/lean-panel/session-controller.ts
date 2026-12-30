@@ -106,6 +106,19 @@ export const createSessionController = (options: SessionControllerOptions) => {
     ((text: string | null) => {
       if (text) options.setStatus(text, 'loading');
     });
+  /** 仅标记由本控制器（Mathlib 按需下载）写入的扩展进度，避免误清 extension-controller 的并发进度。 */
+  let mathlibExtProgressActive = false;
+  const updateMathlibExtProgress = (text: string | null) => {
+    if (text !== null) {
+      mathlibExtProgressActive = true;
+      setExtProgress(text);
+      return;
+    }
+    if (mathlibExtProgressActive) {
+      mathlibExtProgressActive = false;
+      setExtProgress(null);
+    }
+  };
   const createRuntime = options.createRuntime ?? createLeanRuntime;
   const hiddenPrefix = normalizePrefix(options.hiddenPrefix);
   let verificationStarter =
@@ -352,7 +365,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (!isCurrentStart()) return;
           options.log(t.logWasm64Stage(stage));
           if (stage === 'compile') {
-            setExtProgress(null);
+            updateMathlibExtProgress(null);
             setCoreProgress(null);
             options.setStatus(t.statusStarting, 'loading');
             return;
@@ -361,7 +374,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
             mathlibSeenAssets.add(stage);
             if (mathlibAssetBytes.size === 0) {
               const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
-              setExtProgress(t.statusMathlibChunks(current, mathlibPlanTotal));
+              updateMathlibExtProgress(t.statusMathlibChunks(current, mathlibPlanTotal));
             }
           }
         },
@@ -392,7 +405,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
             const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
             const loadedMb = (sumLoaded / (1024 * 1024)).toFixed(1);
             const totalMb = (denom / (1024 * 1024)).toFixed(1);
-            setExtProgress(
+            updateMathlibExtProgress(
               t.statusMathlibChunks(
                 current,
                 mathlibPlanTotal,
@@ -438,7 +451,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
           maxReportedProgress = 0;
           options.log(t.logMathlibOnDemandResolve(modules, chunks));
           if (chunks > 0) {
-            setExtProgress(t.statusMathlibChunks(0, chunks));
+            updateMathlibExtProgress(t.statusMathlibChunks(0, chunks));
             options.setProgress(0);
           }
         },
@@ -558,13 +571,23 @@ export const createSessionController = (options: SessionControllerOptions) => {
         return;
       }
       if (options.syncExtensionsForCode) {
-        lastSyncedImports = nextImports;
+        const token = startToken;
         void options.syncExtensionsForCode(nextCode).then((mountedNew) => {
-          if (mountedNew && session.isReady) {
+          if (token !== startToken || !session.isReady) return;
+          if (mountedNew) {
+            lastSyncedImports = nextImports;
             options.setStatus(t.libraryRestarting, 'loading');
             void restartForExtensions();
+            return;
           }
+          const latestCode = toSessionCode(options.getCode());
+          lastEditAt = performance.now();
+          session.change(latestCode);
+          diagnosticsView.markChecking();
+          memoryGuard.recordEdit();
+          options.onScheduleGoal(0);
         });
+        return;
       }
     }
     lastSyncedImports = nextImports;
@@ -601,6 +624,10 @@ export const createSessionController = (options: SessionControllerOptions) => {
     lastStartError = null;
     options.onResetGoalSupport();
     diagnosticsView.resetForStop();
+    updateMathlibExtProgress(null);
+    setCoreProgress(null);
+    mathlibAssetBytes.clear();
+    coreAssetBytes.clear();
     swBridge.resetProgressState();
     swBridge.clearLastAssetFallback();
     runStartedAt = 0;
@@ -622,7 +649,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     mathlibAssetBytes.clear();
     coreAssetBytes.clear();
     maxReportedProgress = 0;
-    setExtProgress(null);
+    updateMathlibExtProgress(null);
     setCoreProgress(null);
     swBridge.clearLastAssetFallback();
     swBridge.resetProgressState();
@@ -661,6 +688,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
       engineEverReady = true;
       diagnosticsView.hideLoadFailure();
       lastEditAt = performance.now();
+      updateMathlibExtProgress(null);
       options.setStatus(t.statusWaitingDiagnostics, 'ready');
       options.persistSession(true);
       options.log(t.logInitialize(((performance.now() - startedAt) / 1000).toFixed(2)));
@@ -669,6 +697,10 @@ export const createSessionController = (options: SessionControllerOptions) => {
       return true;
     } catch (error) {
       if (token !== startToken) return false;
+      updateMathlibExtProgress(null);
+      setCoreProgress(null);
+      mathlibAssetBytes.clear();
+      coreAssetBytes.clear();
       if (error instanceof MathlibBudgetExceededError) {
         const detail = formatBudgetDecision(error.decision);
         lastStartError = detail;
@@ -838,11 +870,22 @@ export const createSessionController = (options: SessionControllerOptions) => {
       startEl.textContent = t.switchingRuntime;
       startEl.disabled = true;
     },
+    cancelArchSwitch: () => {
+      if (!switchingArch) return;
+      switchingArch = false;
+      startEl.disabled = false;
+      startEl.textContent = session.isReady ? t.stop : t.start;
+    },
     onCrashTeardown: () => {
       // 崩溃同样要作废在途启动并复位按钮，否则自动恢复会复用挂起的 startInflight。
       startToken += 1;
       startInflight = null;
       startingRuntime = false;
+      switchingArch = false;
+      updateMathlibExtProgress(null);
+      setCoreProgress(null);
+      mathlibAssetBytes.clear();
+      coreAssetBytes.clear();
       startEl.disabled = false;
       options.onBumpGoalSeq();
       memoryGuard.reset();

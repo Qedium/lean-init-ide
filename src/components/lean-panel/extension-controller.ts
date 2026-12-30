@@ -54,6 +54,7 @@ export type ExtensionControllerOptions = {
   readonly closeMenus: () => void;
   readonly isSessionActive: () => boolean;
   readonly onBeforeArchRestart?: () => void;
+  readonly onArchRestartCancelled?: () => void;
   readonly restartSession: () => Promise<void>;
   readonly onArchChanged?: (arch: LeanRuntimeArch) => void;
   readonly onExtensionsChanged?: (extensions: readonly RuntimeExtensionId[]) => void;
@@ -438,6 +439,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       prunePackCache(previous, arch);
       commitExtensionSet(previous, arch, arch !== 'wasm64');
       syncLibraryButtons();
+      options.onArchRestartCancelled?.();
     }
     if (epoch === archEpoch) persistSession(isSessionActive());
   };
