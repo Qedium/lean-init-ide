@@ -503,13 +503,19 @@ export const createWasm64Supervisor = async (
         return;
       }
       case 'textDocument/didClose': {
-        if (message.params?.textDocument?.uri === active?.uri) {
+        const closedUri = message.params?.textDocument?.uri;
+        if (
+          typeof closedUri === 'string' &&
+          active &&
+          closedUri.toLowerCase() === active.uri.toLowerCase()
+        ) {
           generation += 1;
           clearHealthCheck();
           fileProcess?.dispose();
           fileProcess = undefined;
           active = undefined;
           cancelPending('Lean document was closed.', true);
+          drainClosedDocumentQueue(closedUri);
           serverRequests.clear();
         }
         return;
@@ -553,6 +559,38 @@ export const createWasm64Supervisor = async (
     message.method === 'textDocument/didClose' ||
     message.method === 'textDocument/didOpen' ||
     message.method === 'shutdown';
+
+  const drainClosedDocumentQueue = (closedUri: string): void => {
+    const normalizedClosed = closedUri.toLowerCase();
+    for (let i = 0; i < inboundQueue.length;) {
+      const queued = inboundQueue[i]!;
+      const msgUri = queued.params?.textDocument?.uri;
+      if (
+        queued.method === 'textDocument/didOpen' &&
+        typeof msgUri === 'string' &&
+        msgUri.toLowerCase() === normalizedClosed
+      ) {
+        // 遇到同一文档的后续 didOpen 即止步，避免误伤重新打开后的消息。
+        break;
+      }
+      if (
+        isRestartInterruptingMessage(queued) ||
+        queued.method === 'initialize' ||
+        queued.method === '$/cancelRequest'
+      ) {
+        i += 1;
+        continue;
+      }
+      if (typeof msgUri === 'string' && msgUri.toLowerCase() === normalizedClosed) {
+        inboundQueue.splice(i, 1);
+        if (queued.method && queued.id !== undefined) {
+          emitError(queued.id, -32801, 'Lean document was closed.');
+        }
+        continue;
+      }
+      i += 1;
+    }
+  };
 
   const interruptRestartWait = (): void => {
     restarting = undefined;
