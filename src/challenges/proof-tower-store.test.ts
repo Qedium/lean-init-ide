@@ -130,7 +130,15 @@ describe('TowerProgressStore.markCleared', () => {
 
   it('损坏或未来版本载荷返回计算后的数据但不覆盖原存储', () => {
     const store = new TowerProgressStore();
-    for (const raw of ['{broken', JSON.stringify({ version: 2, cleared: ['f1'] }), '[]']) {
+    for (const raw of [
+      '{broken',
+      JSON.stringify({ version: 2, cleared: ['f1'] }),
+      JSON.stringify({ version: 0, cleared: ['f1'] }),
+      JSON.stringify({ version: '1', cleared: ['f1'] }),
+      JSON.stringify({ version: '2', cleared: ['f1'] }),
+      JSON.stringify({ version: null, cleared: ['f1'] }),
+      '[]',
+    ]) {
       localStorage.setItem(TOWER_PROGRESS_KEY, raw);
       const data = store.markCleared('f2', 2);
       expect(data.cleared).toEqual(['f2']);
@@ -178,12 +186,19 @@ describe('TowerProgressStore.markVerified', () => {
     expect(data.bestSteps).toEqual({ f1: 2 });
   });
 
-  it('未来版本载荷不改写原始存储', () => {
-    const raw = JSON.stringify({ version: 3, cleared: ['f1'] });
-    localStorage.setItem(TOWER_PROGRESS_KEY, raw);
-    const data = new TowerProgressStore().markVerified('f5');
-    expect(data.verified).toEqual(['f5']);
-    expect(localStorage.getItem(TOWER_PROGRESS_KEY)).toBe(raw);
+  it('非 v1 版本载荷不改写原始存储', () => {
+    for (const raw of [
+      JSON.stringify({ version: 3, cleared: ['f1'] }),
+      JSON.stringify({ version: 0, cleared: ['f1'] }),
+      JSON.stringify({ version: '1', cleared: ['f1'] }),
+      JSON.stringify({ version: '2', cleared: ['f1'] }),
+      JSON.stringify({ version: null, cleared: ['f1'] }),
+    ]) {
+      localStorage.setItem(TOWER_PROGRESS_KEY, raw);
+      const data = new TowerProgressStore().markVerified('f5');
+      expect(data.verified).toEqual(['f5']);
+      expect(localStorage.getItem(TOWER_PROGRESS_KEY)).toBe(raw);
+    }
   });
 
   it('localStorage 写入抛错时静默降级', () => {

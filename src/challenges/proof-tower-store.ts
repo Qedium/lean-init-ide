@@ -30,7 +30,7 @@ const isProtectedTowerPayload = (raw: string | null): boolean => {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
     const version = (parsed as { version?: unknown }).version;
-    return typeof version === 'number' && version > 1;
+    return version !== undefined && version !== 1;
   } catch {
     return true;
   }
