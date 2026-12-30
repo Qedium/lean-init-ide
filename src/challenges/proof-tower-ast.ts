@@ -194,7 +194,7 @@ export const printExpr = (expr: Expr): string => {
       return `${base}.length`;
     }
     case 'cons':
-      return `${wrap(expr.head, 6)} :: ${wrap(expr.tail, 6)}`;
+      return `${wrap(expr.head, 6, true)} :: ${wrap(expr.tail, 6)}`;
   }
 };
 

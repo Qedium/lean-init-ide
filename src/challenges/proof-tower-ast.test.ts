@@ -134,6 +134,7 @@ describe('printExpr', () => {
     expect(printExpr(len(nil))).toBe('[].length');
     expect(printExpr(len(app('tail', v('xs'))))).toBe('(tail xs).length');
     expect(printExpr(cons(v('a'), cons(v('b'), nil)))).toBe('a :: b :: []');
+    expect(printExpr(cons(cons(v('a'), v('b')), v('c')))).toBe('(a :: b) :: c');
   });
 });
 describe('freeVars', () => {
