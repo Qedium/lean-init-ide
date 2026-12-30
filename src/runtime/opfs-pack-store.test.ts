@@ -259,7 +259,12 @@ describe('openOpfsPackStore', () => {
     const store = await openOpfsPackStore(
       'wasm64-corrupt',
       packDirStorage({
-        getFileHandle: async () => ({ getFile: async () => ({ size: 1 }) }),
+        getFileHandle: async (name) => {
+          if (name.endsWith('.writing')) {
+            throw new DOMException('missing', 'NotFoundError');
+          }
+          return { getFile: async () => ({ size: 1 }) };
+        },
         removeEntry,
       }),
     );
@@ -510,10 +515,11 @@ describe('openOpfsPackStore', () => {
     await expect(store!.write('a.pack', SHA, new Uint8Array([1]))).rejects.toThrow(
       /returned 0 bytes/,
     );
-    // 探测临时文件后清理一次，回退写前清理旧 `.ready` 标记一次，写失败后再清理残片一次。
-    expect(removeEntry).toHaveBeenCalledTimes(3);
+    // 探测临时文件后清理一次，回退写前清理旧 `.ready` 标记一次，写失败后再清理残片与 `.writing` 各一次。
+    expect(removeEntry).toHaveBeenCalledTimes(4);
     expect(removeEntry).toHaveBeenCalledWith(`${target}.ready`);
     expect(removeEntry).toHaveBeenCalledWith(target);
+    expect(removeEntry).toHaveBeenCalledWith(`${target}.writing`);
   });
 
   it('Dedicated Worker 存在 SyncAccessHandle + move() 时先写临时文件再原子重命名，失败时安全关闭并清理临时文件', async () => {
@@ -1041,6 +1047,155 @@ describe('pruneStaleWasm64Namespaces', () => {
       }),
     };
     await expect(pruneStaleWasm64Namespaces('wasm64-current', noKeys)).resolves.toBeUndefined();
+  });
+});
+
+describe('openOpfsPackStore 非原子回退模式 .writing 在途守卫与 fail-closed 清理', () => {
+  it('非原子写入进行中（即使目标文件字节数恰好相等）并发 has() 返回 null 且不删除在途文件', async () => {
+    const fileName = opfsPackFileName('inflight.pack', SHA);
+    const files = new Map<string, Uint8Array>();
+    let releaseClose!: () => void;
+    const closeGate = new Promise<void>((resolve) => {
+      releaseClose = resolve;
+    });
+    let enteredClose!: () => void;
+    const closeEntered = new Promise<void>((resolve) => {
+      enteredClose = resolve;
+    });
+
+    const storage = packDirStorage({
+      getFileHandle: async (name, opts) => {
+        if (!files.has(name)) {
+          if (!opts?.create) throw new Error('NotFoundError');
+          files.set(name, new Uint8Array(0));
+        }
+        return {
+          getFile: async () => ({ size: files.get(name)?.byteLength ?? 0 }),
+          createWritable: async () => ({
+            write: async (data) => {
+              const view =
+                data instanceof ArrayBuffer
+                  ? new Uint8Array(data)
+                  : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+              files.set(name, new Uint8Array(view));
+            },
+            close: async () => {
+              if (name === fileName) {
+                enteredClose();
+                await closeGate;
+              }
+            },
+            abort: async () => undefined,
+          }),
+        };
+      },
+      removeEntry: async (name) => {
+        files.delete(name);
+      },
+    });
+
+    const store = await openOpfsPackStore('ns-inflight-guard', storage);
+    const payload = new Uint8Array([10, 20, 30, 40]);
+    const writePromise = store!.write('inflight.pack', SHA, payload);
+
+    // 停在 writable.close() 之前：目标文件字节数已等于 payload.byteLength，但 `.writing` 仍在
+    await closeEntered;
+    expect(files.get(fileName)?.byteLength).toBe(payload.byteLength);
+    expect(files.has(`${fileName}.writing`)).toBe(true);
+    expect(await store!.has('inflight.pack', SHA, payload.byteLength)).toBeNull();
+    // 并发 has() 既不能误命中，也不能误删在途文件
+    expect(files.has(fileName)).toBe(true);
+
+    // 放行完成后，`.writing` 被清理、`.ready` 落盘，has() 正常命中
+    releaseClose();
+    await writePromise;
+    expect(files.has(`${fileName}.writing`)).toBe(false);
+    expect(files.has(`${fileName}.ready`)).toBe(true);
+    expect(await store!.has('inflight.pack', SHA, payload.byteLength)).toEqual({
+      __opfsPack: true,
+      dir: 'ns-inflight-guard',
+      fileName,
+      bytes: payload.byteLength,
+    });
+  });
+
+  it('非原子回退模式 .ready 落盘失败时 fail-closed 删除目标文件与 .writing 标记', async () => {
+    const fileName = opfsPackFileName('ready-fail.pack', SHA);
+    const files = new Map<string, Uint8Array>();
+
+    const storage = packDirStorage({
+      getFileHandle: async (name, opts) => {
+        if (name === `${fileName}.ready` && opts?.create) {
+          throw new Error('QuotaExceededError');
+        }
+        if (!files.has(name)) {
+          if (!opts?.create) throw new Error('NotFoundError');
+          files.set(name, new Uint8Array(0));
+        }
+        return {
+          getFile: async () => ({ size: files.get(name)?.byteLength ?? 0 }),
+          createWritable: async () => ({
+            write: async (data) => {
+              const view =
+                data instanceof ArrayBuffer
+                  ? new Uint8Array(data)
+                  : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+              files.set(name, new Uint8Array(view));
+            },
+            close: async () => undefined,
+            abort: async () => undefined,
+          }),
+        };
+      },
+      removeEntry: async (name) => {
+        files.delete(name);
+      },
+    });
+
+    const store = await openOpfsPackStore('ns-ready-fail', storage);
+    await expect(store!.write('ready-fail.pack', SHA, new Uint8Array([1, 2, 3]))).rejects.toThrow(
+      'QuotaExceededError',
+    );
+    expect(files.has(fileName)).toBe(false);
+    expect(files.has(`${fileName}.writing`)).toBe(false);
+    expect(files.has(`${fileName}.ready`)).toBe(false);
+    expect(await store!.has('ready-fail.pack', SHA, 3)).toBeNull();
+  });
+
+  it('非原子回退模式写入异常（sync/writable 抛错）也会清理 .writing，避免后续 has() 永久卡死', async () => {
+    const fileName = opfsPackFileName('write-err.pack', SHA);
+    const files = new Map<string, Uint8Array>([[fileName, new Uint8Array([7, 8, 9])]]);
+
+    const storage = packDirStorage({
+      getFileHandle: async (name, opts) => {
+        if (!files.has(name)) {
+          if (!opts?.create) throw new Error('NotFoundError');
+          files.set(name, new Uint8Array(0));
+        }
+        return {
+          getFile: async () => ({ size: files.get(name)?.byteLength ?? 0 }),
+          createSyncAccessHandle: async () => {
+            throw new Error('sync handle blocked');
+          },
+        };
+      },
+      removeEntry: async (name) => {
+        files.delete(name);
+      },
+    });
+
+    const store = await openOpfsPackStore('ns-write-err', storage);
+    await expect(store!.write('write-err.pack', SHA, new Uint8Array([1, 2]))).rejects.toThrow(
+      'sync handle blocked',
+    );
+    // 原文件保留且 `.writing` 已清理，has() 可正常读取已有完整文件
+    expect(files.has(`${fileName}.writing`)).toBe(false);
+    expect(await store!.has('write-err.pack', SHA, 3)).toEqual({
+      __opfsPack: true,
+      dir: 'ns-write-err',
+      fileName,
+      bytes: 3,
+    });
   });
 });
 
