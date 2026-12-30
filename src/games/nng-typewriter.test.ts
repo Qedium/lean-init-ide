@@ -469,13 +469,17 @@ describe('NNG 单步护航（Typewriter）状态机', () => {
     expect(replaced.nextSteps[0]).toContain('-- 不要动注释里的 sorry');
     expect(replaced.nextSteps[0]).toContain('/- 块注释 sorry -/');
     expect(replaced.nextSteps[0]).toContain('have s := "sorry"');
-    expect(replaced.nextSteps[0]).toContain('  | zero => rw [add_zero]\n  rfl');
+    expect(replaced.nextSteps[0]).toContain('  | zero => rw [add_zero]\n    rfl');
     expect(replaced.nextSteps[0]).toContain('  | succ d hd => sorry');
 
     // 行内 sorry 在 `=> sorry` 时首行不双倍缩进
     const inlineSorry = ['  | succ d hd => sorry'];
     const inlineReplaced = applyCandidateStep(header, inlineSorry, 'rw [add_succ]\nexact hd');
-    expect(inlineReplaced.nextSteps[0]).toBe('  | succ d hd => rw [add_succ]\n  exact hd');
+    expect(inlineReplaced.nextSteps[0]).toBe('  | succ d hd => rw [add_succ]\n    exact hd');
+
+    // 第 0 列分支臂 `| zero => sorry` 替换多行策略时，续行缩进 2 空格以保持在分支内
+    const colZeroReplaced = applyCandidateStep(header, ['| zero => sorry'], 'rw [add_zero]\nrfl');
+    expect(colZeroReplaced.nextSteps[0]).toBe('| zero => rw [add_zero]\n  rfl');
 
     // 注释里的 sorry 不会被 hasForbiddenOrLocked 误替换或误判
     const commentOnly = `${extractTheoremHeader(lvl1.starter.zh)}\n  -- comment mentioning sorry\n  rfl\n`;
