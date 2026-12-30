@@ -120,8 +120,10 @@ const toZstd = (asset, upstream) => {
 
 const fetchFromSources = async (asset, activeManifest, activePrimaryOverride) => {
   let lastError;
-  // 构建期把魔搭镜像也纳入回退：GitHub Release 偶发抖动时仍能完成下载。
+  // 未显式指定 LEAN_ASSET_ORIGIN / LEAN_ASSET_BASE_URL 时（CI/CD 与默认本地构建），
+  // 优先走 GitHub Release（免 R2 读额度且海外 CI 内网直连），魔搭镜像仅作最后兜底。
   const candidates = assetSources(activeManifest, asset, activePrimaryOverride, {
+    githubFirst: !activePrimaryOverride,
     includeMirror: true,
   }).filter((source) => /^https?:\/\//i.test(source.url));
   if (candidates.length === 0) {
@@ -198,23 +200,32 @@ const downloadAssetToDisk = async (asset, activeManifest, activePrimaryOverride)
     data = readFileSync(path.join(root, asset.local));
     verify(asset, data);
   } else if (asset.encoding === 'zstd') {
-    // 优先尝试镜像/主源直接拉取已压缩分片，或者同时把 GitHub Release 的预压缩同名文件作为 Node 构建期直连源，
-    // 只有直接拉取未命中时，才回退到上游 gzip 现场转压。
-    try {
-      ({ data, label } = await fetchFromSources(asset, activeManifest, activePrimaryOverride));
-    } catch (directError) {
-      const precompressed = await fetchPrecompressedFallback(asset, activeManifest);
-      if (precompressed) {
-        ({ data, label } = precompressed);
-      } else {
-        if (!asset.upstream || !asset.upstreamBytes || !asset.upstreamSha256) {
-          throw directError;
+    // 未显式指定主源覆盖时（默认 CI/CD 与本地构建），优先直接从 GitHub Release 拉取预压缩 zstd 分片，
+    // 避免默认打魔搭或消耗 R2 额度；仅当显式覆盖主源或 GitHub Release 未命中时再走主源/魔搭与 gzip 转压。
+    const precompressed = !activePrimaryOverride
+      ? await fetchPrecompressedFallback(asset, activeManifest)
+      : null;
+    if (precompressed) {
+      ({ data, label } = precompressed);
+    } else {
+      try {
+        ({ data, label } = await fetchFromSources(asset, activeManifest, activePrimaryOverride));
+      } catch (directError) {
+        const fallbackPrecompressed = activePrimaryOverride
+          ? await fetchPrecompressedFallback(asset, activeManifest)
+          : null;
+        if (fallbackPrecompressed) {
+          ({ data, label } = fallbackPrecompressed);
+        } else {
+          if (!asset.upstream || !asset.upstreamBytes || !asset.upstreamSha256) {
+            throw directError;
+          }
+          console.warn(
+            `warn   ${asset.name} 预压缩直连未命中（${directError.message ?? directError}），回退上游 gzip 转压`,
+          );
+          data = toZstd(asset, await fetchUpstream(asset, activeManifest));
+          label = 'upstream gzip -> zstd';
         }
-        console.warn(
-          `warn   ${asset.name} 预压缩直连未命中（${directError.message ?? directError}），回退上游 gzip 转压`,
-        );
-        data = toZstd(asset, await fetchUpstream(asset, activeManifest));
-        label = 'upstream gzip -> zstd';
       }
     }
   } else {
