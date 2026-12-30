@@ -313,6 +313,7 @@ sw.addEventListener('fetch', (event) => {
         }
       };
 
+      const circuitGeneration = r2DirectCircuit.getGeneration();
       return loadRangedAsset({
         request,
         name,
@@ -321,10 +322,12 @@ sw.addEventListener('fetch', (event) => {
         origin: sw.location.origin,
         sourceCircuit: {
           getKey: (source) => (isR2DirectUrl(source.url) ? 'r2-direct' : null),
-          isOpen: (key) => r2DirectCircuit.isOpen(key),
-          recordSuccess: (key) => r2DirectCircuit.recordSuccess(key),
-          recordFailure: (key, error) => r2DirectCircuit.recordFailure(key, error),
-          registerInflight: (key, controller) => r2DirectCircuit.registerInflight(key, controller),
+          isOpen: (key) => r2DirectCircuit.isOpen(key, circuitGeneration),
+          recordSuccess: (key) => r2DirectCircuit.recordSuccess(key, circuitGeneration),
+          recordFailure: (key, error) =>
+            r2DirectCircuit.recordFailure(key, error, circuitGeneration),
+          registerInflight: (key, controller) =>
+            r2DirectCircuit.registerInflight(key, controller, circuitGeneration),
         },
         download: async (sourceUrl, total, signal, onProgress) => {
           const policy = resolveCnMirrorPolicy(

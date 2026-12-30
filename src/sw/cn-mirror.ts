@@ -39,14 +39,18 @@ type InflightBatchEntry = {
   promise: Promise<void>;
   controller: AbortController;
   activeWaiters: number;
+  returnedNonCn: boolean;
+  resolvedUrls: Map<string, string>;
 };
 
 let cnMirrorDisabledForSession = false;
 let cnMirrorEscalatedForSession = false;
+let sessionEpoch = 0;
 const resolvedUrlCache = new Map<string, { url: string; expiresAt: number }>();
-const inflightBatch = new Map<CnMirrorArch, InflightBatchEntry>();
+const inflightBatch = new Map<string, InflightBatchEntry>();
 
 export const resetCnMirrorSessionState = (): void => {
+  sessionEpoch += 1;
   cnMirrorDisabledForSession = false;
   cnMirrorEscalatedForSession = false;
   resolvedUrlCache.clear();
@@ -298,7 +302,7 @@ const fetchJsonWithOptionalTimeout = async (
 };
 
 const joinBatch = async (
-  arch: CnMirrorArch,
+  batchKey: string,
   entry: InflightBatchEntry,
   signal?: AbortSignal,
 ): Promise<void> => {
@@ -310,7 +314,7 @@ const joinBatch = async (
     settled = true;
     entry.activeWaiters -= 1;
     if (shouldAbort && entry.activeWaiters === 0 && !entry.controller.signal.aborted) {
-      if (inflightBatch.get(arch) === entry) inflightBatch.delete(arch);
+      if (inflightBatch.get(batchKey) === entry) inflightBatch.delete(batchKey);
       entry.controller.abort(signal?.reason);
     }
   };
@@ -361,20 +365,25 @@ const prefetchBatchForArch = async (
   timeoutMs?: number,
   signal?: AbortSignal,
   force = false,
-): Promise<boolean> => {
-  const batchKey = arch;
+): Promise<{ nonCn: boolean; resolvedUrls: ReadonlyMap<string, string> }> => {
+  const batchKey = `${arch}:${force ? 'force' : 'auto'}`;
   const existing = inflightBatch.get(batchKey);
-  if (existing && !existing.controller.signal.aborted && !force) {
+  if (existing && !existing.controller.signal.aborted) {
     await joinBatch(batchKey, existing, signal);
-    return cnMirrorDisabledForSession;
+    return {
+      nonCn: existing.returnedNonCn || (!force && cnMirrorDisabledForSession),
+      resolvedUrls: existing.resolvedUrls,
+    };
   }
+  const requestEpoch = sessionEpoch;
   const controller = new AbortController();
   const entry: InflightBatchEntry = {
     promise: Promise.resolve(),
     controller,
     activeWaiters: 0,
+    returnedNonCn: false,
+    resolvedUrls: new Map<string, string>(),
   };
-  let returnedNonCn = false;
   entry.promise = (async () => {
     const batchUrl = buildCnMirrorBatchUrl(arch, origin, force);
     const payload = await fetchJsonWithOptionalTimeout(
@@ -384,16 +393,20 @@ const prefetchBatchForArch = async (
       timeoutMs,
     );
     if (!payload) return;
+    const isCurrentEpoch = requestEpoch === sessionEpoch;
     if (payload.reason === 'non-cn') {
-      returnedNonCn = true;
-      if (!force) cnMirrorDisabledForSession = true;
+      entry.returnedNonCn = true;
+      if (!force && isCurrentEpoch) cnMirrorDisabledForSession = true;
       return;
     }
     const urls = payload.urls;
     if (urls && typeof urls === 'object') {
       for (const [assetKey, rawUrl] of Object.entries(urls as Record<string, unknown>)) {
         if (typeof rawUrl === 'string' && isAllowedCnMirrorUrl(rawUrl)) {
-          cacheResolvedUrl(assetKey, rawUrl, now);
+          entry.resolvedUrls.set(assetKey, rawUrl);
+          if (isCurrentEpoch) {
+            cacheResolvedUrl(assetKey, rawUrl, now);
+          }
         }
       }
     }
@@ -402,7 +415,10 @@ const prefetchBatchForArch = async (
   });
   inflightBatch.set(batchKey, entry);
   await joinBatch(batchKey, entry, signal);
-  return returnedNonCn || (!force && cnMirrorDisabledForSession);
+  return {
+    nonCn: entry.returnedNonCn || (!force && cnMirrorDisabledForSession),
+    resolvedUrls: entry.resolvedUrls,
+  };
 };
 
 export const resolveCnMirrorUrl = async (
@@ -436,7 +452,7 @@ export const resolveCnMirrorUrl = async (
   if (cached) return cached;
 
   if (arch) {
-    const batchNonCn = await prefetchBatchForArch(
+    const batchResult = await prefetchBatchForArch(
       arch,
       fetchImpl,
       origin,
@@ -445,7 +461,7 @@ export const resolveCnMirrorUrl = async (
       signal,
       forceMirror,
     );
-    if (batchNonCn) {
+    if (batchResult.nonCn) {
       onUnavailable?.('non-cn');
       return null;
     }
@@ -453,7 +469,7 @@ export const resolveCnMirrorUrl = async (
       onUnavailable?.('aborted');
       return null;
     }
-    const fromBatch = getCachedUrl(assetKey, now());
+    const fromBatch = getCachedUrl(assetKey, now()) ?? batchResult.resolvedUrls.get(assetKey);
     if (fromBatch) return fromBatch;
   }
 
@@ -463,6 +479,7 @@ export const resolveCnMirrorUrl = async (
     return null;
   }
 
+  const requestEpoch = sessionEpoch;
   const payload = await fetchJsonWithOptionalTimeout(resolveUrl, fetchImpl, signal, timeoutMs);
   if (!payload) {
     onUnavailable?.(signal?.aborted ? 'aborted' : 'resolve-failed');
@@ -470,12 +487,14 @@ export const resolveCnMirrorUrl = async (
   }
 
   if (payload.reason === 'non-cn') {
-    if (!forceMirror) cnMirrorDisabledForSession = true;
+    if (!forceMirror && requestEpoch === sessionEpoch) cnMirrorDisabledForSession = true;
     onUnavailable?.('non-cn');
     return null;
   }
   if (typeof payload.url === 'string' && isAllowedCnMirrorUrl(payload.url)) {
-    return cacheResolvedUrl(assetKey, payload.url, now);
+    return requestEpoch === sessionEpoch
+      ? cacheResolvedUrl(assetKey, payload.url, now)
+      : payload.url;
   }
   onUnavailable?.('resolve-failed');
   return null;
