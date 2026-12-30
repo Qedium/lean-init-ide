@@ -55,6 +55,23 @@ describe('lesson-markup 辅助函数', () => {
         'def dup := 1\ndef dup := 2',
       ),
     ).toHaveLength(2);
+
+    // 带撇号（primed）标识符边界：真重复保留，单次出现或前缀相似名（foo'a）过滤
+    expect(
+      dropSpuriousRedeclarations(
+        [diagnostic("`foo'` has already been declared")],
+        "def foo' := 1\ndef foo' := 2",
+      ),
+    ).toHaveLength(1);
+    expect(
+      dropSpuriousRedeclarations([diagnostic("`foo'` has already been declared")], "def foo' := 1"),
+    ).toHaveLength(0);
+    expect(
+      dropSpuriousRedeclarations(
+        [diagnostic("`foo'` has already been declared")],
+        "def foo'a := 1\ndef foo' := 2",
+      ),
+    ).toHaveLength(0);
   });
 
   it('extractLiveLessonGoal 与 resolveLiveLessonGoalPanelState 区分实时/完成/错误/输出态', () => {
