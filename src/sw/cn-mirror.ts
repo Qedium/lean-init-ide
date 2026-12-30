@@ -179,7 +179,7 @@ export const extractCdnAssetKey = (cdnUrl: string, origin?: string): string | nu
     const base = origin ?? 'https://origin.invalid';
     const parsed = new URL(cdnUrl, base);
     if (!parsed.pathname.startsWith('/cdn/')) return null;
-    if (origin && parsed.origin !== new URL(origin).origin) return null;
+    if (parsed.origin !== new URL(base).origin) return null;
     const key = parsed.pathname.slice('/cdn/'.length);
     return key || null;
   } catch {
@@ -196,12 +196,12 @@ export const buildCnMirrorResolveUrl = (
     const base = origin ?? 'https://origin.invalid';
     const parsed = new URL(cdnUrl, base);
     if (!parsed.pathname.startsWith('/cdn/')) return null;
-    if (origin && parsed.origin !== new URL(origin).origin) return null;
+    if (parsed.origin !== new URL(base).origin) return null;
     parsed.searchParams.set(CN_MIRROR_QUERY_PARAM, CN_MIRROR_QUERY_VALUE);
     if (force) {
       parsed.searchParams.set(CN_MIRROR_FORCE_QUERY_PARAM, CN_MIRROR_FORCE_QUERY_VALUE);
     }
-    if (cdnUrl.startsWith('/')) {
+    if (cdnUrl.startsWith('/') && !cdnUrl.startsWith('//')) {
       return `${parsed.pathname}${parsed.search}`;
     }
     return parsed.toString();
