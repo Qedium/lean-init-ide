@@ -10,7 +10,7 @@ Trae Cloud automatically loads root [AGENTS.md](../AGENTS.md) at session start, 
 
 ## 1. Continuous Multi-Issue Queue (GOV-01 §7)
 
-1. **Sync fresh `origin/main` before every issue**: run `git fetch origin main` and branch cleanly from `origin/main` (using an org auto-merge allowlisted prefix such as `fix/<topic>`, `feat/<topic>`, `docs/<topic>`, `chore/<topic>`, `refactor/<topic>`, `perf/<topic>`, or `test/<topic>`; **never use `agent/`**, which `auto-merge` skips). Never stack a second issue onto a previous PR branch.
+1. **Sync fresh `origin/main` before every issue**: run `git fetch origin main` and branch cleanly from `origin/main` (using an org auto-merge allowlisted prefix such as `fix/<topic>`, `feat/<topic>`, `docs/<topic>`, `chore/<topic>`, `refactor/<topic>`, `perf/<topic>`, or `test/<topic>`; **never use `agent/`**, which `auto-merge` skips once a maintainer later marks the PR ready). Never stack a second issue onto a previous PR branch.
 2. **Inspect and auto-skip ineligible issues**: check targets with `gh issue list` / `gh issue view` and automatically skip any issue that:
    - carries `status:deferred`;
    - already has an open PR;
@@ -28,12 +28,12 @@ Trae Cloud automatically loads root [AGENTS.md](../AGENTS.md) at session start, 
 2. **Bilingual PR format**:
    - Single-scope English Conventional Commits title (no commas or `*`);
    - Place `<details><summary>简体中文</summary>...</details>` before English `## Summary`, include `Closes #<N>`, and check off `- [x]` items in `## Verification`.
-3. **Draft-PR-first, green-before-ready**:
-   - Open PRs as Draft first via `gh pr create --draft` (**mandatory** for E2E, cross-module changes, or any heavy checks that cannot run locally in the cloud container);
-   - Let GitHub Actions run while in Draft and monitor via `gh pr checks`: if remote CI fails, push fixes in place on the Draft branch to avoid exposing noisy red PRs, triggering premature auto-merge, or churning `ci-refresh-open-prs`;
-   - Run `gh pr ready` (and `gh pr merge --auto --squash` when supported) only after all required checks are green and no human-gate blockers apply; otherwise keep the PR in Draft and document the blocker.
+3. **Always-Draft, human-review-only**:
+   - **Open every PR as Draft**: always use `gh pr create --draft` and **never run `gh pr ready` or `gh pr merge --auto --squash`** on your own (unless explicitly instructed by the maintainer in the current session);
+   - Let GitHub Actions run while in Draft and monitor via `gh pr checks`: if remote CI fails, push fixes in place on the Draft branch without exposing noisy red PRs, bypassing human review, or churning `ci-refresh-open-prs`;
+   - Even after all required checks turn green, **keep the PR in Draft** so the maintainer can review, mark Ready, and merge.
 
 ## 3. Queue Continuation & Stop Conditions
 
-- **Do not stop idle after 1 PR**: once the Draft PR is open, local gates are green, and the working tree is clean, do not block the queue waiting on long-running remote CI—immediately return to fresh `origin/main` and claim the next eligible issue (unless the user explicitly asked for single-PR mode). Never promote a Draft PR to Ready before required checks pass.
-- **When to stop and summarize**: stop only when the queue is drained or all remaining issues are skipped/blocked. Before reporting, re-check all Draft PRs opened in the run, promote green ones via `gh pr ready` (and `--auto --squash` when eligible), leave still-running or failing ones in Draft, and report each PR URL, status (Ready / Draft), skip reasons, and local gate results.
+- **Do not stop idle after 1 PR**: once the Draft PR is open, local gates are green, and the working tree is clean, do not block the queue waiting on long-running remote CI—immediately return to fresh `origin/main` and claim the next eligible issue (unless the user explicitly asked for single-PR mode).
+- **When to stop and summarize**: stop only when the queue is drained or all remaining issues are skipped/blocked. Before reporting, re-check remote CI status for all Draft PRs opened in the run (leaving every PR in Draft), and report each Draft PR URL, CI status, skip reasons, and local gate results for maintainer review.
