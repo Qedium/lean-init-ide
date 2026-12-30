@@ -21,7 +21,7 @@ export const panelHeadingClass =
   'm-0 flex items-center justify-between gap-2 border-b border-line px-3.5 py-[11px] text-xs font-[650] uppercase tracking-[0.07em] text-muted';
 
 export const pillClass =
-  'inline-block h-9 shrink-0 min-w-0 max-w-[300px] min-[1025px]:min-w-[220px] min-[1025px]:max-w-[440px] min-[1025px]:w-auto min-[1025px]:text-center truncate rounded-full border border-line px-3 text-[13px] leading-[34px] text-muted data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
+  'inline-block h-9 flex-1 basis-0 min-w-0 max-w-[300px] truncate rounded-full border border-line px-3 text-center text-[13px] leading-[34px] text-muted min-[1025px]:flex-none min-[1025px]:w-[280px] min-[1025px]:min-w-[280px] min-[1025px]:max-w-[280px] data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
 
 export const mutedItemClass = 'mb-1 px-2 py-2 text-[13px] text-muted';
 
@@ -395,7 +395,7 @@ export const renderLeanMarkup = (
         ${t.advancedTitle}
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
-      <div data-role="menu-popover" class="absolute right-0 top-[calc(100%+6px)] z-20 w-[min(288px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2.5 shadow-[var(--shadow)]">
+      <div data-role="menu-popover" class="absolute left-0 top-[calc(100%+6px)] z-20 w-[min(288px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2.5 shadow-[var(--shadow)]">
         <!-- 运行时切换折叠在高级设置里，默认使用轻量的 wasm32 -->
         <p data-role="runtime-arch-label" class="m-0 mb-1.5 px-1 text-xs font-[650] uppercase tracking-[0.06em] text-muted">${t.runtimeTitle}: wasm32</p>
         <!-- 运行时与内存档位说明：wasm32 默认轻量，wasm64 支持 64 位线性内存与全量 Mathlib 4 -->
@@ -438,6 +438,12 @@ export const renderLeanMarkup = (
 
   if (!compact) {
     const heading = options.heading !== false;
+    const seoFacts = heading
+      ? `<p data-role="seo-facts" data-embed-hide class="mb-0 border-t border-line gutter-x py-2.5 text-xs leading-relaxed text-muted">
+          ${t.facts(LESSON_CATALOG.length)}
+          <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
+        </p>`
+      : '';
     return `
       <section data-ssr-markup="full" class="flex min-h-[calc(100svh-61px)] flex-col min-[1025px]:h-[calc(100svh-61px)] min-[1025px]:overflow-hidden max-[1024px]:min-h-0">
         ${
@@ -486,15 +492,8 @@ export const renderLeanMarkup = (
           ).join('')}
         </div>
         ${renderWorkspace(t, false)}
-        ${
-          heading
-            ? `<p data-role="seo-facts" data-embed-hide class="mt-auto mb-0 border-t border-line gutter-x py-2.5 text-xs leading-relaxed text-muted">
-          ${t.facts(LESSON_CATALOG.length)}
-          <a class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 items-center text-accent no-underline hover:underline" href="${REPO_URL}" target="_blank" rel="noreferrer">${t.factsRepo}</a>
-        </p>`
-            : ''
-        }
       </section>
+      ${seoFacts}
     `;
   }
 

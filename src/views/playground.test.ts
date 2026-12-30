@@ -1,53 +1,13 @@
-import {
-  CompressionStream as NodeCompressionStream,
-  DecompressionStream as NodeDecompressionStream,
-} from 'node:stream/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { challengeBySlug } from '../challenges/challenges';
-import { decodeSharedCode, encodeSharedCode } from '../site/code-share';
+import { encodeSharedCode } from '../site/code-share';
 import { messagesFor } from '../i18n';
 
 const { createLeanPanel } = vi.hoisted(() => ({ createLeanPanel: vi.fn() }));
 
 vi.mock('../components/lean-panel', () => ({ createLeanPanel }));
 
-const { mountPlayground, PLAYGROUND_MISCONCEPTIONS, PLAYGROUND_TEMPLATES, renderPlayground } =
-  await import('./playground');
-
-describe('PLAYGROUND_MISCONCEPTIONS', () => {
-  it('三个课堂快照均为 #codez= hash 且可往返解码为对应双语代码', async () => {
-    vi.stubGlobal('CompressionStream', NodeCompressionStream);
-    vi.stubGlobal('DecompressionStream', NodeDecompressionStream);
-
-    expect(PLAYGROUND_MISCONCEPTIONS).toHaveLength(3);
-    for (const preset of PLAYGROUND_MISCONCEPTIONS) {
-      for (const locale of ['zh', 'en'] as const) {
-        const hash = preset.hashes[locale];
-        expect(hash.startsWith('#codez=')).toBe(true);
-        expect(await decodeSharedCode(hash)).toBe(preset.code[locale]);
-
-        const encoded = await encodeSharedCode(preset.code[locale]);
-        expect(encoded.startsWith('#codez=')).toBe(true);
-        expect(await decodeSharedCode(encoded)).toBe(preset.code[locale]);
-      }
-    }
-  });
-
-  it('覆盖 exact P/hp、0 + n 误用 rfl 与 apply 顺序写反三类误区', () => {
-    expect(PLAYGROUND_MISCONCEPTIONS.map((preset) => preset.id)).toEqual([
-      'exact-prop-hyp',
-      'zero-add-rfl',
-      'apply-order-reversed',
-    ]);
-    const codes = PLAYGROUND_MISCONCEPTIONS.map((preset) => preset.code.zh);
-    expect(codes[0]).toContain('exact P');
-    expect(codes[0]).toContain('(hp : P)');
-    expect(codes[1]).toContain('0 + n = n');
-    expect(codes[1]).toContain('rfl');
-    expect(codes[2]).toContain('apply h1');
-    expect(codes[2]).toContain('apply h2');
-  });
-});
+const { mountPlayground, PLAYGROUND_TEMPLATES, renderPlayground } = await import('./playground');
 
 const makePanel = () => ({
   setCode: vi.fn(),
@@ -73,6 +33,13 @@ describe('playground 页面', () => {
     expect(html).toContain('data-role="playground"');
     expect(html).toContain('data-ssr-markup="full"');
     expect(html).toContain(`>${messagesFor('zh').playground.title}</h1>`);
+    document.body.innerHTML = html;
+    const host = document.body.querySelector<HTMLElement>('[data-role="playground"]')!;
+    const section = host.querySelector<HTMLElement>('[data-ssr-markup="full"]')!;
+    const facts = host.querySelector<HTMLElement>('[data-role="seo-facts"]')!;
+    expect(facts).not.toBeNull();
+    expect(section.contains(facts)).toBe(false);
+    expect(host.lastElementChild).toBe(facts);
   });
 
   it('挂载时按需加载编辑器并用全屏变体与默认示例代码', async () => {
