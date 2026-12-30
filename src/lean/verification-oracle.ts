@@ -113,8 +113,17 @@ const findTopLevelColon = (text: string): number => {
   let parenDepth = 0;
   let braceDepth = 0;
   let bracketDepth = 0;
+  let inGuillemet = false;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
+    if (inGuillemet) {
+      if (ch === '»') inGuillemet = false;
+      continue;
+    }
+    if (ch === '«') {
+      inGuillemet = true;
+      continue;
+    }
     if (ch === '(') parenDepth += 1;
     else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
     else if (ch === '{') braceDepth += 1;
@@ -386,7 +395,7 @@ export const parseKernelAxiomDiagnostics = (
   const parsed: ParsedAxiomLine[] = [];
   for (const diag of diagnostics) {
     const line = diag.range?.start.line;
-    if (suffixStartLine >= 0 && line !== undefined && line < suffixStartLine) continue;
+    if (suffixStartLine >= 0 && (line === undefined || line < suffixStartLine)) continue;
     const message = diag.message ?? '';
     const info = parseAxiomMessage(message);
     if (info) parsed.push(info);
