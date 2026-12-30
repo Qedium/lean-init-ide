@@ -614,7 +614,7 @@ export class LeanSession {
     }
     if (active.timer !== undefined) window.clearTimeout(active.timer);
     if (active.quietTimer !== undefined) window.clearTimeout(active.quietTimer);
-    if (cache && this.stateValue === 'ready') {
+    if (cache && this.stateValue === 'ready' && active.version === this.version) {
       this.lastRunCode = active.code;
       this.lastRunDiagnostics = diagnostics;
       this.lastRunImports = active.imports;

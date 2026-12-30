@@ -393,6 +393,38 @@ describe('LeanSession', () => {
     expect(sync).toHaveBeenCalledOnce();
   });
 
+  it('run(A) 进行中发生 change(B)，run(A) 结算时不得回写旧缓存以免后续 run(A) 跳过 didChange', async () => {
+    const h = makeHarness();
+    await h.session.start('initial');
+
+    const first = h.session.run('def answer := 42', vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    h.publish({ uri: 'file:///workspace/Main.lean', version: 2, diagnostics: [] });
+
+    h.session.change('def answer := 99');
+    expect(h.sent('textDocument/didChange')).toHaveLength(2);
+    expect(h.sent('textDocument/didChange').at(-1)?.[1]).toMatchObject({
+      textDocument: { version: 3 },
+      contentChanges: [{ text: 'def answer := 99' }],
+    });
+
+    h.completeRun();
+    await expect(first).resolves.toEqual([]);
+
+    const sync = vi.fn();
+    const rerun = h.session.run('def answer := 42', sync);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sent('textDocument/didChange')).toHaveLength(3);
+    expect(h.sent('textDocument/didChange').at(-1)?.[1]).toMatchObject({
+      textDocument: { version: 4 },
+      contentChanges: [{ text: 'def answer := 42' }],
+    });
+    h.publish({ uri: 'file:///workspace/Main.lean', version: 4, diagnostics: [] });
+    h.completeRun();
+    await expect(rerun).resolves.toEqual([]);
+    expect(sync).toHaveBeenCalledOnce();
+  });
+
   it('import 变化时重开文档，让 Lean 重建进程', async () => {
     const h = makeHarness();
     const sync = vi.fn();
