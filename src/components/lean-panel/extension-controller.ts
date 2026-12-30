@@ -428,8 +428,9 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
       if (wasActive) {
         setStatus(t.libraryRestarting, 'loading');
         await restartSession();
-      } else if (downloaded && !isSessionActive()) {
-        setStatus(t.statusIdle, 'idle');
+      } else {
+        if (downloaded && !isSessionActive()) setStatus(t.statusIdle, 'idle');
+        options.onArchRestartCancelled?.();
       }
     } catch (error) {
       if (epoch !== archEpoch) return;
@@ -497,11 +498,14 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     log(t.logRuntimeArchSelected(nextArch === 'wasm64' ? t.runtimeWasm64 : t.runtimeWasm32));
     if (nextArch === 'wasm64') log(t.runtimeWasm64AssetNote);
     closeMenus();
-    if (isSessionActive()) options.onBeforeArchRestart?.();
+    // 切换架构时立即清空旧架构诊断并锁定主按钮；若无需重启/拉库则同步恢复按钮。
+    options.onBeforeArchRestart?.();
     if (retained.length > 0) {
       enqueueExtensionSelection(new Set(retained));
     } else if (isSessionActive()) {
       void restartSession();
+    } else {
+      options.onArchRestartCancelled?.();
     }
   };
 

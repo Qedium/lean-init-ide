@@ -151,16 +151,6 @@ export type CoreMessages = {
     examplesTitle: string;
     /** Playground 一键示例模板栏标题。 */
     templatesTitle: string;
-    /** Playground 一键示例模板栏说明。 */
-    templatesHint: string;
-    /** 点击载入模板后的状态反馈。 */
-    templateLoaded: (name: string) => string;
-    /** Playground 课堂典型误区 #codez= 快照栏标题。 */
-    misconceptionsTitle: string;
-    /** Playground 课堂典型误区快照栏说明。 */
-    misconceptionsHint: string;
-    /** 点击载入课堂误区快照后的状态反馈。 */
-    misconceptionLoaded: (name: string) => string;
     diagnosticsTitle: string;
     diagnosticsPlaceholder: string;
     /** 诊断批次没有错误时，在诊断面板顶部显示的成功提示。 */

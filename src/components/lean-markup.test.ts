@@ -168,6 +168,15 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('data-role="reload-page"');
     expect(html).not.toContain('data-source=');
 
+    document.body.innerHTML = html;
+    const runtimePopover = document.body.querySelector<HTMLElement>(
+      '[data-role="runtime-arch"] [data-role="menu-popover"]',
+    )!;
+    expect(runtimePopover.className).toContain('left-0');
+    expect(runtimePopover.className).not.toContain('right-0');
+    const statusPill = document.body.querySelector<HTMLElement>('[data-role="status"]')!;
+    expect(statusPill.className).toContain('min-[1025px]:w-[280px]');
+
     const htmlWithExamples = renderLeanMarkup('zh', 'full', t, undefined, { showExamples: true });
     expect(htmlWithExamples).toContain('data-role="examples"');
     expect((htmlWithExamples.match(/data-role="menu-popover"/g) ?? []).length).toBe(3);

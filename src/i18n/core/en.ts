@@ -25,15 +25,14 @@ export const coreEn: CoreMessages = {
     title: 'Preferences',
     autoStart: 'Download Lean automatically when the editor opens',
     autoStartHint:
-      'When off you start Lean yourself. The first download is about 102 MB and stays cached in this browser.',
+      'When off you start Lean yourself. The runtime downloads for the selected architecture on first use and stays cached in this browser.',
     downloadSource: 'Download source',
     downloadSourceAuto: 'Auto (recommended)',
     downloadSourceMirror: 'ModelScope mirror (CN)',
     downloadSourceCdn: 'Same-origin CDN (R2)',
     downloadSourceHint: 'Applies immediately to the next chunk or runtime download.',
     clearCache: 'Clear runtime cache',
-    clearCacheHint:
-      'Deletes the downloaded Lean runtime (about 102 MB). The next start downloads it again.',
+    clearCacheHint: 'Deletes the downloaded Lean runtime. The next start downloads it again.',
     clearCacheBusy: 'Clearing…',
     clearCacheDone: 'Cleared. The runtime will be downloaded again on the next start.',
     clearCacheFailed: 'Could not clear the cache. Try again.',
@@ -146,7 +145,7 @@ export const coreEn: CoreMessages = {
   },
   playground: {
     title: 'Lean 4 Online Playground',
-    hint: 'Zero-backend WebAssembly LSP running locally in your browser (first run caches ~102 MB).',
+    hint: 'Zero-backend WebAssembly LSP running locally in your browser (the runtime downloads on demand for the selected architecture and is cached).',
     editorLoading: 'Loading editor…',
     editorLoadingHint: 'Preparing syntax highlighting and editor UI',
     editorLoadFailed: 'Failed to load the editor bundle. Check your network and retry.',
@@ -193,12 +192,6 @@ end
     goalTargetLabel: 'Goal',
     examplesTitle: 'Examples',
     templatesTitle: 'Starter templates',
-    templatesHint:
-      'Click to load a runnable template (Mathlib templates enable wasm64 automatically)',
-    templateLoaded: (name) => `Loaded template: ${name}`,
-    misconceptionsTitle: 'Classroom misconceptions',
-    misconceptionsHint: 'Click to load a #codez= snapshot showing “kernel error → one-step fix”',
-    misconceptionLoaded: (name) => `Loaded classroom snapshot: ${name}`,
     diagnosticsTitle: 'Diagnostics',
     diagnosticsPlaceholder: 'Diagnostics appear after Lean starts',
     runPassed: 'Run passed',
@@ -281,7 +274,7 @@ end
     statusLowMemory: 'Low-memory device · start manually',
     lowMemoryHint:
       'This device reports limited memory. Lean needs about 400 MB free, so the download no longer starts automatically — start it yourself when the device has room.',
-    statusLoading: 'Downloading/loading Lean kernel (~102 MB first run)…',
+    statusLoading: 'Downloading/loading Lean kernel…',
     statusLibraryLoading: (labels) => `Downloading ${labels} libraries…`,
     statusLibraryProgress: (label, percent, current, total) =>
       total > 1
