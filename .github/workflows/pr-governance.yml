@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags origin main:refs/remotes/origin/main
       - name: 统一执行组织级 PR 治理门禁
-        uses: Qedium/.github/.github/actions/pr-governance@8a0861b329ed8d5dd6956e251b338a1851f92b6e
+        uses: Qedium/.github/.github/actions/pr-governance@a4a9412301911e601c87bae3a5be5fd1b2fa171b
         with:
           node-version: '24'
           check-pr-body: 'true'
