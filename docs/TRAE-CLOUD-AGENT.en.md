@@ -25,12 +25,15 @@ Trae Cloud automatically loads root [AGENTS.md](../AGENTS.md) at session start, 
    pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run verify:docs
    ```
    Also run targeted unit tests for modified modules (cap workers via `--maxWorkers=2 --no-coverage` in swapless containers); leave heavy E2E and full coverage to CI.
-2. **Bilingual PR format & auto-merge**:
+2. **Bilingual PR format**:
    - Single-scope English Conventional Commits title (no commas or `*`);
-   - Place `<details><summary>简体中文</summary>...</details>` before English `## Summary`, include `Closes #<N>`, and check off `- [x]` items in `## Verification`;
-   - Enable `gh pr merge --auto --squash` when supported.
+   - Place `<details><summary>简体中文</summary>...</details>` before English `## Summary`, include `Closes #<N>`, and check off `- [x]` items in `## Verification`.
+3. **Draft-PR-first, green-before-ready**:
+   - Open PRs as Draft first via `gh pr create --draft` (**mandatory** for E2E, cross-module changes, or any heavy checks that cannot run locally in the cloud container);
+   - Let GitHub Actions run while in Draft and monitor via `gh pr checks`: if remote CI fails, push fixes in place on the Draft branch to avoid exposing noisy red PRs, triggering premature auto-merge, or churning `ci-refresh-open-prs`;
+   - Run `gh pr ready` (and `gh pr merge --auto --squash` when supported) only after all required checks are green and no human-gate blockers apply; otherwise keep the PR in Draft and document the blocker.
 
 ## 3. Queue Continuation & Stop Conditions
 
-- **Do not stop idle after 1 PR**: once the current PR is open, local gates are green, and the working tree is clean, immediately return to fresh `origin/main` and claim the next eligible issue (unless the user explicitly asked for single-PR mode).
-- **When to stop and summarize**: stop only when the queue is drained or all remaining issues are skipped/blocked, then report each PR URL, skip reasons, and local gate results.
+- **Do not stop idle after 1 PR**: once the Draft PR is open, local gates are green, and the working tree is clean, do not block the queue waiting on long-running remote CI—immediately return to fresh `origin/main` and claim the next eligible issue (unless the user explicitly asked for single-PR mode). Never promote a Draft PR to Ready before required checks pass.
+- **When to stop and summarize**: stop only when the queue is drained or all remaining issues are skipped/blocked. Before reporting, re-check all Draft PRs opened in the run, promote green ones via `gh pr ready` (and `--auto --squash` when eligible), leave still-running or failing ones in Draft, and report each PR URL, status (Ready / Draft), skip reasons, and local gate results.
