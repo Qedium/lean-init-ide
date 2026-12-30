@@ -155,7 +155,9 @@ export const createOptionalAssetWorkerPool = (options: {
     return null;
   }
   try {
-    return (options.createAssetLoaderPool ?? createAssetLoaderPool)();
+    return options.createAssetLoaderPool
+      ? options.createAssetLoaderPool()
+      : createAssetLoaderPool();
   } catch {
     return null;
   }
@@ -236,7 +238,8 @@ export const createAssetPipeline = <T extends PipelineAsset>(
   let zstdPromise: Promise<ZstdDecoder> | undefined;
   const zstd = (): Promise<ZstdDecoder> => {
     if (!zstdPromise) {
-      const pending = (config.createZstd ?? defaultZstd)().catch((error: unknown) => {
+      const zstdCall = config.createZstd ? config.createZstd() : defaultZstd();
+      const pending = zstdCall.catch((error: unknown) => {
         if (zstdPromise === pending) zstdPromise = undefined;
         throw error;
       });

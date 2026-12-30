@@ -65,7 +65,8 @@ export const createLeanRuntime = async (
   options: CreateLeanRuntimeOptions,
 ): Promise<LeanRuntimeHandle> => {
   let effectiveArch: LeanRuntimeArch = options.arch;
-  if (effectiveArch === 'wasm64' && !(options.isWasm64Available ?? wasm64Available)()) {
+  const hasWasm64 = options.isWasm64Available ? options.isWasm64Available() : wasm64Available();
+  if (effectiveArch === 'wasm64' && !hasWasm64) {
     options.onWasm64FallbackLog?.();
     effectiveArch = 'wasm32';
   }

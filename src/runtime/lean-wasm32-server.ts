@@ -55,12 +55,15 @@ export const createLeanWasm32Server = async (
   const load = options.loadRuntime ?? loadWasm32Runtime;
   const runtime = await load(options);
   const startupTimeoutMs = options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS;
-  const factory = (options.createProcessFactory ?? createWasm32ProcessFactory)(runtime, {
+  const factoryOptions = {
     ...(options.maxMemoryBytes !== undefined ? { maxMemoryBytes: options.maxMemoryBytes } : {}),
     ...(options.onMemoryBytes ? { onMemoryBytes: options.onMemoryBytes } : {}),
     ...(options.onMaxMemoryBytes ? { onMaxMemoryBytes: options.onMaxMemoryBytes } : {}),
     startupTimeoutMs,
-  });
+  };
+  const factory = options.createProcessFactory
+    ? options.createProcessFactory(runtime, factoryOptions)
+    : createWasm32ProcessFactory(runtime, factoryOptions);
 
   const cacheKey = (options.manifest ?? wasm32Manifest).cacheKey;
   const cachedInit = cachedInitByCacheKey.get(cacheKey);
