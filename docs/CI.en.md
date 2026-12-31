@@ -26,6 +26,7 @@ marks the branch or action so similar runs do not get mixed up.
 | [pr-auto-rebase.yml](../.github/workflows/pr-auto-rebase.yml) `CI · PR 自动变基` | push `main`, manual (`workflow_dispatch`) | Scans open non-draft same-repo PRs with Auto-Merge (or `auto-rebase` label) that are behind, failing, or conflicting, rebases onto `origin/main` and force-pushes with lease via `CI_BOT_TOKEN` to re-trigger CI; safely aborts on true text conflicts, applies `rebase-conflict`, and comments the conflicting files (skips `no-auto-rebase`/`rebase-conflict` and in-progress non-conflicting PRs; default cap 5 per run) | Rebased PR branches or conflict label/comment |
 | [domino-leaf-batch.yml](../.github/workflows/domino-leaf-batch.yml) `CI · Domino v3 Leaf Batch` | Every 30 minutes (`*/30 * * * *`), manual | Thin caller invoking the SHA-pinned `Qedium/.github` `_reusable-domino-leaf-batch.yml` workflow to batch up to 4 conflict-free PRs matching Domino v3 order-ideal selection onto an ephemeral integration branch running `ci.yml` | Ephemeral batch CI dispatch |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | daily 01:00 UTC, manual | Inspects the home page, COOP/COEP, `sw.js`, `/cdn/` Range, and allow-list 404s | Read-only |
+| [ops-cloudflare-audit.yml](../.github/workflows/ops-cloudflare-audit.yml) `Smoke · Cloudflare 配置审计` | manual (`workflow_dispatch`) | Read-only snapshot of Cloudflare Zone settings, cache/transform/redirect/WAF rulesets, DNS, 3-day cache analytics, and redacted Pages/R2 config (env var values stripped) uploaded as an audit artifact | Read-only audit artifact |
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR `main`, every Monday 03:17 UTC, manual | `javascript-typescript` SAST static security analysis and SARIF upload | GitHub Security alerts |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | branch-protection changes, push `main`, every Monday 04:23 UTC, manual | OpenSSF supply-chain security scoring, result publication and SARIF upload | OpenSSF Scorecard / SARIF |
 
@@ -54,6 +55,7 @@ marks the branch or action so similar runs do not get mixed up.
 | Name | Purpose |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages deployment (`deploy.yml`) |
+| `CLOUDFLARE_OPS_API_TOKEN` / `CLOUDFLARE_ZONE_ID` | Cloudflare read-only config audit and future manual ops (`ops-cloudflare-audit.yml`, `workflow_dispatch` only) |
 | `CD_ENABLED` | When `true`, `Deploy · 应用` runs on pushes to `main` |
 
 ## Common operations

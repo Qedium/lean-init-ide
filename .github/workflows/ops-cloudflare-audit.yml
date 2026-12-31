@@ -1,0 +1,273 @@
+name: Smoke · Cloudflare 配置审计
+run-name: Smoke · Cloudflare 配置审计 · ${{ github.ref_name }}
+
+# Strictly manual, read-only Cloudflare configuration snapshot & tuning audit.
+# Never triggered by pull_request; strictly redacts Pages env_vars values.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-cloudflare-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Read-Only Cloudflare Audit
+    if: github.repository_owner == 'Qedium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Collect sanitized Cloudflare config snapshot
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_OPS_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cf-audit
+
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          from datetime import UTC, datetime, timedelta
+          from pathlib import Path
+
+          API = "https://api.cloudflare.com/client/v4"
+          token = os.environ.get("CF_TOKEN", "").strip()
+          account_id = os.environ.get("CF_ACCOUNT_ID", "").strip()
+          zone_id = os.environ.get("CF_ZONE_ID", "").strip()
+
+          if not token:
+              raise SystemExit("CLOUDFLARE_OPS_API_TOKEN secret is empty or unset.")
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Content-Type": "application/json",
+              "User-Agent": "Qedium-CF-Audit/1.0",
+          }
+
+
+          def cf_get(path):
+              req = urllib.request.Request(f"{API}{path}", headers=headers, method="GET")
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      return {"ok": True, "status": resp.status, "data": json.loads(resp.read().decode("utf-8"))}
+              except urllib.error.HTTPError as exc:
+                  raw = exc.read().decode("utf-8", errors="replace")
+                  try:
+                      err = json.loads(raw)
+                  except json.JSONDecodeError:
+                      err = raw[:300]
+                  return {"ok": False, "status": exc.code, "error": err}
+              except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                  return {"ok": False, "status": 0, "error": str(exc)}
+
+
+          def cf_graphql(query, variables):
+              payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
+              req = urllib.request.Request(f"{API}/graphql", data=payload, headers=headers, method="POST")
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      return {"ok": True, "status": resp.status, "data": json.loads(resp.read().decode("utf-8"))}
+              except urllib.error.HTTPError as exc:
+                  return {"ok": False, "status": exc.code, "error": exc.read().decode("utf-8", errors="replace")[:300]}
+              except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                  return {"ok": False, "status": 0, "error": str(exc)}
+
+
+          def sanitize_pages_project(proj):
+              def clean_env(cfg):
+                  if not isinstance(cfg, dict):
+                      return {}
+                  env_vars = cfg.get("env_vars") or {}
+                  return {
+                      "compatibility_date": cfg.get("compatibility_date"),
+                      "compatibility_flags": cfg.get("compatibility_flags"),
+                      "r2_buckets": list((cfg.get("r2_buckets") or {}).keys()),
+                      "kv_namespaces": list((cfg.get("kv_namespaces") or {}).keys()),
+                      "d1_databases": list((cfg.get("d1_databases") or {}).keys()),
+                      "env_var_keys": {k: (v or {}).get("type", "unknown") for k, v in env_vars.items()},
+                  }
+
+              dc = proj.get("deployment_configs") or {}
+              return {
+                  "name": proj.get("name"),
+                  "subdomain": proj.get("subdomain"),
+                  "domains": proj.get("domains"),
+                  "production_branch": proj.get("production_branch"),
+                  "build_config": proj.get("build_config"),
+                  "deployment_configs": {
+                      "production": clean_env(dc.get("production")),
+                      "preview": clean_env(dc.get("preview")),
+                  },
+              }
+
+
+          report = {
+              "generated_at": datetime.now(UTC).isoformat(),
+              "token_verify": cf_get("/user/tokens/verify"),
+          }
+
+          if not zone_id:
+              zones_res = cf_get("/zones?per_page=20")
+              report["zones_discovery"] = zones_res
+              if zones_res["ok"]:
+                  results = (zones_res["data"] or {}).get("result") or []
+                  if results:
+                      zone_id = results[0].get("id", "")
+
+          if zone_id:
+              z_info = cf_get(f"/zones/{zone_id}")
+              report["zone"] = (
+                  {
+                      "name": z_info["data"]["result"].get("name"),
+                      "status": z_info["data"]["result"].get("status"),
+                      "paused": z_info["data"]["result"].get("paused"),
+                      "plan": (z_info["data"]["result"].get("plan") or {}).get("name"),
+                  }
+                  if z_info["ok"] and isinstance((z_info["data"] or {}).get("result"), dict)
+                  else z_info
+              )
+
+              z_settings = cf_get(f"/zones/{zone_id}/settings")
+              if z_settings["ok"]:
+                  report["zone_settings"] = {
+                      item["id"]: {"value": item.get("value"), "editable": item.get("editable")}
+                      for item in (z_settings["data"] or {}).get("result") or []
+                  }
+              else:
+                  report["zone_settings"] = z_settings
+
+              report["tiered_cache_smart"] = cf_get(f"/zones/{zone_id}/cache/tiered_cache_smart_topology_enable")
+              report["tiered_caching"] = cf_get(f"/zones/{zone_id}/argo/tiered_caching")
+              report["page_rules"] = cf_get(f"/zones/{zone_id}/pagerules")
+
+              phases = [
+                  "http_request_cache_settings",
+                  "http_response_headers_transform",
+                  "http_request_transform",
+                  "http_request_dynamic_redirect",
+                  "http_config_settings",
+                  "http_request_origin",
+                  "http_request_firewall_custom",
+                  "http_ratelimit",
+              ]
+              report["ruleset_phases"] = {p: cf_get(f"/zones/{zone_id}/rulesets/phases/{p}/entrypoint") for p in phases}
+
+              dns_res = cf_get(f"/zones/{zone_id}/dns_records?per_page=100")
+              if dns_res["ok"]:
+                  report["dns_records"] = [
+                      {
+                          "name": r.get("name"),
+                          "type": r.get("type"),
+                          "proxied": r.get("proxied"),
+                          "ttl": r.get("ttl"),
+                          "content": r.get("content") if r.get("type") != "TXT" else "<redacted-txt>",
+                      }
+                      for r in (dns_res["data"] or {}).get("result") or []
+                  ]
+              else:
+                  report["dns_records"] = dns_res
+
+              since = (datetime.now(UTC) - timedelta(days=3)).strftime("%Y-%m-%d")
+              gql_query = """
+              query ZoneCacheStats($zoneTag: string!, $since: Date!) {
+                viewer {
+                  zones(filter: {zoneTag: $zoneTag}) {
+                    httpRequests1dGroups(limit: 5, filter: {date_geq: $since}) {
+                      dimensions { date }
+                      sum {
+                        requests
+                        cachedRequests
+                        bytes
+                        cachedBytes
+                        threats
+                        responseStatusMap { edgeResponseStatus requests }
+                      }
+                    }
+                  }
+                }
+              }
+              """
+              report["analytics_3d"] = cf_graphql(gql_query, {"zoneTag": zone_id, "since": since})
+
+          if account_id:
+              pages_res = cf_get(f"/accounts/{account_id}/pages/projects")
+              if pages_res["ok"]:
+                  report["pages_projects"] = [
+                      sanitize_pages_project(p) for p in (pages_res["data"] or {}).get("result") or []
+                  ]
+              else:
+                  report["pages_projects"] = pages_res
+
+              r2_res = cf_get(f"/accounts/{account_id}/r2/buckets")
+              if r2_res["ok"]:
+                  buckets = ((r2_res["data"] or {}).get("result") or {}).get("buckets") or []
+                  r2_out = []
+                  for b in buckets:
+                      bname = b.get("name", "")
+                      r2_out.append(
+                          {
+                              "name": bname,
+                              "location": b.get("location"),
+                              "storage_class": b.get("storage_class"),
+                              "cors": cf_get(f"/accounts/{account_id}/r2/buckets/{bname}/cors"),
+                              "custom_domains": cf_get(f"/accounts/{account_id}/r2/buckets/{bname}/domains/custom"),
+                              "managed_domain": cf_get(f"/accounts/{account_id}/r2/buckets/{bname}/domains/managed"),
+                          }
+                      )
+                  report["r2_buckets"] = r2_out
+              else:
+                  report["r2_buckets"] = r2_res
+
+          out_dir = Path("/tmp/cf-audit")
+          (out_dir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+
+          summary_lines = [
+              "## Cloudflare Read-Only Audit Summary",
+              f"- Generated: `{report['generated_at']}`",
+              f"- Token verify: `ok={report['token_verify'].get('ok')}`",
+          ]
+          if isinstance(report.get("zone"), dict) and "name" in report["zone"]:
+              z = report["zone"]
+              summary_lines.append(f"- Zone: `{z['name']}` (`{z['plan']}`, status=`{z['status']}`)")
+          if isinstance(report.get("zone_settings"), dict) and "brotli" in report["zone_settings"]:
+              zs = report["zone_settings"]
+              keys = [
+                  "brotli",
+                  "http3",
+                  "0rtt",
+                  "early_hints",
+                  "ssl",
+                  "min_tls_version",
+                  "tls_1_3",
+                  "always_use_https",
+                  "browser_cache_ttl",
+                  "cache_level",
+                  "rocket_loader",
+                  "security_level",
+              ]
+              for k in keys:
+                  if k in zs:
+                      summary_lines.append(f"- Setting `{k}`: `{zs[k]['value']}`")
+
+          summary_md = "\n".join(summary_lines) + "\n"
+          (out_dir / "summary.md").write_text(summary_md, encoding="utf-8")
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as fh:
+                  fh.write(summary_md)
+          print(summary_md)
+          PYEOF
+
+      - name: Upload sanitized audit artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cloudflare-audit-report
+          path: /tmp/cf-audit
+          retention-days: 7
