@@ -58,6 +58,9 @@ const start = async (data: BaseStartMessage): Promise<void> => {
     };
     const lean = await createLean({
       noInitialRun: true,
+      ...(typeof data.pthreadPoolSize === 'number'
+        ? { pthreadPoolSize: data.pthreadPoolSize }
+        : {}),
       mainScriptUrlOrBlob: data.glueUrl,
       lspStdin: data.stdin,
       lspProcessExit: (code: number) => {

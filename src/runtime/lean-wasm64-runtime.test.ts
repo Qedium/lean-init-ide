@@ -5,6 +5,7 @@ import {
   WASM64_INDEX,
   WASM64_WASM,
   loadWasm64Runtime,
+  patchWasm64GluePthreadPool,
   wasm64AssetUrl,
   wasm64CandidateUrls,
   wasm64CdnUrl,
@@ -1143,5 +1144,20 @@ describe('loadWasm64Runtime — OPFS pack persistence & worker-pool offloading',
     expect(runtime.library['lean-init-64-01.pack']).toEqual(packSabRaw);
     expect(runtime.library['lean-init-64-01.pack']?.buffer).toBeInstanceOf(SharedArrayBuffer);
     runtime.dispose();
+  });
+});
+
+describe('patchWasm64GluePthreadPool', () => {
+  it('allows overriding Emscripten compiled-in pthreadPoolSize via Module["pthreadPoolSize"]', () => {
+    const raw = 'initMainThread(){var pthreadPoolSize=16;while(pthreadPoolSize--){}}';
+    const patched = patchWasm64GluePthreadPool(raw);
+    expect(patched).toBe(
+      'initMainThread(){var pthreadPoolSize=Module["pthreadPoolSize"]??16;while(pthreadPoolSize--){}}',
+    );
+  });
+
+  it('returns glue unchanged when no literal pthreadPoolSize declaration is present', () => {
+    const raw = 'initMainThread(){var other=16;}';
+    expect(patchWasm64GluePthreadPool(raw)).toBe(raw);
   });
 });

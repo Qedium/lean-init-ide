@@ -770,7 +770,8 @@ describe('wasm64-process-worker 消息与运行生命周期', () => {
   it('在 callMain 前设置受限于核心数与 pthreadPoolSize 的 ENV.LEAN_NUM_THREADS', async () => {
     vi.stubGlobal('navigator', { hardwareConcurrency: 32 });
     const glueSource = `
-      export default async function createLean() {
+      export default async function createLean(opts) {
+        globalThis.__wasm64ObservedPoolSize = opts?.pthreadPoolSize;
         const env = {};
         return {
           ENV: env,
@@ -823,6 +824,7 @@ describe('wasm64-process-worker 消息与运行生命周期', () => {
     await vi.waitFor(() =>
       expect((globalThis as Record<string, unknown>).__wasm64ObservedThreads).toBe('2'),
     );
+    expect((globalThis as Record<string, unknown>).__wasm64ObservedPoolSize).toBe(2);
   });
 
   it('保留预置的 ENV.LEAN_NUM_THREADS', async () => {

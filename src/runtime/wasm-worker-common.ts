@@ -187,6 +187,14 @@ const FALLBACK_LEAN_NUM_THREADS = 2;
  */
 export const SERVER_PTHREAD_POOL_FLOOR = 8;
 export const WORKER_PTHREAD_POOL_FLOOR = 16;
+/**
+ * 非 iOS 桌面端 Wasm64 `--worker` 预热池大小：
+ * 单文件并发检查多条重型 Mathlib 定理（如多条 linarith / nlinarith 叠加类型类搜索）时，
+ * Lean 4 除了 `-jN` 常规算力线程外还会派生大量 `Task.Priority.dedicated` 专用线程，
+ * 16 槽位会在重型 Mathlib 文件下触发 `Lean LSP exhausted its pthread pool (16 active)`；
+ * 提升到 32 可提供充裕余量，iOS 与 wasm32 继续保持 16 槽位。
+ */
+export const WASM64_WORKER_PTHREAD_POOL_SIZE = 32;
 
 export const SERVER_PTHREAD_POOL_SIZE = SERVER_PTHREAD_POOL_FLOOR;
 
@@ -236,6 +244,13 @@ export const resolveLeanNumThreads = (
 export const resolveWasmPthreadPoolSize = (options: PthreadPoolOptions = {}): number => {
   if (options.isServerBootstrap === true) {
     return Math.max(SERVER_PTHREAD_POOL_FLOOR, SERVER_PTHREAD_POOL_SIZE);
+  }
+  if (
+    options.isIOS !== true &&
+    typeof options.maxWorkerThreads === 'number' &&
+    options.maxWorkerThreads > DEFAULT_MAX_LEAN_NUM_THREADS
+  ) {
+    return Math.max(WORKER_PTHREAD_POOL_FLOOR, WASM64_WORKER_PTHREAD_POOL_SIZE);
   }
   return Math.max(WORKER_PTHREAD_POOL_FLOOR, WORKER_PTHREAD_POOL_MAX);
 };

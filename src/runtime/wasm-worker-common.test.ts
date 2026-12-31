@@ -12,6 +12,7 @@ import {
   prepareLeanFilesystem,
   resolveLeanNumThreads,
   SERVER_PTHREAD_POOL_FLOOR,
+  WASM64_WORKER_PTHREAD_POOL_SIZE,
   WORKER_PTHREAD_POOL_FLOOR,
   resolveWasmPthreadPoolSize,
   runCallMain,
@@ -239,6 +240,7 @@ describe('wasm-worker-common', () => {
         isIOS: false,
       }),
     ).toBe(16);
+    // Non-iOS Wasm64 --worker (maxWorkerThreads > 4) expands to 32 pthreads for concurrent Mathlib elaboration.
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -246,7 +248,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: false,
       }),
-    ).toBe(16);
+    ).toBe(WASM64_WORKER_PTHREAD_POOL_SIZE);
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
@@ -254,7 +256,7 @@ describe('wasm-worker-common', () => {
         maxWorkerThreads: 8,
         isIOS: false,
       }),
-    ).toBe(16);
+    ).toBe(WASM64_WORKER_PTHREAD_POOL_SIZE);
 
     // iOS/iPadOS also keeps 8/16 pthread pools to avoid FileWorker deadlock while clamping compute threads to 2.
     expect(
@@ -300,7 +302,11 @@ describe('wasm-worker-common', () => {
             maxWorkerThreads,
           });
           expect(workerPool).toBeGreaterThanOrEqual(WORKER_PTHREAD_POOL_FLOOR);
-          expect(workerPool).toBe(16);
+          const expectedWorkerPool =
+            !isIOS && typeof maxWorkerThreads === 'number' && maxWorkerThreads > 4
+              ? WASM64_WORKER_PTHREAD_POOL_SIZE
+              : WORKER_PTHREAD_POOL_FLOOR;
+          expect(workerPool).toBe(expectedWorkerPool);
         }
       }
     }
