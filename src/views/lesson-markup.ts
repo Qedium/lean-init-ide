@@ -91,7 +91,7 @@ export const extractLiveLessonGoal = (
 const formatGoalPanelDiagnostics = (diagnostics: readonly LspDiagnostic[]): string =>
   diagnostics
     .map((item) => {
-      const at = `${item.range.start.line + 1}:${item.range.start.character + 1}`;
+      const at = formatDiagnosticPosition(item);
       return `${at} ${item.message.trim()}`;
     })
     .join('\n\n');
@@ -550,14 +550,22 @@ export const renderLesson = (locale: Locale, slug?: string): string => {
 const sevClass = (severity?: number) =>
   severity === 1 ? 'text-err' : severity === 2 ? 'text-warn' : 'text-muted';
 
-export const formatElapsed = (ms: number) =>
-  ms < 60_000
+export const formatElapsed = (ms: number) => {
+  if (!Number.isFinite(ms) || ms <= 0) return '0.0s';
+  return ms < 60_000
     ? `${(ms / 1000).toFixed(1)}s`
     : `${Math.floor(ms / 60_000)}m ${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}s`;
+};
+
+const normalizeRunRatio = (ratio: number | null): number | null => {
+  if (ratio === null || Number.isNaN(ratio) || ratio <= 0) return null;
+  return Math.min(1, ratio);
+};
 
 export const renderRunProgress = (label: string, ratio: number | null) => {
-  const pending = ratio === null || ratio <= 0;
-  const width = pending ? '' : `width:${Math.min(100, ratio * 100).toFixed(1)}%`;
+  const normalized = normalizeRunRatio(ratio);
+  const pending = normalized === null;
+  const width = pending ? '' : `width:${Math.min(100, normalized * 100).toFixed(1)}%`;
   return `
     <div data-role="run-progress" class="flex flex-col gap-1.5 py-0.5">
       <div class="flex items-baseline justify-between gap-3 text-xs text-muted">
@@ -577,7 +585,8 @@ export const renderRunProgress = (label: string, ratio: number | null) => {
 };
 
 export const paintRunBar = (bar: HTMLElement, ratio: number | null) => {
-  if (ratio === null || ratio <= 0) {
+  const normalized = normalizeRunRatio(ratio);
+  if (normalized === null) {
     bar.classList.add('run-bar-indeterminate');
     bar.classList.remove('bg-accent');
     bar.style.width = '';
@@ -585,7 +594,13 @@ export const paintRunBar = (bar: HTMLElement, ratio: number | null) => {
   }
   bar.classList.remove('run-bar-indeterminate');
   bar.classList.add('bg-accent');
-  bar.style.width = `${Math.min(100, ratio * 100).toFixed(1)}%`;
+  bar.style.width = `${Math.min(100, normalized * 100).toFixed(1)}%`;
+};
+
+const formatDiagnosticPosition = (item: LspDiagnostic): string => {
+  const format = (value: number | undefined) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) + 1 : 1;
+  return `${format(item.range?.start?.line)}:${format(item.range?.start?.character)}`;
 };
 
 export const renderOutput = (output: HTMLElement, list: LspDiagnostic[], emptyLabel: string) => {
@@ -596,7 +611,7 @@ export const renderOutput = (output: HTMLElement, list: LspDiagnostic[], emptyLa
 
   output.innerHTML = list
     .map((item) => {
-      const at = `${item.range.start.line + 1}:${item.range.start.character + 1}`;
+      const at = formatDiagnosticPosition(item);
       return `<p class="m-0 mb-1 last:mb-0 ${sevClass(item.severity)}"><span class="mr-2 opacity-55">${at}</span>${escapeHtml(item.message)}</p>`;
     })
     .join('');

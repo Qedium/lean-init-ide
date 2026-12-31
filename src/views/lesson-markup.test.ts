@@ -30,8 +30,8 @@ const diagnostic = (message: string, severity?: number): LspDiagnostic => ({
   message,
 });
 
-describe('lesson-markup 辅助函数', () => {
-  it('pickLesson / looksLikeProof / dropSpuriousRedeclarations 覆盖缺失与声明过滤边界', () => {
+describe('pickLesson 与 looksLikeProof', () => {
+  it('pickLesson 在 slug 缺失或无效时回退到首页课时', () => {
     const page: LessonPage = {
       slug: 'a',
       navTitle: 'A',
@@ -41,10 +41,20 @@ describe('lesson-markup 辅助函数', () => {
     };
     expect(pickLesson([page], 'missing')).toEqual({ page, index: 0 });
     expect(pickLesson([page], 'a').index).toBe(0);
+    expect(pickLesson([page]).index).toBe(0);
+  });
+
+  it('looksLikeProof 仅识别顶层 theorem/lemma/example 语句', () => {
     expect(looksLikeProof('lemma foo : True := trivial')).toBe(true);
+    expect(looksLikeProof('  theorem t : True := trivial')).toBe(true);
     expect(looksLikeProof('example : True := trivial')).toBe(true);
     expect(looksLikeProof('#eval 1')).toBe(false);
+    expect(looksLikeProof('def x := theorem')).toBe(false);
+  });
+});
 
+describe('dropSpuriousRedeclarations', () => {
+  it('仅过滤代码中只出现一次的重复声明诊断', () => {
     expect(
       dropSpuriousRedeclarations(
         [
@@ -55,8 +65,9 @@ describe('lesson-markup 辅助函数', () => {
         'def dup := 1\ndef dup := 2',
       ),
     ).toHaveLength(2);
+  });
 
-    // 带撇号（primed）标识符边界：真重复保留，单次出现或前缀相似名（foo'a）过滤
+  it('带撇号（primed）标识符边界：真重复保留，单次出现或前缀相似名过滤', () => {
     expect(
       dropSpuriousRedeclarations(
         [diagnostic("`foo'` has already been declared")],
@@ -74,7 +85,33 @@ describe('lesson-markup 辅助函数', () => {
     ).toHaveLength(0);
   });
 
-  it('extractLiveLessonGoal 与 resolveLiveLessonGoalPanelState 区分实时/完成/错误/输出态', () => {
+  it('空代码、空诊断列表与无匹配文本时保持稳定过滤', () => {
+    expect(dropSpuriousRedeclarations([], 'def a := 1')).toEqual([]);
+    expect(dropSpuriousRedeclarations([diagnostic('`dup` has already been declared')], '')).toEqual(
+      [],
+    );
+    expect(
+      dropSpuriousRedeclarations([diagnostic('`dup` has already been declared')], 'def a := 1'),
+    ).toEqual([]);
+    expect(
+      dropSpuriousRedeclarations([diagnostic('unrelated error `dup`')], 'def dup := 1'),
+    ).toHaveLength(1);
+  });
+});
+
+describe('extractLiveLessonGoal 与 resolveLiveLessonGoalPanelState', () => {
+  it('extractLiveLessonGoal 区分完成态、未解决目标与无关诊断', () => {
+    expect(
+      extractLiveLessonGoal([diagnostic('⊢ P', 2)], 'theorem t : True := trivial', 'Done'),
+    ).toBe('Done');
+    expect(extractLiveLessonGoal([diagnostic('unsolved goals\n⊢ P', 1)], '#eval 1', 'Done')).toBe(
+      'unsolved goals\n⊢ P',
+    );
+    expect(extractLiveLessonGoal([diagnostic('some error', 1)], '#eval 1', 'Done')).toBeNull();
+    expect(extractLiveLessonGoal([], '#eval 1', 'Done')).toBeNull();
+  });
+
+  it('resolveLiveLessonGoalPanelState 区分实时/完成/错误/输出态', () => {
     const labels = {
       goalLive: 'Live',
       goalNoRemaining: 'Done',
@@ -82,12 +119,6 @@ describe('lesson-markup 辅助函数', () => {
       goalOutput: 'Output',
       noOutput: 'Empty',
     };
-    expect(
-      extractLiveLessonGoal([diagnostic('⊢ P', 2)], 'theorem t : True := trivial', 'Done'),
-    ).toBe('Done');
-    expect(extractLiveLessonGoal([diagnostic('unsolved goals\n⊢ P', 1)], '#eval 1', 'Done')).toBe(
-      'unsolved goals\n⊢ P',
-    );
     expect(resolveLiveLessonGoalPanelState([], 'theorem t : True := trivial', labels)).toEqual({
       badge: 'Live',
       text: 'Done',
@@ -113,7 +144,46 @@ describe('lesson-markup 辅助函数', () => {
     });
   });
 
-  it('样式辅助、耗时格式化、进度条与输出渲染覆盖全部分支', () => {
+  it('formatGoalPanelDiagnostics 归一化非法位置并保留原始诊断文本', () => {
+    const labels = {
+      goalLive: 'Live',
+      goalNoRemaining: 'Done',
+      goalError: 'Error',
+      goalOutput: 'Output',
+      noOutput: 'Empty',
+    };
+    const state = resolveLiveLessonGoalPanelState(
+      [
+        {
+          range: {
+            start: { line: -1, character: Number.NaN },
+            end: { line: 0, character: 0 },
+          },
+          severity: 2,
+          message: '  <b>warn</b>  ',
+        },
+        {
+          range: {
+            start: { line: 2.9, character: 4.2 },
+            end: { line: 3, character: 5 },
+          },
+          severity: 3,
+          message: 'info',
+        },
+      ],
+      '#eval 1',
+      labels,
+    );
+    expect(state).toEqual({
+      badge: 'Output',
+      text: '1:1 <b>warn</b>\n\n3:5 info',
+      tone: 'info',
+    });
+  });
+});
+
+describe('codeLineClass / goalTextBoxClass / goalBadgeClass', () => {
+  it('按链接、激活状态与语气返回对应样式类', () => {
     expect(codeLineClass(true, true)).toContain('cursor-pointer');
     expect(codeLineClass(false, true)).not.toContain('cursor-pointer');
     expect(codeLineClass(true, false)).toContain('border-accent/30');
@@ -130,50 +200,141 @@ describe('lesson-markup 辅助函数', () => {
     expect(goalBadgeClass('info')).toContain('text-muted');
     expect(goalBadgeClass()).toContain('text-accent');
     expect(goalBadgeClass('live')).toContain('text-accent');
+  });
+});
 
+describe('formatElapsed', () => {
+  it('将毫秒格式化为秒或分秒', () => {
     expect(formatElapsed(30_000)).toBe('30.0s');
+    expect(formatElapsed(59_999)).toBe('60.0s');
+    expect(formatElapsed(60_000)).toBe('1m 00s');
     expect(formatElapsed(125_000)).toBe('2m 05s');
+    expect(formatElapsed(3_600_000)).toBe('60m 00s');
+  });
 
-    expect(renderRunProgress('loading', null)).toContain('run-bar-indeterminate');
-    expect(renderRunProgress('loading', 0)).toContain('run-bar-indeterminate');
+  it('对负值、零与非有限数统一返回 0.0s', () => {
+    expect(formatElapsed(0)).toBe('0.0s');
+    expect(formatElapsed(-1)).toBe('0.0s');
+    expect(formatElapsed(Number.NaN)).toBe('0.0s');
+    expect(formatElapsed(Number.POSITIVE_INFINITY)).toBe('0.0s');
+    expect(formatElapsed(Number.NEGATIVE_INFINITY)).toBe('0.0s');
+  });
+});
+
+describe('renderRunProgress', () => {
+  it('待定、零比例与 NaN 使用不确定进度条', () => {
+    for (const ratio of [null, 0, -0.5, Number.NaN]) {
+      const html = renderRunProgress('loading', ratio);
+      expect(html).toContain('run-bar-indeterminate');
+      expect(html).not.toContain('style="width:');
+    }
+  });
+
+  it('将比例钳位到 [0, 100%] 并转义标签文本', () => {
+    expect(renderRunProgress('loading', 0.25)).toContain('style="width:25.0%"');
     expect(renderRunProgress('loading', 1.5)).toContain('width:100.0%');
+    expect(renderRunProgress('loading', Number.POSITIVE_INFINITY)).toContain('width:100.0%');
+    expect(renderRunProgress('<b>load</b>', 0.5)).toContain('&lt;b&gt;load&lt;/b&gt;');
+  });
+});
 
+describe('paintRunBar', () => {
+  it('非正数、NaN 与 null 绘制不确定态', () => {
     const bar = document.createElement('div');
     bar.classList.add('bg-accent');
-    paintRunBar(bar, null);
-    expect(bar.classList.contains('run-bar-indeterminate')).toBe(true);
-    expect(bar.style.width).toBe('');
-    paintRunBar(bar, 0);
-    expect(bar.style.width).toBe('');
+    for (const ratio of [null, 0, -1, Number.NaN]) {
+      paintRunBar(bar, ratio);
+      expect(bar.classList.contains('run-bar-indeterminate')).toBe(true);
+      expect(bar.classList.contains('bg-accent')).toBe(false);
+      expect(bar.style.width).toBe('');
+    }
+  });
+
+  it('正比例绘制确定态并钳位在 100% 以内', () => {
+    const bar = document.createElement('div');
     paintRunBar(bar, 0.5);
+    expect(bar.classList.contains('run-bar-indeterminate')).toBe(false);
     expect(bar.classList.contains('bg-accent')).toBe(true);
     expect(bar.style.width).toBe('50%');
     paintRunBar(bar, 2);
     expect(bar.style.width).toBe('100%');
+    paintRunBar(bar, Number.POSITIVE_INFINITY);
+    expect(bar.style.width).toBe('100%');
+  });
+});
 
+describe('renderOutput', () => {
+  it('空列表展示转义后的空态标签', () => {
     const output = document.createElement('div');
-    renderOutput(output, [], 'empty');
-    expect(output.textContent).toBe('empty');
+    renderOutput(output, [], '<em>empty</em>');
+    expect(output.textContent).toBe('<em>empty</em>');
+    expect(output.querySelector('em')).toBeNull();
+  });
+
+  it('按严重级别渲染诊断并转义消息中的 HTML', () => {
+    const output = document.createElement('div');
     renderOutput(
       output,
-      [diagnostic('err', 1), diagnostic('warn', 2), diagnostic('info', 3), diagnostic('unknown')],
+      [
+        diagnostic('<img src=x onerror=alert(1)>', 1),
+        diagnostic('warn', 2),
+        diagnostic('info', 3),
+        diagnostic('unknown'),
+      ],
       'empty',
     );
     expect(output.innerHTML).toContain('text-err');
     expect(output.innerHTML).toContain('text-warn');
     expect(output.innerHTML).toContain('text-muted');
     expect(output.querySelectorAll('p')).toHaveLength(4);
+    expect(output.querySelector('img')).toBeNull();
+    expect(output.textContent).toContain('<img src=x onerror=alert(1)>');
   });
 
-  it('课程运行失败区分离线、非隔离兼容态与真实崩溃文案', () => {
-    const t = messagesFor('zh').lesson;
+  it('将负数、NaN 与非有限诊断位置归一化为 1:1', () => {
+    const output = document.createElement('div');
+    renderOutput(
+      output,
+      [
+        {
+          range: {
+            start: { line: -2, character: 5 },
+            end: { line: 0, character: 0 },
+          },
+          message: 'negative-line',
+        },
+        {
+          range: {
+            start: { line: Number.NaN, character: Number.POSITIVE_INFINITY },
+            end: { line: 0, character: 0 },
+          },
+          message: 'non-finite',
+        },
+      ],
+      'empty',
+    );
+    const positions = Array.from(output.querySelectorAll('p > span')).map(
+      (node) => node.textContent,
+    );
+    expect(positions).toEqual(['1:6', '1:1']);
+  });
+});
+
+describe('classifyLessonRunFailure', () => {
+  it('区分离线、非隔离兼容态与真实崩溃', () => {
     expect(classifyLessonRunFailure('TypeError: Failed to fetch', { online: false })).toBe(
       'offline',
     );
     expect(classifyLessonRunFailure('Lean LSP requires SharedArrayBuffer')).toBe('compatibility');
     expect(classifyLessonRunFailure('boom', { runtimeSupported: false })).toBe('compatibility');
     expect(classifyLessonRunFailure('boom', { online: true })).toBe('crash');
+    expect(classifyLessonRunFailure('request timed out', { online: true })).toBe('offline');
+  });
+});
 
+describe('renderRunFailure', () => {
+  it('区分离线、非隔离兼容态与真实崩溃文案', () => {
+    const t = messagesFor('zh').lesson;
     const offlineOutput = document.createElement('div');
     const onRetry = vi.fn();
     renderRunFailure(offlineOutput, 'Failed to fetch', null, t, onRetry, 'offline');
@@ -194,7 +355,17 @@ describe('lesson-markup 辅助函数', () => {
     expect(matches).toHaveLength(1);
   });
 
-  it('renderRunFailure 支持无面板时直接重跑以及重启失败/抛错回退', async () => {
+  it('崩溃消息中的 HTML 字符以纯文本保留', () => {
+    const t = messagesFor('zh').lesson;
+    const output = document.createElement('div');
+    const message = '<img src=x onerror=alert(1)> & <script>bad()</script>';
+    renderRunFailure(output, message, null, t, vi.fn(), 'crash');
+    expect(output.querySelector('img')).toBeNull();
+    expect(output.querySelector('script')).toBeNull();
+    expect(output.textContent).toContain(message);
+  });
+
+  it('支持无面板时直接重跑以及重启失败/抛错回退', async () => {
     const t = messagesFor('zh').lesson;
     const output = document.createElement('div');
     const onRestarted = vi.fn();
@@ -225,13 +396,30 @@ describe('lesson-markup 辅助函数', () => {
     expect(onRestarted).toHaveBeenCalledTimes(1);
   });
 
-  it('renderLesson 仅约束正文段落行宽，保留代码块 920px 宽幅', () => {
+  it('面板重启成功后回调节点且不显示失败文案', async () => {
+    const t = messagesFor('zh').lesson;
+    const output = document.createElement('div');
+    const onRestarted = vi.fn();
+    const okPanel = {
+      restart: vi.fn(async () => true),
+    } as unknown as LeanPanel;
+    renderRunFailure(output, 'boom', okPanel, t, onRestarted);
+    output.querySelector<HTMLButtonElement>('[data-role="restart-lean"]')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onRestarted).toHaveBeenCalledTimes(1);
+    expect(output.textContent).not.toContain(t.restartFailed);
+  });
+});
+
+describe('renderLesson', () => {
+  it('仅约束正文段落行宽，保留代码块 920px 宽幅', () => {
     const html = renderLesson('zh', 'math-divisibility');
     expect(html).toContain('<p class="mt-0 mb-4 max-w-[660px] text-[16px] leading-[1.8] text-fg">');
     expect(html).toContain('<article class="min-w-0 max-w-[920px]">');
   });
 
-  it('renderLesson 覆盖无练习课时、多种提示形态与依赖扩展提示', () => {
+  it('覆盖无练习课时、多种提示形态与依赖扩展提示', () => {
     for (const locale of ['zh', 'en'] as const) {
       const lessons = lessonsFor(locale);
       for (const lesson of lessons) {
@@ -255,8 +443,10 @@ describe('lesson-markup 辅助函数', () => {
     }
     expect(extractLessonGoalSteps(lessonsFor('zh')[0]!).length).toBeGreaterThan(0);
   });
+});
 
-  it('pickInitialGoalStepIndex 与 resolveInitialGoalAnchor 将第 1 课初始 Goal 锚定在首屏代码块 1 行 1', () => {
+describe('pickInitialGoalStepIndex 与 resolveInitialGoalAnchor', () => {
+  it('将第 1 课初始 Goal 锚定在首屏代码块 1 行 1', () => {
     expect(pickInitialGoalStepIndex([])).toBe(0);
     expect(
       pickInitialGoalStepIndex([
@@ -296,5 +486,20 @@ describe('lesson-markup 辅助函数', () => {
       expect(activeBlock.dataset.codeIndex).toBe('0');
       expect(activeLine.dataset.codeLine).toBe('0');
     }
+  });
+
+  it('空步骤列表与未绑定代码块步骤返回安全默认锚点', () => {
+    expect(resolveInitialGoalAnchor([], true)).toEqual({
+      stepIndex: 0,
+      codeIndex: null,
+      lineIndex: null,
+      aboveFoldFallback: false,
+    });
+    expect(
+      pickInitialGoalStepIndex([
+        { goal: 'only', codeIndex: 2, lineIndex: 0 },
+        { goal: 'earliest', codeIndex: 1, lineIndex: 3 },
+      ]),
+    ).toBe(1);
   });
 });
