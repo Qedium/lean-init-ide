@@ -201,4 +201,52 @@ describe('validateNngProof', () => {
       codeChars: expect.any(Number),
     });
   });
+
+  it('拦截 ASCII 聚焦点号 `.` 引导的锁定战术且不对限定名或 `..` 误报', () => {
+    const blockedCases = [
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by . decide\n',
+        token: 'decide',
+      },
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  . rw [add_zero]\n',
+        token: 'rw',
+      },
+      {
+        code: 'theorem tutorial_1 (x q : ℕ) : 37 * x + q = 37 * x + q := by\n  . (simp)\n',
+        token: 'simp',
+      },
+    ];
+
+    for (const item of blockedCases) {
+      expect(validateNngProof(level1, item.code, [], 'zh')).toEqual({
+        ok: false,
+        reason: 'locked-tactic',
+        token: item.token,
+      });
+    }
+
+    const safeLevel = {
+      starter: {
+        zh: 'theorem demo (h : Nat) (left : Nat) : Nat := by\n  sorry\n',
+        en: 'theorem demo (h : Nat) (left : Nat) : Nat := by\n  sorry\n',
+      },
+      allowedTactics: ['exact'] as const,
+    };
+
+    const safeCases = [
+      'theorem demo (h : Nat) (left : Nat) : Nat := by\n  exact Nat.add h 1\n',
+      'theorem demo (h : Nat) (left : Nat) : Nat := by\n  exact h.symm\n',
+      'theorem demo (h : Nat) (left : Nat) : Nat := by\n  exact Foo.simp\n',
+      'theorem demo (h : Nat) (left : Nat) : Nat := by\n  exact 1.5\n',
+      'theorem demo (h : Nat) (left : Nat) : Nat := by\n  exact f .. left\n',
+    ];
+
+    for (const code of safeCases) {
+      expect(validateNngProof(safeLevel, code, [], 'zh')).toEqual({
+        ok: true,
+        codeChars: expect.any(Number),
+      });
+    }
+  });
 });
