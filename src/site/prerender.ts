@@ -507,6 +507,27 @@ export const injectPrerenderedHtml = (
     } else {
       injectJsonLd = true;
     }
+  } else {
+    const lowerOpenTag = jsonLdOpenTag.toLowerCase();
+    const lowerCloseTag = jsonLdCloseTag.toLowerCase();
+    while (true) {
+      const lowerHtml = templateForRoute.toLowerCase();
+      const openIndex = lowerHtml.indexOf(lowerOpenTag);
+      if (openIndex < 0) break;
+      const closeIndex = lowerHtml.indexOf(lowerCloseTag, openIndex + lowerOpenTag.length);
+      if (closeIndex < 0) break;
+      let start = openIndex;
+      while (
+        start > 0 &&
+        (templateForRoute[start - 1] === ' ' || templateForRoute[start - 1] === '\t')
+      ) {
+        start -= 1;
+      }
+      let end = closeIndex + lowerCloseTag.length;
+      if (templateForRoute[end] === '\r') end += 1;
+      if (templateForRoute[end] === '\n') end += 1;
+      templateForRoute = `${templateForRoute.slice(0, start)}${templateForRoute.slice(end)}`;
+    }
   }
 
   const headExtra = [
