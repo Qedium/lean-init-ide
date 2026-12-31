@@ -333,9 +333,9 @@ end
     mathlibUmbrellaBlocked: (imports) =>
       `Blocked umbrella import (${imports}): importing all of Mathlib at once risks browser OOM. Import specific modules instead (e.g. import Mathlib.Tactic.Ring or import Mathlib.Data.Set.Defs).`,
     mathlibClosureTooLarge: (modules, maxModules, mb, limitMb, culprit) =>
-      `This Mathlib import closure (${modules} modules, ~${mb} MB) exceeds this device's safety budget (${maxModules} modules / ${limitMb} MB)${culprit ? `, mostly from ${culprit}` : ''}. Narrow your imports to specific submodules.`,
+      `This Mathlib import closure (${modules} modules, ~${mb} MB) exceeds this device's safety budget (${maxModules} modules / ${limitMb} MB)${culprit ? `, mostly from ${culprit}` : ''}. Narrow your imports to specific submodules such as Mathlib.Tactic.Ring or Mathlib.Tactic.Linarith.`,
     mathlibStorageLow: (needMb, freeMb) =>
-      `Insufficient browser storage: these Mathlib chunks need ~${needMb} MB, with ~${freeMb} MB free. Clear cache or narrow your imports.`,
+      `Insufficient browser storage: these Mathlib chunks need ~${needMb} MB, with ~${freeMb} MB free. Clear cache or switch to specific submodules such as Mathlib.Tactic.Ring or Mathlib.Tactic.NormNum.`,
     mathlibOnDemandEntry: 'Mathlib (wasm64 · On-demand)',
     mathlibOnDemandSwitchHint:
       'Switches to wasm64 (64-bit) and enables Mathlib on demand without pre-downloading the full bundle',
