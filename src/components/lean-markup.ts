@@ -220,7 +220,7 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
       class="${
         compact
           ? 'contents'
-          : 'flex h-full min-h-0 flex-col gap-4 max-[1024px]:h-auto min-[1025px]:min-h-[420px]'
+          : 'flex h-full min-h-0 flex-col gap-1.5 max-[1024px]:h-auto max-[1024px]:gap-4 min-[1025px]:min-h-[420px]'
       }"
     >
       <section data-panel="goal" aria-labelledby="lean-goal-title" class="${panelClass(compact)} shrink-0">
@@ -237,6 +237,22 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
           }"
         >${t.goalPlaceholder}</pre>
       </section>
+      ${
+        compact
+          ? ''
+          : `<div
+               data-role="aside-split-goal"
+               role="separator"
+               tabindex="0"
+               aria-label="${t.resizeHint}"
+               aria-orientation="horizontal"
+               aria-valuemin="88"
+               aria-valuemax="480"
+               aria-valuenow="140"
+               title="${t.resizeHint}"
+               class="group flex h-2.5 shrink-0 cursor-row-resize touch-none items-center justify-center max-[1024px]:hidden"
+             ><span class="h-[3px] w-12 rounded-full bg-line transition-colors group-hover:bg-accent"></span></div>`
+      }
       <section data-panel="diagnostics" aria-labelledby="lean-diagnostics-title" class="${panelClass(compact)} min-h-0 flex-1">
         <h2 id="lean-diagnostics-title" class="${panelHeadingClass}">${t.diagnosticsTitle} <span data-role="count" class="min-w-6 rounded-full bg-panel-soft px-[7px] py-px text-center text-xs text-fg">0</span></h2>
         <div
@@ -256,6 +272,22 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
           <li class="${mutedItemClass}">${t.diagnosticsPlaceholder}</li>
         </ul>
       </section>
+      ${
+        compact
+          ? ''
+          : `<div
+               data-role="aside-split-log"
+               role="separator"
+               tabindex="0"
+               aria-label="${t.resizeHint}"
+               aria-orientation="horizontal"
+               aria-valuemin="88"
+               aria-valuemax="480"
+               aria-valuenow="180"
+               title="${t.resizeHint}"
+               class="group flex h-2.5 shrink-0 cursor-row-resize touch-none items-center justify-center max-[1024px]:hidden"
+             ><span class="h-[3px] w-12 rounded-full bg-line transition-colors group-hover:bg-accent"></span></div>`
+      }
       ${
         compact
           ? `<details data-panel="log" class="${panelClass(true)} shrink-0">

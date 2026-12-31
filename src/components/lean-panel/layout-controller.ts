@@ -8,10 +8,15 @@ import { computePopoverShift } from '../popover-position';
 const LAYOUT_KEY = 'lean-panel:layout';
 const PANELS_KEY = 'lean-panel:panels';
 const DEFAULT_RATIO = 0.45;
+const MIN_ASIDE_PANEL_HEIGHT = 88;
+const MAX_ASIDE_PANEL_HEIGHT = 480;
+const MIN_DIAG_PANEL_HEIGHT = 100;
 
 type StoredLayout = {
   editorRatio: number;
   panelWidth: number | null;
+  goalHeight: number | null;
+  logHeight: number | null;
   panels: Record<string, boolean>;
 };
 
@@ -24,13 +29,21 @@ const readStoredLayout = (compact: boolean): StoredLayout => {
   const fallback: StoredLayout = {
     editorRatio: DEFAULT_RATIO,
     panelWidth: null,
+    goalHeight: null,
+    logHeight: null,
     // 完整编辑器默认显示日志；紧凑面板默认收起，给诊断留空间。
     panels: { goal: true, diagnostics: true, log: !compact },
   };
+  const validAsideHeight = (value: unknown): number | null =>
+    typeof value === 'number' && value >= MIN_ASIDE_PANEL_HEIGHT && value <= MAX_ASIDE_PANEL_HEIGHT
+      ? value
+      : null;
   try {
     const stored = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') as {
       editorRatio?: unknown;
       panelWidth?: unknown;
+      goalHeight?: unknown;
+      logHeight?: unknown;
     };
     const panels = JSON.parse(localStorage.getItem(PANELS_KEY) ?? '{}') as Record<string, boolean>;
     return {
@@ -46,6 +59,8 @@ const readStoredLayout = (compact: boolean): StoredLayout => {
         stored.panelWidth <= 800
           ? stored.panelWidth
           : null,
+      goalHeight: validAsideHeight(stored.goalHeight),
+      logHeight: validAsideHeight(stored.logHeight),
       panels: { ...fallback.panels, ...(panels && typeof panels === 'object' ? panels : {}) },
     };
   } catch {
@@ -77,6 +92,13 @@ export const createLayoutController = (
 ): LayoutController => {
   const layout = readStoredLayout(variant === 'compact');
   const cleanups: Array<() => void> = [];
+  const persistLayout = () =>
+    persistJson(LAYOUT_KEY, {
+      editorRatio: layout.editorRatio,
+      panelWidth: layout.panelWidth,
+      goalHeight: layout.goalHeight,
+      logHeight: layout.logHeight,
+    });
 
   const editorWrap = host.querySelector<HTMLElement>('[data-role="editor-wrap"]');
   const resizeHandle = host.querySelector<HTMLElement>('[data-role="resize"]');
@@ -132,10 +154,7 @@ export const createLayoutController = (
         window.removeEventListener('blur', finishDrag);
         releasePointer(resizeHandle, pointerId);
         if (activeDragCleanup === finishDrag) activeDragCleanup = null;
-        persistJson(LAYOUT_KEY, {
-          editorRatio: layout.editorRatio,
-          panelWidth: layout.panelWidth,
-        });
+        persistLayout();
       };
       activeDragCleanup = finishDrag;
       window.addEventListener('pointermove', onMove);
@@ -156,10 +175,7 @@ export const createLayoutController = (
       event.preventDefault();
       layout.editorRatio = Math.min(0.7, Math.max(0.2, next));
       applyEditorRatio(layout.editorRatio);
-      persistJson(LAYOUT_KEY, {
-        editorRatio: layout.editorRatio,
-        panelWidth: layout.panelWidth,
-      });
+      persistLayout();
     };
     resizeHandle.addEventListener('keydown', onResizeKeyDown);
     cleanups.push(() => resizeHandle.removeEventListener('keydown', onResizeKeyDown));
@@ -221,10 +237,7 @@ export const createLayoutController = (
         window.removeEventListener('blur', finishDrag);
         releasePointer(splitHandle, pointerId);
         if (activeDragCleanup === finishDrag) activeDragCleanup = null;
-        persistJson(LAYOUT_KEY, {
-          editorRatio: layout.editorRatio,
-          panelWidth: layout.panelWidth,
-        });
+        persistLayout();
       };
       activeDragCleanup = finishDrag;
       window.addEventListener('pointermove', onMove);
@@ -250,14 +263,183 @@ export const createLayoutController = (
         workspaceEl.style.gridTemplateColumns = splitColumns(nextWidth);
       }
       splitHandle.setAttribute('aria-valuenow', String(Math.round(nextWidth)));
-      persistJson(LAYOUT_KEY, {
-        editorRatio: layout.editorRatio,
-        panelWidth: layout.panelWidth,
-      });
+      persistLayout();
     };
     splitHandle.addEventListener('keydown', onSplitKeyDown);
     cleanups.push(() => splitHandle.removeEventListener('keydown', onSplitKeyDown));
   }
+
+  // 右侧栏 GOAL / 诊断 / 日志 上下拖拽分栏（仅宽屏完整编辑器生效，窄屏自动清除内联高度）。
+  const asideEl = host.querySelector<HTMLElement>('[data-role="aside"]');
+  const goalPanelEl = host.querySelector<HTMLElement>('[data-panel="goal"]');
+  const goalPreEl = goalPanelEl?.querySelector<HTMLElement>('[data-role="goal"]') ?? null;
+  const diagPanelEl = host.querySelector<HTMLElement>('[data-panel="diagnostics"]');
+  const logPanelEl = host.querySelector<HTMLElement>('[data-panel="log"]');
+  const logPreEl = logPanelEl?.querySelector<HTMLElement>('[data-role="log"]') ?? null;
+  const asideGoalHandle = host.querySelector<HTMLElement>('[data-role="aside-split-goal"]');
+  const asideLogHandle = host.querySelector<HTMLElement>('[data-role="aside-split-log"]');
+
+  const computeAsideMaxHeight = (otherPanel: HTMLElement | null): number => {
+    const total = asideEl?.clientHeight ?? 0;
+    if (total <= 0) return MAX_ASIDE_PANEL_HEIGHT;
+    const otherHeight =
+      otherPanel && !otherPanel.hidden ? otherPanel.getBoundingClientRect().height : 0;
+    const diagMin = diagPanelEl && !diagPanelEl.hidden ? MIN_DIAG_PANEL_HEIGHT : 0;
+    // 预留分隔条与间距约 36px。
+    return Math.min(
+      MAX_ASIDE_PANEL_HEIGHT,
+      Math.max(MIN_ASIDE_PANEL_HEIGHT, Math.floor(total - otherHeight - diagMin - 36)),
+    );
+  };
+
+  const applyAsideHeights = () => {
+    const isWide = wideQuery ? wideQuery.matches : true;
+    const applyPanelHeight = (
+      panel: HTMLElement | null,
+      pre: HTMLElement | null,
+      handle: HTMLElement | null,
+      height: number | null,
+      otherPanel: HTMLElement | null,
+    ) => {
+      if (!panel) return;
+      const maxH = computeAsideMaxHeight(otherPanel);
+      handle?.setAttribute('aria-valuemin', String(MIN_ASIDE_PANEL_HEIGHT));
+      handle?.setAttribute('aria-valuemax', String(maxH));
+      if (!isWide || height === null) {
+        panel.style.height = '';
+        panel.style.maxHeight = '';
+        if (pre) {
+          pre.style.maxHeight = '';
+          pre.style.flex = '';
+          pre.style.minHeight = '';
+        }
+        const currentH = Math.round(panel.getBoundingClientRect().height) || MIN_ASIDE_PANEL_HEIGHT;
+        handle?.setAttribute('aria-valuenow', String(currentH));
+        return;
+      }
+      const clamped = Math.min(maxH, Math.max(MIN_ASIDE_PANEL_HEIGHT, Math.round(height)));
+      panel.style.height = `${clamped}px`;
+      panel.style.maxHeight = 'none';
+      if (pre) {
+        pre.style.maxHeight = 'none';
+        pre.style.flex = '1 1 0%';
+        pre.style.minHeight = '0';
+      }
+      handle?.setAttribute('aria-valuenow', String(clamped));
+    };
+
+    applyPanelHeight(goalPanelEl, goalPreEl, asideGoalHandle, layout.goalHeight, logPanelEl);
+    applyPanelHeight(logPanelEl, logPreEl, asideLogHandle, layout.logHeight, goalPanelEl);
+  };
+
+  const syncAsideHandles = () => {
+    const goalVisible = Boolean(goalPanelEl && !goalPanelEl.hidden);
+    const diagVisible = Boolean(diagPanelEl && !diagPanelEl.hidden);
+    const logVisible = Boolean(logPanelEl && !logPanelEl.hidden);
+    if (asideGoalHandle) {
+      asideGoalHandle.hidden = !(goalVisible && (diagVisible || logVisible));
+    }
+    if (asideLogHandle) {
+      asideLogHandle.hidden = !(logVisible && diagVisible);
+    }
+  };
+
+  const bindAsideSplitter = (
+    handle: HTMLElement | null,
+    panel: HTMLElement | null,
+    otherPanel: HTMLElement | null,
+    direction: 1 | -1,
+    getHeight: () => number | null,
+    setHeight: (value: number | null) => void,
+  ) => {
+    if (!handle || !panel) return;
+    const onDown = (event: PointerEvent) => {
+      event.preventDefault();
+      activeDragCleanup?.();
+      capturePointer(handle, event.pointerId);
+      const startY = event.clientY;
+      const startHeight =
+        getHeight() ??
+        Math.max(MIN_ASIDE_PANEL_HEIGHT, Math.round(panel.getBoundingClientRect().height));
+      const maxH = computeAsideMaxHeight(otherPanel);
+      const pointerId = event.pointerId;
+      let finished = false;
+      const onMove = (moveEvent: PointerEvent) => {
+        const delta = (moveEvent.clientY - startY) * direction;
+        setHeight(
+          Math.min(maxH, Math.max(MIN_ASIDE_PANEL_HEIGHT, Math.round(startHeight + delta))),
+        );
+        applyAsideHeights();
+      };
+      const finishDrag = () => {
+        if (finished) return;
+        finished = true;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finishDrag);
+        window.removeEventListener('pointercancel', finishDrag);
+        window.removeEventListener('blur', finishDrag);
+        releasePointer(handle, pointerId);
+        if (activeDragCleanup === finishDrag) activeDragCleanup = null;
+        persistLayout();
+      };
+      activeDragCleanup = finishDrag;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finishDrag);
+      window.addEventListener('pointercancel', finishDrag);
+      window.addEventListener('blur', finishDrag);
+    };
+    handle.addEventListener('pointerdown', onDown);
+    cleanups.push(() => handle.removeEventListener('pointerdown', onDown));
+
+    const onDblClick = () => {
+      setHeight(null);
+      applyAsideHeights();
+      persistLayout();
+    };
+    handle.addEventListener('dblclick', onDblClick);
+    cleanups.push(() => handle.removeEventListener('dblclick', onDblClick));
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const maxH = computeAsideMaxHeight(otherPanel);
+      const step = event.shiftKey ? 32 : 16;
+      const base =
+        getHeight() ??
+        Math.max(MIN_ASIDE_PANEL_HEIGHT, Math.round(panel.getBoundingClientRect().height));
+      let next = base;
+      if (event.key === 'ArrowDown') next += step * direction;
+      else if (event.key === 'ArrowUp') next -= step * direction;
+      else if (event.key === 'Home') next = MIN_ASIDE_PANEL_HEIGHT;
+      else if (event.key === 'End') next = maxH;
+      else return;
+      event.preventDefault();
+      setHeight(Math.min(maxH, Math.max(MIN_ASIDE_PANEL_HEIGHT, Math.round(next))));
+      applyAsideHeights();
+      persistLayout();
+    };
+    handle.addEventListener('keydown', onKeyDown);
+    cleanups.push(() => handle.removeEventListener('keydown', onKeyDown));
+  };
+
+  bindAsideSplitter(
+    asideGoalHandle,
+    goalPanelEl,
+    logPanelEl,
+    1,
+    () => layout.goalHeight,
+    (v) => {
+      layout.goalHeight = v;
+    },
+  );
+  bindAsideSplitter(
+    asideLogHandle,
+    logPanelEl,
+    goalPanelEl,
+    -1,
+    () => layout.logHeight,
+    (v) => {
+      layout.logHeight = v;
+    },
+  );
 
   for (const toggle of host.querySelectorAll<HTMLInputElement>('[data-panel-toggle]')) {
     const key = toggle.dataset.panelToggle ?? '';
@@ -268,10 +450,18 @@ export const createLayoutController = (
     const onChange = () => {
       if (target) target.hidden = !toggle.checked;
       layout.panels[key] = toggle.checked;
+      syncAsideHandles();
+      applyAsideHeights();
       persistJson(PANELS_KEY, layout.panels);
     };
     toggle.addEventListener('change', onChange);
     cleanups.push(() => toggle.removeEventListener('change', onChange));
+  }
+  syncAsideHandles();
+  applyAsideHeights();
+  if (wideQuery) {
+    wideQuery.addEventListener('change', applyAsideHeights);
+    cleanups.push(() => wideQuery.removeEventListener('change', applyAsideHeights));
   }
 
   const menuEls = [
