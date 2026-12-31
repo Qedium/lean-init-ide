@@ -118,4 +118,6 @@ export const nextAutoRestartDelayMs = (attempt: number): number | null =>
   AUTO_RESTART_DELAYS_MS[attempt] ?? null;
 
 export const computeDiagnosticsLatencyMs = (lastEditAt: number, receivedAt: number): number =>
-  lastEditAt > 0 ? Math.max(0, Math.round(receivedAt - lastEditAt)) : 0;
+  Number.isFinite(lastEditAt) && Number.isFinite(receivedAt) && lastEditAt > 0
+    ? Math.max(0, Math.round(receivedAt - lastEditAt))
+    : 0;

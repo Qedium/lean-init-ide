@@ -66,6 +66,18 @@ describe('supportsLeanRuntime', () => {
     expect(supportsLeanRuntime({ crossOriginIsolated: true })).toBe(false);
     expect(supportsLeanRuntime({ SharedArrayBuffer })).toBe(false);
   });
+
+  it('拒绝非布尔隔离标记与非函数 SharedArrayBuffer', () => {
+    expect(
+      supportsLeanRuntime({ crossOriginIsolated: 1 as unknown as boolean, SharedArrayBuffer }),
+    ).toBe(false);
+    expect(
+      supportsLeanRuntime({ crossOriginIsolated: 'true' as unknown as boolean, SharedArrayBuffer }),
+    ).toBe(false);
+    expect(supportsLeanRuntime({ crossOriginIsolated: true, SharedArrayBuffer: {} })).toBe(false);
+    expect(supportsLeanRuntime({ crossOriginIsolated: true, SharedArrayBuffer: null })).toBe(false);
+    expect(supportsLeanRuntime({})).toBe(false);
+  });
 });
 
 describe('decideCrashRecovery', () => {
@@ -185,6 +197,81 @@ describe('decideCrashRecovery', () => {
       }),
     ).toBe('manual');
   });
+
+  it('去重窗口边界恰满 2 秒后进入正常判定，compact 上重复上报仍优先忽略', () => {
+    const first = 10_000;
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: first + CRASH_DEDUP_MS - 1,
+        lastCrashAt: first,
+      }),
+    ).toBe('ignore');
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: first + CRASH_DEDUP_MS,
+        lastCrashAt: first,
+      }),
+    ).toBe('manual');
+    expect(
+      decideCrashRecovery({
+        variant: 'compact',
+        now: first + CRASH_DEDUP_MS - 1,
+        lastCrashAt: first,
+      }),
+    ).toBe('ignore');
+    expect(
+      decideCrashRecovery({
+        variant: 'compact',
+        now: first + CRASH_DEDUP_MS,
+        lastCrashAt: first,
+      }),
+    ).toBe('manual');
+  });
+
+  it('冷却期外普通错误允许自动重启，恢复标记不绕过同代码/致命错误限制', () => {
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: 100_000,
+        lastCrashAt: 10_000,
+        message: 'Lean worker exited unexpectedly (code 1)',
+      }),
+    ).toBe('auto');
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: 100_000,
+        lastCrashAt: 10_000,
+        message: 'Lean worker exited unexpectedly (code 1)',
+        sameCodeAsLastCrash: true,
+        recoveredSinceLastCrash: true,
+      }),
+    ).toBe('manual');
+    expect(
+      decideCrashRecovery({
+        variant: 'compact',
+        now: 100_000,
+        lastCrashAt: 10_000,
+        recoveredSinceLastCrash: true,
+      }),
+    ).toBe('manual');
+  });
+
+  it('缺失或未知错误信息仍按变体与冷却窗口判定', () => {
+    expect(decideCrashRecovery({ variant: 'full', now: 1000, lastCrashAt: 0, message: '' })).toBe(
+      'auto',
+    );
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: 100_000,
+        lastCrashAt: 0,
+        message: 'totally unknown failure',
+      }),
+    ).toBe('auto');
+  });
 });
 
 describe('shouldShowRunPassed', () => {
@@ -253,6 +340,13 @@ describe('nextAutoRestartDelayMs', () => {
     expect(nextAutoRestartDelayMs(1)).toBe(1600);
     expect(nextAutoRestartDelayMs(2)).toBeNull();
   });
+
+  it('负数、小数、非有限值与非数值索引均返回 null', () => {
+    expect(nextAutoRestartDelayMs(-1)).toBeNull();
+    expect(nextAutoRestartDelayMs(1.5)).toBeNull();
+    expect(nextAutoRestartDelayMs(Number.NaN)).toBeNull();
+    expect(nextAutoRestartDelayMs(Number.POSITIVE_INFINITY)).toBeNull();
+  });
 });
 
 describe('computeDiagnosticsLatencyMs', () => {
@@ -260,6 +354,14 @@ describe('computeDiagnosticsLatencyMs', () => {
     expect(computeDiagnosticsLatencyMs(0, 5000)).toBe(0);
     expect(computeDiagnosticsLatencyMs(1000, 1420.6)).toBe(421);
     expect(computeDiagnosticsLatencyMs(2000, 1900)).toBe(0);
+  });
+
+  it('非有限或非法时间戳返回 0 而非 NaN/Infinity', () => {
+    expect(computeDiagnosticsLatencyMs(1000, Number.NaN)).toBe(0);
+    expect(computeDiagnosticsLatencyMs(1000, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(computeDiagnosticsLatencyMs(Number.NaN, 5000)).toBe(0);
+    expect(computeDiagnosticsLatencyMs(Number.POSITIVE_INFINITY, 5000)).toBe(0);
+    expect(computeDiagnosticsLatencyMs(-100, 5000)).toBe(0);
   });
 });
 
@@ -295,5 +397,47 @@ describe('classifyCrashError', () => {
         message: 'Lean worker exhausted its pthread pool',
       }),
     ).toBe('manual');
+  });
+
+  it('空字符串与未知文本归为 generic，且各判定函数返回 false', () => {
+    expect(isCallStackOverflowError('')).toBe(false);
+    expect(isStackOverflowError('')).toBe(false);
+    expect(isPthreadPoolExhaustedError('')).toBe(false);
+    expect(isOutOfMemoryError('')).toBe(false);
+    expect(classifyCrashError('')).toBe('generic');
+    expect(classifyCrashError('Lean worker exited unexpectedly (code 1)')).toBe('generic');
+  });
+
+  it('pthread 与 OOM 同时命中时优先 pthread，栈溢出优先于 OOM，unreachable 归 generic', () => {
+    expect(classifyCrashError('pthread pool exhausted while out of memory')).toBe(
+      'pthread-pool-exhausted',
+    );
+    expect(
+      classifyCrashError('Maximum call stack size exceeded after could not allocate memory'),
+    ).toBe('stack-overflow');
+    expect(classifyCrashError('RuntimeError: unreachable: out of memory')).toBe('oom');
+    expect(isStackOverflowError('RuntimeError: unreachable')).toBe(true);
+    expect(isCallStackOverflowError('RuntimeError: unreachable')).toBe(false);
+    expect(classifyCrashError('RuntimeError: unreachable')).toBe('generic');
+  });
+
+  it('分类结果与 decideCrashRecovery 的自动重启限制保持一致', () => {
+    const samples: Array<[string, string]> = [
+      ['RangeError: Maximum call stack size exceeded', 'stack-overflow'],
+      ['Lean worker exhausted its pthread pool', 'pthread-pool-exhausted'],
+      ['RangeError: WebAssembly.Memory(): could not allocate memory', 'oom'],
+      ['RuntimeError: unreachable', 'generic'],
+    ];
+    for (const [message, kind] of samples) {
+      expect(classifyCrashError(message)).toBe(kind);
+      expect(
+        decideCrashRecovery({
+          variant: 'full',
+          now: 100_000,
+          lastCrashAt: 0,
+          message,
+        }),
+      ).toBe('manual');
+    }
   });
 });
