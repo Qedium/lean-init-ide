@@ -939,6 +939,81 @@ describe('createWasm64Supervisor', () => {
       server.dispose();
     });
 
+    it('didClose 中断过期重启时清空队列中先于 didClose 到达的同文档请求与编辑，不泄露到重开文档', async () => {
+      const releases: Array<() => void> = [];
+      const h = harness((args) =>
+        args.includes('--worker')
+          ? new Promise<void>((resolve) => {
+              releases.push(resolve);
+            })
+          : Promise.resolve(),
+      );
+      const server = await createWasm64Supervisor(h.factory, {
+        cachedInitializeResult: { capabilities: {} },
+      });
+      const received: LspMessage[] = [];
+      server.transport.reader.listen((message) => {
+        received.push(message as unknown as LspMessage);
+      });
+      const write = (message: LspMessage) => server.transport.writer.write(message as never);
+      await write({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { rootUri: null } });
+      await flush();
+      await write(openMessage('v1'));
+      await flush();
+      releases[0]!();
+      await flush();
+
+      // 触发 FileWorker 退出并进入重启等待态
+      h.processes[0]!.callbacks.onExit(2);
+      await flush();
+      expect(h.processes).toHaveLength(2);
+
+      // 重启期间先入队同文档 hover 请求与 didChange，随后 didClose 中断重启
+      await write({
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'textDocument/hover',
+        params: { textDocument: { uri: URI.toLowerCase() }, position: { line: 0, character: 0 } },
+      });
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didChange',
+        params: { textDocument: { uri: URI, version: 2 }, contentChanges: [{ text: 'v2' }] },
+      });
+      await write({
+        jsonrpc: '2.0',
+        method: 'textDocument/didClose',
+        params: { textDocument: { uri: URI } },
+      });
+      await flush();
+
+      expect(received).toContainEqual({
+        jsonrpc: '2.0',
+        id: 10,
+        error: { code: -32801, message: 'Lean document was closed.' },
+      });
+
+      // 重新打开同一文档后，旧 hover 与旧 didChange 绝不会重放到新进程
+      await write(openMessage('v3'));
+      await flush();
+      releases[2]!();
+      await flush();
+
+      const reopenedSent = h.processes[2]!.sent;
+      expect(reopenedSent.some((m) => m.id === 10)).toBe(false);
+      expect(
+        reopenedSent.some(
+          (m) =>
+            m.method === 'textDocument/didChange' &&
+            JSON.stringify(m.params?.contentChanges).includes('v2'),
+        ),
+      ).toBe(false);
+
+      releases[1]!();
+      await flush();
+      server.dispose();
+    });
+
     it('新 didOpen 到达时立即中断过期重启并拉起新进程', async () => {
       const releases: Array<() => void> = [];
       const h = harness((args) =>
