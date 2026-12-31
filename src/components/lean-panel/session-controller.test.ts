@@ -1457,5 +1457,82 @@ describe('createSessionController', () => {
 
       h.controller.dispose();
     });
+
+    it('统一聚合魔搭与 R2/CDN 进度并避免小包回退误显示全量总大小，且节流防闪烁', async () => {
+      vi.useFakeTimers();
+      try {
+        const h = makeHarness(true, {
+          arch: 'wasm64',
+          deferRuntime: true,
+        });
+        const startP = h.controller.start();
+        await vi.waitFor(() => expect(h.getCapturedRuntime()).toBeDefined());
+        const captured = h.getCapturedRuntime();
+
+        // 1. 仅单个 9.3 MB 小包走 R2 回退时，分母应为实际 9.3 MB 而非全量 105.5 MB
+        const mib = 1024 * 1024;
+        h.controller.reportCoreAssetProgress({
+          assetName: 'lean-small-fallback.pack',
+          loaded: 3 * mib,
+          total: 9.3 * mib,
+          source: 'r2',
+        });
+        expect(h.statuses.at(-1)).toBe(
+          t.statusWasm64DownloadingProgress(t.statusChunks('3.0', '9.3'), t.assetSourceCdn),
+        );
+
+        // 2. 魔搭极速连续推送多个进度块（<150ms 内）会被节流合并，避免 UI 闪烁
+        const countBeforeBurst = h.statuses.length;
+        captured?.onAssetProgress?.({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 5 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+        captured?.onAssetProgress?.({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 12 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+        expect(h.statuses.length).toBe(countBeforeBurst);
+
+        // 150ms 节流窗口到期后，一次性刷出魔搭 + CDN 聚合进度
+        vi.advanceTimersByTime(150);
+        expect(h.statuses.length).toBe(countBeforeBurst + 1);
+        expect(h.statuses.at(-1)).toBe(
+          t.statusWasm64DownloadingProgress(
+            t.statusChunks('15.0', '29.3'),
+            `${t.assetSourceMirror} + ${t.assetSourceCdn}`,
+          ),
+        );
+
+        // 3. 所有资产下载完成时立即刷新（不等待节流窗口）
+        h.controller.reportCoreAssetProgress({
+          assetName: 'lean-small-fallback.pack',
+          loaded: 9.3 * mib,
+          total: 9.3 * mib,
+          source: 'r2',
+        });
+        captured?.onAssetProgress?.({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 20 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+        expect(h.statuses.at(-1)).toBe(
+          t.statusWasm64DownloadingProgress(
+            t.statusChunks('29.3', '29.3'),
+            `${t.assetSourceMirror} + ${t.assetSourceCdn}`,
+          ),
+        );
+
+        h.resolveRuntime();
+        expect(await startP).toBe(true);
+        h.controller.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

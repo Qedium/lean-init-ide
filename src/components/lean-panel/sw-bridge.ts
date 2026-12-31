@@ -31,6 +31,13 @@ export type SwBridgeOptions = {
   readonly log: (message: string) => void;
   readonly setStatus: (text: string, kind: SwProgressKind) => void;
   readonly setProgress: (ratio: number | null) => void;
+  /** 可选统一进度聚合回调：接管单资产进度上报，避免 SW 覆盖主线程魔搭/R2 聚合进度。 */
+  readonly onAssetProgress?: (progress: {
+    readonly assetName: string;
+    readonly loaded: number;
+    readonly total: number;
+    readonly source?: 'mirror' | 'r2' | 'cdn';
+  }) => void;
   readonly onProgressReset?: () => void;
   /** 返回 false 时忽略迟到或后台僵尸请求发来的下载进度，避免覆盖已就绪/未启动状态。 */
   readonly isAcceptingProgress?: () => boolean;
@@ -347,6 +354,19 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
         ms: perfNow() - assetTelemetry.startedAt,
         arch,
       });
+    }
+    if (options.onAssetProgress) {
+      const normalizedSource =
+        data.source === 'mirror' || data.source === 'r2' || data.source === 'cdn'
+          ? data.source
+          : undefined;
+      options.onAssetProgress({
+        assetName: data.name,
+        loaded: data.loaded,
+        total: data.total,
+        source: normalizedSource,
+      });
+      return;
     }
     const sourceLabel =
       data.source === 'mirror'

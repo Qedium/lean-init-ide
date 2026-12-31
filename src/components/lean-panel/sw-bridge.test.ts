@@ -774,4 +774,46 @@ describe('createSwBridge', () => {
 
     bridge.dispose();
   });
+
+  it('提供 onAssetProgress 时转交单资产进度而非直接用全量 overallTotal 覆盖状态栏', () => {
+    const sw = createFakeSw();
+    const statuses: Array<{ text: string; kind: string }> = [];
+    const ratios: Array<number | null> = [];
+    const forwarded: Array<{ assetName: string; loaded: number; total: number; source?: string }> =
+      [];
+
+    const bridge = createSwBridge({
+      t: zh.playground,
+      getSelectedArch: () => 'wasm64',
+      log: () => {},
+      setStatus: (text, kind) => statuses.push({ text, kind }),
+      setProgress: (ratio) => ratios.push(ratio),
+      onAssetProgress: (p) => forwarded.push(p),
+      serviceWorker: sw as never,
+    });
+
+    sw.emit({
+      type: 'lean-asset-progress',
+      arch: 'wasm64',
+      name: 'lean-init-64-small.pack.zst.bin',
+      loaded: 2 * 1024 * 1024,
+      total: 9 * 1024 * 1024,
+      overallLoaded: 2 * 1024 * 1024,
+      overallTotal: 105 * 1024 * 1024,
+      source: 'r2',
+    });
+
+    expect(statuses).toEqual([]);
+    expect(ratios).toEqual([]);
+    expect(forwarded).toEqual([
+      {
+        assetName: 'lean-init-64-small.pack.zst.bin',
+        loaded: 2 * 1024 * 1024,
+        total: 9 * 1024 * 1024,
+        source: 'r2',
+      },
+    ]);
+    expect(bridge.hasAssetProgress()).toBe(true);
+    bridge.dispose();
+  });
 });

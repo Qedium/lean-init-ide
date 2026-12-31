@@ -161,8 +161,100 @@ export const createSessionController = (options: SessionControllerOptions) => {
   let mathlibPlanTotal = 0;
   let mathlibPlanTotalBytes = 0;
   const mathlibSeenAssets = new Set<string>();
+  const CORE_PROGRESS_THROTTLE_MS = 150;
   const mathlibAssetBytes = new Map<string, { loaded: number; total: number }>();
   const coreAssetBytes = new Map<string, { loaded: number; total: number }>();
+  const coreActiveSources = new Set<'mirror' | 'cdn'>();
+  let lastCoreProgressRenderAt = 0;
+  let coreProgressFlushTimer: number | undefined;
+
+  const clearCoreProgressTimer = () => {
+    if (coreProgressFlushTimer !== undefined) {
+      window.clearTimeout(coreProgressFlushTimer);
+      coreProgressFlushTimer = undefined;
+    }
+  };
+
+  const resetCoreProgressState = () => {
+    clearCoreProgressTimer();
+    coreAssetBytes.clear();
+    coreActiveSources.clear();
+    lastCoreProgressRenderAt = 0;
+    setCoreProgress(null);
+  };
+
+  const resolveCoreSourceLabel = (): string | undefined => {
+    const hasMirror = coreActiveSources.has('mirror');
+    const hasCdn = coreActiveSources.has('cdn');
+    if (hasMirror && hasCdn) return `${t.assetSourceMirror} + ${t.assetSourceCdn}`;
+    if (hasMirror) return t.assetSourceMirror;
+    if (hasCdn) return t.assetSourceCdn;
+    return undefined;
+  };
+
+  const flushCoreProgress = (arch: LeanRuntimeArch) => {
+    clearCoreProgressTimer();
+    if (coreAssetBytes.size === 0) return;
+    let sumLoaded = 0;
+    let sumTotal = 0;
+    for (const entry of coreAssetBytes.values()) {
+      sumLoaded += entry.loaded;
+      sumTotal += entry.total;
+    }
+    const denom = Math.max(sumTotal, 1);
+    const ratio = Math.min(1, sumLoaded / denom);
+    const loadedMb = (sumLoaded / (1024 * 1024)).toFixed(1);
+    const totalMb = (denom / (1024 * 1024)).toFixed(1);
+    const sourceLabel = resolveCoreSourceLabel();
+    const text =
+      arch === 'wasm64'
+        ? t.statusWasm64DownloadingProgress(t.statusChunks(loadedMb, totalMb), sourceLabel)
+        : sourceLabel
+          ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
+          : t.statusChunks(loadedMb, totalMb);
+    lastCoreProgressRenderAt = Date.now();
+    setCoreProgress(text);
+    maxReportedProgress = Math.max(maxReportedProgress, ratio);
+    options.setProgress(maxReportedProgress);
+  };
+
+  const reportCoreAssetProgress = (progress: {
+    readonly assetName: string;
+    readonly loaded: number;
+    readonly total: number;
+    readonly source?: 'mirror' | 'r2' | 'cdn' | 'remote' | 'cache' | 'sw';
+  }) => {
+    if (progress.total <= 0) return;
+    const clampedLoaded = Math.min(progress.total, Math.max(0, progress.loaded));
+    const prev = coreAssetBytes.get(progress.assetName);
+    coreAssetBytes.set(progress.assetName, {
+      loaded: Math.max(prev?.loaded ?? 0, clampedLoaded),
+      total: Math.max(prev?.total ?? 0, progress.total),
+    });
+    if (progress.source === 'mirror') coreActiveSources.add('mirror');
+    else if (progress.source === 'r2' || progress.source === 'cdn') coreActiveSources.add('cdn');
+
+    let sumLoaded = 0;
+    let sumTotal = 0;
+    for (const entry of coreAssetBytes.values()) {
+      sumLoaded += entry.loaded;
+      sumTotal += entry.total;
+    }
+    const arch = options.getSelectedArch();
+    const now = Date.now();
+    const elapsed = now - lastCoreProgressRenderAt;
+    const done = sumLoaded >= sumTotal;
+    if (lastCoreProgressRenderAt === 0 || done || elapsed >= CORE_PROGRESS_THROTTLE_MS) {
+      flushCoreProgress(arch);
+    } else if (coreProgressFlushTimer === undefined) {
+      coreProgressFlushTimer = window.setTimeout(() => {
+        coreProgressFlushTimer = undefined;
+        if (coreAssetBytes.size > 0) {
+          flushCoreProgress(options.getSelectedArch());
+        }
+      }, CORE_PROGRESS_THROTTLE_MS - elapsed);
+    }
+  };
   let maxReportedProgress = 0;
   let wasm64CacheHit = false;
   let lastSyncedImports = extractImportLines(options.getCode());
@@ -378,6 +470,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (stage === 'cache-hit') {
             wasm64CacheHit = true;
             updateMathlibExtProgress(null);
+            clearCoreProgressTimer();
             setCoreProgress(null);
             options.setStatus(t.statusWasm64Cached, 'loading');
             return;
@@ -385,6 +478,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
           if (stage === 'compile' || stage === 'compile-cached') {
             const fromCache = stage === 'compile-cached' || wasm64CacheHit;
             updateMathlibExtProgress(null);
+            clearCoreProgressTimer();
             setCoreProgress(null);
             options.setStatus(
               fromCache ? t.statusWasm64CompilingCached : t.statusWasm64Compiling,
@@ -443,32 +537,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
             options.setProgress(maxReportedProgress);
             return;
           }
-          if (source === 'mirror' || source === 'remote' || !swBridge.hasAssetProgress()) {
-            const prev = coreAssetBytes.get(assetName);
-            coreAssetBytes.set(assetName, {
-              loaded: Math.max(prev?.loaded ?? 0, clampedLoaded),
-              total: Math.max(prev?.total ?? 0, total),
-            });
-            let sumLoaded = 0;
-            let sumTotal = 0;
-            for (const entry of coreAssetBytes.values()) {
-              sumLoaded += entry.loaded;
-              sumTotal += entry.total;
-            }
-            const denom = Math.max(sumTotal, 1);
-            const ratio = Math.min(1, sumLoaded / denom);
-            const loadedMb = (sumLoaded / (1024 * 1024)).toFixed(1);
-            const totalMb = (denom / (1024 * 1024)).toFixed(1);
-            const text =
-              arch === 'wasm64'
-                ? t.statusWasm64DownloadingProgress(t.statusChunks(loadedMb, totalMb), sourceLabel)
-                : sourceLabel
-                  ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
-                  : t.statusChunks(loadedMb, totalMb);
-            setCoreProgress(text);
-            maxReportedProgress = Math.max(maxReportedProgress, ratio);
-            options.setProgress(maxReportedProgress);
-          }
+          reportCoreAssetProgress({ assetName, loaded: clampedLoaded, total, source });
         },
         onMathlibPlan: ({ modules, chunks, totalBytes, heaviestImport }) => {
           if (!isCurrentStart()) return;
@@ -655,9 +724,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
     options.onResetGoalSupport();
     diagnosticsView.resetForStop();
     updateMathlibExtProgress(null);
-    setCoreProgress(null);
     mathlibAssetBytes.clear();
-    coreAssetBytes.clear();
+    resetCoreProgressState();
     wasm64CacheHit = false;
     swBridge.resetProgressState();
     swBridge.clearLastAssetFallback();
@@ -730,9 +798,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
     } catch (error) {
       if (token !== startToken) return false;
       updateMathlibExtProgress(null);
-      setCoreProgress(null);
       mathlibAssetBytes.clear();
-      coreAssetBytes.clear();
+      resetCoreProgressState();
       if (error instanceof MathlibBudgetExceededError) {
         const detail = formatBudgetDecision(error.decision);
         lastStartError = detail;
@@ -894,6 +961,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
       if (suppressSync) return;
       changePending = true;
       window.clearTimeout(debounceTimer);
+      clearCoreProgressTimer();
       debounceTimer = window.setTimeout(syncEditorChange, 350);
     },
     prepareForArchSwitch: () => {
@@ -915,9 +983,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
       startingRuntime = false;
       switchingArch = false;
       updateMathlibExtProgress(null);
-      setCoreProgress(null);
       mathlibAssetBytes.clear();
-      coreAssetBytes.clear();
+      resetCoreProgressState();
       startEl.disabled = false;
       options.onBumpGoalSeq();
       memoryGuard.reset();
@@ -931,6 +998,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
       statementEl.hidden = true;
       diagnosticsView.handleCrashDiagnostics();
     },
+    reportCoreAssetProgress,
     start,
     stop,
     restartForExtensions,
