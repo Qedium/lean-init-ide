@@ -1,0 +1,146 @@
+name: Deploy · Cloudflare 配置调优
+run-name: Deploy · Cloudflare 配置调优 · dry_run=${{ inputs.dry_run }}
+
+# Strictly manual, idempotent Cloudflare Zone settings apply workflow.
+# Defaults to dry_run=true; never triggered by pull_request or push.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview diff only without applying changes'
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-cloudflare-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: Apply Declarative Cloudflare Zone Tuning
+    if: github.repository_owner == 'Qedium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Diff, apply (when dry_run=false), and verify Zone settings
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_OPS_API_TOKEN }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          from datetime import UTC, datetime
+
+          API = "https://api.cloudflare.com/client/v4"
+          token = os.environ.get("CF_TOKEN", "").strip()
+          zone_id = os.environ.get("CF_ZONE_ID", "").strip()
+          dry_run = os.environ.get("DRY_RUN", "true").lower() != "false"
+
+          if not token or not zone_id:
+              raise SystemExit("CLOUDFLARE_OPS_API_TOKEN and CLOUDFLARE_ZONE_ID must be set.")
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Content-Type": "application/json",
+              "User-Agent": "Qedium-CF-Ops/1.0",
+          }
+
+          DESIRED = {
+              "ssl": "strict",
+              "security_header": {
+                  "strict_transport_security": {
+                      "enabled": True,
+                      "max_age": 31536000,
+                      "include_subdomains": True,
+                      "preload": True,
+                      "nosniff": True,
+                  }
+              },
+              "email_obfuscation": "off",
+              "server_side_exclude": "off",
+              "replace_insecure_js": "off",
+          }
+
+
+          def cf_req(method, path, payload=None):
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              req = urllib.request.Request(f"{API}{path}", data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      if not body.get("success"):
+                          raise RuntimeError(f"Cloudflare API failure on {method} {path}: {body.get('errors')}")
+                      return body["result"]
+              except urllib.error.HTTPError as exc:
+                  err = exc.read().decode("utf-8", errors="replace")[:400]
+                  raise RuntimeError(f"HTTP {exc.code} on {method} {path}: {err}") from exc
+
+
+          current = {
+              item["id"]: item.get("value")
+              for item in cf_req("GET", f"/zones/{zone_id}/settings")
+          }
+
+          lines = [
+              f"## Cloudflare Zone Tuning (`dry_run={dry_run}`)",
+              f"- Timestamp: `{datetime.now(UTC).isoformat()}`",
+              "",
+              "| Setting | Current | Desired | Action |",
+              "| --- | --- | --- | --- |",
+          ]
+
+          changes = []
+          for key, target in DESIRED.items():
+              cur = current.get(key)
+              if cur == target:
+                  lines.append(f"| `{key}` | `{json.dumps(cur)}` | `{json.dumps(target)}` | noop |")
+              else:
+                  changes.append((key, cur, target))
+                  action = "would-patch" if dry_run else "patch"
+                  lines.append(f"| `{key}` | `{json.dumps(cur)}` | `{json.dumps(target)}` | {action} |")
+
+          if not dry_run:
+              for key, _cur, target in changes:
+                  res = cf_req("PATCH", f"/zones/{zone_id}/settings/{key}", {"value": target})
+                  if res.get("value") != target:
+                      raise SystemExit(f"Verification mismatch for {key}: got {res.get('value')!r}")
+
+              # Read-back verification of live endpoints
+              lines.append("")
+              lines.append("### Post-Apply Live Header Check")
+              for url in ("https://criticalthinking.de5.net/", "https://assets.criticalthinking.de5.net/"):
+                  req = urllib.request.Request(url, headers={"User-Agent": "Qedium-CF-Ops/1.0"}, method="HEAD")
+                  try:
+                      with urllib.request.urlopen(req, timeout=15) as resp:
+                          h = {k.lower(): v for k, v in resp.headers.items()}
+                          lines.append(
+                              f"- `{url}` -> HTTP `{resp.status}`, "
+                              f"HSTS=`{h.get('strict-transport-security', 'missing')}`, "
+                              f"COOP=`{h.get('cross-origin-opener-policy', '-')}`, "
+                              f"CORP=`{h.get('cross-origin-resource-policy', '-')}`"
+                          )
+                  except urllib.error.HTTPError as exc:
+                      h = {k.lower(): v for k, v in exc.headers.items()}
+                      lines.append(
+                          f"- `{url}` -> HTTP `{exc.code}`, "
+                          f"HSTS=`{h.get('strict-transport-security', 'missing')}`, "
+                          f"CORP=`{h.get('cross-origin-resource-policy', '-')}`"
+                      )
+
+          summary = "\n".join(lines) + "\n"
+          print(summary)
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+          PYEOF
