@@ -802,7 +802,9 @@ export const stepKernel = (
           }
           continue;
         }
-        const lemma = INIT_REWRITE_LEMMAS[rule.name];
+        const lemma = Object.hasOwn(INIT_REWRITE_LEMMAS, rule.name)
+          ? INIT_REWRITE_LEMMAS[rule.name]
+          : undefined;
         if (lemma) {
           const hit = lemma.match(cur, Boolean(rule.rev));
           if (hit) {
@@ -1108,7 +1110,8 @@ export const stepKernel = (
     }
 
     case 'unfold': {
-      const def = floor.defs?.[action.name];
+      const def =
+        floor.defs && Object.hasOwn(floor.defs, action.name) ? floor.defs[action.name] : undefined;
       const res = def
         ? replaceExprDef(goal, action.name, def)
         : unfoldRecursiveDef(goal, action.name);
@@ -1168,14 +1171,16 @@ export const stepKernel = (
         ? action.names
         : [...action.names, 'List.length_nil', 'Nat.zero_add', 'Nat.add_zero'];
       for (const name of names) {
-        const def = floor.defs?.[name];
+        const def = floor.defs && Object.hasOwn(floor.defs, name) ? floor.defs[name] : undefined;
         const r = def ? replaceExprDef(cur, name, def) : unfoldRecursiveDef(cur, name);
         if (r.changed) {
           cur = r.next;
           changed = true;
           continue;
         }
-        const lemma = INIT_REWRITE_LEMMAS[name];
+        const lemma = Object.hasOwn(INIT_REWRITE_LEMMAS, name)
+          ? INIT_REWRITE_LEMMAS[name]
+          : undefined;
         if (lemma) {
           for (let iter = 0; iter < 8; iter++) {
             const hit = lemma.match(cur, false);

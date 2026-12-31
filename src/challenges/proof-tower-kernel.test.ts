@@ -836,6 +836,43 @@ describe('stepKernel', () => {
     expect(fixed.lastEvent?.ok).toBe(true);
     expect(fixed.hp).toBe(2);
   });
+
+  it('rw、unfold 与 simp 拒绝 Object.prototype 键名而非抛出 TypeError', () => {
+    const floorWithDefs = floorOf({
+      defs: { double: { params: ['x'], body: add(v('x'), v('x')) } },
+    });
+    const baseState = stateOf(eq(v('a'), v('a')));
+
+    for (const protoKey of ['toString', 'constructor', 'valueOf', 'hasOwnProperty']) {
+      const rwRes = stepKernel(baseState, floorWithDefs, 'rw', {
+        k: 'rw',
+        rules: [{ name: protoKey }],
+      });
+      expect(rwRes.lastError?.code).toBe('RW_NOT_FOUND');
+
+      const unfoldRes = stepKernel(baseState, floorWithDefs, 'unfold', {
+        k: 'unfold',
+        name: protoKey,
+      });
+      expect(unfoldRes.lastError?.code).toBe('UNFOLD_NOT_FOUND');
+
+      const simpOnlyRes = stepKernel(baseState, floorWithDefs, 'simp', {
+        k: 'simp',
+        names: [protoKey],
+        only: true,
+      });
+      expect(simpOnlyRes.lastError?.code).toBe('SIMP_NO_PROGRESS');
+    }
+
+    // simp 携带原型键名与有效重写引理混合时，跳过原型键名并正常推进有效重写。
+    const mixedSimp = stepKernel(stateOf(eq(add(n(0), v('a')), v('a'))), floorWithDefs, 'simp', {
+      k: 'simp',
+      names: ['toString', 'Nat.zero_add'],
+      only: true,
+    });
+    expect(mixedSimp.lastError).toBeNull();
+    expect(mixedSimp.lastEvent?.ok).toBe(true);
+  });
 });
 
 function impExpr(): Expr {
