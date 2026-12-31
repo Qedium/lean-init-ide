@@ -87,6 +87,31 @@ describe('FrameDecoder', () => {
     expect(new FrameDecoder().push(concat(garbage, encodeFrame({ id: 3 })))).toEqual([{ id: 3 }]);
   });
 
+  it('只识别行首 Content-Length，忽略前缀相似的 X-Content-Length 头', () => {
+    const prefixed = latin1('X-Content-Length: 999\r\n\r\n');
+    expect(new FrameDecoder().push(concat(prefixed, encodeFrame({ id: 7 })))).toEqual([{ id: 7 }]);
+  });
+
+  it('拒绝带尾随非数字字符的畸形 Content-Length 头并继续解析后续合法帧', () => {
+    const malformed = latin1('Content-Length: 10abc\r\n\r\n');
+    expect(new FrameDecoder().push(concat(malformed, encodeFrame({ id: 8 })))).toEqual([{ id: 8 }]);
+  });
+
+  it('支持 Content-Length 位于多行头部的非首行且允许可选空白', () => {
+    const message = { id: 9 };
+    const body = utf8.encode(JSON.stringify(message));
+    const header = latin1(
+      `Content-Type: application/vscode-jsonrpc\r\nContent-Length: \t${body.length}  \r\n\r\n`,
+    );
+    expect(new FrameDecoder().push(concat(header, body))).toEqual([message]);
+  });
+
+  it('超出安全整数范围的 Content-Length 抛 FrameError', () => {
+    expect(() =>
+      new FrameDecoder().push(latin1('Content-Length: 99999999999999999999\r\n\r\n')),
+    ).toThrowError(FrameError);
+  });
+
   it('分隔符自重叠的头不会吞掉紧随其后的合法帧', () => {
     // "X-A: 1\r\r\n\r\n" 让扫描器在第二个 \r 处回退重置匹配前缀。
     const overlapping = latin1('X-A: 1\r\r\n\r\n');
@@ -214,6 +239,39 @@ describe('RingWriter', () => {
 });
 
 describe('RingFrameQueue', () => {
+  it('构造时校验队列容量与轮询配置，非法选项抛 RingError', () => {
+    const writer = new RingWriter(new SharedArrayBuffer(16 + 8), 8);
+    const invalidOptions = [
+      { maxFrames: 0 },
+      { maxFrames: -1 },
+      { maxFrames: 1.5 },
+      { maxFrames: Number.NaN },
+      { maxBytes: 0 },
+      { maxBytes: -8 },
+      { maxBytes: 2.5 },
+      { maxBytes: Number.POSITIVE_INFINITY },
+      { pollMs: -1 },
+      { pollMs: Number.NaN },
+      { pollMs: Number.POSITIVE_INFINITY },
+      { drainTimeoutMs: -1 },
+      { drainTimeoutMs: Number.NaN },
+      { drainTimeoutMs: Number.POSITIVE_INFINITY },
+    ];
+    for (const options of invalidOptions) {
+      expect(() => new RingFrameQueue(writer, { ...options, onError: () => {} })).toThrowError(
+        RingError,
+      );
+    }
+    expect(
+      () =>
+        new RingFrameQueue(writer, {
+          pollMs: 0,
+          drainTimeoutMs: 0,
+          onError: () => {},
+        }),
+    ).not.toThrow();
+  });
+
   it('环形缓冲暂满时排队背压，合并被覆盖的同 key 帧，并在读游标前进后异步排空', async () => {
     const buffer = new SharedArrayBuffer(16 + 8);
     const ctrl = new Int32Array(buffer, 0, 4);
