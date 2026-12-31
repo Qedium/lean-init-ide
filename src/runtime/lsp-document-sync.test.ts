@@ -30,6 +30,18 @@ describe('isActiveDocument', () => {
     expect(isActiveDocument({ uri: 'file:///a.lean', text: 'a', languageId: 1 })).toBe(false);
     expect(isActiveDocument({ uri: 'file:///a.lean', text: 'a', version: '1' })).toBe(false);
   });
+
+  it('rejects non-integer version numbers', () => {
+    for (const version of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      1.5,
+      -0.5,
+    ]) {
+      expect(isActiveDocument({ uri: 'file:///a.lean', text: 'a', version })).toBe(false);
+    }
+  });
 });
 
 describe('documentByteLength', () => {
@@ -82,6 +94,34 @@ describe('isFullTextDidChange', () => {
         },
       }),
     ).toBeUndefined();
+  });
+
+  it('returns undefined for malformed contentChanges entries', () => {
+    const malformedChanges: unknown[] = [
+      null,
+      undefined,
+      'text',
+      [],
+      {},
+      { text: 123 },
+      { text: null },
+      { range: undefined },
+      [{ text: 'valid' }, null],
+      [{ text: 'valid' }, { text: 42 }],
+      [{ text: 'valid' }, { range: undefined }],
+    ];
+
+    for (const contentChanges of malformedChanges) {
+      expect(
+        isFullTextDidChange({
+          method: 'textDocument/didChange',
+          params: {
+            textDocument: { uri: 'file:///a.lean' },
+            contentChanges: contentChanges as never,
+          },
+        }),
+      ).toBeUndefined();
+    }
   });
 });
 
