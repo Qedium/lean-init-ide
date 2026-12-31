@@ -242,4 +242,56 @@ describe('wasm-asset-pipeline', () => {
     expect(Array.from(d4)).toEqual([5, 6, 7]);
     expect(createZstd).toHaveBeenCalledTimes(2);
   });
+
+  it('processWasmAsset emits cache-hit before compile when raw wasm hits CacheStorage', async () => {
+    const fakeModule = { fake: true } as unknown as WebAssembly.Module;
+    const rawBytes = new Uint8Array([0x00, 0x61, 0x73, 0x6d]);
+    const compileSpy = vi.spyOn(WebAssembly, 'compile').mockResolvedValue(fakeModule);
+    const streamSpy = vi.spyOn(WebAssembly, 'compileStreaming').mockResolvedValue(fakeModule);
+    const stages: string[] = [];
+    const cache = {
+      match: vi.fn(
+        async () =>
+          new Response(rawBytes, {
+            headers: {
+              'Content-Type': 'application/wasm',
+              'Content-Length': String(rawBytes.byteLength),
+            },
+          }),
+      ),
+      put: vi.fn(async () => {}),
+      delete: vi.fn(async () => true),
+    } as unknown as Cache;
+
+    const pipeline = createAssetPipeline({
+      arch: 'wasm64',
+      label: 'wasm64',
+      cache,
+      opfsStore: null,
+      fetchImpl: vi.fn(),
+      workerPool: null,
+      sourceMode: null,
+      onStage: (stage) => stages.push(stage),
+      candidateUrls: () => [],
+      cacheUrl: (asset) => `/${asset.key}`,
+      rawWasmCacheUrl: (sha) => `/raw/${sha}`,
+    });
+
+    const asset = {
+      name: 'lean-lsp.wasm.zst',
+      key: 'lean-lsp.wasm.zst',
+      bytes: 2,
+      sha256: '2'.repeat(64),
+      encoding: 'zstd',
+      uncompressedBytes: rawBytes.byteLength,
+      uncompressedSha256: await sha256Of(rawBytes),
+    };
+
+    const mod = await pipeline.processWasmAsset(asset);
+    expect(mod).toBe(fakeModule);
+    expect(stages).toEqual(['cache-hit', 'compile']);
+
+    streamSpy.mockRestore();
+    compileSpy.mockRestore();
+  });
 });

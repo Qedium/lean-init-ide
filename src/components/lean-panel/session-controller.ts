@@ -94,6 +94,12 @@ export type SessionControllerOptions = {
 
 const formatMb = (bytes: number): string => Math.round(bytes / (1024 * 1024)).toString();
 
+const isCoreWasm64AssetStage = (stage: string): boolean =>
+  stage === 'lean-lsp.wasm.zst' ||
+  stage === 'lean-lsp-adapted.mjs' ||
+  stage.startsWith('lean-init-64') ||
+  stage.startsWith('lean-std-64');
+
 export const createSessionController = (options: SessionControllerOptions) => {
   const { t, memoryTier, startEl, statementEl, swBridge, diagnosticsView } = options;
   const setCoreProgress =
@@ -157,6 +163,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
   const mathlibAssetBytes = new Map<string, { loaded: number; total: number }>();
   const coreAssetBytes = new Map<string, { loaded: number; total: number }>();
   let maxReportedProgress = 0;
+  let wasm64CacheHit = false;
   let lastSyncedImports = extractImportLines(options.getCode());
   let loadedMathlibImports = new Set<string>();
   let lastHeaviestMathlibImport: string | null = null;
@@ -364,10 +371,21 @@ export const createSessionController = (options: SessionControllerOptions) => {
         onWasm64Stage: (stage) => {
           if (!isCurrentStart()) return;
           options.log(t.logWasm64Stage(stage));
-          if (stage === 'compile') {
+          if (stage === 'cache-hit') {
+            wasm64CacheHit = true;
             updateMathlibExtProgress(null);
             setCoreProgress(null);
-            options.setStatus(t.statusStarting, 'loading');
+            options.setStatus(t.statusWasm64Cached, 'loading');
+            return;
+          }
+          if (stage === 'compile' || stage === 'compile-cached') {
+            const fromCache = stage === 'compile-cached' || wasm64CacheHit;
+            updateMathlibExtProgress(null);
+            setCoreProgress(null);
+            options.setStatus(
+              fromCache ? t.statusWasm64CompilingCached : t.statusWasm64Compiling,
+              'loading',
+            );
             return;
           }
           if (stage.startsWith('lean-mathlib-') && mathlibPlanTotal > 0) {
@@ -376,6 +394,10 @@ export const createSessionController = (options: SessionControllerOptions) => {
               const current = Math.min(mathlibSeenAssets.size, mathlibPlanTotal);
               updateMathlibExtProgress(t.statusMathlibChunks(current, mathlibPlanTotal));
             }
+            return;
+          }
+          if (isCoreWasm64AssetStage(stage) && coreAssetBytes.size === 0) {
+            setCoreProgress(t.statusWasm64Downloading);
           }
         },
         onAssetProgress: ({ assetName, loaded, total, source }) => {
@@ -433,9 +455,12 @@ export const createSessionController = (options: SessionControllerOptions) => {
             const ratio = Math.min(1, sumLoaded / denom);
             const loadedMb = (sumLoaded / (1024 * 1024)).toFixed(1);
             const totalMb = (denom / (1024 * 1024)).toFixed(1);
-            const text = sourceLabel
-              ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
-              : t.statusChunks(loadedMb, totalMb);
+            const text =
+              arch === 'wasm64'
+                ? t.statusWasm64DownloadingProgress(t.statusChunks(loadedMb, totalMb), sourceLabel)
+                : sourceLabel
+                  ? `${t.statusChunks(loadedMb, totalMb)} · ${sourceLabel}`
+                  : t.statusChunks(loadedMb, totalMb);
             setCoreProgress(text);
             maxReportedProgress = Math.max(maxReportedProgress, ratio);
             options.setProgress(maxReportedProgress);
@@ -629,6 +654,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     setCoreProgress(null);
     mathlibAssetBytes.clear();
     coreAssetBytes.clear();
+    wasm64CacheHit = false;
     swBridge.resetProgressState();
     swBridge.clearLastAssetFallback();
     runStartedAt = 0;
@@ -650,6 +676,7 @@ export const createSessionController = (options: SessionControllerOptions) => {
     mathlibAssetBytes.clear();
     coreAssetBytes.clear();
     maxReportedProgress = 0;
+    wasm64CacheHit = false;
     updateMathlibExtProgress(null);
     setCoreProgress(null);
     swBridge.clearLastAssetFallback();

@@ -408,8 +408,18 @@ end
       'wasm64（64 位 Memory64）使用独立 64 位 Lean 4.36.0 运行包，非 iOS 设备支持最高 16 GiB 线性内存（iOS/iPadOS 采用保守 Jetsam 安全档位），根据顶层 import 语句自动按需加载 Std / Lean 核心与全量 Mathlib 4（10,035 模块，含 import Mathlib.Tactic）。',
     runtimeWasm64NotPublished: '当前未配置已发布的 wasm64 运行包，本次将继续使用稳定版 wasm32',
     logWasm64Loading: '正在加载 wasm64 运行包（64 位 Lean 4.36.0 + Init）…',
-    logWasm64Stage: (stage) =>
-      stage === 'compile' ? '正在编译 Lean Wasm 内核…' : `wasm64 资产：${stage}`,
+    logWasm64Stage: (stage) => {
+      if (stage === 'cache-hit') return 'wasm64 命中缓存：复用已缓存内核';
+      if (stage === 'compile-cached') return '正在加载已缓存的 Lean Wasm64 内核…';
+      if (stage === 'compile') return '正在编译 Lean Wasm 内核…';
+      return `wasm64 资产：${stage}`;
+    },
+    statusWasm64Downloading: '正在下载 wasm64 核心运行包…',
+    statusWasm64DownloadingProgress: (ratio, source) =>
+      source ? `wasm64 核心 · ${ratio} · ${source}` : `wasm64 核心 · ${ratio}`,
+    statusWasm64Cached: '命中缓存 · 快速启动 wasm64…',
+    statusWasm64Compiling: '正在编译 wasm64 内核…',
+    statusWasm64CompilingCached: '正在加载已缓存的 wasm64 内核…',
     logRuntimeArchSelected: (arch) => `已切换运行时偏好：${arch}`,
   },
   reference: {

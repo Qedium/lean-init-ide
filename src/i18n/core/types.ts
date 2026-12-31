@@ -389,6 +389,11 @@ export type CoreMessages = {
     runtimeWasm64NotPublished: string;
     logWasm64Loading: string;
     logWasm64Stage: (stage: string) => string;
+    statusWasm64Downloading: string;
+    statusWasm64DownloadingProgress: (ratio: string, source?: string) => string;
+    statusWasm64Cached: string;
+    statusWasm64Compiling: string;
+    statusWasm64CompilingCached: string;
     logRuntimeArchSelected: (arch: string) => string;
   };
   privacy: {
