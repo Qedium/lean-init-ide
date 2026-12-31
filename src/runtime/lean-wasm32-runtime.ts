@@ -229,6 +229,8 @@ export const loadWasm32Runtime = async (
   const loadOnDemandExtension = async (extension: Wasm32Extension): Promise<void> => {
     const indexAsset = extension.assets.find((item) => item.name.endsWith('.index.json'));
     if (!indexAsset) throw new Error(`wasm32 扩展 ${extension.id} 缺少索引资产`);
+    // 按需扩展的原始预热索引不得未经裁剪直接透传到 library，否则无匹配分片时会导致 mountLibraries 崩溃。
+    trimmedIndexNames.add(indexAsset.name);
 
     const indexRaw = await readPrewarmedOrDownload(indexAsset);
     const packIndex: PackIndexLike = parsePackIndexJson(
@@ -248,7 +250,9 @@ export const loadWasm32Runtime = async (
 
     const rawImports = options.onDemandImports ?? [];
     const requestedImports = depIndex
-      ? rawImports.filter((name) => name in depIndex.modules || isOnDemandPackImport(name))
+      ? rawImports.filter(
+          (name) => Object.hasOwn(depIndex.modules, name) || isOnDemandPackImport(name),
+        )
       : rawImports.filter(isOnDemandPackImport);
 
     const plan = depIndex
