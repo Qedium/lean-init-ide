@@ -25,7 +25,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 | [domino-leaf-batch.yml](../.github/workflows/domino-leaf-batch.yml) `CI · Domino v3 Leaf Batch` | 每天每 30 分钟定时（`*/30 * * * *`）、手动 | 薄包装调用 `Qedium/.github` 锁定 SHA 的 `_reusable-domino-leaf-batch.yml`，按 Domino v3 依赖序理想挑选 ≤4 个无冲突 PR 组成临时集成分支批量跑 `ci.yml` | 临时集成分支 CI 触发 |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | 每天 01:00 UTC、手动 | 首页、COOP/COEP、`sw.js`、`/cdn/` Range、白名单 404 巡检 | 只读 |
 | [ops-cloudflare-audit.yml](../.github/workflows/ops-cloudflare-audit.yml) `Smoke · Cloudflare 配置审计` | 手动（`workflow_dispatch`） | 只读拉取 Cloudflare Zone 设置、缓存/转换/重定向/WAF 规则、DNS、近 3 天缓存命中率以及脱敏后的 Pages/R2 配置（严格隐藏环境变量值），导出 JSON 审计产物用于调优 | 只读审计产物 |
-| [ops-cloudflare-apply.yml](../.github/workflows/ops-cloudflare-apply.yml) `Deploy · Cloudflare 配置调优` | 手动（`workflow_dispatch`，默认 `dry_run=true`） | 幂等比对并按需下发声明式 Cloudflare Zone 安全与性能设置（`ssl: strict`、Zone 级 HSTS、关闭 `email_obfuscation`/`server_side_exclude`/`replace_insecure_js`），下发后自动回读校验响应头 | Cloudflare Zone 配置变更 |
+| [ops-cloudflare-apply.yml](../.github/workflows/ops-cloudflare-apply.yml) `Deploy · Cloudflare 配置调优` | 手动（`workflow_dispatch`，默认 `dry_run=true`） | 幂等比对并按需下发声明式 Cloudflare Zone 安全与性能设置（`ssl: strict`、Zone 级 HSTS、关闭 `email_obfuscation`/`server_side_exclude`/`replace_insecure_js`，以及 `/cdn/` 限流 `2000/10s`），下发后自动回读校验响应头 | Cloudflare Zone 配置变更 |
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR `main`、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | 分支保护变更、push `main`、每周一 04:23 UTC、手动 | OpenSSF 供应链安全评分、发布结果并上传 SARIF | OpenSSF Scorecard / SARIF |
 
