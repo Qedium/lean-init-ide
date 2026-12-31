@@ -127,7 +127,8 @@ const CN_MIRROR_FORCE_ENABLED_UNTIL_MS = Date.parse(CN_MIRROR_FORCE_ENABLED_UNTI
 export const isCnMirrorForceActive = (request: Request, now = Date.now()): boolean => {
   if (
     !Number.isFinite(CN_MIRROR_FORCE_ENABLED_UNTIL_MS) ||
-    now > CN_MIRROR_FORCE_ENABLED_UNTIL_MS
+    !Number.isFinite(now) ||
+    now >= CN_MIRROR_FORCE_ENABLED_UNTIL_MS
   ) {
     return false;
   }
