@@ -55,7 +55,11 @@ export type OpfsWritable = {
 };
 
 export type OpfsFileHandle = {
-  getFile: () => Promise<{ readonly size: number; arrayBuffer?: () => Promise<ArrayBuffer> }>;
+  getFile: () => Promise<{
+    readonly size: number;
+    readonly lastModified?: number;
+    arrayBuffer?: () => Promise<ArrayBuffer>;
+  }>;
   createWritable?: () => Promise<OpfsWritable>;
   createSyncAccessHandle?: (options?: {
     mode?: 'read-only' | 'readwrite' | 'readwrite-unsafe';
@@ -142,7 +146,10 @@ const writeWritingMarker = async (
   dirHandle: OpfsDirectoryHandle,
   fileName: string,
 ): Promise<void> => {
-  await dirHandle.getFileHandle(makeWritingMarkerName(fileName), { create: true });
+  const markerName = makeWritingMarkerName(fileName);
+  // 先删后建确保重写的 `.writing` 标记刷新 mtime，避免旧时间戳被 prune 误判为僵尸标记。
+  await dirHandle.removeEntry(markerName).catch(() => undefined);
+  await dirHandle.getFileHandle(markerName, { create: true });
 };
 
 const hasReadyMarker = async (
@@ -204,6 +211,24 @@ const isActiveTempFile = (name: string, now = Date.now()): boolean => {
   const createdAt = Number.parseInt(match[1], 36);
   return Number.isFinite(createdAt) && now - createdAt < TEMP_FILE_TTL_MS;
 };
+
+const readLastModified = async (
+  dirHandle: OpfsDirectoryHandle,
+  name: string,
+): Promise<number | undefined> => {
+  try {
+    const handle = await dirHandle.getFileHandle(name);
+    const file = await handle.getFile();
+    return typeof file.lastModified === 'number' && Number.isFinite(file.lastModified)
+      ? file.lastModified
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const isFreshLastModified = (lastModified: number | undefined, now: number): boolean =>
+  lastModified !== undefined && now - lastModified < TEMP_FILE_TTL_MS;
 
 const resolveStorage = (storage?: OpfsStorageLike): OpfsStorageLike | undefined =>
   storage ??
@@ -529,13 +554,38 @@ export const openOpfsPackStore = async (
     },
     async prune(keepFileNames) {
       if (typeof dirHandle.keys !== 'function') return;
-      const stale: string[] = [];
+      const now = Date.now();
+      const names: string[] = [];
       try {
-        for await (const name of dirHandle.keys()) {
-          if (!isKeptFile(name, keepFileNames) && !isActiveTempFile(name)) stale.push(name);
-        }
+        for await (const name of dirHandle.keys()) names.push(name);
       } catch {
         return;
+      }
+      const freshWritingTargets = new Set<string>();
+      for (const name of names) {
+        if (!name.endsWith(WRITING_MARKER_SUFFIX)) continue;
+        const target = name.slice(0, -WRITING_MARKER_SUFFIX.length);
+        if (keepFileNames.has(target)) continue;
+        const lastModified = await readLastModified(dirHandle, name);
+        if (isFreshLastModified(lastModified, now)) freshWritingTargets.add(target);
+      }
+      const stale: string[] = [];
+      for (const name of names) {
+        if (isKeptFile(name, keepFileNames)) continue;
+        const isWritingMarker = name.endsWith(WRITING_MARKER_SUFFIX);
+        if (isWritingMarker) {
+          const target = name.slice(0, -WRITING_MARKER_SUFFIX.length);
+          if (freshWritingTargets.has(target)) continue;
+          stale.push(name);
+          continue;
+        }
+        if (freshWritingTargets.has(name)) continue;
+        if (TEMP_SUFFIX_RE.test(name)) {
+          if (isActiveTempFile(name, now)) continue;
+          const lastModified = await readLastModified(dirHandle, name);
+          if (isFreshLastModified(lastModified, now)) continue;
+        }
+        stale.push(name);
       }
       for (const name of stale) {
         await dirHandle.removeEntry(name).catch(() => undefined);

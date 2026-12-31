@@ -19,7 +19,7 @@ import {
   type OpfsWritable,
 } from './opfs-pack-store';
 
-type MemFile = { bytes: Uint8Array };
+type MemFile = { bytes: Uint8Array; lastModified?: number };
 
 const SHA = '0123456789abcdef'.repeat(4);
 
@@ -46,10 +46,13 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
         throw new DOMException('Not found', 'NotFoundError');
       }
       if (opts?.create && !files.has(fileName)) {
-        files.set(fileName, { bytes: new Uint8Array(0) });
+        files.set(fileName, { bytes: new Uint8Array(0), lastModified: Date.now() });
       }
       const handle: OpfsFileHandle = {
-        getFile: async () => ({ size: files.get(fileName)?.bytes.byteLength ?? 0 }),
+        getFile: async () => ({
+          size: files.get(fileName)?.bytes.byteLength ?? 0,
+          lastModified: files.get(fileName)?.lastModified,
+        }),
         ...(options.noWritable
           ? {}
           : {
@@ -65,7 +68,7 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
                     pending = new Uint8Array(view);
                   },
                   close: async () => {
-                    files.set(fileName, { bytes: pending });
+                    files.set(fileName, { bytes: pending, lastModified: Date.now() });
                   },
                   abort: vi.fn(async () => undefined),
                 };
@@ -515,8 +518,8 @@ describe('openOpfsPackStore', () => {
     await expect(store!.write('a.pack', SHA, new Uint8Array([1]))).rejects.toThrow(
       /returned 0 bytes/,
     );
-    // 探测临时文件后清理一次，回退写前清理旧 `.ready` 标记一次，写失败后再清理残片与 `.writing` 各一次。
-    expect(removeEntry).toHaveBeenCalledTimes(4);
+    // 探测临时文件后清理一次，回退写前清理旧 `.ready` 一次、重建 `.writing` 前清理旧标记一次，写失败后再清理残片与 `.writing` 各一次。
+    expect(removeEntry).toHaveBeenCalledTimes(5);
     expect(removeEntry).toHaveBeenCalledWith(`${target}.ready`);
     expect(removeEntry).toHaveBeenCalledWith(target);
     expect(removeEntry).toHaveBeenCalledWith(`${target}.writing`);
@@ -903,6 +906,100 @@ describe('openOpfsPackStore', () => {
     expect(nsFiles.has(`${keep.fileName}.ready`)).toBe(true);
     expect(nsFiles.has(stale.fileName)).toBe(false);
     expect(nsFiles.has(`${stale.fileName}.ready`)).toBe(false);
+  });
+
+  it('写回退创建 .writing 标记前先删除旧标记以刷新 lastModified', async () => {
+    const target = opfsPackFileName('inflight.pack', SHA);
+    const marker = `${target}.writing`;
+    const files = new Map<string, MemFile>();
+    const events: string[] = [];
+    let markerLastModified = 0;
+    files.set(marker, { bytes: new Uint8Array(0), lastModified: 1 });
+
+    const dirHandle: OpfsDirectoryHandle = {
+      async getDirectoryHandle() {
+        return dirHandle;
+      },
+      async getFileHandle(name, opts) {
+        if (!opts?.create && !files.has(name)) throw new Error('not found');
+        if (opts?.create) {
+          events.push(`create:${name}`);
+          const lastModified = Date.now();
+          if (name === marker) markerLastModified = lastModified;
+          files.set(name, { bytes: new Uint8Array(0), lastModified });
+        }
+        return {
+          getFile: async () => ({
+            size: files.get(name)?.bytes.byteLength ?? 0,
+            lastModified: files.get(name)?.lastModified,
+          }),
+          createWritable: async (): Promise<OpfsWritable> => {
+            let pending = new Uint8Array(0);
+            return {
+              write: async (data: BufferSource) => {
+                const view =
+                  data instanceof ArrayBuffer
+                    ? new Uint8Array(data)
+                    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+                pending = new Uint8Array(view);
+              },
+              close: async () => {
+                files.set(name, { bytes: pending, lastModified: Date.now() });
+              },
+              abort: async () => undefined,
+            };
+          },
+        };
+      },
+      async removeEntry(name) {
+        events.push(`remove:${name}`);
+        files.delete(name);
+      },
+    };
+    const store = await openOpfsPackStore('wasm64-marker-refresh', {
+      getDirectory: async () => dirHandle,
+    });
+
+    await store!.write('inflight.pack', SHA, new Uint8Array([7]));
+    expect(events.indexOf(`remove:${marker}`)).toBeLessThan(events.indexOf(`create:${marker}`));
+    expect(markerLastModified).toBeGreaterThan(1);
+  });
+
+  it('prune 依据 lastModified 与 TTL 保护并发写入条目并清理僵尸 .writing 与过期临时文件', async () => {
+    const { storage, dirs } = createFakeOpfs();
+    const store = await openOpfsPackStore('wasm64-prune-ttl', storage);
+    const keep = await store!.write('keep.pack', SHA, new Uint8Array([1]));
+    const stale = await store!.write('stale.pack', SHA, new Uint8Array([2]));
+    const nsFiles = dirs.get('wasm64-prune-ttl')!;
+    const now = Date.now();
+    const empty = new Uint8Array(0);
+
+    const freshTarget = opfsPackFileName('fresh.pack', SHA);
+    nsFiles.set(freshTarget, { bytes: new Uint8Array([9]), lastModified: now - 30_000 });
+    nsFiles.set(`${freshTarget}.writing`, { bytes: empty, lastModified: now - 60_000 });
+
+    const zombieTarget = opfsPackFileName('zombie.pack', SHA);
+    nsFiles.set(zombieTarget, { bytes: new Uint8Array([8]), lastModified: now - 20 * 60_000 });
+    nsFiles.set(`${zombieTarget}.writing`, {
+      bytes: empty,
+      lastModified: now - 11 * 60_000,
+    });
+
+    const recentTemp = `${stale.fileName}.tmp.${(now - 11 * 60_000).toString(36)}.recent01`;
+    nsFiles.set(recentTemp, { bytes: new Uint8Array([3]), lastModified: now - 60_000 });
+    const oldTemp = `${stale.fileName}.tmp.${(now - 11 * 60_000).toString(36)}.old00001`;
+    nsFiles.set(oldTemp, { bytes: new Uint8Array([4]), lastModified: now - 11 * 60_000 });
+
+    await store!.prune(new Set([keep.fileName]));
+
+    expect(nsFiles.has(keep.fileName)).toBe(true);
+    expect(nsFiles.has(freshTarget)).toBe(true);
+    expect(nsFiles.has(`${freshTarget}.writing`)).toBe(true);
+    expect(nsFiles.has(zombieTarget)).toBe(false);
+    expect(nsFiles.has(`${zombieTarget}.writing`)).toBe(false);
+    expect(nsFiles.has(recentTemp)).toBe(true);
+    expect(nsFiles.has(oldTemp)).toBe(false);
+    expect(nsFiles.has(stale.fileName)).toBe(false);
   });
 });
 
