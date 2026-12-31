@@ -93,6 +93,13 @@ describe('buildCnMirrorResolveUrl', () => {
   it('非法 URL 解析失败时返回 null', () => {
     expect(buildCnMirrorResolveUrl('http://[')).toBeNull();
   });
+
+  it('省略 origin 时也拒绝跨源与协议相对 /cdn/ URL', () => {
+    expect(extractCdnAssetKey('https://evil.example/cdn/wasm-lean4/a.bin')).toBeNull();
+    expect(extractCdnAssetKey('//evil.example/cdn/wasm-lean4/a.bin')).toBeNull();
+    expect(buildCnMirrorResolveUrl('https://evil.example/cdn/wasm-lean4/a.bin')).toBeNull();
+    expect(buildCnMirrorResolveUrl('//evil.example/cdn/wasm-lean4/a.bin')).toBeNull();
+  });
 });
 
 describe('buildCnMirrorBatchUrl', () => {

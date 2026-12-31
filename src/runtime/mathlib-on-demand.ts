@@ -301,7 +301,7 @@ const computeClosureStats = (
   while (stack.length > 0) {
     const moduleName = stack.pop()!;
     if (selected.has(moduleName)) continue;
-    const entry = index.modules[moduleName];
+    const entry = Object.hasOwn(index.modules, moduleName) ? index.modules[moduleName] : undefined;
     if (entry === undefined) {
       missing.add(moduleName);
       continue;
@@ -325,7 +325,7 @@ export const findHeaviestMathlibImport = (
 ): MathlibHeavyImport | undefined => {
   let heaviest: MathlibHeavyImport | undefined;
   for (const moduleName of imports) {
-    if (index.modules[moduleName] === undefined) continue;
+    if (!Object.hasOwn(index.modules, moduleName)) continue;
     const stats = computeClosureStats(index, [moduleName]);
     if (
       !heaviest ||

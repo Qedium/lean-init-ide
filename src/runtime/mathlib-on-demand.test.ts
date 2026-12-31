@@ -768,4 +768,17 @@ describe('wasm32 on-demand protocol & peak-memory guardrails', () => {
     expect(decision.reason).toBe('peak-memory-exceeded');
     expect(decision.maxPeakMemoryBytes).toBe(768 * MIB);
   });
+
+  it('遇到 Object.prototype 键名（如 constructor/toString）时不抛异常并计入 missing', () => {
+    const index = {
+      schema: 1 as const,
+      extension: 'mathlib',
+      chunks: [],
+      modules: {},
+    };
+    const plan = planMathlibModules(index, ['constructor', 'toString', 'hasOwnProperty']);
+    expect(plan.modules).toEqual([]);
+    expect(plan.missing).toEqual(['constructor', 'hasOwnProperty', 'toString']);
+    expect(plan.heaviestImport).toBeUndefined();
+  });
 });
