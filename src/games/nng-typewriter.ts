@@ -254,10 +254,12 @@ export const applyCandidateStep = (
       const match = findFirstUnmaskedSorry(step);
       if (!match) return step;
       const lineStart = step.lastIndexOf('\n', match.index - 1) + 1;
-      const lineIndent = step.slice(lineStart, match.index).match(/^[ \t]*/)?.[0] ?? '';
+      const prefix = step.slice(lineStart, match.index);
+      const lineIndent = prefix.match(/^[ \t]*/)?.[0] ?? '';
+      const contIndent = /=>[ \t]*$/.test(prefix) ? `${lineIndent}  ` : lineIndent;
       const replacement = trimmed
         .split(/\r?\n/)
-        .map((line, i) => (i === 0 ? line : `${lineIndent}${line}`))
+        .map((line, i) => (i === 0 ? line : `${contIndent}${line}`))
         .join('\n');
       return step.slice(0, match.index) + replacement + step.slice(match.index + match[0].length);
     });

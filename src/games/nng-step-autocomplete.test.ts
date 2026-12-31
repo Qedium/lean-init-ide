@@ -134,4 +134,22 @@ describe('NNG 与扩展游戏单步输入框自动补全（nng-step-autocomplete
     };
     expect(suggestStepCompletions('funext', 6, customDisabled, 'en')).toEqual([]);
   });
+
+  it('在多参数括号中补全时不插入多余右括号，且右括号检测限定在当前行', () => {
+    const midList = suggestStepCompletions('rw [add, add_succ]', 7, add4, 'zh');
+    const addZero = midList.find((item) => item.label === 'add_zero');
+    expect(addZero?.nextValue).toBe('rw [add_zero, add_succ]');
+    expect(addZero?.nextCaret).toBe('rw [add_zero'.length);
+
+    // 下一行出现的 `]` 不应抑制当前行自动补全右括号
+    const nextLineBracket = suggestStepCompletions('rw [add\nrw [add_succ]', 7, add4, 'zh');
+    const addZeroNext = nextLineBracket.find((item) => item.label === 'add_zero');
+    expect(addZeroNext?.nextValue).toBe('rw [add_zero]\nrw [add_succ]');
+    expect(addZeroNext?.nextCaret).toBe('rw [add_zero]'.length);
+
+    // 同行若先遇到新的 `[` 再遇到 `]`，仍需补齐当前参数的 `]`
+    const newBracketFirst = suggestStepCompletions('rw [add ; rw [add_succ]', 7, add4, 'zh');
+    const addZeroNew = newBracketFirst.find((item) => item.label === 'add_zero');
+    expect(addZeroNew?.nextValue).toBe('rw [add_zero] ; rw [add_succ]');
+  });
 });

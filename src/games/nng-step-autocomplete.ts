@@ -163,7 +163,10 @@ export const suggestStepCompletions = (
     const queryRaw = tokenMatch[2] ?? '';
     const query = queryRaw.toLowerCase();
     const prefixBeforeToken = before.slice(0, before.length - queryRaw.length);
-    const hasClosingBracket = after.trimStart().startsWith(']');
+    const afterLine = after.split(/\r?\n/, 1)[0] ?? '';
+    const closeIdx = afterLine.indexOf(']');
+    const openIdx = afterLine.indexOf('[');
+    const hasClosingBracket = closeIdx >= 0 && (openIdx < 0 || closeIdx < openIdx);
 
     const candidates = collectLemmaCandidates(level)
       .map((entry) => ({ ...entry, rank: scoreMatch(entry.name, query) }))
