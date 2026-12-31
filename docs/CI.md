@@ -24,6 +24,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 | [pr-auto-rebase.yml](../.github/workflows/pr-auto-rebase.yml) `CI · PR 自动变基` | push `main`、手动（`workflow_dispatch`） | 扫描同仓非草稿且开启 Auto-Merge（或带 `auto-rebase` 标签）的落后/失败/冲突 PR，使用 `CI_BOT_TOKEN` 执行 `git rebase origin/main` 并 `--force-with-lease` 推送以重跑 CI；遇真实文本冲突自动 `rebase --abort`、打 `rebase-conflict` 标签并评论冲突文件清单（跳过 `no-auto-rebase`/`rebase-conflict` 及运行中非冲突 PR，单次默认上限 5 个） | 自动变基分支或标记冲突 |
 | [domino-leaf-batch.yml](../.github/workflows/domino-leaf-batch.yml) `CI · Domino v3 Leaf Batch` | 每天每 30 分钟定时（`*/30 * * * *`）、手动 | 薄包装调用 `Qedium/.github` 锁定 SHA 的 `_reusable-domino-leaf-batch.yml`，按 Domino v3 依赖序理想挑选 ≤4 个无冲突 PR 组成临时集成分支批量跑 `ci.yml` | 临时集成分支 CI 触发 |
 | [smoke.yml](../.github/workflows/smoke.yml) `Smoke · 线上巡检` | 每天 01:00 UTC、手动 | 首页、COOP/COEP、`sw.js`、`/cdn/` Range、白名单 404 巡检 | 只读 |
+| [ops-cloudflare-audit.yml](../.github/workflows/ops-cloudflare-audit.yml) `Smoke · Cloudflare 配置审计` | 手动（`workflow_dispatch`） | 只读拉取 Cloudflare Zone 设置、缓存/转换/重定向/WAF 规则、DNS、近 3 天缓存命中率以及脱敏后的 Pages/R2 配置（严格隐藏环境变量值），导出 JSON 审计产物用于调优 | 只读审计产物 |
 | [codeql.yml](../.github/workflows/codeql.yml) `Security · CodeQL` | PR `main`、每周一 03:17 UTC、手动 | `javascript-typescript` SAST 静态安全分析并上传 SARIF | GitHub Security 告警 |
 | [scorecard.yml](../.github/workflows/scorecard.yml) `Security · OpenSSF Scorecard` | 分支保护变更、push `main`、每周一 04:23 UTC、手动 | OpenSSF 供应链安全评分、发布结果并上传 SARIF | OpenSSF Scorecard / SARIF |
 
@@ -41,6 +42,7 @@ Actions 里按职责划分工作流：PR 治理门禁、应用 CI / 性能 A/B /
 | 名称 | 用途 |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | Pages 部署（`deploy.yml`） |
+| `CLOUDFLARE_OPS_API_TOKEN` / `CLOUDFLARE_ZONE_ID` | Cloudflare 只读配置审计与后续受控调优（`ops-cloudflare-audit.yml`，仅 `workflow_dispatch`） |
 | `CD_ENABLED` | 为 `true` 时 push `main` 的 `Deploy · 应用` 才执行 |
 
 ## 常见操作
