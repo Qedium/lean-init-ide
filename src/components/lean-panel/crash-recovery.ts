@@ -4,6 +4,7 @@
  */
 import type { CoreMessages } from '../../i18n/core';
 import {
+  classifyCrashError,
   decideCrashRecovery,
   isStaleChunkError,
   nextAutoRestartDelayMs,
@@ -172,19 +173,31 @@ export const createCrashRecoveryController = (
 
     onCrashTeardown(currentCode, canAutoRestart, message);
 
-    setStatus(
-      canAutoRestart ? t.statusRecovering : t.statusCrash,
-      canAutoRestart ? 'loading' : 'error',
-    );
+    const crashKind = classifyCrashError(message);
+    let statusText = canAutoRestart ? t.statusRecovering : t.statusCrash;
+    let bannerTitle = canAutoRestart ? t.crashAutoTitle : t.crashLoopTitle;
+    let bannerDetail = canAutoRestart ? t.crashAutoDetail(message) : t.crashLoopDetail(message);
+
+    if (!canAutoRestart) {
+      if (crashKind === 'stack-overflow') {
+        statusText = t.statusCrashStackOverflow;
+        bannerTitle = t.crashStackOverflowTitle;
+        bannerDetail = t.crashStackOverflowDetail(message);
+      } else if (crashKind === 'pthread-pool-exhausted') {
+        statusText = t.statusCrashPthreadPool;
+        bannerTitle = t.crashPthreadPoolTitle;
+        bannerDetail = t.crashPthreadPoolDetail(message);
+      }
+    }
+
+    setStatus(statusText, canAutoRestart ? 'loading' : 'error');
     setProgress(0);
     hideLoadFailure();
 
     if (crashEl && crashTitleEl && crashDetailEl) {
       crashEl.hidden = false;
-      crashTitleEl.textContent = canAutoRestart ? t.crashAutoTitle : t.crashLoopTitle;
-      crashDetailEl.textContent = canAutoRestart
-        ? t.crashAutoDetail(message)
-        : t.crashLoopDetail(message);
+      crashTitleEl.textContent = bannerTitle;
+      crashDetailEl.textContent = bannerDetail;
     }
     if (crashRestartEl) crashRestartEl.disabled = canAutoRestart;
     if (crashReleaseLibsEl) {

@@ -276,11 +276,17 @@ export type CoreMessages = {
     statusFailure: (message: string) => string;
     /** Lean 进程崩溃后的状态与恢复动作。 */
     statusCrash: string;
+    statusCrashStackOverflow: string;
+    statusCrashPthreadPool: string;
     statusRecovering: string;
     crashAutoTitle: string;
     crashLoopTitle: string;
     crashAutoDetail: (message: string) => string;
     crashLoopDetail: (message: string) => string;
+    crashStackOverflowTitle: string;
+    crashStackOverflowDetail: (message: string) => string;
+    crashPthreadPoolTitle: string;
+    crashPthreadPoolDetail: (message: string) => string;
     crashRestartFailed: string;
     crashDiagnostics: string;
     restartLean: string;

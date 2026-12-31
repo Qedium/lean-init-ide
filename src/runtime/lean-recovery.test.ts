@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTO_RESTART_COOLDOWN_MS,
   CRASH_DEDUP_MS,
+  classifyCrashError,
   computeDiagnosticsLatencyMs,
   decideCrashRecovery,
   isAssetRelatedError,
+  isCallStackOverflowError,
   isOutOfMemoryError,
+  isPthreadPoolExhaustedError,
   isRuntimeVersionMismatchError,
   isStaleChunkError,
   isStackOverflowError,
@@ -257,5 +260,40 @@ describe('computeDiagnosticsLatencyMs', () => {
     expect(computeDiagnosticsLatencyMs(0, 5000)).toBe(0);
     expect(computeDiagnosticsLatencyMs(1000, 1420.6)).toBe(421);
     expect(computeDiagnosticsLatencyMs(2000, 1900)).toBe(0);
+  });
+});
+
+describe('classifyCrashError', () => {
+  it('准确识别调用栈溢出与 pthread 线程池耗尽，不误判普通退出或 unreachable', () => {
+    expect(isCallStackOverflowError('RangeError: Maximum call stack size exceeded')).toBe(true);
+    expect(isCallStackOverflowError('call stack size exceeded')).toBe(true);
+    expect(isCallStackOverflowError('RuntimeError: unreachable')).toBe(false);
+
+    expect(isPthreadPoolExhaustedError('Lean worker exhausted its pthread pool (8 workers)')).toBe(
+      true,
+    );
+    expect(isPthreadPoolExhaustedError('pthread pool exhausted')).toBe(true);
+    expect(isPthreadPoolExhaustedError('Lean pthread failed')).toBe(false);
+
+    expect(classifyCrashError('RangeError: Maximum call stack size exceeded')).toBe(
+      'stack-overflow',
+    );
+    expect(classifyCrashError('Lean worker exhausted its pthread pool')).toBe(
+      'pthread-pool-exhausted',
+    );
+    expect(classifyCrashError('RangeError: WebAssembly.Memory(): could not allocate memory')).toBe(
+      'oom',
+    );
+    expect(classifyCrashError('RuntimeError: unreachable')).toBe('generic');
+    expect(classifyCrashError('Lean worker exited unexpectedly (code 1)')).toBe('generic');
+
+    expect(
+      decideCrashRecovery({
+        variant: 'full',
+        now: 100_000,
+        lastCrashAt: 0,
+        message: 'Lean worker exhausted its pthread pool',
+      }),
+    ).toBe('manual');
   });
 });

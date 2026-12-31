@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { en } from '../../i18n/en';
 import { zh } from '../../i18n/zh';
 import {
   createCrashRecoveryController,
@@ -674,5 +675,75 @@ describe('createCrashRecoveryController · 接口精简时的降级', () => {
     expect(onStartSession).not.toHaveBeenCalled();
     expect(onReleaseLibrariesAndRestart).not.toHaveBeenCalled();
     expect(role<HTMLButtonElement>(host, 'crash-copy').textContent).toBe('');
+  });
+});
+
+describe('createCrashRecoveryController · 友好崩溃提示（栈溢出与线程池耗尽）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('调用栈溢出在中英文下展示可操作提示并保留原始错误供复制', async () => {
+    const raw = 'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded';
+    for (const dict of [zh.playground, en.playground]) {
+      vi.useFakeTimers();
+      const writeText = vi.fn(async () => {});
+      stubClipboard(writeText);
+      const { host, controller, statuses, onStartSession } = setup({ t: dict });
+
+      controller.handleCrash(raw);
+      expect(statuses.at(-1)).toEqual({ text: dict.statusCrashStackOverflow, kind: 'error' });
+      expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+      expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(dict.crashStackOverflowTitle);
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toBe(
+        dict.crashStackOverflowDetail(raw),
+      );
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toContain('maxRecDepth');
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toContain('simp');
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toContain(raw);
+      expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(false);
+      expect(controller.getLastCrashMessage()).toBe(raw);
+
+      role<HTMLButtonElement>(host, 'crash-copy').click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(writeText).toHaveBeenCalledWith(raw);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(onStartSession).not.toHaveBeenCalled();
+      controller.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('pthread 线程池耗尽在中英文下走手动重启、展示引导文案并保留原始错误', async () => {
+    const raw = 'Lean worker exhausted its pthread pool (8 workers)';
+    for (const dict of [zh.playground, en.playground]) {
+      vi.useFakeTimers();
+      const writeText = vi.fn(async () => {});
+      stubClipboard(writeText);
+      const { host, controller, statuses, onStartSession } = setup({ t: dict });
+
+      controller.handleCrash(raw);
+      expect(statuses.at(-1)).toEqual({ text: dict.statusCrashPthreadPool, kind: 'error' });
+      expect(role<HTMLElement>(host, 'crash').hidden).toBe(false);
+      expect(role<HTMLElement>(host, 'crash-title').textContent).toBe(dict.crashPthreadPoolTitle);
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toBe(
+        dict.crashPthreadPoolDetail(raw),
+      );
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toContain(dict.restartLean);
+      expect(role<HTMLElement>(host, 'crash-detail').textContent).toContain(raw);
+      expect(role<HTMLButtonElement>(host, 'crash-restart').disabled).toBe(false);
+      expect(controller.getLastCrashMessage()).toBe(raw);
+
+      role<HTMLButtonElement>(host, 'crash-copy').click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(writeText).toHaveBeenCalledWith(raw);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(onStartSession).not.toHaveBeenCalled();
+      controller.dispose();
+      vi.useRealTimers();
+    }
   });
 });
