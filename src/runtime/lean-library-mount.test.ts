@@ -222,4 +222,43 @@ describe('mountLibraries', () => {
     expect(openReader).toHaveBeenCalledTimes(1);
     expect(firstReader.closeCount).toBe(1);
   });
+
+  it('重叠分片按先到覆盖去重，拒绝因重复计字节绕过截断校验', async () => {
+    const { fs, files } = createMockFs();
+    await mountLibraries(
+      fs,
+      {
+        'lean-init-64.index.json': encodeIndex({
+          chunks: [
+            { path: 'first.zst', offset: 0, uncompressedBytes: 4 },
+            { path: 'second.zst', offset: 2, uncompressedBytes: 4 },
+          ],
+          files: [{ path: 'Init/Overlap.olean', offset: 0, bytes: 6 }],
+        }),
+        first: new Uint8Array([10, 11, 12, 13]),
+        second: new Uint8Array([92, 93, 14, 15]),
+      },
+      {},
+    );
+    expect([...files.get(`${LIBRARY_ROOT}/Init/Overlap.olean`)!]).toEqual([10, 11, 12, 13, 14, 15]);
+
+    const { fs: fsTrunc } = createMockFs();
+    await expect(
+      mountLibraries(
+        fsTrunc,
+        {
+          'lean-init-64.index.json': encodeIndex({
+            chunks: [
+              { path: 'a.zst', offset: 0, uncompressedBytes: 4 },
+              { path: 'b.zst', offset: 2, uncompressedBytes: 2 },
+            ],
+            files: [{ path: 'Init/Truncated.olean', offset: 0, bytes: 6 }],
+          }),
+          a: new Uint8Array([1, 2, 3, 4]),
+          b: new Uint8Array([3, 4]),
+        },
+        {},
+      ),
+    ).rejects.toThrow(/被截断/);
+  });
 });

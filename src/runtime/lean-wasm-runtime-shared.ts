@@ -267,7 +267,7 @@ export const writeFilteredPackIndex = <TAsset extends RuntimeAssetLike>(
   const selectedLogicalNames = new Set(
     selectedChunkAssets
       .map((asset) => normalizePackLogicalName(asset.name))
-      .filter((name) => name in opfsPacks || name in library),
+      .filter((name) => Object.hasOwn(opfsPacks, name) || Object.hasOwn(library, name)),
   );
   const filtered = buildFilteredPackIndex(packIndex, selectedLogicalNames);
   if (filtered.chunks.length > 0) {
