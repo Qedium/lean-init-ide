@@ -501,6 +501,77 @@ describe('createLayoutController', () => {
     expect(workspace2.style.gridTemplateColumns).toContain('px');
     controller2.dispose();
   });
+
+  it('支持右侧栏 GOAL 与日志面板上下拖拽、键盘调节、双击复位、持久化与显隐联动', () => {
+    const host = buildHost();
+    const aside = host.querySelector<HTMLElement>('[data-role="aside"]')!;
+    aside.innerHTML = `
+      <section data-panel="goal"><pre data-role="goal">goal</pre></section>
+      <div data-role="aside-split-goal" role="separator" tabindex="0"></div>
+      <section data-panel="diagnostics"><ul data-role="diagnostics"></ul></section>
+      <div data-role="aside-split-log" role="separator" tabindex="0"></div>
+      <section data-panel="log"><pre data-role="log">log</pre></section>
+    `;
+    Object.defineProperty(aside, 'clientHeight', { value: 700, configurable: true });
+    const goalPanel = aside.querySelector<HTMLElement>('[data-panel="goal"]')!;
+    const logPanel = aside.querySelector<HTMLElement>('[data-panel="log"]')!;
+    const goalHandle = aside.querySelector<HTMLElement>('[data-role="aside-split-goal"]')!;
+    const logHandle = aside.querySelector<HTMLElement>('[data-role="aside-split-log"]')!;
+    vi.spyOn(goalPanel, 'getBoundingClientRect').mockReturnValue({ height: 140 } as DOMRect);
+    vi.spyOn(logPanel, 'getBoundingClientRect').mockReturnValue({ height: 180 } as DOMRect);
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+
+    const controller = createLayoutController(host, 'full');
+    expect(goalHandle.hidden).toBe(false);
+    expect(logHandle.hidden).toBe(false);
+
+    // 向下拖动 GOAL 分隔条，增大 GOAL 高度并持久化
+    const gDown = new Event('pointerdown', { cancelable: true }) as PointerEvent;
+    Object.defineProperty(gDown, 'clientY', { value: 200 });
+    Object.defineProperty(gDown, 'pointerId', { value: 11 });
+    goalHandle.dispatchEvent(gDown);
+    const gMove = new Event('pointermove') as PointerEvent;
+    Object.defineProperty(gMove, 'clientY', { value: 260 });
+    window.dispatchEvent(gMove);
+    window.dispatchEvent(new Event('pointerup'));
+    expect(goalPanel.style.height).toBe('200px');
+
+    // 向上拖动 LOG 分隔条（direction=-1），增大日志高度
+    const lDown = new Event('pointerdown', { cancelable: true }) as PointerEvent;
+    Object.defineProperty(lDown, 'clientY', { value: 500 });
+    Object.defineProperty(lDown, 'pointerId', { value: 12 });
+    logHandle.dispatchEvent(lDown);
+    const lMove = new Event('pointermove') as PointerEvent;
+    Object.defineProperty(lMove, 'clientY', { value: 440 });
+    window.dispatchEvent(lMove);
+    window.dispatchEvent(new Event('pointerup'));
+    expect(logPanel.style.height).toBe('240px');
+
+    // 键盘微调 + 双击复位
+    logHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true }));
+    expect(logPanel.style.height).toBe('256px');
+    goalHandle.dispatchEvent(new MouseEvent('dblclick'));
+    expect(goalPanel.style.height).toBe('');
+
+    const stored = JSON.parse(localStorage.getItem('lean-panel:layout') ?? '{}') as {
+      goalHeight?: number | null;
+      logHeight?: number | null;
+    };
+    expect(stored.goalHeight).toBeNull();
+    expect(stored.logHeight).toBe(256);
+
+    // 隐藏日志面板时，日志分隔条自动隐藏
+    const logToggle = host.querySelector<HTMLInputElement>('[data-panel-toggle="log"]')!;
+    logToggle.checked = false;
+    logToggle.dispatchEvent(new Event('change'));
+    expect(logHandle.hidden).toBe(true);
+
+    controller.dispose();
+  });
 });
 
 const noSummaryDetailsIfAny = (host: HTMLElement) => {
