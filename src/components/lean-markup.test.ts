@@ -79,9 +79,29 @@ describe('renderLeanMarkup', () => {
     expect(html).toContain('data-ssr-markup="compact"');
     expect(html).toContain('data-role="resize"');
     expect(html).toContain('<details data-panel="log"');
+    expect(html).toContain('data-role="log-copy"');
+    expect(html).toContain('data-role="log-clear"');
     expect(html).toContain('href="/zh/playground"');
     expect(html).toContain('Lean 4 · WASM');
     expect(html).not.toContain('Batteries + Mathlib 4');
+  });
+
+  it('日志面板在全屏与紧凑变体下提供带 data-nosnippet 与触控最小高度的复制/清空按钮', () => {
+    const t = messagesFor('zh').playground;
+    for (const variant of ['full', 'compact'] as const) {
+      document.body.innerHTML = renderLeanMarkup('zh', variant, t);
+      const actions = document.body.querySelector<HTMLElement>('[data-role="log-actions"]')!;
+      expect(actions).not.toBeNull();
+      expect(actions.hasAttribute('data-nosnippet')).toBe(true);
+      const copyBtn = actions.querySelector<HTMLButtonElement>('[data-role="log-copy"]')!;
+      const clearBtn = actions.querySelector<HTMLButtonElement>('[data-role="log-clear"]')!;
+      expect(copyBtn.getAttribute('aria-label')).toBe(t.logCopy);
+      expect(clearBtn.getAttribute('aria-label')).toBe(t.logClear);
+      expect(copyBtn.disabled).toBe(true);
+      expect(clearBtn.disabled).toBe(true);
+      expect(copyBtn.className).toContain('max-[1024px]:min-h-11');
+      expect(clearBtn.className).toContain('touch:min-h-11');
+    }
   });
 
   it('状态胶囊声明 live region，紧凑面板按钮提供 aria-label 且装饰 SVG 隐藏', () => {

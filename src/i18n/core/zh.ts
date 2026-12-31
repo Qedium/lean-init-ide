@@ -263,6 +263,9 @@ end
     logRequestFailed: (method, message) => `${method} 失败：${message}`,
     logGoalFailed: (message) => `$/lean/plainGoal 失败：${message}`,
     logTitle: '日志',
+    logCopy: '复制日志',
+    logCopied: '已复制',
+    logClear: '清空',
     footer:
       '浏览器内真实 Lean LSP · Init 内置，Std / Batteries 与 wasm64 全量 Mathlib 4 按需加载 · Chromium 优先',
     openFull: '打开完整编辑器',

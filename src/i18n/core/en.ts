@@ -267,6 +267,9 @@ end
     logRequestFailed: (method, message) => `${method} failed: ${message}`,
     logGoalFailed: (message) => `$/lean/plainGoal failed: ${message}`,
     logTitle: 'Log',
+    logCopy: 'Copy log',
+    logCopied: 'Copied',
+    logClear: 'Clear',
     footer:
       'A real Lean LSP in the browser · Init built in, Std / Batteries & wasm64 full Mathlib 4 on demand · Chromium first',
     openFull: 'Open the full playground',
