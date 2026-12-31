@@ -1,7 +1,7 @@
 name: Deploy · Cloudflare 配置调优
 run-name: Deploy · Cloudflare 配置调优 · dry_run=${{ inputs.dry_run }}
 
-# Strictly manual, idempotent Cloudflare Zone settings apply workflow.
+# Strictly manual, idempotent Cloudflare Zone settings & rate-limit apply workflow.
 # Defaults to dry_run=true; never triggered by pull_request or push.
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Diff, apply (when dry_run=false), and verify Zone settings
+      - name: Diff, apply (when dry_run=false), and verify Zone settings & rate limits
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_OPS_API_TOKEN }}
           CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
@@ -55,7 +55,7 @@ jobs:
               "User-Agent": "Qedium-CF-Ops/1.0",
           }
 
-          DESIRED = {
+          DESIRED_SETTINGS = {
               "ssl": "strict",
               "security_header": {
                   "strict_transport_security": {
@@ -70,6 +70,8 @@ jobs:
               "server_side_exclude": "off",
               "replace_insecure_js": "off",
           }
+
+          DESIRED_CDN_RATELIMIT_RPM = 2000
 
 
           def cf_req(method, path, payload=None):
@@ -100,7 +102,7 @@ jobs:
           ]
 
           changes = []
-          for key, target in DESIRED.items():
+          for key, target in DESIRED_SETTINGS.items():
               cur = current.get(key)
               if cur == target:
                   lines.append(f"| `{key}` | `{json.dumps(cur)}` | `{json.dumps(target)}` | noop |")
@@ -109,13 +111,56 @@ jobs:
                   action = "would-patch" if dry_run else "patch"
                   lines.append(f"| `{key}` | `{json.dumps(cur)}` | `{json.dumps(target)}` | {action} |")
 
+          # Declarative /cdn/ rate limit check
+          rl_ruleset = cf_req("GET", f"/zones/{zone_id}/rulesets/phases/http_ratelimit/entrypoint")
+          rl_ruleset_id = rl_ruleset["id"]
+          cdn_rule = next(
+              (r for r in (rl_ruleset.get("rules") or []) if '"/cdn/"' in (r.get("expression") or "")),
+              None,
+          )
+          rl_patch = None
+          if cdn_rule:
+              cur_rl = (cdn_rule.get("ratelimit") or {}).get("requests_per_period")
+              if cur_rl == DESIRED_CDN_RATELIMIT_RPM:
+                  lines.append(
+                      f"| `ratelimit:/cdn/` | `{cur_rl}/10s` | `{DESIRED_CDN_RATELIMIT_RPM}/10s` | noop |"
+                  )
+              else:
+                  rl_patch = cdn_rule
+                  action = "would-patch" if dry_run else "patch"
+                  lines.append(
+                      f"| `ratelimit:/cdn/` | `{cur_rl}/10s` | `{DESIRED_CDN_RATELIMIT_RPM}/10s` | {action} |"
+                  )
+
           if not dry_run:
               for key, _cur, target in changes:
                   res = cf_req("PATCH", f"/zones/{zone_id}/settings/{key}", {"value": target})
                   if res.get("value") != target:
                       raise SystemExit(f"Verification mismatch for {key}: got {res.get('value')!r}")
 
-              # Read-back verification of live endpoints
+              if rl_patch is not None:
+                  rl_cfg = dict(rl_patch.get("ratelimit") or {})
+                  rl_cfg["requests_per_period"] = DESIRED_CDN_RATELIMIT_RPM
+                  payload = {
+                      "action": rl_patch.get("action", "block"),
+                      "description": rl_patch.get("description", "cdn 分片限流"),
+                      "enabled": rl_patch.get("enabled", True),
+                      "expression": (rl_patch.get("expression") or 'starts_with(http.request.uri.path, "/cdn/")').strip(),
+                      "ratelimit": rl_cfg,
+                  }
+                  updated = cf_req(
+                      "PATCH",
+                      f"/zones/{zone_id}/rulesets/{rl_ruleset_id}/rules/{rl_patch['id']}",
+                      payload,
+                  )
+                  verified = next(
+                      (r for r in (updated.get("rules") or []) if r.get("id") == rl_patch["id"]),
+                      None,
+                  )
+                  got_rpm = ((verified or {}).get("ratelimit") or {}).get("requests_per_period")
+                  if got_rpm != DESIRED_CDN_RATELIMIT_RPM:
+                      raise SystemExit(f"Verification mismatch for ratelimit:/cdn/: got {got_rpm!r}")
+
               lines.append("")
               lines.append("### Post-Apply Live Header Check")
               for url in ("https://criticalthinking.de5.net/", "https://assets.criticalthinking.de5.net/"):
