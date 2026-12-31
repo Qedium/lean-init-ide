@@ -10,10 +10,15 @@ import { clearOpfsPackRoot } from './opfs-pack-store';
 import { RUNTIME_CACHE_PREFIX } from './runtime-cache-names';
 
 export const clearRuntimeCache = async (): Promise<void> => {
-  await clearOpfsPackRoot();
+  await clearOpfsPackRoot().catch(() => undefined);
   if (typeof caches === 'undefined') return;
-  const names = await caches.keys();
-  await Promise.all(
+  let names: string[];
+  try {
+    names = await caches.keys();
+  } catch {
+    return;
+  }
+  await Promise.allSettled(
     names
       .filter((name) => name.startsWith(RUNTIME_CACHE_PREFIX))
       .map((name) => caches.delete(name)),
