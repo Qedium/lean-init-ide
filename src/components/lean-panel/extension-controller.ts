@@ -10,6 +10,7 @@ import {
 } from '../../site/device';
 import type { CoreMessages } from '../../i18n/core';
 import { wasm64Available } from '../../runtime/lean-wasm64-available';
+import { getRuntimeVersionInfo } from '../../runtime/runtime-version';
 import { isMathlibExtensionId } from '../../runtime/mathlib-on-demand';
 import {
   attachOpfsNamespaceLease,
@@ -175,6 +176,9 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   );
   const releaseAllEl = host.querySelector<HTMLButtonElement>('[data-role="release-all-libraries"]');
   const runtimeArchLabelEl = host.querySelector<HTMLElement>('[data-role="runtime-arch-label"]');
+  const runtimeVersionBadgeEl = host.querySelector<HTMLElement>(
+    '[data-role="runtime-version-badge"]',
+  );
   const runtimeArchNoteEl = host.querySelector<HTMLElement>('[data-role="runtime-arch-note"]');
   const runtimeArchButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-runtime-arch]')];
 
@@ -307,8 +311,12 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
           : '';
 
   const syncRuntimeArchUi = () => {
+    const versionInfo = getRuntimeVersionInfo(selectedArch);
     if (runtimeArchLabelEl) {
-      runtimeArchLabelEl.textContent = `${t.runtimeTitle}: ${selectedArch === 'wasm64' ? t.runtimeWasm64 : 'wasm32'}`;
+      runtimeArchLabelEl.textContent = `${t.runtimeTitle}: ${selectedArch === 'wasm64' ? t.runtimeWasm64 : 'wasm32'} · ${versionInfo.cacheKey}`;
+    }
+    if (runtimeVersionBadgeEl) {
+      runtimeVersionBadgeEl.textContent = versionInfo.badge;
     }
     const wasm64Unavailable = wasm64Note() !== '';
     for (const button of runtimeArchButtons) {
