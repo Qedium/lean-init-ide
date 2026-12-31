@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../config/lean4-runtime.json';
 import wasm64Manifest from '../../config/lean4-wasm64-runtime.json';
 import { CN_MIRROR_TIMEOUT_MS } from '../../src/sw/cn-mirror';
@@ -1039,5 +1039,260 @@ describe('边缘缓存', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('镜像解析与网关边界兜底', () => {
+  beforeEach(() => {
+    resetCdnMirrorRateLimitForTests();
+  });
+
+  afterEach(() => {
+    resetCdnMirrorRateLimitForTests();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('collectManifestAssets 汇总扩展资产、依赖索引并按槽位推导镜像 URL', () => {
+    const baseAsset = {
+      name: 'Init.bin',
+      key: 'wasm-lean4/v1/Init.bin',
+      bytes: 10,
+      contentType: 'application/octet-stream',
+      sha256: 'a'.repeat(64),
+    };
+    const collected = collectManifestAssets({
+      cacheKey: 'wasm-lean4/v1',
+      mirror: { baseUrl: 'https://modelscope.cn/models/q/r', prefix: 'wasm-lean4/v1' },
+      assets: [baseAsset],
+      extensions: [
+        {
+          assets: [
+            {
+              key: 'wasm-lean4/v2/extensions/mathlib-full/a.olean',
+              bytes: 5,
+              contentType: 'application/octet-stream',
+              sha256: 'b'.repeat(64),
+            },
+          ],
+          depIndexAsset: {
+            name: 'dep.bin',
+            key: 'wasm-lean4/v1/dep.bin',
+            bytes: 2,
+            contentType: 'application/octet-stream',
+            sha256: 'c'.repeat(64),
+          },
+        },
+      ],
+    });
+
+    expect(collected).toHaveLength(3);
+    expect(collected[0]!.mirrorUrl).toBe('https://modelscope.cn/models/q/r/wasm-lean4/v1/Init.bin');
+    expect(collected[1]!.mirrorUrl).toBe('https://modelscope.cn/models/q/r/wasm-lean4/v2/a.olean');
+    expect(collected[2]!.mirrorUrl).toBe('https://modelscope.cn/models/q/r/wasm-lean4/v1/dep.bin');
+
+    const nonModelScope = collectManifestAssets({
+      mirror: { baseUrl: 'https://example.com/mirror/' },
+      assets: [baseAsset],
+    });
+    expect(nonModelScope[0]!.mirrorUrl).toBeUndefined();
+
+    const missingPrefix = collectManifestAssets({
+      mirror: { baseUrl: 'https://modelscope.cn/models/q/r' },
+      assets: [baseAsset],
+    });
+    expect(missingPrefix[0]!.mirrorUrl).toBe(
+      'https://modelscope.cn/models/q/r/wasm-lean4/v1/Init.bin',
+    );
+
+    const trailingSlash = collectManifestAssets({
+      mirror: { baseUrl: 'https://modelscope.cn/models/q/r/', prefix: 'wasm-lean4/v1' },
+      assets: [baseAsset],
+    });
+    expect(trailingSlash[0]!.mirrorUrl).toBe(
+      'https://modelscope.cn/models/q/r/wasm-lean4/v1/Init.bin',
+    );
+  });
+
+  it('isCnMirrorForceActive 在截止时刻、非有限时间与非法 force 值下返回 false', () => {
+    const expiryMs = Date.parse(CN_MIRROR_FORCE_ENABLED_UNTIL);
+    const forced = new Request('https://example.test/cdn/a?force=1');
+    const zero = new Request('https://example.test/cdn/a?force=0');
+    const spaced = new Request('https://example.test/cdn/a?force=1%20');
+
+    expect(isCnMirrorForceActive(forced, expiryMs - 1)).toBe(true);
+    expect(isCnMirrorForceActive(forced, expiryMs)).toBe(false);
+    expect(isCnMirrorForceActive(forced, expiryMs + 1)).toBe(false);
+    expect(isCnMirrorForceActive(forced, Number.NaN)).toBe(false);
+    expect(isCnMirrorForceActive(forced, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(isCnMirrorForceActive(zero, expiryMs - 1)).toBe(false);
+    expect(isCnMirrorForceActive(spaced, expiryMs - 1)).toBe(false);
+  });
+
+  it('HEAD 请求绕过镜像解析与批量端点，缺少路径参数时返回 404', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const cache = { match: vi.fn(async () => undefined), put: vi.fn(async () => undefined) };
+    vi.stubGlobal('caches', { default: cache });
+
+    const headMirror = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}?mirror=1`, { method: 'HEAD' }),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(headMirror.status).toBe(200);
+    expect(headMirror.headers.get('X-Cdn-Cache')).toBe('MISS');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
+
+    const headBatch = await onRequest({
+      request: new Request('https://example.test/cdn/_cn-mirror-batch', { method: 'HEAD' }),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: '_cn-mirror-batch' },
+    });
+    expect(headBatch.status).toBe(404);
+    expect(await headBatch.text()).toBe('Unknown runtime asset');
+
+    const missingPath = await onRequest({
+      request: new Request('https://example.test/cdn/'),
+      env: createEnv(() => hit(sample.bytes)),
+      params: {},
+    });
+    expect(missingPath.status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('镜像边缘缓存损坏时回源重解析，缓存含非法直链时直接返回不可用', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: {
+          Location:
+            'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/aa/bb/hit?auth_key=1797088861-a-0-b',
+        },
+      }),
+    );
+    const cache = {
+      match: vi
+        .fn()
+        .mockResolvedValueOnce(new Response('{not-json', { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ url: 'https://evil.example/payload' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      put: vi.fn(async () => undefined),
+    };
+    vi.stubGlobal('caches', { default: cache });
+    const makeReq = () => {
+      const req = new Request(`https://example.test/cdn/${sample.key}?mirror=1`) as Request & {
+        cf?: { country?: string };
+      };
+      req.cf = { country: 'CN' };
+      return req;
+    };
+
+    const corrupted = await onRequest({
+      request: makeReq(),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(corrupted.headers.get('X-Cdn-Cache')).toBe('MISS');
+    const corruptedBody = (await corrupted.json()) as { url: string };
+    expect(corruptedBody.url).toContain('cdn-lfs-cn-1.modelscope.cn');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const disallowed = await onRequest({
+      request: makeReq(),
+      env: createEnv(() => hit(sample.bytes)),
+      params: { path: sample.key },
+    });
+    expect(disallowed.headers.get('X-Cdn-Cache')).toBe('HIT');
+    expect(await disallowed.json()).toEqual({ url: null, reason: 'unavailable' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('错误状态统一附带安全响应头，HEAD 非法 Range 同样 416 且不触碰 R2', async () => {
+    const expectSecurityHeaders = (response: Response, label: string) => {
+      expect(response.headers.get('Strict-Transport-Security'), label).toBe(
+        'max-age=31536000; includeSubDomains; preload',
+      );
+      expect(response.headers.get('X-Content-Type-Options'), label).toBe('nosniff');
+      expect(response.headers.get('Referrer-Policy'), label).toBe(
+        'strict-origin-when-cross-origin',
+      );
+      expect(response.headers.get('Content-Security-Policy'), label).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+    };
+
+    expectSecurityHeaders(
+      await call(
+        createEnv(() => hit(sample.bytes)),
+        { method: 'PUT' },
+      ),
+      '405',
+    );
+    expectSecurityHeaders(
+      await call(
+        createEnv(() => hit(sample.bytes)),
+        { path: 'nope' },
+      ),
+      '404',
+    );
+
+    const getSpy = vi.fn(() => hit(sample.bytes));
+    const headRange = await call(createEnv(getSpy), { method: 'HEAD', range: 'bytes=abc' });
+    expect(headRange.status).toBe(416);
+    expect(headRange.headers.get('Content-Range')).toBe(`bytes */${sample.bytes}`);
+    expect(getSpy).not.toHaveBeenCalled();
+    expectSecurityHeaders(headRange, '416');
+
+    const unavailable = await call(
+      createEnv(() => {
+        throw new Error('storage down');
+      }),
+    );
+    expect(unavailable.status).toBe(502);
+    expect(unavailable.headers.get('Cache-Control')).toBe('no-store');
+    expectSecurityHeaders(unavailable, '502');
+  });
+
+  it('批量端点全局额度独立限流，超出后即使更换 IP 也返回 429', async () => {
+    const makeBatchReq = (ip: string) => {
+      const req = new Request('https://example.test/cdn/_cn-mirror-batch', {
+        headers: { 'CF-Connecting-IP': ip },
+      }) as Request & { cf?: { country?: string } };
+      req.cf = { country: 'US' };
+      return req;
+    };
+    const env = createEnv(() => hit(sample.bytes));
+
+    for (let i = 0; i < CN_MIRROR_BATCH_RATE_LIMIT.globalLimit; i += 1) {
+      const res = await onRequest({
+        request: makeBatchReq(`198.51.100.${i % 250}`),
+        env,
+        params: { path: '_cn-mirror-batch' },
+      });
+      expect(res.status).toBe(200);
+    }
+
+    const blocked = await onRequest({
+      request: makeBatchReq('203.0.113.250'),
+      env,
+      params: { path: '_cn-mirror-batch' },
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('Retry-After')).toBe('60');
+
+    const resolveRes = await onRequest({
+      request: new Request(`https://example.test/cdn/${sample.key}?mirror=1`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.250' },
+      }) as Request & { cf?: { country?: string } },
+      env,
+      params: { path: sample.key },
+    });
+    expect(resolveRes.status).toBe(200);
   });
 });
