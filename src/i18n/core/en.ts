@@ -440,8 +440,18 @@ end
     runtimeWasm64NotPublished:
       'No published wasm64 runtime assets are configured yet; falling back to stable wasm32',
     logWasm64Loading: 'Loading wasm64 runtime pack (64-bit Lean 4.36.0 + Init)…',
-    logWasm64Stage: (stage) =>
-      stage === 'compile' ? 'Compiling Lean Wasm kernel…' : `wasm64 asset: ${stage}`,
+    logWasm64Stage: (stage) => {
+      if (stage === 'cache-hit') return 'wasm64 cache hit: reusing cached kernel';
+      if (stage === 'compile-cached') return 'Loading cached Lean Wasm64 kernel…';
+      if (stage === 'compile') return 'Compiling Lean Wasm kernel…';
+      return `wasm64 asset: ${stage}`;
+    },
+    statusWasm64Downloading: 'Downloading wasm64 runtime packs…',
+    statusWasm64DownloadingProgress: (ratio, source) =>
+      source ? `wasm64 core · ${ratio} · ${source}` : `wasm64 core · ${ratio}`,
+    statusWasm64Cached: 'Cache hit · fast-booting wasm64…',
+    statusWasm64Compiling: 'Compiling wasm64 kernel…',
+    statusWasm64CompilingCached: 'Loading cached wasm64 kernel…',
     logRuntimeArchSelected: (arch) => `Runtime preference switched to ${arch}`,
   },
   reference: {

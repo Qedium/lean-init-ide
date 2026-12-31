@@ -1230,6 +1230,50 @@ describe('createSessionController', () => {
       h.controller.dispose();
     });
 
+    it('区分 wasm64 冷启动核心下载、内核编译与缓存命中快启状态文案', async () => {
+      const h = makeHarness(true, { arch: 'wasm64' });
+      expect(await h.controller.start()).toBe(true);
+      const captured = h.getCapturedRuntime();
+
+      // 冷启动：核心资产阶段 -> 核心下载进度 -> 编译内核
+      h.emitWasm64Stage('lean-lsp.wasm.zst');
+      expect(h.statuses.at(-1)).toBe(t.statusWasm64Downloading);
+
+      captured?.onAssetProgress?.({
+        assetName: 'lean-init-64-00.pack.zst.bin',
+        loaded: 2 * 1024 * 1024,
+        total: 10 * 1024 * 1024,
+        source: 'mirror',
+      });
+      expect(h.statuses.at(-1)).toBe(
+        t.statusWasm64DownloadingProgress(t.statusChunks('2.0', '10.0'), t.assetSourceMirror),
+      );
+
+      h.emitWasm64Stage('compile');
+      expect(h.statuses.at(-1)).toBe(t.statusWasm64Compiling);
+
+      // 缓存命中快启：cache-hit -> compile 复用缓存文案
+      h.emitWasm64Stage('cache-hit');
+      expect(h.logs).toContain(t.logWasm64Stage('cache-hit'));
+      expect(h.statuses.at(-1)).toBe(t.statusWasm64Cached);
+
+      h.emitWasm64Stage('compile');
+      expect(h.statuses.at(-1)).toBe(t.statusWasm64CompilingCached);
+
+      // stop() 后重新启动必须复位 cache-hit 标记，避免下一次冷启动误显示缓存文案
+      h.controller.stop();
+      expect(await h.controller.start()).toBe(true);
+      h.emitWasm64Stage('compile');
+      expect(h.statuses.at(-1)).toBe(t.statusWasm64Compiling);
+
+      // 直接收到 compile-cached 也应显示缓存加载文案
+      h.emitWasm64Stage('compile-cached');
+      expect(h.logs).toContain(t.logWasm64Stage('compile-cached'));
+      expect(h.statuses.at(-1)).toBe(t.statusWasm64CompilingCached);
+
+      h.controller.dispose();
+    });
+
     it('stop、启动失败与崩溃回收仅清理由本控制器写入的 Mathlib 扩展进度，不误清外部并发进度', async () => {
       const extSlots: Array<string | null> = [];
       const h = makeHarness(true, {

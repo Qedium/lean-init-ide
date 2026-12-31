@@ -315,6 +315,7 @@ export const createAssetPipeline = <T extends PipelineAsset>(
       try {
         const cachedRaw = await cache.match(rawKey);
         if (cachedRaw) {
+          onStage?.('cache-hit');
           onStage?.('compile');
           const compiled = await compileFromRawCache(cachedRaw, rawBytes);
           if (compiled) return compiled;
