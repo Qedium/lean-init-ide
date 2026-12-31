@@ -40,6 +40,55 @@ describe('clearRuntimeCache', () => {
     vi.stubGlobal('caches', undefined);
     await expect(clearRuntimeCache()).resolves.toBeUndefined();
   });
+
+  it('OPFS 清理抛错时仍清理 CacheStorage 运行时缓存', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('navigator', {
+      get storage() {
+        throw new Error('SecurityError');
+      },
+    });
+    vi.stubGlobal('caches', {
+      keys: async () => ['wasm-idle-assets-v1:wasm-idle', 'lean-source'],
+      delete: async (name: string) => {
+        deleted.push(name);
+        return true;
+      },
+    });
+
+    await expect(clearRuntimeCache()).resolves.toBeUndefined();
+    expect(deleted).toEqual(['wasm-idle-assets-v1:wasm-idle']);
+  });
+
+  it('单个 caches.delete 失败时仍删除其余运行时缓存', async () => {
+    const deleted: string[] = [];
+    const opfsRemoved: string[] = [];
+    vi.stubGlobal('navigator', {
+      storage: {
+        getDirectory: async () => ({
+          removeEntry: async (name: string) => {
+            opfsRemoved.push(name);
+          },
+        }),
+      },
+    });
+    vi.stubGlobal('caches', {
+      keys: async () => [
+        'wasm-idle-assets-v1:wasm32:one',
+        'wasm-idle-assets-v1:wasm64:two',
+        'lean-source',
+      ],
+      delete: async (name: string) => {
+        deleted.push(name);
+        if (name.endsWith(':one')) throw new Error('delete failed');
+        return true;
+      },
+    });
+
+    await expect(clearRuntimeCache()).resolves.toBeUndefined();
+    expect(deleted).toEqual(['wasm-idle-assets-v1:wasm32:one', 'wasm-idle-assets-v1:wasm64:two']);
+    expect(opfsRemoved).toEqual([OPFS_PACK_ROOT]);
+  });
 });
 
 describe('runtimeCacheName / selectStaleRuntimeCacheNames', () => {
