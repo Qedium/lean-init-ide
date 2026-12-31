@@ -335,7 +335,7 @@ export const inlineStylesheet = (html: string, cssHref: string, cssText: string)
     'i',
   );
   if (!pattern.test(html)) return html;
-  const safeCss = cssText.replaceAll('</style', '<\\/style');
+  const safeCss = cssText.replace(/<\/style/gi, '<\\/style');
   return html.replace(pattern, () => `<style>${safeCss}</style>`);
 };
 
