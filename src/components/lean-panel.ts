@@ -249,6 +249,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     log,
     setStatus: (text) => statusCoordinator.setCoreDownloadStatus(text),
     setProgress,
+    onAssetProgress: (progress) => sessionCtrl.reportCoreAssetProgress(progress),
     onProgressReset: () => statusCoordinator.setCoreDownloadStatus(null),
     isAcceptingProgress: () => sessionCtrl.isActive() && !sessionCtrl.isReady(),
   });
