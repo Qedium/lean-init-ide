@@ -55,7 +55,8 @@ export const dropSpuriousRedeclarations = (list: LspDiagnostic[], code: string):
     const name = ALREADY_DECLARED.exec(item.message)?.[1];
     if (!name) return true;
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const occurrences = code.match(new RegExp(`\\b${escaped}\\b`, 'g'))?.length ?? 0;
+    const occurrences =
+      code.match(new RegExp(`(?<![A-Za-z0-9_'])${escaped}(?![A-Za-z0-9_'])`, 'g'))?.length ?? 0;
     return occurrences > 1;
   });
 
