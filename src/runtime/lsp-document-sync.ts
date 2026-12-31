@@ -36,11 +36,17 @@ export const isActiveDocument = (value: unknown): value is ActiveDocument => {
     typeof document.uri === 'string' &&
     typeof document.text === 'string' &&
     (document.languageId === undefined || typeof document.languageId === 'string') &&
-    (document.version === undefined || typeof document.version === 'number')
+    (document.version === undefined || Number.isInteger(document.version))
   );
 };
 
 export const documentByteLength = (text: string): number => utf8Encoder.encode(text).byteLength;
+
+const isFullTextChange = (change: unknown): boolean => {
+  if (typeof change !== 'object' || change === null) return false;
+  const entry = change as { range?: unknown; text?: unknown };
+  return entry.range === undefined && typeof entry.text === 'string';
+};
 
 export const isFullTextDidChange = (message: LspMessage): string | undefined => {
   if (message.method !== 'textDocument/didChange') return undefined;
@@ -50,7 +56,7 @@ export const isFullTextDidChange = (message: LspMessage): string | undefined => 
     typeof uri !== 'string' ||
     !Array.isArray(changes) ||
     changes.length === 0 ||
-    changes.some((change) => change.range !== undefined)
+    !changes.every(isFullTextChange)
   ) {
     return undefined;
   }
