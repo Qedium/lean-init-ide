@@ -156,6 +156,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   let activeDrainPromise: Promise<void> | null = null;
   /** 架构切换代际：在途扩展加载若发现代际变化必须放弃写入缓存与提交选择。 */
   let archEpoch = 0;
+  let selectionEpoch = 0;
 
   const libraryButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-library]')];
   const defaultCheckboxes = [...host.querySelectorAll<HTMLInputElement>('[data-library-default]')];
@@ -470,6 +471,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   };
 
   const enqueueExtensionSelection = (next: Set<RuntimeExtensionId>) => {
+    selectionEpoch += 1;
     desiredExtensions = new Set(next);
     pendingSelection = new Set(next);
     restorePromise ??= Promise.resolve();
@@ -655,6 +657,7 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
   const syncExtensionsForCode = async (code: string): Promise<boolean> => {
     const arch = selectedArch;
     const epoch = archEpoch;
+    const selEpoch = selectionEpoch;
     const inferred = resolveForArch(inferExtensionsFromImports(code, arch), arch);
     const missing = inferred.filter((id) => !activeExtensions.has(id));
     if (missing.length === 0) return false;
@@ -664,13 +667,13 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     setStatus(t.autoFetchingLibs(labels), 'loading');
     try {
       await loadMissingPacks(merged, arch);
-      if (epoch !== archEpoch) return false;
+      if (epoch !== archEpoch || selEpoch !== selectionEpoch) return false;
       commitExtensionSet(merged, arch, arch !== 'wasm64');
       syncLibraryButtons();
       persistSession(isSessionActive());
       return true;
     } catch (error) {
-      if (epoch !== archEpoch) return false;
+      if (epoch !== archEpoch || selEpoch !== selectionEpoch) return false;
       const message = error instanceof Error ? error.message : String(error);
       log(t.libraryError(message));
       setStatus(t.libraryError(message), 'error');
