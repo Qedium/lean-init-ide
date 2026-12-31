@@ -77,6 +77,16 @@ const resolveWasm64ExtensionIds = (
 };
 
 export const WASM64_GLUE = 'lean-lsp-adapted.mjs';
+const WASM64_PTHREAD_POOL_RE = /var pthreadPoolSize=(\d+);/;
+
+/**
+ * 允许宿主通过 `Module["pthreadPoolSize"]` 按角色/平台覆盖 Emscripten 预热线程池大小
+ * （如 `--server` 8、iOS `--worker` 16、桌面端 Wasm64 `--worker` 32）；
+ * 若胶水已支持或不含固定字面量则原样透传。
+ */
+export const patchWasm64GluePthreadPool = (glueText: string): string =>
+  glueText.replace(WASM64_PTHREAD_POOL_RE, 'var pthreadPoolSize=Module["pthreadPoolSize"]??$1;');
+
 export const WASM64_WASM = 'lean-lsp.wasm.zst';
 export const WASM64_INDEX = 'lean-init-64.index.json';
 
@@ -205,7 +215,9 @@ export const loadWasm64Runtime = async (
       return;
     }
     if (asset.name === WASM64_GLUE) {
-      const glueText = new TextDecoder().decode(await pipeline.download(asset, false));
+      const glueText = patchWasm64GluePthreadPool(
+        new TextDecoder().decode(await pipeline.download(asset, false)),
+      );
       glueUrl = URL.createObjectURL(new Blob([glueText], { type: 'text/javascript' }));
       return;
     }
