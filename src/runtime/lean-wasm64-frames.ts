@@ -144,7 +144,7 @@ export class FrameDecoder {
         const headerBytes = this.#consume(headerEnd);
         this.#consume(HEADER_END.length);
         const header = decoder.decode(headerBytes);
-        const match = /Content-Length:\s*(\d+)/i.exec(header);
+        const match = /(?:^|\r\n)Content-Length:[ \t]*(\d+)[ \t]*(?:\r\n|$)/i.exec(header);
         if (!match) {
           // 不是 LSP 帧：丢掉这段头，继续找下一个。
           continue;
@@ -320,11 +320,27 @@ export class RingFrameQueue {
   #disposed = false;
 
   constructor(ring: RingWriter, options: RingFrameQueueOptions) {
+    const maxFrames = options.maxFrames ?? DEFAULT_MAX_OUTBOUND_FRAMES;
+    const maxBytes = options.maxBytes ?? DEFAULT_MAX_OUTBOUND_BYTES;
+    const pollMs = options.pollMs ?? 20;
+    const drainTimeoutMs = options.drainTimeoutMs ?? DEFAULT_OUTBOUND_DRAIN_TIMEOUT_MS;
+    if (!Number.isInteger(maxFrames) || maxFrames <= 0) {
+      throw new RingError(`maxFrames 非法: ${maxFrames}`);
+    }
+    if (!Number.isInteger(maxBytes) || maxBytes <= 0) {
+      throw new RingError(`maxBytes 非法: ${maxBytes}`);
+    }
+    if (!Number.isFinite(pollMs) || pollMs < 0) {
+      throw new RingError(`pollMs 非法: ${pollMs}`);
+    }
+    if (!Number.isFinite(drainTimeoutMs) || drainTimeoutMs < 0) {
+      throw new RingError(`drainTimeoutMs 非法: ${drainTimeoutMs}`);
+    }
     this.#ring = ring;
-    this.#maxFrames = options.maxFrames ?? DEFAULT_MAX_OUTBOUND_FRAMES;
-    this.#maxBytes = options.maxBytes ?? DEFAULT_MAX_OUTBOUND_BYTES;
-    this.#pollMs = options.pollMs ?? 20;
-    this.#drainTimeoutMs = options.drainTimeoutMs ?? DEFAULT_OUTBOUND_DRAIN_TIMEOUT_MS;
+    this.#maxFrames = maxFrames;
+    this.#maxBytes = maxBytes;
+    this.#pollMs = pollMs;
+    this.#drainTimeoutMs = drainTimeoutMs;
     this.#now = options.now ?? Date.now;
     this.#onError = options.onError;
   }
