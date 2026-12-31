@@ -37,7 +37,7 @@ import {
 } from './cn-mirror';
 import { downloadRanges, downloadStream } from './sw-download';
 import { loadRangedAsset } from './sw-assemble';
-import { createSourceCircuitBreaker } from './sw-source-circuit';
+import { createSourceCircuitBreaker, isSourceCircuitTrippedError } from './sw-source-circuit';
 import {
   matchesRuntimeAssetVersion,
   pruneRuntimeCachesWithLocks,
@@ -314,6 +314,7 @@ sw.addEventListener('fetch', (event) => {
       };
 
       const circuitGeneration = r2DirectCircuit.getGeneration();
+      let servedByMirror = false;
       return loadRangedAsset({
         request,
         name,
@@ -323,13 +324,16 @@ sw.addEventListener('fetch', (event) => {
         sourceCircuit: {
           getKey: (source) => (isR2DirectUrl(source.url) ? 'r2-direct' : null),
           isOpen: (key) => r2DirectCircuit.isOpen(key, circuitGeneration),
-          recordSuccess: (key) => r2DirectCircuit.recordSuccess(key, circuitGeneration),
+          recordSuccess: (key) => {
+            if (!servedByMirror) r2DirectCircuit.recordSuccess(key, circuitGeneration);
+          },
           recordFailure: (key, error) =>
             r2DirectCircuit.recordFailure(key, error, circuitGeneration),
           registerInflight: (key, controller) =>
             r2DirectCircuit.registerInflight(key, controller, circuitGeneration),
         },
         download: async (sourceUrl, total, signal, onProgress) => {
+          servedByMirror = false;
           const policy = resolveCnMirrorPolicy(
             mode,
             getLocalTimeZone(),
@@ -338,7 +342,10 @@ sw.addEventListener('fetch', (event) => {
           const isDirectR2 = isR2DirectUrl(sourceUrl);
           if (policy === 'eager') {
             const mirrorParts = await tryCnMirror(signal, onProgress);
-            if (mirrorParts) return mirrorParts;
+            if (mirrorParts) {
+              servedByMirror = true;
+              return mirrorParts;
+            }
           }
           try {
             return await downloadRanges({
@@ -362,7 +369,13 @@ sw.addEventListener('fetch', (event) => {
             if (signal.aborted) throw error;
             if (policy === 'on-failure' && !mirrorAttempted) {
               const mirrorParts = await tryCnMirror(signal, onProgress);
-              if (mirrorParts) return mirrorParts;
+              if (mirrorParts) {
+                if (isDirectR2 && !isSourceCircuitTrippedError(error)) {
+                  r2DirectCircuit.recordFailure('r2-direct', error, circuitGeneration);
+                }
+                servedByMirror = true;
+                return mirrorParts;
+              }
             }
             throw error;
           }

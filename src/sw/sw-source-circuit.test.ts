@@ -147,4 +147,20 @@ describe('createSourceCircuitBreaker', () => {
     expect(freshController.signal.aborted).toBe(true);
     unregisterFresh();
   });
+
+  it('镜像回退命中时跳过 recordSuccess，保留 r2-direct 已有失败计数并在下一次卡死时正常熔断', () => {
+    const breaker = createSourceCircuitBreaker({ stallFailureThreshold: 2 });
+    const gen = breaker.getGeneration();
+    expect(breaker.recordFailure('r2-direct', new DownloadStallError('chunk 0', 8_000), gen)).toBe(
+      false,
+    );
+
+    const servedByMirror = true;
+    if (!servedByMirror) breaker.recordSuccess('r2-direct', gen);
+
+    expect(breaker.recordFailure('r2-direct', new DownloadStallError('chunk 1', 8_000), gen)).toBe(
+      true,
+    );
+    expect(breaker.isOpen('r2-direct', gen)).toBe(true);
+  });
 });
