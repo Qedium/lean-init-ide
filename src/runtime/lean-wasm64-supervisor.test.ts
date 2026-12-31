@@ -560,6 +560,31 @@ describe('createWasm64Supervisor', () => {
       expect(err2).toHaveBeenCalledWith(
         'Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).',
       );
+
+      for (const invalidUri of ['workspace/Main.lean', '', 'file://[::1']) {
+        const errInvalid = vi.fn();
+        const hInvalid = await connect({ onError: errInvalid });
+        await hInvalid.send({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: { rootUri: null },
+        });
+        hInvalid.processes[0]!.callbacks.onMessage({
+          jsonrpc: '2.0',
+          id: 1,
+          result: { capabilities: {} },
+        });
+        await hInvalid.send({
+          jsonrpc: '2.0',
+          method: 'textDocument/didOpen',
+          params: { textDocument: { uri: invalidUri, text: '' } },
+        });
+        expect(errInvalid).toHaveBeenCalledWith(
+          'Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).',
+        );
+        expect(hInvalid.processes).toHaveLength(1);
+      }
     });
   });
 
