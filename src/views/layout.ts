@@ -329,12 +329,16 @@ const restoreLocaleDraft = (root: HTMLElement): void => {
   }
   if (payload.routeKey !== localeRouteKey(location.pathname, location.search)) return;
 
-  if (Array.isArray(payload.dismissedPrompts)) {
-    for (const selector of payload.dismissedPrompts) {
-      if (typeof selector !== 'string') continue;
-      const promptEl = root.querySelector<HTMLElement>(selector);
-      if (promptEl) promptEl.hidden = true;
-    }
+  if (Array.isArray(payload.dismissedPrompts) && payload.dismissedPrompts.length > 0) {
+    const dismissed = new Set(
+      payload.dismissedPrompts.filter(
+        (selector): selector is string => typeof selector === 'string',
+      ),
+    );
+    root.querySelectorAll<HTMLElement>(PROMPT_SELECTOR).forEach((promptEl) => {
+      const key = promptKey(promptEl);
+      if (key && dismissed.has(key)) promptEl.hidden = true;
+    });
   }
 
   if (Array.isArray(payload.fields) && payload.fields.length > 0) {
