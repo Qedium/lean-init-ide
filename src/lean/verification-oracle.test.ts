@@ -518,4 +518,41 @@ theorem tricky_default (s : String := "):=") (n : Nat := 0) : s = s ∧ n = n :=
     expect(targets[0]!.returnType).toBe('s = s ∧ n = n');
     expect(targets[0]!.checkType).toBe('∀ (s : String) (n : Nat), s = s ∧ n = n');
   });
+
+  it('ignores colons and delimiters inside guillemet identifiers in findTopLevelColon', () => {
+    const code = [
+      'theorem colon_in_guillemet «a:b» : Nat := by rfl',
+      'theorem paren_in_guillemet «x(» (n : Nat) : n = n := by rfl',
+    ].join('\n');
+    const targets = extractVerificationTargets(code);
+    expect(targets.map((t) => t.qualifiedName)).toEqual([
+      'colon_in_guillemet',
+      'paren_in_guillemet',
+    ]);
+    expect(targets[0]?.binders).toBe('«a:b»');
+    expect(targets[0]?.returnType).toBe('Nat');
+    expect(targets[1]?.returnType).toBe('n = n');
+  });
+
+  it('rejects diagnostics without a range when suffixStartLine >= 0 in parseKernelAxiomDiagnostics', () => {
+    const reports = parseKernelAxiomDiagnostics(
+      [
+        {
+          severity: 3,
+          message: "'add_zero' does not depend on any axioms",
+        },
+      ],
+      10,
+      ['add_zero'],
+    );
+    expect(reports).toEqual([
+      {
+        target: 'add_zero',
+        axioms: [],
+        disallowedAxioms: [],
+        missing: true,
+        ok: false,
+      },
+    ]);
+  });
 });
