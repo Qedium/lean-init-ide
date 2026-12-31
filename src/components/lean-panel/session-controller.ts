@@ -11,6 +11,7 @@ import {
 } from '../../site/device';
 import type { CoreMessages } from '../../i18n/core';
 import { createLeanMemoryGuard, sampleBrowserMemoryBytes } from '../../runtime/lean-memory-guard';
+import { formatRuntimeBuildSummary } from '../../runtime/runtime-version';
 import { isExerciseStarter } from '../../lean/exercise';
 import {
   normalizePrefix,
@@ -332,6 +333,9 @@ export const createSessionController = (options: SessionControllerOptions) => {
       }
       loadedMathlibImports = new Set(startImports);
       lastHeaviestMathlibImport = null;
+      if (isCurrentStart()) {
+        options.log(t.logRuntimeVersion(formatRuntimeBuildSummary(arch, activeExtensions)));
+      }
       const handle = await createRuntime({
         arch,
         memoryTier,

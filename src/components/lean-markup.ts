@@ -6,9 +6,11 @@ import { REPO_URL } from '../site/feedback';
 import { QUICK_SYMBOLS } from '../lean/lean-abbreviations';
 import { PLAYGROUND_TEMPLATES } from '../views/playground-templates';
 import type { LeanPanelVariant } from '../runtime/lean-recovery';
+import { getRuntimeVersionInfo } from '../runtime/runtime-version';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from './ui';
 
 const runtimeLabel = `${runtimeManifest.runtime.replace(/ Init$/, '')} · WebAssembly · Init + Std + Batteries + Mathlib 4`;
+const defaultRuntimeBadge = getRuntimeVersionInfo('wasm32').badge;
 
 export type { LeanPanelVariant };
 
@@ -452,7 +454,10 @@ export const renderLeanMarkup = (
           class="flex items-center justify-between gap-4 border-b border-line gutter-x py-2 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-2.5"
         >
           <div data-embed-hide class="min-w-0 flex-1 max-w-[540px]">
-            <p class="m-0 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="m-0 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
+              <span data-role="runtime-version-badge" data-nosnippet class="inline-flex items-center rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium leading-none text-accent">${defaultRuntimeBadge}</span>
+            </div>
             <h1 class="m-0 text-[clamp(18px,2.2vw,24px)] font-bold leading-tight">${t.title}</h1>
           </div>
           <div data-nosnippet class="flex shrink-0 max-w-full flex-wrap items-center gap-2 min-[1025px]:justify-end max-[1024px]:w-full max-[1024px]:justify-between">${runtimeMenu()}${panelsMenu(false)}${status}${start}</div>

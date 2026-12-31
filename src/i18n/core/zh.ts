@@ -361,6 +361,7 @@ end
     assetFallbackUnknown: '未知错误',
     logCacheCleared: '已清空 Lean 资产缓存（fresh=1）',
     logDraftRestored: '已恢复上次未提交的本地草稿',
+    logRuntimeVersion: (summary) => `运行时版本：${summary}`,
     logRuntimeReady: '运行时资源就绪',
     logRuntimeError: (message) => `运行时错误：${message}`,
     logRuntimeCrash: (message) => `Lean 进程崩溃：${message}`,

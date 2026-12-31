@@ -347,6 +347,7 @@ export type CoreMessages = {
     assetFallbackUnknown: string;
     logCacheCleared: string;
     logDraftRestored: string;
+    logRuntimeVersion: (summary: string) => string;
     logRuntimeReady: string;
     logRuntimeError: (message: string) => string;
     logRuntimeCrash: (message: string) => string;

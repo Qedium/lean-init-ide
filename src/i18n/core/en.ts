@@ -374,6 +374,7 @@ end
     assetFallbackUnknown: 'unknown error',
     logCacheCleared: 'Cleared the Lean asset cache (fresh=1)',
     logDraftRestored: 'Restored the local draft from your last visit',
+    logRuntimeVersion: (summary) => `Runtime build: ${summary}`,
     logRuntimeReady: 'Runtime assets ready',
     logRuntimeError: (message) => `Runtime error: ${message}`,
     logRuntimeCrash: (message) => `Lean process crashed: ${message}`,
