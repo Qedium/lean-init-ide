@@ -294,6 +294,8 @@ end
     statusError: (message) => `Error: ${message}`,
     statusFailure: (message) => `Failed: ${message}`,
     statusCrash: 'The Lean process crashed',
+    statusCrashStackOverflow: 'Call stack overflow in Lean worker',
+    statusCrashPthreadPool: 'Worker thread pool exhausted',
     statusRecovering: 'Lean crashed — restarting automatically…',
     crashAutoTitle: 'Lean crashed — restarting automatically…',
     crashLoopTitle: 'Lean crashed repeatedly',
@@ -301,6 +303,12 @@ end
       `Your code is preserved. If it crashes again, edit the code and restart manually. Error: ${message}`,
     crashLoopDetail: (message) =>
       `The current code may have triggered deep recursion or a stack overflow inside Lean. Your code is preserved; edit it and restart manually. Error: ${message}`,
+    crashStackOverflowTitle: 'Lean hit the call-stack limit',
+    crashStackOverflowDetail: (message) =>
+      `Deep simp or tactic recursion hit the browser worker call-stack limit. Your code is preserved — try lowering maxRecDepth (e.g. set_option maxRecDepth 256) or splitting heavy simp chains into smaller steps, then restart Lean. Error: ${message}`,
+    crashPthreadPoolTitle: 'Worker thread pool exhausted',
+    crashPthreadPoolDetail: (message) =>
+      `Rapid restarts or concurrent file checks exhausted the browser worker thread pool. Your code is preserved — wait a moment and click "Restart Lean" to rebuild a clean pool. Error: ${message}`,
     crashRestartFailed:
       'Automatic restart failed. Check your network or cache, then retry manually.',
     crashDiagnostics: 'Lean crashed before producing diagnostics',

@@ -288,6 +288,8 @@ end
     statusError: (message) => `错误：${message}`,
     statusFailure: (message) => `失败：${message}`,
     statusCrash: 'Lean 进程崩溃了',
+    statusCrashStackOverflow: 'Lean 调用栈溢出',
+    statusCrashPthreadPool: '工作线程池已耗尽',
     statusRecovering: 'Lean 进程崩溃，正在自动重启…',
     crashAutoTitle: 'Lean 进程崩溃，正在自动重启…',
     crashLoopTitle: 'Lean 进程连续崩溃',
@@ -295,6 +297,12 @@ end
       `代码已保留。如果再次崩溃，请修改代码后手动重启。错误：${message}`,
     crashLoopDetail: (message) =>
       `可能是当前代码触发了 Lean 内部递归或栈溢出。代码已保留，请修改后手动重启。错误：${message}`,
+    crashStackOverflowTitle: 'Lean 触发了调用栈上限',
+    crashStackOverflowDetail: (message) =>
+      `过深的 simp 或策略递归触发了浏览器 Worker 的调用栈上限。代码已保留——建议调低 maxRecDepth（如 set_option maxRecDepth 256）或拆分过长的 simp 化简链，然后重启 Lean。错误：${message}`,
+    crashPthreadPoolTitle: '工作线程池已耗尽',
+    crashPthreadPoolDetail: (message) =>
+      `频繁重启或并发检查耗尽了浏览器工作线程池。代码已保留——请稍候片刻，点击「重启 Lean」以重建干净的线程池。错误：${message}`,
     crashRestartFailed: '自动重启失败，请检查网络或缓存后手动重试。',
     crashDiagnostics: 'Lean 进程已崩溃，暂未收到诊断',
     restartLean: '重启 Lean',

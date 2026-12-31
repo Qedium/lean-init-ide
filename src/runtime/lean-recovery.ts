@@ -21,19 +21,38 @@ export const isRuntimeVersionMismatchError = (message: string): boolean =>
 export const isStaleChunkError = (message: string): boolean =>
   STALE_CHUNK_ERROR_RE.test(message) || isRuntimeVersionMismatchError(message);
 
+const CALL_STACK_OVERFLOW_RE = /maximum call stack|call stack size exceeded|stack overflow/i;
+
 const STACK_OVERFLOW_RE =
   /maximum call stack|call stack size exceeded|stack overflow|runtimeerror:\s*unreachable/i;
 
+const PTHREAD_POOL_EXHAUSTED_RE = /exhausted its pthread pool|pthread pool/i;
+
 const OOM_ERROR_RE =
   /out of memory|cannot enlarge memory|could not allocate memory|memory access out of bounds|memory limit reached|failed to allocate/i;
+
+export type CrashKind = 'stack-overflow' | 'pthread-pool-exhausted' | 'oom' | 'generic';
 
 export type CrashRecoveryDecision = 'ignore' | 'auto' | 'manual';
 
 export const isAssetRelatedError = (message: string): boolean => ASSET_ERROR_RE.test(message);
 
+export const isCallStackOverflowError = (message: string): boolean =>
+  CALL_STACK_OVERFLOW_RE.test(message);
+
 export const isStackOverflowError = (message: string): boolean => STACK_OVERFLOW_RE.test(message);
 
+export const isPthreadPoolExhaustedError = (message: string): boolean =>
+  PTHREAD_POOL_EXHAUSTED_RE.test(message);
+
 export const isOutOfMemoryError = (message: string): boolean => OOM_ERROR_RE.test(message);
+
+export const classifyCrashError = (message: string): CrashKind => {
+  if (isPthreadPoolExhaustedError(message)) return 'pthread-pool-exhausted';
+  if (isCallStackOverflowError(message)) return 'stack-overflow';
+  if (isOutOfMemoryError(message)) return 'oom';
+  return 'generic';
+};
 
 /**
  * Lean LSP 依赖 COOP/COEP 带来的 cross-origin isolation 与 SharedArrayBuffer。
@@ -70,7 +89,11 @@ export const decideCrashRecovery = (options: {
   }
   if (
     sameCodeAsLastCrash ||
-    (message ? isStackOverflowError(message) || isOutOfMemoryError(message) : false)
+    (message
+      ? isStackOverflowError(message) ||
+        isPthreadPoolExhaustedError(message) ||
+        isOutOfMemoryError(message)
+      : false)
   ) {
     return 'manual';
   }
