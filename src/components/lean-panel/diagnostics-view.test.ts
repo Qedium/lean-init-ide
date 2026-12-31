@@ -953,4 +953,88 @@ describe('createDiagnosticsView', () => {
     view.dispose();
     vi.useRealTimers();
   });
+
+  it('resetForStart、resetForStop 与 clearDiagnostics 均清理 5 秒心跳定时器并重置耗时与行号基准', async () => {
+    vi.useFakeTimers();
+    const host = buildHost();
+    const logs: string[] = [];
+    let nowMs = 10_000;
+    let memBytes = 500 * 1024 * 1024;
+    const view = createDiagnosticsView({
+      host,
+      uri: URI,
+      variant: 'full',
+      starterCode: '',
+      t,
+      getCode: () => '',
+      setModelMarkers: vi.fn(),
+      revealLocation: vi.fn(),
+      isSessionReady: () => true,
+      requestDocumentSymbol: vi.fn().mockResolvedValue([]),
+      getSelectedArch: () => 'wasm64',
+      getRunStartedAt: () => 0,
+      getLastEditAt: () => 0,
+      getMemoryBytes: () => memBytes,
+      log: (msg) => logs.push(msg),
+      setStatus: vi.fn(),
+      onProcessingChange: vi.fn(),
+      onRunPassed: vi.fn(),
+      onQuickFixLibrary: vi.fn(),
+      getLastAssetFallback: () => null,
+      perfNow: () => nowMs,
+    });
+
+    // 无活跃心跳时调用重置应安全无副作用。
+    expect(() => {
+      view.resetForStart();
+      view.resetForStop();
+      view.clearDiagnostics();
+    }).not.toThrow();
+
+    for (const resetAction of [
+      () => view.resetForStop(),
+      () => view.resetForStart(),
+      () => view.clearDiagnostics(),
+    ]) {
+      logs.length = 0;
+      memBytes = 500 * 1024 * 1024;
+      view.handleFileProgress({
+        uri: URI,
+        processingCount: 1,
+        lineRange: { startLine: 2, endLine: 4 },
+      });
+      nowMs += PROGRESS_HEARTBEAT_MS;
+      memBytes = 540 * 1024 * 1024;
+      await vi.advanceTimersByTimeAsync(PROGRESS_HEARTBEAT_MS);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toContain('第 2–4 行');
+      expect(logs[0]).toContain('已耗时 5s');
+
+      // 触发重置后，推进多个心跳周期不应再泄漏任何定时器日志。
+      resetAction();
+      nowMs += PROGRESS_HEARTBEAT_MS * 3;
+      await vi.advanceTimersByTimeAsync(PROGRESS_HEARTBEAT_MS * 3);
+      expect(logs).toHaveLength(1);
+
+      // 下一轮新计算应重新记录耗时起点（5s 而非 20s+）、内存基线（+10 MiB）与新行号范围。
+      memBytes = 700 * 1024 * 1024;
+      view.handleFileProgress({
+        uri: URI,
+        processingCount: 1,
+        lineRange: { startLine: 10, endLine: 12 },
+      });
+      nowMs += PROGRESS_HEARTBEAT_MS;
+      memBytes = 710 * 1024 * 1024;
+      await vi.advanceTimersByTimeAsync(PROGRESS_HEARTBEAT_MS);
+      expect(logs).toHaveLength(2);
+      expect(logs[1]).toContain('第 10–12 行');
+      expect(logs[1]).toContain('已耗时 5s');
+      expect(logs[1]).toContain('710 MiB (+10 MiB)');
+
+      resetAction();
+    }
+
+    view.dispose();
+    vi.useRealTimers();
+  });
 });
