@@ -195,18 +195,21 @@ export class MathlibBudgetExceededError extends Error {
   }
 }
 
+const SUBMODULE_IMPORT_HINT =
+  'Import specific submodules such as Mathlib.Tactic.Ring, Mathlib.Tactic.Linarith, or Mathlib.Tactic.NormNum instead.';
+
 const formatBudgetErrorFallback = (decision: MathlibBudgetDecision): string => {
   switch (decision.reason) {
     case 'umbrella-import':
       return `Umbrella import blocked (${(decision.umbrellaImports ?? []).join(', ')}); import specific modules such as Mathlib.Tactic.Ring or Mathlib.Data.Set.Defs instead.`;
     case 'too-many-modules':
-      return `Mathlib import closure (${decision.moduleCount} modules) exceeds browser safety limit (${decision.maxModules} modules).`;
+      return `Mathlib import closure (${decision.moduleCount} modules) exceeds browser safety limit (${decision.maxModules} modules). ${SUBMODULE_IMPORT_HINT}`;
     case 'raw-bytes-exceeded':
-      return `Mathlib import closure (~${Math.round(decision.estimatedBytes / MIB)} MiB) exceeds browser memory budget (${Math.round(decision.maxBytes / MIB)} MiB).`;
+      return `Mathlib import closure (~${Math.round(decision.estimatedBytes / MIB)} MiB) exceeds browser memory budget (${Math.round(decision.maxBytes / MIB)} MiB). ${SUBMODULE_IMPORT_HINT}`;
     case 'peak-memory-exceeded':
-      return `Estimated peak memory (~${Math.round((decision.estimatedPeakMemoryBytes ?? 0) / MIB)} MiB) exceeds ${decision.arch ?? 'wasm32'} ${decision.tier ?? 'low'} safety budget (${Math.round((decision.maxPeakMemoryBytes ?? 0) / MIB)} MiB).`;
+      return `Estimated peak memory (~${Math.round((decision.estimatedPeakMemoryBytes ?? 0) / MIB)} MiB) exceeds ${decision.arch ?? 'wasm32'} ${decision.tier ?? 'low'} safety budget (${Math.round((decision.maxPeakMemoryBytes ?? 0) / MIB)} MiB). ${SUBMODULE_IMPORT_HINT}`;
     case 'insufficient-storage':
-      return `Insufficient browser storage for Mathlib chunks (need ~${Math.round((decision.requiredStorageBytes ?? 0) / MIB)} MiB, free ~${Math.round((decision.availableStorageBytes ?? 0) / MIB)} MiB).`;
+      return `Insufficient browser storage for Mathlib chunks (need ~${Math.round((decision.requiredStorageBytes ?? 0) / MIB)} MiB, free ~${Math.round((decision.availableStorageBytes ?? 0) / MIB)} MiB). ${SUBMODULE_IMPORT_HINT}`;
     default:
       return 'Mathlib budget check failed.';
   }

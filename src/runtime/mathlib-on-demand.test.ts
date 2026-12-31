@@ -413,6 +413,33 @@ describe('MathlibBudgetExceededError', () => {
     expect(custom.message).toBe('custom limit');
     expect(custom.name).toBe('MathlibBudgetExceededError');
   });
+
+  it('为四种预算超限原因补充精准子模块导入建议', () => {
+    const base = {
+      allowed: false,
+      moduleCount: 4000,
+      maxModules: 3500,
+      estimatedBytes: 12 * 1024 * 1024,
+      maxBytes: 1024 * 1024,
+      estimatedPeakMemoryBytes: 2048 * 1024 * 1024,
+      maxPeakMemoryBytes: 1024 * 1024 * 1024,
+      requiredStorageBytes: 200 * 1024 * 1024,
+      availableStorageBytes: 10 * 1024 * 1024,
+    };
+    const reasons = [
+      'too-many-modules',
+      'raw-bytes-exceeded',
+      'peak-memory-exceeded',
+      'insufficient-storage',
+    ] as const;
+    for (const reason of reasons) {
+      const message = new MathlibBudgetExceededError({ ...base, reason }).message;
+      expect(message).toContain('Import specific submodules');
+      expect(message).toContain('Mathlib.Tactic.Ring');
+      expect(message).toContain('Mathlib.Tactic.Linarith');
+      expect(message).toContain('Mathlib.Tactic.NormNum');
+    }
+  });
 });
 
 describe('evaluateMathlibMemoryBudget', () => {

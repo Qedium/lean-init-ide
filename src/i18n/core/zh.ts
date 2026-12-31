@@ -326,9 +326,9 @@ end
     mathlibUmbrellaBlocked: (imports) =>
       `已拦截全量伞形导入（${imports}）：一次导入全量 Mathlib 容易导致浏览器 OOM，请改为按具体模块导入（例如 import Mathlib.Tactic.Ring 或 import Mathlib.Data.Set.Defs）。`,
     mathlibClosureTooLarge: (modules, maxModules, mb, limitMb, culprit) =>
-      `当前 Mathlib 依赖闭包包含 ${modules} 个模块（约 ${mb} MB），超出当前设备安全预算（上限 ${maxModules} 个模块 / ${limitMb} MB）${culprit ? `，主要来自 ${culprit}` : ''}，请改用更细粒度的子模块。`,
+      `当前 Mathlib 依赖闭包包含 ${modules} 个模块（约 ${mb} MB），超出当前设备安全预算（上限 ${maxModules} 个模块 / ${limitMb} MB）${culprit ? `，主要来自 ${culprit}` : ''}，请改用更细粒度的子模块（如 Mathlib.Tactic.Ring 或 Mathlib.Tactic.Linarith）。`,
     mathlibStorageLow: (needMb, freeMb) =>
-      `浏览器可用存储不足：按需下载本次 Mathlib 分片约需 ${needMb} MB，当前剩余约 ${freeMb} MB。请先清理缓存或减少导入模块。`,
+      `浏览器可用存储不足：按需下载本次 Mathlib 分片约需 ${needMb} MB，当前剩余约 ${freeMb} MB。请先清理缓存或改用更精准的子模块（如 Mathlib.Tactic.Ring 或 Mathlib.Tactic.NormNum）。`,
     mathlibOnDemandEntry: 'Mathlib（wasm64 · 按需）',
     mathlibOnDemandSwitchHint:
       '点击后将自动切换至 wasm64（64 位）运行时并启用 Mathlib（不预下载全量包）',
