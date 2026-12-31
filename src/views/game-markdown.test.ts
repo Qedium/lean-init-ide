@@ -192,4 +192,14 @@ describe('renderGameMarkdown', () => {
     expect(boldMath).toContain('<strong>value <span');
     expect(boldMath).toContain('>a * b</span> &gt; 0</strong>');
   });
+
+  it('段落或有序列表后紧跟 ---（无空行）时正确终止块并渲染分隔线', () => {
+    const afterPara = renderGameMarkdown('above\n---\nbelow');
+    expect(afterPara).toContain('>above</p><hr class="my-4 border-line" /><p ');
+    expect(afterPara).toContain('>below</p>');
+
+    const afterOl = renderGameMarkdown('1. item\n---\nbelow');
+    expect(afterOl).toContain('<li>item</li></ol><hr class="my-4 border-line" /><p ');
+    expect(afterOl).toContain('>below</p>');
+  });
 });

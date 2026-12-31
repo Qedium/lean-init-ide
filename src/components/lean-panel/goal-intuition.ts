@@ -65,6 +65,25 @@ const pushContextEntry = (line: string, objects: string[], assumptions: string[]
  * 将 `<pre data-role="goal">` 中的单/多行 Lean 4 Goal 文本解析为 `ParsedSubgoalCard`。
  * 若不含 `⊢`（如占位符、`no goals`、报错文案），返回 `null` 以便优雅回退。
  */
+const splitTopLevelCommas = (input: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (ch === '(' || ch === '[' || ch === '{' || ch === '⟨') {
+      depth += 1;
+    } else if (ch === ')' || ch === ']' || ch === '}' || ch === '⟩') {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === ',' && depth === 0) {
+      parts.push(input.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(input.slice(start));
+  return parts;
+};
+
 export const parseLeanGoalToSubgoalCard = (goalText: string): ParsedSubgoalCard | null => {
   const normalized = goalText.replace(/\r\n/g, '\n').trim();
   if (!normalized || !normalized.includes('⊢')) return null;
@@ -89,8 +108,8 @@ export const parseLeanGoalToSubgoalCard = (goalText: string): ParsedSubgoalCard 
       const before = trimmed.slice(0, turnstileIdx).trim();
       const after = trimmed.slice(turnstileIdx + 1).trim();
       if (before) {
-        // 兼容课程单行形式：`P : Prop, hp : P ⊢ P`
-        for (const piece of before.split(',')) {
+        // 兼容课程单行形式：`P : Prop, hp : P ⊢ P`，但忽略括号/尖括号内部的逗号
+        for (const piece of splitTopLevelCommas(before)) {
           const item = piece.trim();
           if (item) rawContext.push(item);
         }

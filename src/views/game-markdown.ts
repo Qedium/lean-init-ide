@@ -153,7 +153,7 @@ export const renderGameMarkdown = (text: string): string => {
         if (item) {
           items.push(item[1] ?? '');
           i += 1;
-        } else if (current && !/^#{1,4}\s|^```|^[-*]\s|^>/.test(current)) {
+        } else if (current && !/^#{1,4}\s|^```|^[-*]\s|^>|^---+$/.test(current)) {
           items[items.length - 1] = `${items[items.length - 1] ?? ''} ${current}`;
           i += 1;
         } else {
@@ -189,7 +189,7 @@ export const renderGameMarkdown = (text: string): string => {
     while (i < lines.length) {
       const current = (lines[i] ?? '').trim();
       if (!current) break;
-      if (/^#{1,4}\s|^```|^[-*]\s|^\d+\.\s|^>/.test(current)) break;
+      if (/^#{1,4}\s|^```|^[-*]\s|^\d+\.\s|^>|^---+$/.test(current)) break;
       paragraph.push(current);
       i += 1;
     }

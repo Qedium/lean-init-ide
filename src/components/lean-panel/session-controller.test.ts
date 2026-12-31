@@ -1534,5 +1534,52 @@ describe('createSessionController', () => {
         vi.useRealTimers();
       }
     });
+
+    it('onContentChange 不得取消节流窗口内待刷新的核心资产下载进度定时器', async () => {
+      vi.useFakeTimers();
+      try {
+        const h = makeHarness(true, {
+          arch: 'wasm64',
+          deferRuntime: true,
+        });
+        const startP = h.controller.start();
+        await vi.waitFor(() => expect(h.getCapturedRuntime()).toBeDefined());
+        const mib = 1024 * 1024;
+
+        // 首次进度立即渲染
+        h.controller.reportCoreAssetProgress({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 2 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+        const countAfterFirst = h.statuses.length;
+
+        // 节流窗口内到达新进度，排入 150ms 延迟刷新定时器
+        vi.advanceTimersByTime(20);
+        h.controller.reportCoreAssetProgress({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 10 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+        expect(h.statuses.length).toBe(countAfterFirst);
+
+        // 节流期内用户编辑代码，不得取消待刷新的下载进度定时器
+        h.controller.onContentChange();
+
+        vi.advanceTimersByTime(150);
+        expect(h.statuses.length).toBeGreaterThan(countAfterFirst);
+        expect(h.statuses.at(-1)).toBe(
+          t.statusWasm64DownloadingProgress(t.statusChunks('10.0', '20.0'), t.assetSourceMirror),
+        );
+
+        h.resolveRuntime();
+        expect(await startP).toBe(true);
+        h.controller.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

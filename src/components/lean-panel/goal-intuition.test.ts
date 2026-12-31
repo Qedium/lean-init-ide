@@ -212,4 +212,26 @@ describe('mountLessonGoalIntuition', () => {
     expect(intuitionEl.textContent).toContain(t.goalAssumptionsLabel);
     expect(intuitionEl.textContent).toContain(t.goalTargetLabel);
   });
+
+  it('parses single-line goals without splitting commas inside (), [], {}, or ⟨⟩ delimiters', () => {
+    const tupleCard = parseLeanGoalToSubgoalCard('a : Nat, h : f (a, b) = c ⊢ P');
+    expect(tupleCard).toEqual({
+      objects: ['a : Nat'],
+      assumptions: ['h : f (a, b) = c'],
+      target: 'P',
+    });
+
+    const nestedCard = parseLeanGoalToSubgoalCard(
+      'h1 : ⟨a, b⟩ = x, h2 : [1, 2].length = 2, h3 : { x // x > 0 } ⊢ True',
+    );
+    expect(nestedCard?.assumptions).toEqual([
+      'h1 : ⟨a, b⟩ = x',
+      'h2 : [1, 2].length = 2',
+      'h3 : { x // x > 0 }',
+    ]);
+
+    // ASCII 比较符 < / > 不应影响括号深度，且多余右括号不致深度为负
+    const cmpCard = parseLeanGoalToSubgoalCard('h1 : a < b, h2 : c > d ⊢ True');
+    expect(cmpCard?.assumptions).toEqual(['h1 : a < b', 'h2 : c > d']);
+  });
 });
