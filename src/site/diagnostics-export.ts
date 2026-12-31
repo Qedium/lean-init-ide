@@ -55,6 +55,8 @@ const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g
 const SECRET_KV_RE =
   /\b(token|access_token|id_token|refresh_token|api[_-]?key|secret|password|passwd|cookie|set-cookie|authorization|session[_-]?id)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi;
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s"'?#<>]+)[?#][^\s"'<>]*/gi;
+const RELATIVE_URL_WITH_QUERY_OR_HASH_RE =
+  /(^|[\s"'(=])(\/[A-Za-z0-9._~:/@%[\]-]*)[?#][^\s"'<>)]*/g;
 const UNIX_HOME_RE = /(\/(?:Users|home)\/)([^/\s"'<>]+)/g;
 const WIN_HOME_RE = /([A-Za-z]:\\Users\\)([^\\\s"'<>]+)/g;
 
@@ -67,6 +69,7 @@ export const sanitizeDiagnosticText = (raw: string): string => {
     .replace(SECRET_KV_RE, '$1$2[redacted]')
     .replace(EMAIL_RE, '[redacted-email]')
     .replace(URL_WITH_QUERY_OR_HASH_RE, '$1')
+    .replace(RELATIVE_URL_WITH_QUERY_OR_HASH_RE, '$1$2')
     .replace(UNIX_HOME_RE, '$1[redacted]')
     .replace(WIN_HOME_RE, '$1[redacted]');
   return sanitized.length > MAX_MESSAGE_LENGTH || wasInputCapped
