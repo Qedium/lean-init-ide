@@ -82,7 +82,18 @@ export const partitionAndValidateExtensions = <
   manifest: RuntimeManifestLike<TAsset, TExtension>,
   selectedExtensions: readonly TExtension[],
 ): SelectedExtensionsPartition<TAsset, TExtension> => {
+  const seenExtensionIds = new Set<string>();
   for (const extension of selectedExtensions) {
+    if (seenExtensionIds.has(extension.id)) {
+      throw new Error(`${label} 扩展重复: ${extension.id}`);
+    }
+    seenExtensionIds.add(extension.id);
+    if (
+      manifest.extensions &&
+      !manifest.extensions.some((candidate) => candidate.id === extension.id)
+    ) {
+      throw new Error(`${label} 未知扩展: ${extension.id}`);
+    }
     const indexAsset = extension.assets.find((item) => item.name.endsWith('.index.json'));
     if (!indexAsset) throw new Error(`${label} 扩展 ${extension.id} 缺少索引资产`);
   }
@@ -192,6 +203,18 @@ export const selectOnDemandChunkAssets = <TAsset extends RuntimeAssetLike>(
       (item) => item.name === chunkPath || item.name === `${chunkPath}.bin`,
     );
     if (!matched) throw new Error(`${label} 扩展 ${extension.id} 缺少分片 ${chunkPath}`);
+    if (typeof matched.sha256 !== 'string' || matched.sha256.trim().length === 0) {
+      throw new Error(`${label} 扩展 ${extension.id} 分片 ${chunkPath} 缺少 sha256 元数据`);
+    }
+    if (!Number.isFinite(matched.bytes) || matched.bytes < 0) {
+      throw new Error(`${label} 扩展 ${extension.id} 分片 ${chunkPath} 字节数非法`);
+    }
+    if (
+      matched.uncompressedBytes !== undefined &&
+      (!Number.isFinite(matched.uncompressedBytes) || matched.uncompressedBytes < 0)
+    ) {
+      throw new Error(`${label} 扩展 ${extension.id} 分片 ${chunkPath} 未压缩字节数非法`);
+    }
     selectedChunkAssets.push(matched);
   }
   return selectedChunkAssets;
@@ -203,9 +226,20 @@ export const computeRequiredDownloadRawBytes = async <TAsset extends RuntimeAsse
 ): Promise<number> => {
   let requiredDownloadRawBytes = 0;
   for (const asset of selectedChunkAssets) {
+    if (!Number.isFinite(asset.bytes) || asset.bytes < 0) {
+      throw new Error(`分片 ${asset.name} 字节数非法`);
+    }
+    if (
+      asset.uncompressedBytes !== undefined &&
+      (!Number.isFinite(asset.uncompressedBytes) || asset.uncompressedBytes < 0)
+    ) {
+      throw new Error(`分片 ${asset.name} 未压缩字节数非法`);
+    }
     const logicalName = normalizePackLogicalName(asset.name);
     const hasReceipt =
-      asset.uncompressedBytes !== undefined && asset.uncompressedSha256 !== undefined;
+      asset.uncompressedBytes !== undefined &&
+      typeof asset.uncompressedSha256 === 'string' &&
+      asset.uncompressedSha256.length > 0;
     const alreadyInOpfs =
       opfsStore && hasReceipt
         ? Boolean(
@@ -226,6 +260,9 @@ export const writeFilteredPackIndex = <TAsset extends RuntimeAssetLike>(
   library: Record<string, Uint8Array>,
   opfsPacks: Record<string, OpfsPackRef>,
 ): boolean => {
+  if (indexAssetName.trim().length === 0) {
+    throw new Error('过滤索引资产名不能为空');
+  }
   // 仅挂载本次选中的分片对应的文件，避免旧/无关 import 分片堆积到 MEMFS（OPFS 缓存保留）。
   const selectedLogicalNames = new Set(
     selectedChunkAssets
@@ -261,7 +298,11 @@ export const pruneRuntimeOpfsPacks = async <
   collectPackFiles(manifest.assets);
   for (const extension of manifest.extensions ?? []) collectPackFiles(extension.assets);
   for (const ref of Object.values(opfsPacks)) keepFileNames.add(ref.fileName);
-  await opfsStore.prune(keepFileNames).catch(() => undefined);
+  try {
+    await opfsStore.prune(keepFileNames);
+  } catch {
+    // OPFS 清理失败不得中断运行时加载主流程。
+  }
 };
 
 export const clearRecord = (record: Record<string, unknown>): void => {
