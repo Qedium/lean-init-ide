@@ -59,21 +59,56 @@ type RangeAsset = {
   sources: AssetSource[];
 };
 
-const sw = self as unknown as ServiceWorkerGlobalScope;
+type SwClient = {
+  postMessage: (message: unknown) => void;
+};
+
+type SwClientsApi = {
+  matchAll: (options: {
+    type: 'window';
+    includeUncontrolled: boolean;
+  }) => Promise<readonly SwClient[]>;
+  claim: () => Promise<void>;
+  get: (id: string) => Promise<SwClient | undefined>;
+};
+
+type SwEvent = {
+  waitUntil: (promise: Promise<unknown>) => void;
+  respondWith: (response: Promise<Response> | Response) => void;
+  data?: unknown;
+  ports?: readonly SwClient[];
+  request: Request;
+  clientId?: string;
+};
+
+type SwScope = {
+  location: { origin: string };
+  registration: { active?: unknown };
+  clients: SwClientsApi;
+  addEventListener: (type: string, listener: (event: SwEvent) => void) => void;
+  skipWaiting: () => Promise<void>;
+};
+
+const sw = self as unknown as SwScope;
 
 const pageOrigin = typeof sw.location?.origin === 'string' ? sw.location.origin : undefined;
 
-const buildRangeAssets = (source: RuntimeManifest): Map<string, RangeAsset> =>
-  new Map<string, RangeAsset>(
-    rangedAssets(source).map((asset) => [
+export const buildRangeAssets = (
+  source: RuntimeManifest,
+  origin: string | undefined = pageOrigin,
+): Map<string, RangeAsset> => {
+  const manifestAssets = Array.isArray(source?.assets) ? source.assets : [];
+  return new Map<string, RangeAsset>(
+    rangedAssets({ ...source, assets: manifestAssets }).map((asset) => [
       asset.name,
       {
         bytes: asset.bytes,
         sha256: asset.sha256,
-        sources: browserAssetSources(source, asset, undefined, { pageOrigin }),
+        sources: browserAssetSources(source, asset, undefined, { pageOrigin: origin }),
       },
     ]),
   );
+};
 
 const RANGE_ASSETS = buildRangeAssets(manifest);
 
@@ -84,7 +119,7 @@ const RANGE_ASSETS = buildRangeAssets(manifest);
 const WASM64_PREFIX = '/wasm-lean4-64/';
 const RANGE_ASSETS_64 = buildRangeAssets(wasm64Manifest);
 
-const sumBytes = (assets: Map<string, RangeAsset>): number =>
+export const sumBytes = (assets: Map<string, RangeAsset>): number =>
   [...assets.values()].reduce((sum, asset) => sum + asset.bytes, 0);
 
 const RANGE_TOTAL_BYTES = sumBytes(RANGE_ASSETS);
@@ -111,7 +146,10 @@ const MIN_SPLIT_BYTES = 1 * 1024 * 1024;
 const r2DirectCircuit = createSourceCircuitBreaker({ stallFailureThreshold: 2 });
 const MAX_SPLIT_DEPTH = 2;
 
-const getOrderedSources = (sources: AssetSource[], mode: SourceMode | null): AssetSource[] => {
+export const getOrderedSources = (
+  sources: AssetSource[],
+  mode: SourceMode | null,
+): AssetSource[] => {
   if (mode !== 'cdn') return sources;
   return [...sources].sort((left, right) => {
     const leftSameOrigin = left.url.startsWith('/') ? 0 : 1;
@@ -138,7 +176,7 @@ sw.addEventListener('install', (event) => {
   }
 });
 
-const getLockManager = (): LockManagerLike | undefined => {
+export const getLockManager = (): LockManagerLike | undefined => {
   if (typeof navigator === 'undefined') return undefined;
   return (navigator as unknown as { locks?: LockManagerLike }).locks;
 };
@@ -224,9 +262,10 @@ sw.addEventListener('fetch', (event) => {
   if (!matchesRuntimeAssetVersion(url, asset.sha256)) {
     const mismatchMessage = 'Runtime asset version mismatch; reload to upgrade.';
     if (event.clientId) {
+      const clientId = event.clientId;
       event.waitUntil(
-        sw.clients
-          .get(event.clientId)
+        Promise.resolve()
+          .then(() => sw.clients.get(clientId))
           .then((client) => {
             client?.postMessage({
               type: 'lean-runtime-version-mismatch',
@@ -391,7 +430,7 @@ sw.addEventListener('fetch', (event) => {
 
 const shouldNotifyAsset = createAssetNotifyGate(100);
 
-async function notify(
+export async function notify(
   tracker: ReturnType<typeof createProgressTracker>,
   is64: boolean,
   name: string,
@@ -405,23 +444,31 @@ async function notify(
   const done = loaded >= total || overall.loaded >= overall.total;
   if (!shouldNotifyAsset(`${is64 ? '64:' : ''}${name}`, Date.now(), done)) return;
 
-  await broadcastToClients(sw.clients, {
-    type: 'lean-asset-progress',
-    arch: is64 ? 'wasm64' : 'wasm32',
-    name,
-    loaded,
-    total,
-    overallLoaded: overall.loaded,
-    overallTotal: overall.total,
-    source,
-  });
+  try {
+    await broadcastToClients(sw.clients, {
+      type: 'lean-asset-progress',
+      arch: is64 ? 'wasm64' : 'wasm32',
+      name,
+      loaded,
+      total,
+      overallLoaded: overall.loaded,
+      overallTotal: overall.total,
+      source,
+    });
+  } catch {
+    // 客户端广播失败不得影响下载主流程。
+  }
 }
 
-function notifyFallback(is64: boolean, name: string, message: string): void {
-  void broadcastToClients(sw.clients, {
-    type: 'lean-asset-fallback',
-    arch: is64 ? 'wasm64' : 'wasm32',
-    name,
-    message,
-  });
+export function notifyFallback(is64: boolean, name: string, message: string): void {
+  try {
+    void broadcastToClients(sw.clients, {
+      type: 'lean-asset-fallback',
+      arch: is64 ? 'wasm64' : 'wasm32',
+      name,
+      message,
+    }).catch(() => {});
+  } catch {
+    // 客户端广播失败不得影响下载主流程。
+  }
 }
