@@ -25,6 +25,7 @@ import { createExtensionController } from './lean-panel/extension-controller';
 import { hasProofGoal, renderGoalWithDiff } from './lean-panel/goal-diff';
 import { mountLessonGoalIntuition } from './lean-panel/goal-intuition';
 import { createLayoutController } from './lean-panel/layout-controller';
+import { createLogPanelController } from './lean-panel/log-panel';
 import { createLspProvidersController } from './lean-panel/lsp-providers';
 import { createSessionController } from './lean-panel/session-controller';
 import { createStatusCoordinator } from './lean-panel/status-coordinator';
@@ -138,15 +139,15 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
   const progressArchEl = host.querySelector<HTMLElement>('[data-role="progress-arch"]');
   const progressLabelEl = host.querySelector<HTMLElement>('[data-role="progress-label"]');
   const progressBytesEl = host.querySelector<HTMLElement>('[data-role="progress-bytes"]');
-  const logEl = host.querySelector<HTMLPreElement>('[data-role="log"]')!;
   const goalEl = host.querySelector<HTMLPreElement>('[data-role="goal"]')!;
   const statementEl = host.querySelector<HTMLElement>('[data-role="goal-statement"]')!;
 
-  const log = (message: string) => {
-    recordDiagnosticLog('info', message);
-    logEl.textContent += `[${new Date().toLocaleTimeString()}] ${message}\n`;
-    logEl.scrollTop = logEl.scrollHeight;
-  };
+  const logPanel = createLogPanelController({
+    host,
+    t,
+    onAppend: (message) => recordDiagnosticLog('info', message),
+  });
+  const log = (message: string) => logPanel.append(message);
   const goalIntuition = mountLessonGoalIntuition(host, goalEl, locale, t, lessonSlug);
   let lastGoalText: string | null = null;
   const setGoalText = (text: string) => {
@@ -408,6 +409,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     lspProviders.dispose();
     swBridge.dispose();
     layout.dispose();
+    logPanel.dispose();
     editorBindings.dispose();
   };
   window.addEventListener('pagehide', dispose);

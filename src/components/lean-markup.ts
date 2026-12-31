@@ -260,10 +260,20 @@ const renderWorkspace = (t: CoreMessages['playground'], compact: boolean) => `
         compact
           ? `<details data-panel="log" class="${panelClass(true)} shrink-0">
                <summary class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer list-none items-center justify-between gap-2 border-b border-line px-3.5 py-[9px] text-xs font-[650] uppercase tracking-[0.07em] text-muted select-none">${t.logTitle}<span class="text-xs font-normal normal-case tracking-normal">${t.expand}</span></summary>
+               <div data-role="log-actions" data-nosnippet class="flex items-center justify-end gap-1.5 border-b border-line px-3.5 py-1.5">
+                 <button type="button" data-role="log-copy" class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center justify-center rounded-md border border-line bg-transparent px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal text-muted transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" aria-label="${t.logCopy}" disabled>${t.logCopy}</button>
+                 <button type="button" data-role="log-clear" class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center justify-center rounded-md border border-line bg-transparent px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal text-muted transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" aria-label="${t.logClear}" disabled>${t.logClear}</button>
+               </div>
                <pre data-role="log" class="m-0 max-h-[140px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-xs leading-[1.65] text-muted"></pre>
              </details>`
-          : `<section data-panel="log" class="${panelClass(false)} shrink-0 max-h-[220px]">
-               <h2 class="${panelHeadingClass}">${t.logTitle}</h2>
+          : `<section data-panel="log" aria-labelledby="lean-log-title" class="${panelClass(false)} shrink-0 max-h-[220px]">
+               <div class="${panelHeadingClass} py-[7px]">
+                 <h2 id="lean-log-title" class="m-0 text-xs font-[650] uppercase tracking-[0.07em] text-muted">${t.logTitle}</h2>
+                 <div data-role="log-actions" data-nosnippet class="flex shrink-0 items-center gap-1.5">
+                   <button type="button" data-role="log-copy" class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center justify-center rounded-md border border-line bg-transparent px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal text-muted transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" aria-label="${t.logCopy}" disabled>${t.logCopy}</button>
+                   <button type="button" data-role="log-clear" class="inline-flex min-h-7 max-[1024px]:min-h-11 touch:min-h-11 cursor-pointer items-center justify-center rounded-md border border-line bg-transparent px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal text-muted transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-45" aria-label="${t.logClear}" disabled>${t.logClear}</button>
+                 </div>
+               </div>
                <pre data-role="log" class="m-0 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-xs leading-[1.65] text-muted max-h-[180px]"></pre>
              </section>`
       }

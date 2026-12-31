@@ -244,6 +244,9 @@ export type CoreMessages = {
     logRequestFailed: (method: string, message: string) => string;
     logGoalFailed: (message: string) => string;
     logTitle: string;
+    logCopy: string;
+    logCopied: string;
+    logClear: string;
     footer: string;
     openFull: string;
     statusIdle: string;
