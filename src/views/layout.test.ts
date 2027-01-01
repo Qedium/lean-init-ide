@@ -384,6 +384,39 @@ describe('骨架交互绑定', () => {
     expect(sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY)).toBeNull();
   });
 
+  it('恢复语言切换草稿时忽略非法选择器且绝不隐藏非提示栏元素', () => {
+    setPath('/en/playground?lesson=induction');
+    sessionStorage.setItem(
+      LOCALE_DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        routeKey: '/playground?lesson=induction',
+        savedAt: Date.now(),
+        fields: [],
+        dismissedPrompts: [
+          '[data-role="unclosed',
+          'main',
+          '#probe',
+          '[data-role="runtime-banner"]',
+        ],
+      }),
+    );
+    document.body.innerHTML = renderLayout(
+      'en',
+      'playground',
+      `
+        <div data-role="runtime-banner">Runtime notice</div>
+        <div id="probe">Visible content</div>
+      `,
+    );
+
+    expect(() => bindLayout(document.body, 'en')).not.toThrow();
+    expect(document.body.querySelector<HTMLElement>('[data-role="runtime-banner"]')!.hidden).toBe(
+      true,
+    );
+    expect(document.body.querySelector<HTMLElement>('#probe')!.hidden).toBe(false);
+    expect(document.body.querySelector<HTMLElement>('main')!.hidden).toBe(false);
+  });
+
   it('跨路由时不误恢复语言切换草稿并清理过期键', () => {
     sessionStorage.setItem(
       LOCALE_DRAFT_STORAGE_KEY,
