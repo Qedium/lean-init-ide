@@ -453,4 +453,11 @@ describe('download source selector', () => {
     expect(en).toContain('ModelScope mirror (CN)');
     expect(en).toContain('Same-origin CDN (R2)');
   });
+
+  it('顶栏毛玻璃保持高不透明度以减少浅色模式滚动透色', () => {
+    document.body.innerHTML = renderLayout('en', 'home', '<p>hi</p>');
+    const header = document.body.querySelector<HTMLElement>('header')!;
+    expect(header.className).toContain('bg-bg/94');
+    expect(header.className).toContain('backdrop-blur-md');
+  });
 });

@@ -195,11 +195,25 @@ describe('renderLeanMarkup', () => {
     expect(runtimePopover.className).toContain('left-0');
     expect(runtimePopover.className).not.toContain('right-0');
     const statusPill = document.body.querySelector<HTMLElement>('[data-role="status"]')!;
-    expect(statusPill.className).toContain('min-[1025px]:w-[280px]');
+    expect(statusPill.className).toContain('min-[1025px]:w-auto');
+    expect(statusPill.className).toContain('min-[1025px]:min-w-[116px]');
+    expect(statusPill.className).toContain('min-[1025px]:max-w-[240px]');
+
+    const headingGroup = document.body
+      .querySelector<HTMLElement>('[data-role="runtime-version-badge"]')!
+      .closest('[data-embed-hide]')!;
+    expect(headingGroup.classList.contains('flex-col')).toBe(true);
+    expect(headingGroup.classList.contains('gap-1.5')).toBe(true);
 
     const htmlWithExamples = renderLeanMarkup('zh', 'full', t, undefined, { showExamples: true });
     expect(htmlWithExamples).toContain('data-role="examples"');
     expect((htmlWithExamples.match(/data-role="menu-popover"/g) ?? []).length).toBe(3);
+    document.body.innerHTML = htmlWithExamples;
+    expect(document.body.querySelectorAll('[data-role="toolbar-divider"]')).toHaveLength(2);
+    const examplesSummary = document.body.querySelector<HTMLElement>(
+      '[data-role="examples"] > summary',
+    )!;
+    expect(examplesSummary.classList.contains('text-fg')).toBe(true);
   });
 
   it('加载失败与崩溃告警位于 Diagnostics 面板之外的顶层插槽，compact 也不会被限高截断', () => {

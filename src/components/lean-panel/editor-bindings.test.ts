@@ -385,4 +385,32 @@ describe('createEditorBindings', () => {
 
     bindings.dispose();
   });
+
+  it('初始化 Monaco 时禁用概览标尺边框与滚动条阴影以避免右上角残影', async () => {
+    const monacoMod = await import('monaco-editor/editor/editor.api');
+    const createSpy = vi.mocked(monacoMod.editor.create);
+    createSpy.mockClear();
+
+    const host = createHost();
+    const bindings = createEditorBindings({
+      host,
+      uri: 'file:///test-scrollbar.lean',
+      starterCode: 'def x := 1',
+      t: messagesFor('en').playground,
+      log: vi.fn(),
+      onContentChange: vi.fn(),
+    });
+
+    const editorOptions = createSpy.mock.calls[0]?.[1];
+    expect(editorOptions).toMatchObject({
+      overviewRulerBorder: false,
+      hideCursorInOverviewRuler: true,
+      scrollbar: {
+        vertical: 'auto',
+        horizontal: 'auto',
+        useShadows: false,
+      },
+    });
+    bindings.dispose();
+  });
 });

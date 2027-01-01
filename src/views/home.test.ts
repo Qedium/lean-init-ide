@@ -252,6 +252,29 @@ describe('首页渲染', () => {
     }
   });
 
+  it('双栏特色卡底部 CTA 对齐且首屏 Playground 入口具备统一圆角边框', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      document.body.innerHTML = renderHome(locale);
+      for (const key of ['game', 'challenges'] as const) {
+        const cta = document.body.querySelector<HTMLAnchorElement>(`[data-home-cta="${key}"]`)!;
+        const card = cta.closest('article')!;
+        const body = card.querySelector('p')!;
+
+        expect(card.classList.contains('flex'), `${locale}:${key}`).toBe(true);
+        expect(card.classList.contains('flex-col'), `${locale}:${key}`).toBe(true);
+        expect(body.classList.contains('flex-1'), `${locale}:${key}`).toBe(true);
+        expect(cta.classList.contains('mt-auto'), `${locale}:${key}`).toBe(true);
+        expect(cta.classList.contains('self-start'), `${locale}:${key}`).toBe(true);
+      }
+
+      const heroPlayground = document.body.querySelector<HTMLAnchorElement>(
+        '[data-home-cta="playground"]',
+      )!;
+      expect(heroPlayground.classList.contains('border'), locale).toBe(true);
+      expect(heroPlayground.classList.contains('rounded-[9px]'), locale).toBe(true);
+    }
+  });
+
   it('hydrateHome 在空容器中安全无操作', () => {
     const empty = document.createElement('div');
     expect(() => hydrateHome(empty, 'en')).not.toThrow();

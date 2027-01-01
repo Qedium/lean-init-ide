@@ -23,7 +23,7 @@ export const panelHeadingClass =
   'm-0 flex items-center justify-between gap-2 border-b border-line px-3.5 py-[11px] text-xs font-[650] uppercase tracking-[0.07em] text-muted';
 
 export const pillClass =
-  'inline-block h-9 flex-1 basis-0 min-w-0 max-w-[300px] truncate rounded-full border border-line px-3 text-center text-[13px] leading-[34px] text-muted min-[1025px]:flex-none min-[1025px]:w-[280px] min-[1025px]:min-w-[280px] min-[1025px]:max-w-[280px] data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
+  'inline-block h-9 flex-1 basis-0 min-w-0 max-w-[240px] truncate rounded-full border border-line px-3.5 text-center text-[13px] leading-[34px] text-muted min-[1025px]:flex-none min-[1025px]:w-auto min-[1025px]:min-w-[116px] min-[1025px]:max-w-[240px] data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
 
 export const mutedItemClass = 'mb-1 px-2 py-2 text-[13px] text-muted';
 
@@ -407,7 +407,7 @@ export const renderLeanMarkup = (
 
   const examplesMenu = () => `
     <details class="relative shrink-0" data-role="examples">
-      <summary class="${ghostButtonClass} cursor-pointer list-none" title="${t.templatesTitle}">
+      <summary class="${ghostButtonClass} border-line-strong bg-panel-soft/70 text-fg cursor-pointer list-none" title="${t.templatesTitle}">
         ${t.examplesTitle}
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
@@ -495,8 +495,8 @@ export const renderLeanMarkup = (
             ? `<div
           class="flex items-center justify-between gap-4 border-b border-line gutter-x py-2 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-2.5"
         >
-          <div data-embed-hide class="min-w-0 flex-1 max-w-[540px]">
-            <div class="flex flex-wrap items-center gap-2">
+          <div data-embed-hide class="flex min-w-0 flex-1 max-w-[540px] flex-col gap-1.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <p class="m-0 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
               <span data-role="runtime-version-badge" data-nosnippet class="inline-flex items-center rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium leading-none text-accent">${defaultRuntimeBadge}</span>
             </div>
@@ -516,10 +516,12 @@ export const renderLeanMarkup = (
           }
           ${options.showExamples ? examplesMenu() : ''}
           <button class="${ghostButtonClass} data-[armed=true]:border-err/60 data-[armed=true]:bg-err/10 data-[armed=true]:text-err" type="button" data-role="reset">${t.resetCode}</button>
+          <span data-role="toolbar-divider" aria-hidden="true" class="mx-0.5 hidden h-5 w-px bg-line sm:inline-block"></span>
           <button class="${ghostButtonClass}" type="button" data-role="export">${t.exportCode}</button>
           <button class="${ghostButtonClass}" type="button" data-role="import">${t.importCode}</button>
           <input type="file" accept=".lean,.txt,text/plain" data-role="import-input" hidden />
           ${options.hideShare ? '' : `<button class="${ghostButtonClass}" type="button" data-role="share">${t.shareCode}</button>`}
+          <span data-role="toolbar-divider" aria-hidden="true" class="mx-0.5 hidden h-5 w-px bg-line sm:inline-block"></span>
           <button class="${ghostButtonClass}" type="button" data-role="symbols-toggle" aria-expanded="false" aria-controls="lean-symbols-bar" title="${t.symbolsHint}">${t.symbolsTitle}</button>
           ${options.hideShare ? '' : '<span data-role="share-status" role="status" aria-live="polite" class="text-xs text-muted"></span>'}
           <span data-role="passed" hidden class="ml-auto inline-flex items-center gap-1.5 rounded-full border border-ok/45 bg-ok/10 px-3 py-1 text-xs font-[650] text-ok">✓ ${t.lessonPassed}</span>
