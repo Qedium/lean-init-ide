@@ -961,7 +961,6 @@ export const createSessionController = (options: SessionControllerOptions) => {
       if (suppressSync) return;
       changePending = true;
       window.clearTimeout(debounceTimer);
-      clearCoreProgressTimer();
       debounceTimer = window.setTimeout(syncEditorChange, 350);
     },
     prepareForArchSwitch: () => {
