@@ -353,7 +353,12 @@ export const createWasm64Supervisor = async (
   const openDocument = async (document: ActiveDocument): Promise<void> => {
     if (!initializeParams)
       throw new Error('Lean LSP must be initialized before opening a document.');
-    const url = new URL(document.uri);
+    let url: URL;
+    try {
+      url = new URL(document.uri);
+    } catch {
+      throw new Error('Lean LSP requires a local .lean document of at most 8 MiB (UTF-8).');
+    }
     if (
       url.protocol !== 'file:' ||
       url.host ||
