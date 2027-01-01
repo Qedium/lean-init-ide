@@ -115,7 +115,7 @@ export const renderLayout = (
   const isPlayground = active === 'playground';
 
   return `
-    <header class="sticky top-0 z-20 border-b border-line bg-bg/82 backdrop-blur-md max-[1024px]:relative">
+    <header class="sticky top-0 z-20 border-b border-line bg-bg/94 backdrop-blur-md max-[1024px]:relative">
       <a
         href="#main"
         data-role="skip-link"

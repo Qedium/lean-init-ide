@@ -161,7 +161,7 @@ export const renderHome = (
             <span>${escapeHtml(t.ctaArcade)}</span>
             <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaArcadeSub)}</span>
           </a>
-          <a class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-[14.5px] font-medium leading-tight text-muted no-underline transition hover:bg-panel-soft hover:text-fg" href="/${locale}/playground">
+          <a class="inline-flex min-h-10 max-[1024px]:min-h-11 touch:min-h-11 flex-col items-start justify-center gap-0.5 rounded-[9px] border border-line/75 bg-panel-soft/60 px-4 py-2.5 text-sm font-medium leading-tight text-muted no-underline transition hover:border-line-strong hover:bg-panel-soft hover:text-fg" data-home-cta="playground" href="/${locale}/playground">
             <span>${escapeHtml(t.ctaSecondary)}</span>
             <span class="text-xs font-normal text-muted">${escapeHtml(t.ctaSecondarySub)}</span>
           </a>
@@ -185,15 +185,15 @@ export const renderHome = (
 
     <section class="mt-[clamp(40px,5vw,64px)]">
       <div class="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
-        <article class="rounded-2xl border border-accent/45 bg-panel p-6">
+        <article class="flex flex-col rounded-2xl border border-accent/45 bg-panel p-6">
           <h2 class="mt-0 mb-2.5 text-[18px] font-bold">${escapeHtml(t.gameTitle)}</h2>
-          <p class="mt-0 mb-4 text-[15px] leading-relaxed text-muted">${escapeHtml(t.gameBody)}</p>
-          <a class="${buttonClass}" data-home-cta="game" href="/${locale}/game">${escapeHtml(t.gameCta)}</a>
+          <p class="mt-0 mb-4 flex-1 text-[15px] leading-relaxed text-muted">${escapeHtml(t.gameBody)}</p>
+          <a class="${buttonClass} mt-auto self-start" data-home-cta="game" href="/${locale}/game">${escapeHtml(t.gameCta)}</a>
         </article>
-        <article class="rounded-2xl border border-line bg-panel p-6">
+        <article class="flex flex-col rounded-2xl border border-line bg-panel p-6">
           <h2 class="mt-0 mb-2.5 text-[18px] font-bold">${escapeHtml(t.challengesTitle)}</h2>
-          <p class="mt-0 mb-4 text-[15px] leading-relaxed text-muted">${escapeHtml(t.challengesBody)}</p>
-          <a class="${ghostButtonLgClass}" data-home-cta="challenges" href="/${locale}/challenges">${escapeHtml(t.challengesCta)}</a>
+          <p class="mt-0 mb-4 flex-1 text-[15px] leading-relaxed text-muted">${escapeHtml(t.challengesBody)}</p>
+          <a class="${ghostButtonLgClass} mt-auto self-start" data-home-cta="challenges" href="/${locale}/challenges">${escapeHtml(t.challengesCta)}</a>
         </article>
       </div>
     </section>
