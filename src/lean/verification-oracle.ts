@@ -85,6 +85,85 @@ export type VerificationVerdictReason =
 const ENVIRONMENT_OVERRIDE_DIRECTIVE =
   /(?<![A-Za-z0-9_'])(?:local|notation|infix|infixl|infixr|prefix|postfix|scoped|attribute|set_option|macro|elab|syntax|unsafe|partial|extern|implemented_by)(?![A-Za-z0-9_'])/;
 
+/**
+ * Lean 4 标准根命名空间下的全局类型、逻辑命题、关系与核心类型类。
+ * 用于两层防遮蔽：
+ * 1. 生成验证后缀 `example : <checkType> := @_root_.<name>` 时，将这些标识符限定为 `_root_.<name>`
+ *    （排除 `Prop`/`Type`/`Sort` 等解析器关键字及当前定理的绑定变量名）；
+ * 2. 禁止用户代码通过 `def`/`abbrev`/`structure`/`inductive`/`class` 声明同名定义遮蔽标准类型
+ *    （同时保留 `def helper`、`abbrev MyNat` 等合法辅助定义）。
+ */
+const ROOT_QUALIFIED_LEAN_CONSTANTS: ReadonlySet<string> = new Set([
+  'Nat',
+  'Int',
+  'Bool',
+  'String',
+  'Char',
+  'Unit',
+  'PUnit',
+  'Empty',
+  'PEmpty',
+  'Float',
+  'USize',
+  'UInt8',
+  'UInt16',
+  'UInt32',
+  'UInt64',
+  'Int8',
+  'Int16',
+  'Int32',
+  'Int64',
+  'True',
+  'False',
+  'Eq',
+  'HEq',
+  'Ne',
+  'And',
+  'Or',
+  'Not',
+  'Iff',
+  'Exists',
+  'List',
+  'Array',
+  'Option',
+  'Prod',
+  'Sum',
+  'Fin',
+  'Subtype',
+  'Sigma',
+  'PSigma',
+  'Except',
+  'Vector',
+  'Decidable',
+  'DecidableEq',
+  'Inhabited',
+  'Nonempty',
+  'Subsingleton',
+  'BEq',
+  'OfNat',
+  'Add',
+  'Sub',
+  'Mul',
+  'Div',
+  'Mod',
+  'HAdd',
+  'HSub',
+  'HMul',
+  'HDiv',
+  'HMod',
+  'LE',
+  'LT',
+  'GE',
+  'GT',
+  'Append',
+  'HAppend',
+]);
+
+const USER_TYPE_DECL_RE = new RegExp(
+  `(?<![${IDENT_CHAR_CLASS}])(?:def|abbrev|structure|inductive|class)\\s+(${QUALIFIED_IDENT})`,
+  'g',
+);
+
 export type VerificationVerdict = {
   readonly ok: boolean;
   readonly provider: VerificationOracleProvider;
@@ -280,11 +359,88 @@ export const extractVerificationTargets = (starterCode: string): VerificationTar
   return targets;
 };
 
+const IDENT_TOKEN_RE = new RegExp(`(?<![${IDENT_CHAR_CLASS}.])${IDENT_PART}`, 'g');
+
+/** 从顶层 binder 列表（如 `(a b : Nat) {x : List Nat} [h : Inhabited Nat]`）收集绑定变量名。 */
+const collectBinderNames = (binders: string): Set<string> => {
+  const names = new Set<string>();
+  let depth = 0;
+  let groupStart = -1;
+  let inGuillemet = false;
+  for (let i = 0; i < binders.length; i += 1) {
+    const ch = binders[i];
+    if (inGuillemet) {
+      if (ch === '»') inGuillemet = false;
+      continue;
+    }
+    if (ch === '«') {
+      inGuillemet = true;
+      continue;
+    }
+    if (ch === '(' || ch === '{' || ch === '[') {
+      if (depth === 0) groupStart = i + 1;
+      depth += 1;
+    } else if (ch === ')' || ch === '}' || ch === ']') {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0 && groupStart >= 0) {
+        const inner = binders.slice(groupStart, i);
+        const colonIdx = findTopLevelColon(inner);
+        if (colonIdx > 0) {
+          const lhs = inner.slice(0, colonIdx);
+          for (const m of lhs.matchAll(IDENT_TOKEN_RE)) {
+            if (m[0]) names.add(m[0]);
+          }
+        }
+        groupStart = -1;
+      }
+    }
+  }
+  return names;
+};
+
+/**
+ * 将验证后缀 `checkType` 中的标准 Lean 全局类型/常量限定为 `_root_.<name>`，
+ * 避免被用户代码里的同名 `def`/`abbrev`/`structure`/`inductive` 或 `open` 遮蔽。
+ * 保留 `target.checkType` 本身不变以兼容 UI 展示与既有调用方；
+ * 跳过字符串/注释、`.` 后的投影或已限定路径，以及当前定理自身绑定的参数名。
+ */
+const qualifyRootConstantsForOracle = (checkType: string, binders: string): string => {
+  const binderNames = collectBinderNames(binders);
+  const masked = maskLeanNonCode(checkType);
+  let out = '';
+  let lastIdx = 0;
+  for (const match of masked.matchAll(IDENT_TOKEN_RE)) {
+    const ident = match[0];
+    const start = match.index ?? 0;
+    if (!ident || ident.startsWith('«')) continue;
+    if (!ROOT_QUALIFIED_LEAN_CONSTANTS.has(ident)) continue;
+    if (binderNames.has(ident)) continue;
+    out += checkType.slice(lastIdx, start) + `_root_.${ident}`;
+    lastIdx = start + ident.length;
+  }
+  return lastIdx === 0 ? checkType : out + checkType.slice(lastIdx);
+};
+
+/** 检测用户代码是否通过 `def`/`abbrev`/`structure`/`inductive`/`class` 声明了遮蔽标准 Lean 类型/常量的同名定义。 */
+const hasShadowingTypeDeclaration = (userCode: string): boolean => {
+  const masked = maskLeanNonCode(userCode);
+  for (const match of masked.matchAll(USER_TYPE_DECL_RE)) {
+    const declared = match[1];
+    if (!declared) continue;
+    const parts = declared.split('.');
+    const lastPart = parts[parts.length - 1];
+    if (lastPart && ROOT_QUALIFIED_LEAN_CONSTANTS.has(lastPart)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * 为 `userCode` 构造带隐藏 Lean 4.36+ 内核验证后缀的完整文档文本。
  *
  * 后缀以 `ORACLE_SENTINEL` 开头，置于独立 `section` 中，对每个目标执行：
- * 1. `example : <checkType> := @_root_.<qualifiedName>`（强校验名称未被命名空间遮蔽且类型严格一致）；
+ * 1. `example : <checkType> := @_root_.<qualifiedName>`（标准类型限定为 `_root_.`，强校验名称未被遮蔽且类型严格一致）；
  * 2. `#print axioms _root_.<qualifiedName>`（由 Lean 内核输出真实传递公理闭包）。
  */
 export const buildKernelVerificationSuffix = (
@@ -316,7 +472,8 @@ export const buildKernelVerificationSuffix = (
   ];
   for (const target of targets) {
     const rootRef = `_root_.${target.qualifiedName}`;
-    lines.push(`example : ${target.checkType} := @${rootRef}`);
+    const oracleCheckType = qualifyRootConstantsForOracle(target.checkType, target.binders);
+    lines.push(`example : ${oracleCheckType} := @${rootRef}`);
     lines.push(`#print axioms ${rootRef}`);
   }
   lines.push(`end ${ORACLE_SECTION_NAME}`);
@@ -497,7 +654,10 @@ export const evaluateKernelVerification = (
     };
   }
 
-  if (ENVIRONMENT_OVERRIDE_DIRECTIVE.test(maskLeanNonCode(params.userCode))) {
+  if (
+    ENVIRONMENT_OVERRIDE_DIRECTIVE.test(maskLeanNonCode(params.userCode)) ||
+    hasShadowingTypeDeclaration(params.userCode)
+  ) {
     return {
       ok: false,
       provider,

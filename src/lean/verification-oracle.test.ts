@@ -171,9 +171,9 @@ describe('buildKernelVerificationSuffix', () => {
     expect(lines[bundle.suffixStartLine]).toBe(ORACLE_SENTINEL);
     expect(bundle.code).toContain('section __QediumVerificationOracle');
     expect(bundle.code).toContain('set_option linter.unusedVariables false');
-    expect(bundle.code).toContain('example : ∀ (a : Nat), a + 0 = a := @_root_.add_zero');
+    expect(bundle.code).toContain('example : ∀ (a : _root_.Nat), a + 0 = a := @_root_.add_zero');
     expect(bundle.code).toContain('#print axioms _root_.add_zero');
-    expect(bundle.code).toContain('example : ∀ (a : Nat), 0 + a = a := @_root_.zero_add');
+    expect(bundle.code).toContain('example : ∀ (a : _root_.Nat), 0 + a = a := @_root_.zero_add');
     expect(bundle.code).toContain('#print axioms _root_.zero_add');
     expect(bundle.code).toContain('end __QediumVerificationOracle');
     expect(bundle.targetNames).toEqual(['add_zero', 'zero_add']);
@@ -554,5 +554,92 @@ theorem tricky_default (s : String := "):=") (n : Nat := 0) : s = s ∧ n = n :=
         ok: false,
       },
     ]);
+  });
+
+  it('qualifies standard global constants with _root_. in suffix while preserving checkType and binder names', () => {
+    const starter = [
+      'theorem logic (P : Prop) [Decidable P] : P ∨ ¬ P := by sorry',
+      'theorem lists (xs : List Nat) : xs.length = xs.length := by sorry',
+      'theorem already_root (a : _root_.Nat) : a = a := by sorry',
+      'theorem binder_named_nat (Nat : Type) (x : Nat) : x = x := by sorry',
+    ].join('\n');
+    const bundle = buildKernelVerificationSuffix(starter, starter);
+
+    // target.checkType remains un-prefixed for UI/display backward compatibility.
+    expect(bundle.targets[0]?.checkType).toBe('∀ (P : Prop) [Decidable P], P ∨ ¬ P');
+    expect(bundle.targets[1]?.checkType).toBe('∀ (xs : List Nat), xs.length = xs.length');
+
+    // Generated oracle suffix qualifies standard constants with _root_.
+    // while keeping Prop/Type keywords, field projections, _root_ paths, and binder vars intact.
+    expect(bundle.code).toContain(
+      'example : ∀ (P : Prop) [_root_.Decidable P], P ∨ ¬ P := @_root_.logic',
+    );
+    expect(bundle.code).toContain(
+      'example : ∀ (xs : _root_.List _root_.Nat), xs.length = xs.length := @_root_.lists',
+    );
+    expect(bundle.code).toContain('example : ∀ (a : _root_.Nat), a = a := @_root_.already_root');
+    expect(bundle.code).toContain(
+      'example : ∀ (Nat : Type) (x : Nat), x = x := @_root_.binder_named_nat',
+    );
+  });
+
+  it('allows legitimate helper def/abbrev/structure/inductive declarations while rejecting shadowing of standard types', () => {
+    const makeCleanDiags = (startLine: number) => [
+      {
+        severity: 3,
+        message: "'add_zero' does not depend on any axioms",
+        range: { start: { line: startLine + 4 } },
+      },
+      {
+        severity: 3,
+        message: "'zero_add' does not depend on any axioms",
+        range: { start: { line: startLine + 6 } },
+      },
+    ];
+
+    for (const helper of [
+      'def helper (n : Nat) : Nat := n + 0',
+      'abbrev MyNat := Nat',
+      'structure Point where x : Nat\n  y : Nat',
+      'inductive Color | red | green | blue',
+      '-- abbrev Nat := Unit',
+      'def decoy : String := "abbrev Nat := Unit"',
+    ]) {
+      const userCode = `${helper}\n${SOLVED}`;
+      const bundle = buildKernelVerificationSuffix(STARTER, userCode);
+      const verdict = evaluateKernelVerification({
+        starterCode: STARTER,
+        userCode,
+        suffixStartLine: bundle.suffixStartLine,
+        diagnostics: makeCleanDiags(bundle.suffixStartLine),
+      });
+      expect(verdict, `should allow ${helper}`).toMatchObject({
+        ok: true,
+        reason: 'verified',
+      });
+    }
+
+    for (const shadowing of [
+      'abbrev Nat := Unit',
+      'def Eq {α : Type} (_ _ : α) : Prop := True',
+      'def True := False',
+      'structure List where val : Unit',
+      'inductive Bool | fake',
+      'private abbrev Nat := Unit',
+      'namespace Fake\n  abbrev Nat := Unit\nend Fake',
+    ]) {
+      const userCode = `${shadowing}\n${SOLVED}`;
+      const bundle = buildKernelVerificationSuffix(STARTER, userCode);
+      const verdict = evaluateKernelVerification({
+        starterCode: STARTER,
+        userCode,
+        suffixStartLine: bundle.suffixStartLine,
+        diagnostics: makeCleanDiags(bundle.suffixStartLine),
+      });
+      expect(verdict, `should reject ${shadowing}`).toMatchObject({
+        ok: false,
+        reason: 'disallowed-directive',
+      });
+    }
   });
 });
