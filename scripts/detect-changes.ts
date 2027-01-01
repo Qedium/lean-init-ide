@@ -17,6 +17,10 @@ import { pathToFileURL } from 'node:url';
 
 /** 课程内容源：E2E 只访问 /zh/learn/*，所以英文课程不触发浏览器 E2E。 */
 export const LESSON_SOURCE = 'src/i18n/lessons-zh.ts';
+/** 中文课程内容分片：barrel 自身改动无法细粒度归属，分片改动可按 slug 增量回归。 */
+export const LESSON_CONTENT_SHARD = /^src\/i18n\/lessons-content\/zh\/[^/]+\.ts$/;
+export const isLessonSource = (file: string): boolean =>
+  file === LESSON_SOURCE || LESSON_CONTENT_SHARD.test(file);
 /** 挑战内容源：E2E 只访问 /zh/challenges/*。 */
 export const CHALLENGE_SOURCE = 'src/challenges/challenges.ts';
 /** 课程 E2E 的硬编码清单；新增/删除课程时必须同步，否则全量跑也测不到新条目。 */
@@ -296,7 +300,7 @@ export const classifyFiles = (paths: readonly string[]): ClassificationResult =>
     if (isRuntimeFile(file) || isUnknownDeployScript(file)) {
       flags.runtime = true;
       flags.smoke = true;
-    } else if (file === LESSON_SOURCE) {
+    } else if (isLessonSource(file)) {
       flags.lessons = true;
     } else if (LESSON_INFRA.has(file)) {
       flags.lessons = true;
@@ -431,6 +435,34 @@ export const changedSlugs = ({ file, base, head }: ChangedSlugsOptions): Changed
   return { all: false, slugs };
 };
 
+/**
+ * 汇总所有改动课程文件（桶文件 + 分片）的增量 slug。
+ * 桶文件本身改动、任一分片返回 `all: true` 或无命中 slug 时，回退到全量。
+ */
+export const resolveChangedLessonSlugs = (
+  files: readonly string[],
+  base: string,
+  head: string,
+  detect: (options: ChangedSlugsOptions) => ChangedSlugsResult = changedSlugs,
+): ChangedSlugsResult => {
+  const lessonFiles = [...new Set(files)].filter(isLessonSource);
+  if (lessonFiles.length === 0) return { all: false, slugs: [] };
+  const slugs: string[] = [];
+  const seen = new Set<string>();
+  for (const file of lessonFiles) {
+    if (file === LESSON_SOURCE) return { all: true, slugs: [] };
+    const changed = detect({ file, base, head });
+    if (changed.all || changed.slugs.length === 0) return { all: true, slugs: [] };
+    for (const slug of changed.slugs) {
+      if (!seen.has(slug)) {
+        seen.add(slug);
+        slugs.push(slug);
+      }
+    }
+  }
+  return { all: false, slugs };
+};
+
 const NONE = '-';
 
 const parseArgs = (argv: readonly string[]): CliArgs => {
@@ -470,7 +502,7 @@ const main = (): void => {
   let challengeSlugs = NONE;
 
   if (result.lessons) {
-    const changed = changedSlugs({ file: LESSON_SOURCE, base, head });
+    const changed = resolveChangedLessonSlugs(files, base, head);
     if (changed.all || changed.slugs.length === 0) result.lessonsAll = true;
     else lessonSlugs = changed.slugs.join(',');
   }

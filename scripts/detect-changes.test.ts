@@ -7,6 +7,7 @@ import {
   SMOKE_EXACT,
   classifyFiles,
   parseHunkRanges,
+  resolveChangedLessonSlugs,
   slugRanges,
   slugsForHunks,
 } from './detect-changes.ts';
@@ -166,6 +167,17 @@ describe('CI 变更分类', () => {
 
   it('课程内容改动触发增量课程 E2E 与 UI E2E，不触发启动冒烟', () => {
     const result = flags(['src/i18n/lessons-zh.ts']);
+    expect(result.content).toBe(true);
+    expect(result.lessons).toBe(true);
+    expect(result.build).toBe(true);
+    expect(result.ui).toBe(true);
+    expect(result.smoke).toBe(false);
+    expect(result.fullLessons).toBe(false);
+    expect(result.deployable).toBe(true);
+  });
+
+  it('课程内容分片改动同样触发增量课程 E2E 与 UI E2E，不触发启动冒烟', () => {
+    const result = flags(['src/i18n/lessons-content/zh/intro-1.ts']);
     expect(result.content).toBe(true);
     expect(result.lessons).toBe(true);
     expect(result.build).toBe(true);
@@ -395,5 +407,52 @@ describe('diff 行区间与课程归属', () => {
 
   it('改动落在对象之外时标记为无法细分', () => {
     expect(slugsForHunks(source, [{ start: 1, end: 1 }])).toEqual({ slugs: [], outside: true });
+  });
+
+  it('按分片汇总改动课程 slug，并去重保序', () => {
+    const map: Record<string, { all: boolean; slugs: string[] }> = {
+      'src/i18n/lessons-content/zh/intro-1.ts': { all: false, slugs: ['what-is-lean'] },
+      'src/i18n/lessons-content/zh/math-1.ts': { all: false, slugs: ['what-is-lean', 'nat-add'] },
+    };
+    expect(
+      resolveChangedLessonSlugs(
+        [
+          'src/i18n/lessons-content/zh/intro-1.ts',
+          'src/i18n/lessons-content/zh/math-1.ts',
+          'docs/README.md',
+        ],
+        'base',
+        'head',
+        ({ file }) => map[file] ?? { all: true, slugs: [] },
+      ),
+    ).toEqual({ all: false, slugs: ['what-is-lean', 'nat-add'] });
+  });
+
+  it('桶文件改动或任一分片无法细分/无命中 slug 时回退到全量', () => {
+    expect(
+      resolveChangedLessonSlugs(
+        ['src/i18n/lessons-content/zh/intro-1.ts', 'src/i18n/lessons-zh.ts'],
+        'base',
+        'head',
+        () => ({ all: false, slugs: ['what-is-lean'] }),
+      ),
+    ).toEqual({ all: true, slugs: [] });
+
+    expect(
+      resolveChangedLessonSlugs(
+        ['src/i18n/lessons-content/zh/intro-1.ts', 'src/i18n/lessons-content/zh/eng.ts'],
+        'base',
+        'head',
+        ({ file }) =>
+          file.endsWith('eng.ts') ? { all: true, slugs: [] } : { all: false, slugs: ['a'] },
+      ),
+    ).toEqual({ all: true, slugs: [] });
+
+    expect(
+      resolveChangedLessonSlugs(['src/i18n/lessons-content/zh/intro-1.ts'], 'base', 'head', () => ({
+        all: false,
+        slugs: [],
+      })),
+    ).toEqual({ all: true, slugs: [] });
   });
 });
