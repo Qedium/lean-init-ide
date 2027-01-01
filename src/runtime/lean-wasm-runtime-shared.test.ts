@@ -382,6 +382,23 @@ describe('writeFilteredPackIndex', () => {
   it('rejects empty index asset names', () => {
     expect(() => writeFilteredPackIndex(packIndex, '   ', [], {}, {})).toThrow(/索引资产名/);
   });
+
+  it('ignores inherited Object.prototype property names when checking mounted packs', () => {
+    const protoIndex: PackIndexLike = {
+      chunks: [{ path: 'toString.zst', offset: 0, uncompressedBytes: 4 }],
+      files: [{ path: 'Init/Proto.olean', offset: 0, bytes: 4 }],
+    };
+    const library: Record<string, Uint8Array> = {};
+    const written = writeFilteredPackIndex(
+      protoIndex,
+      'Proto.index.json',
+      [packAsset('toString.zst.bin'), packAsset('constructor.zst.bin')],
+      library,
+      {},
+    );
+    expect(written).toBe(false);
+    expect(library).toEqual({});
+  });
 });
 
 describe('pruneRuntimeOpfsPacks', () => {

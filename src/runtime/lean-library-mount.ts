@@ -107,12 +107,14 @@ const extractSabFile = (
 ): Uint8Array => {
   const parts: Uint8Array[] = [];
   let total = 0;
+  let coveredEnd = file.offset;
   for (const chunk of chunks) {
-    const start = Math.max(file.offset, chunk.offset);
+    const start = Math.max(file.offset, chunk.offset, coveredEnd);
     const end = Math.min(file.offset + file.bytes, chunk.offset + chunk.uncompressedBytes);
     if (start >= end) continue;
     parts.push(chunk.bytes.subarray(start - chunk.offset, end - chunk.offset));
     total += end - start;
+    coveredEnd = end;
   }
   if (total !== file.bytes) throw new Error(`Lean 库条目 ${file.path} 被截断`);
   // 单分片文件直接零拷贝传回 SharedArrayBuffer subarray，只对跨分片文件拼接新缓冲。
@@ -247,10 +249,11 @@ export const mountLibraries = async (
           localEnd: number;
         }> = [];
         let covered = 0;
+        let coveredEnd = file.offset;
         for (let cursor = chunkCursor; cursor < chunks.length; cursor += 1) {
           const chunk = chunks[cursor]!;
           if (chunk.offset >= fileEnd) break;
-          const start = Math.max(file.offset, chunk.offset);
+          const start = Math.max(file.offset, chunk.offset, coveredEnd);
           const end = Math.min(fileEnd, chunk.offset + chunk.uncompressedBytes);
           if (start >= end) continue;
           overlaps.push({
@@ -259,6 +262,7 @@ export const mountLibraries = async (
             localEnd: end - chunk.offset,
           });
           covered += end - start;
+          coveredEnd = end;
         }
         if (covered !== file.bytes) throw new Error(`Lean 库条目 ${file.path} 被截断`);
 
