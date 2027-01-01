@@ -53,7 +53,7 @@ const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g;
 const SECRET_KV_RE =
-  /\b(token|access_token|id_token|refresh_token|api[_-]?key|secret|password|passwd|cookie|set-cookie|authorization|session[_-]?id)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi;
+  /(["']?)\b(token|access_token|id_token|refresh_token|api[_-]?key|secret|password|passwd|cookie|set-cookie|authorization|session[_-]?id)\1\s*([:=])\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;&}]+)/gi;
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s"'?#<>]+)[?#][^\s"'<>]*/gi;
 const RELATIVE_URL_WITH_QUERY_OR_HASH_RE =
   /(^|[\s"'(=])(\/[A-Za-z0-9._~:/@%[\]-]*)[?#][^\s"'<>)]*/g;
@@ -66,7 +66,7 @@ export const sanitizeDiagnosticText = (raw: string): string => {
   const sanitized = bounded
     .replace(JWT_RE, '[redacted-jwt]')
     .replace(BEARER_RE, '$1 [redacted]')
-    .replace(SECRET_KV_RE, '$1$2[redacted]')
+    .replace(SECRET_KV_RE, '$1$2$1$3[redacted]')
     .replace(EMAIL_RE, '[redacted-email]')
     .replace(URL_WITH_QUERY_OR_HASH_RE, '$1')
     .replace(RELATIVE_URL_WITH_QUERY_OR_HASH_RE, '$1$2')
