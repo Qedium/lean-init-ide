@@ -43,7 +43,29 @@ export const parseSitemapUrls = (xml: string): Map<string, string> => {
   return entries;
 };
 
-/** 对比旧线上 sitemap 与新构建 sitemap，返回新增或 lastmod 变化且同源的 URL 列表。 */
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export const MASS_DIFF_MIN_URLS = 20;
+export const MASS_DIFF_RATIO = 0.5;
+
+/** 判断单条已有 URL 的 lastmod 是否严格向新日期推进，避免日期倒退或缺失触发误推。 */
+export const isNewerLastmod = (previous: string | undefined, next: string): boolean => {
+  if (!ISO_DATE_PATTERN.test(next)) return false;
+  if (!previous || !ISO_DATE_PATTERN.test(previous)) return true;
+  return next > previous;
+};
+
+/** 增量模式下拦截异常大规模变更（例如浅克隆切换导致整站刷日期），防止误炸 IndexNow 配额。 */
+export const shouldBlockMassDiff = (
+  changedCount: number,
+  totalCount: number,
+  allowMassDiff: boolean = false,
+): boolean =>
+  !allowMassDiff &&
+  changedCount >= MASS_DIFF_MIN_URLS &&
+  totalCount > 0 &&
+  changedCount >= Math.ceil(totalCount * MASS_DIFF_RATIO);
+
+/** 对比旧线上 sitemap 与新构建 sitemap，返回新增或 lastmod 严格变新且同源的 URL 列表。 */
 export const diffSitemapUrls = (
   previousMap: Map<string, string>,
   nextMap: Map<string, string>,
@@ -64,7 +86,7 @@ export const diffSitemapUrls = (
       result.push(loc);
       continue;
     }
-    if (!previousMap.has(loc) || previousMap.get(loc) !== lastmod) {
+    if (!previousMap.has(loc) || isNewerLastmod(previousMap.get(loc), lastmod)) {
       result.push(loc);
     }
   }
@@ -153,7 +175,14 @@ const main = async (): Promise<void> => {
 
   const changedUrls = diffSitemapUrls(previousMap, nextMap, origin, full);
   if (changedUrls.length === 0) {
-    console.log('[IndexNow] 无新增或 lastmod 变更的 URL，跳过推送。');
+    console.log('[IndexNow] 无新增或 lastmod 变新的 URL，跳过推送。');
+    return;
+  }
+  const allowMassDiff = process.env.INDEXNOW_ALLOW_MASS_DIFF === '1';
+  if (!full && shouldBlockMassDiff(changedUrls.length, nextMap.size, allowMassDiff)) {
+    console.warn(
+      `[IndexNow] 增量模式检测到异常大规模变更（${changedUrls.length}/${nextMap.size} 条），已触发熔断并跳过推送；如确认需要全量提交请使用 --all 或设置 INDEXNOW_ALLOW_MASS_DIFF=1。`,
+    );
     return;
   }
 

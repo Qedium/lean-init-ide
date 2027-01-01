@@ -98,6 +98,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # 完整提交历史用于 generate-seo.ts 计算每条路由真实的 <lastmod>，避免浅克隆把全站刷成构建当天。
+          fetch-depth: 0
           persist-credentials: false
       - name: 主机参数
         uses: ./.github/actions/host-info
