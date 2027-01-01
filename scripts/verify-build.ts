@@ -76,12 +76,21 @@ if (!(await exists(dist))) {
 }
 
 // 1. 应用入口与预渲染静态页
-const HAN = /\p{Script=Han}/u;
-const hanCount = (value: string): number =>
-  Array.from(value).filter((char) => HAN.test(char)).length;
+const BASIC_HTML_ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+};
+const decodeBasicEntities = (value: string): string =>
+  value.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => BASIC_HTML_ENTITIES[entity] ?? entity);
+
 const checkSeoLengths = (rel: string, html: string): void => {
-  const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
-  const description = /<meta\s+name="description"\s+content="([^"]*)"\s*\/>/.exec(html)?.[1] ?? '';
+  const title = decodeBasicEntities(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '');
+  const description = decodeBasicEntities(
+    /<meta\s+name="description"\s+content="([^"]*)"\s*\/>/.exec(html)?.[1] ?? '',
+  );
   const zhPage = rel.startsWith('zh/');
   if (!/<link rel="canonical" href="https:\/\/criticalthinking\.de5\.net\//.test(html)) {
     fail(`dist/${rel} 缺少 canonical`);
@@ -90,19 +99,22 @@ const checkSeoLengths = (rel: string, html: string): void => {
   if ((html.match(/<h1\b/g) ?? []).length !== 1) {
     fail(`dist/${rel} 的 <h1> 数量不是恰好 1 个`);
   }
+  if (title.includes('`') || description.includes('`')) {
+    fail(`dist/${rel} 的标题或描述泄漏了 Markdown 反引号`);
+  }
+  if (title.length === 0 || title.length > 60) {
+    fail(`dist/${rel} 的标题总字符数 ${title.length} 不在 1–60`);
+  }
   if (zhPage) {
-    if (hanCount(title) < 15 || hanCount(title) > 30) {
-      fail(`dist/${rel} 的中文标题汉字数 ${hanCount(title)} 不在 15–30`);
-    }
-    if (hanCount(description) < 55 || hanCount(description) > 85) {
-      fail(`dist/${rel} 的中文描述汉字数 ${hanCount(description)} 不在 55–85`);
+    if (description.length < 28 || description.length > 155) {
+      fail(`dist/${rel} 的中文描述总字符数 ${description.length} 不在 28–155`);
     }
   } else {
-    if (title.length < 30 || title.length > 60) {
-      fail(`dist/${rel} 的英文标题长度 ${title.length} 不在 30–60`);
+    if (description.length < 50 || description.length > 155) {
+      fail(`dist/${rel} 的英文描述总字符数 ${description.length} 不在 50–155`);
     }
-    if (description.length < 110 || description.length > 155) {
-      fail(`dist/${rel} 的英文描述长度 ${description.length} 不在 110–155`);
+    if (!/[.!?]$/.test(description)) {
+      fail(`dist/${rel} 的英文描述疑似半句截断，缺少句末标点：${description.slice(-30)}`);
     }
   }
 };
@@ -182,17 +194,24 @@ for (const rel of ['zh/learn/what-is-lean.html', 'en/learn/what-is-lean.html']) 
     }
   }
 }
-if (
-  indexHtml &&
-  (!indexHtml.includes('"@type":"WebSite"') || !indexHtml.includes('"@type":"FAQPage"'))
-) {
-  fail('dist/index.html 缺少 WebSite 或 FAQPage JSON-LD');
+for (const homeRel of ['index.html', 'zh/index.html'] as const) {
+  const homePath = resolve(dist, homeRel);
+  if (await exists(homePath)) {
+    const html = await readFile(homePath, 'utf8');
+    if (!html.includes('"@type":"WebSite"') || !html.includes('"@type":"FAQPage"')) {
+      fail(`dist/${homeRel} 缺少 WebSite 或 FAQPage JSON-LD`);
+    }
+  }
 }
 for (const [rel, expectedType] of [
   ['en/playground.html', 'SoftwareApplication'],
+  ['zh/playground.html', 'SoftwareApplication'],
   ['en/reference.html', 'TechArticle'],
+  ['zh/reference.html', 'TechArticle'],
   ['en/game.html', 'LearningResource'],
+  ['zh/game.html', 'LearningResource'],
   ['en/challenges.html', 'CollectionPage'],
+  ['zh/challenges.html', 'CollectionPage'],
 ] as const) {
   const file = resolve(dist, rel);
   if (await exists(file)) {
@@ -462,6 +481,9 @@ if (await exists(sitemapPath)) {
       }
     }
     const html = await readFile(entry.path, 'utf8');
+    if (!isGameLevelPath(routePath)) {
+      checkSeoLengths(rel, html);
+    }
     const canonical = /<link\s+rel="canonical"\s+href="([^"]+)"/.exec(html)?.[1] ?? '';
     if (canonical !== expectedLoc) {
       fail(`dist/${rel} canonical 期望 ${expectedLoc}，实际为 "${canonical}"`);

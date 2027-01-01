@@ -69,7 +69,7 @@ export const nngZh: NngMessages = {
   lead: '不用装任何环境、零后端服务器。直接复刻经典 Natural Number Game 的九大世界 79 关：从仅有的 0 和 succ 出发，用真实 Lean 4.36.0 编译器一路证明加法、乘法、乘方、蕴含、不等式与算法！',
   seoTitle: '自然数游戏（NNG4 复刻版）：在浏览器里用 Lean 4 从零证明算术',
   seoDescription:
-    '1:1 复刻经典 Natural Number Game（NNG4），纯浏览器 WebAssembly 运行 Lean 4.36.0 Init 引擎，涵盖教程、加法、乘法、乘方、蕴含、进阶加法、≤、进阶乘法与算法 9 大世界 79 道互动证明关卡。',
+    '浏览器内纯 WebAssembly 运行 Lean 4.36.0 互动证明游戏：涵盖自然数游戏 NNG4（9 世界 79 关）、集合论（4 世界）与自然演绎（3 世界），共 16 个世界零安装开玩。',
   totalProgress: (cleared, total) => `总进度 ${cleared} / ${total} 关`,
   continueLevel: (levelTitle) => `继续挑战 · ${levelTitle} →`,
   startFirstLevel: '从第 1 关开始 · 10 秒上手 →',

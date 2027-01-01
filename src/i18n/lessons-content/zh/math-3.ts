@@ -6,7 +6,7 @@ export const lessonsZhMath3: LessonPage[] = [
     track: 'math',
     navTitle: '19 · 证明插入排序正确',
     title: '高潮实战：用数学证明插入排序永远不会排错',
-    lead: '排序的规格有两部分：结果有序，并且元素一个都没丢。',
+    lead: '用 Lean 4 严格证明插入排序的两条规格：输出结果有序，且输入元素一个不丢。',
     blocks: [
       {
         kind: 'p',

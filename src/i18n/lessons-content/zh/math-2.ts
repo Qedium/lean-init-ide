@@ -219,7 +219,7 @@ export const lessonsZhMath2: LessonPage[] = [
     track: 'math',
     navTitle: '17 · 等价关系',
     title: '等价关系：给数据分类的三大铁律',
-    lead: '自反、对称、传递，这三条性质把对象分成一堆一堆。',
+    lead: '自反、对称、传递三条等价关系铁律，在 Lean 4 里把数据安全分堆并严格证明。',
     blocks: [
       {
         kind: 'p',

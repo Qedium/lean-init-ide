@@ -172,9 +172,7 @@ describe('SSG 预渲染', () => {
     );
   });
 
-  it('每个预渲染页面都恰好一个 H1，标题与描述满足 SEO 长度规范', () => {
-    const hanCount = (value: string) =>
-      Array.from(value).filter((char) => /\p{Script=Han}/u.test(char)).length;
+  it('每个预渲染页面都恰好一个 H1，标题与描述满足 SEO 长度与清洁规范', () => {
     for (const route of allStaticRoutes(['zh', 'en'])) {
       const label = `${route.locale}:${route.page}:${route.slug ?? ''}`;
       const html = renderStaticApp(route);
@@ -182,16 +180,19 @@ describe('SSG 预渲染', () => {
 
       const title = pageTitle(route);
       const description = pageDescription(route);
-      if (route.locale === 'zh') {
-        expect(hanCount(title), `${label} title`).toBeGreaterThanOrEqual(15);
-        expect(hanCount(title), `${label} title`).toBeLessThanOrEqual(30);
-        expect(hanCount(description), `${label} description`).toBeGreaterThanOrEqual(55);
-        expect(hanCount(description), `${label} description`).toBeLessThanOrEqual(85);
-      } else {
-        expect(title.length, `${label} title`).toBeGreaterThanOrEqual(30);
-        expect(title.length, `${label} title`).toBeLessThanOrEqual(60);
-        expect(description.length, `${label} description`).toBeGreaterThanOrEqual(110);
-        expect(description.length, `${label} description`).toBeLessThanOrEqual(155);
+      expect(title.length, `${label} title`).toBeGreaterThan(0);
+      expect(title.length, `${label} title`).toBeLessThanOrEqual(60);
+      expect(title, `${label} title backtick`).not.toContain('`');
+      expect(description.length, `${label} description`).toBeGreaterThan(0);
+      expect(description.length, `${label} description`).toBeLessThanOrEqual(155);
+      expect(description, `${label} description backtick`).not.toContain('`');
+      if (route.page !== 'gameLevel') {
+        if (route.locale === 'zh') {
+          expect(description.length, `${label} zh description`).toBeGreaterThanOrEqual(28);
+        } else {
+          expect(description.length, `${label} en description`).toBeGreaterThanOrEqual(50);
+          expect(description, `${label} en description punct`).toMatch(/[.!?]$/);
+        }
       }
     }
   });

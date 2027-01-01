@@ -3,7 +3,7 @@ import type { ChallengesMessages } from '../types';
 export const challengesEn: ChallengesMessages = {
   eyebrow: 'Challenges · Experimental Archive',
   title: 'Proof Tower & Classic Challenges',
-  lead: 'The early Proof Tower prototype and 11 open-editor challenges are preserved here under active redesign. Visit Number Game for the main interactive progression.',
+  lead: 'The early Proof Tower prototype and 11 open-editor challenges are preserved here under redesign. Visit the Game Hub for guided proof games.',
   devBanner: {
     badge: 'Challenges · Experimental Prototype',
     title: 'Moved into the secondary “Challenges” section',

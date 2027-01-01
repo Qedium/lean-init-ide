@@ -4,6 +4,7 @@
  * 构建期由 scripts/generate-seo.ts 调用；路由不在这里枚举，
  * 而是复用 src/prerender.ts 的 allStaticRoutes，与预渲染页面保持同一份数据源。
  */
+import perfBaseline from '../../config/perf-baseline.json';
 import { CHALLENGES } from '../challenges/challenges';
 import { REPO_URL } from './feedback';
 import {
@@ -280,7 +281,6 @@ export const buildLlmsTxt = (
     `- [Interactive Lessons (${LESSON_CATALOG.length} EN/ZH lessons)](${origin}/en/learn/${FIRST_LESSON_SLUG}): guided proofs from basic syntax through quantifiers, induction, and tactics.`,
     `- [Interactive Proof Games (${ALL_GAME_WORLDS.length} worlds)](${origin}/en/game): Natural Number Game (NNG4), Set Theory Game, and Natural Deduction Game.`,
     `- [Math Challenges (${CHALLENGES.length} problems)](${origin}/en/challenges): self-contained Lean 4 proof puzzles verified live in the browser.`,
-    `- [Full Directory (llms-full.txt)](${origin}/llms-full.txt): direct links and summaries for all ${LESSON_CATALOG.length} lessons, ${CHALLENGES.length} challenges, and ${ALL_GAME_WORLDS.length} game worlds in EN and ZH.`,
     '',
   ].join('\n');
 };
@@ -354,7 +354,7 @@ export const buildLlmsFullTxt = (
     '## Architecture & Comparison vs Server-Hosted Playgrounds',
     '',
     '- Execution model: 100% client-side WebAssembly (Lean 4.36.0 + LSP in a Web Worker using COOP/COEP and SharedArrayBuffer), unlike server-hosted playgrounds such as live.lean-lang.org that run Lean on remote containers.',
-    '- Advantages: Zero server queue or rate limits, complete code privacy (source stays in browser memory), fast local re-runs once the ~102 MB runtime is cached (~4.9 s / ~443 MiB on wasm32; ~6.0 s / ~1.33 GiB with ~289 MiB OPFS cache on wasm64), and built-in bilingual interactive lessons + 16 proof-game worlds.',
+    `- Advantages: Zero server queue or rate limits, complete code privacy (source stays in browser memory), fast local re-runs once the ~102 MB runtime is cached (~4.9 s / ~443 MiB on wasm32; ~6.0 s / ~1.33 GiB with ~289 MiB OPFS cache on wasm64; baseline measured ${perfBaseline.measuredAt.slice(0, 10)}), and built-in bilingual interactive lessons + ${ALL_GAME_WORLDS.length} proof-game worlds.`,
     '- Known boundaries: Requires cross-origin isolation (best on Chromium-based browsers); no local multi-file Lake projects; umbrella `import Mathlib` is blocked by the wasm64 memory guard in favor of targeted module imports.',
     '',
     '## Organization & Source',
