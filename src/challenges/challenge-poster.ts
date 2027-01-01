@@ -41,7 +41,7 @@ const charUnits = (ch: string): number => (CJK_CHAR.test(ch) ? 2 : 1);
 
 const tokenUnits = (token: string): number => {
   let sum = 0;
-  for (const ch of [...token]) sum += charUnits(ch);
+  for (const ch of token) sum += charUnits(ch);
   return sum;
 };
 
@@ -99,7 +99,7 @@ export const wrapPosterText = (text: string, maxUnits: number, maxLines = 3): st
     }
 
     // 超长单个连续英文串超过整行上限时，再按字符拆行。
-    for (const ch of [...token]) {
+    for (const ch of token) {
       const cw = charUnits(ch);
       if (units + cw > limit && current.length > 0) {
         if (pushOverflow(ch)) return lines;

@@ -233,5 +233,5 @@ export const localizeTowerFloor = (meta: TowerFloorMeta): TowerFloor => {
     get unlocks() {
       return text('unlocks');
     },
-  } as TowerFloor;
+  };
 };

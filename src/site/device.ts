@@ -24,7 +24,7 @@ export type IOSNavigatorLike = {
  */
 export const isIOSDevice = (nav?: IOSNavigatorLike): boolean => {
   const target: IOSNavigatorLike | undefined =
-    nav ?? (typeof navigator === 'undefined' ? undefined : (navigator as IOSNavigatorLike));
+    nav ?? (typeof navigator === 'undefined' ? undefined : navigator);
   if (!target) return false;
   const ua = typeof target.userAgent === 'string' ? target.userAgent : '';
   if (/iPhone|iPod|iPad/i.test(ua)) return true;
@@ -282,8 +282,7 @@ type SignalScope = {
 /** 读宿主环境的信号；注入 scope 只为单测，生产走全局 navigator / matchMedia。 */
 export const readMemorySignals = (scope: SignalScope = {}): MemorySignals => {
   const nav: NavigatorSignals | undefined =
-    scope.navigator ??
-    (typeof navigator === 'undefined' ? undefined : (navigator as NavigatorSignals));
+    scope.navigator ?? (typeof navigator === 'undefined' ? undefined : navigator);
   const media =
     scope.matchMedia ??
     (typeof window === 'undefined' ? undefined : window.matchMedia?.bind(window));

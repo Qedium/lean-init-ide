@@ -46,8 +46,14 @@ const FALLBACK_MESSAGES: Partial<Record<Locale, BootFallbackMessages>> &
 const OFFLINE_ERROR_RE =
   /failed to fetch|networkerror|network error|load failed|err_internet_disconnected|err_network|offline|network request failed/i;
 
-export const errorMessageOf = (error: unknown): string =>
-  error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '');
+export const errorMessageOf = (error: unknown): string => {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  if (typeof error === 'string') return error;
+  if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
+    return String(error);
+  }
+  return '';
+};
 
 /** 离线优先于过期 chunk：离线时动态 import 同样会报 Failed to fetch dynamically imported module。 */
 export const classifyBootFailure = (

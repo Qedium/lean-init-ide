@@ -335,7 +335,7 @@ const joinBatch = async (
       resolve();
     };
     signal.addEventListener('abort', onAbort, { once: true });
-    entry.promise.finally(() => {
+    void entry.promise.finally(() => {
       signal.removeEventListener('abort', onAbort);
     });
     entry.promise.then(
@@ -343,9 +343,13 @@ const joinBatch = async (
         leave(false);
         resolve();
       },
-      (error) => {
+      (error: unknown) => {
         leave(false);
-        reject(error);
+        reject(
+          error instanceof Error
+            ? error
+            : new Error(typeof error === 'string' ? error : 'CN mirror request failed.'),
+        );
       },
     );
   });

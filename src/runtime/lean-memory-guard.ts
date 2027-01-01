@@ -190,9 +190,8 @@ export const sampleBrowserMemoryBytes = async (
       : undefined);
   if (isolated !== true) return null;
 
-  const perf =
-    scope.performance ??
-    (typeof performance === 'undefined' ? undefined : (performance as PerformanceWithUaMemory));
+  const perf: BrowserMemoryScope['performance'] =
+    scope.performance ?? (typeof performance === 'undefined' ? undefined : performance);
   if (typeof perf?.measureUserAgentSpecificMemory !== 'function') return null;
 
   const result = await perf.measureUserAgentSpecificMemory();

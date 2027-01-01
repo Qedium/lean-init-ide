@@ -298,7 +298,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
     try {
       const registration = await sw.register('/sw.js', { updateViaCache: 'none' });
       if (disposed) return;
-      watchRegistration(registration as ServiceWorkerRegistration);
+      watchRegistration(registration);
       await sw.ready;
       if (disposed) return;
       log(t.logSwReady);

@@ -188,7 +188,9 @@ export const coreBaseDescription = (route: Route): string => {
       return core.reference.lead;
     case 'challenges':
       return challengesMessagesFor(route.locale).lead;
-    default:
+    case 'challenge':
+    case 'gameLevel':
+    case 'notFound':
       return core.home.lead;
   }
 };

@@ -4,7 +4,7 @@ import { loadCoreMessages } from './core';
 import { createLocaleLoader } from './core/locale';
 import { loadGamesContent } from './games-content';
 import { loadLessonMessages } from './lessons';
-import { LOCALES, type Locale } from './locale-meta';
+import { LOCALES } from './locale-meta';
 import { loadNngMessages } from './nng';
 import type { Messages } from './types';
 
@@ -39,7 +39,7 @@ const localeLoader = createLocaleLoader<Messages>(
         return { ...core, challenges, lesson, game };
       },
     ]),
-  ) as Record<Locale, () => Promise<Messages>>,
+  ),
   (locale) => `Locale "${locale}" is not loaded; call await loadLocale("${locale}") first.`,
 );
 

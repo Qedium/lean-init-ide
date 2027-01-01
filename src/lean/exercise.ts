@@ -182,7 +182,7 @@ export const analyzeProofStyle = (code: string): ProofStyle => {
 
   return {
     badges,
-    codeChars: [...commentsMasked.replace(/\s+/g, '')].length,
+    codeChars: Array.from(commentsMasked.replace(/\s+/g, '')).length,
   };
 };
 

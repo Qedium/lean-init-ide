@@ -16,7 +16,7 @@ export const cloneWithDescriptors = <T extends object>(
   source: T,
   extra: Record<string, PropertyDescriptor> = {},
 ): T =>
-  Object.create(Object.getPrototypeOf(source), {
+  Object.create(Object.getPrototypeOf(source) as object | null, {
     ...Object.getOwnPropertyDescriptors(source),
     ...extra,
   }) as T;
@@ -162,7 +162,7 @@ export const localizeNngLevel = (meta: NngLevelMeta): NngLevel => {
         },
       }));
     },
-  } as NngLevel;
+  };
 };
 
 export type GameWorldMeta = Omit<GameWorld, 'title' | 'subtitle' | 'summary'>;
@@ -225,5 +225,5 @@ export const localizeGameLevel = (meta: GameLevelMeta): GameLevel => {
     get conclusion() {
       return text('conclusion');
     },
-  } as GameLevel;
+  };
 };

@@ -369,8 +369,9 @@ export const renderStaticApp = (route: Route): string => {
     case 'notFound':
       content = renderNotFound(route.locale);
       break;
-    default:
+    case 'home':
       content = renderHome(route.locale);
+      break;
   }
   return renderLayout(route.locale, route.page === 'notFound' ? 'home' : route.page, content, {
     pathname,

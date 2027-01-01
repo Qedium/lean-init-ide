@@ -245,7 +245,7 @@ export const computeRequiredDownloadRawBytes = async <TAsset extends RuntimeAsse
     const alreadyInOpfs =
       opfsStore && hasReceipt
         ? Boolean(
-            await opfsStore.has(logicalName, asset.uncompressedSha256!, asset.uncompressedBytes!),
+            await opfsStore.has(logicalName, asset.uncompressedSha256, asset.uncompressedBytes),
           )
         : false;
     if (!alreadyInOpfs) {

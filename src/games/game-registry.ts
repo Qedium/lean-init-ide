@@ -16,7 +16,6 @@ import type {
   GameLevelEntry,
   GameWorldEntry,
   GameWorldId,
-  NngTacticId,
   NngWorld,
 } from './nng-level-types';
 import type { GameLevel as ExtendedGameLevel } from './nng-prelude-extended';
@@ -36,7 +35,7 @@ const normalizeNngLevel = (level: (typeof NNG_LEVELS)[number]): GameLevelEntry =
   withDescriptors(level, { game: 'nng' }) as GameLevelEntry;
 
 const normalizeExtendedWorld = (world: ExtendedGameWorld): GameWorldEntry =>
-  withDescriptors(world, { id: world.id as GameWorldId }) as GameWorldEntry;
+  withDescriptors(world, { id: world.id });
 
 const normalizeExtendedLevel = (
   level: ExtendedGameLevel,
@@ -44,8 +43,8 @@ const normalizeExtendedLevel = (
   allLevels: readonly ExtendedGameLevel[],
 ): GameLevelEntry =>
   withDescriptors(level, {
-    world: level.world as GameWorldId,
-    allowedTactics: level.allowedTactics as readonly NngTacticId[],
+    world: level.world,
+    allowedTactics: level.allowedTactics,
     theoremTab: level.game === 'set-theory' ? 'STG' : 'LOGIC',
     unlockedLemmas: allLevels.slice(0, index).map((prev) => prev.theoremName),
     unlocksTactics: [],

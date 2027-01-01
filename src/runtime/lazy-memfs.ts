@@ -286,11 +286,8 @@ export const openOpfsSyncReader = async (
   storage?: OpfsStorageLike,
   sleep: (ms: number) => Promise<void> = defaultSleep,
 ): Promise<SyncPackReader> => {
-  const resolved =
-    storage ??
-    (typeof navigator === 'undefined'
-      ? undefined
-      : (navigator.storage as OpfsStorageLike | undefined));
+  const resolved: OpfsStorageLike | undefined =
+    storage ?? (typeof navigator === 'undefined' ? undefined : navigator.storage);
   if (typeof resolved?.getDirectory !== 'function') {
     throw new Error('OPFS getDirectory is unavailable in this worker.');
   }

@@ -64,7 +64,7 @@ export const shareBytes = (bytes: Uint8Array): Uint8Array => {
 export const transferableBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
     ? (bytes.buffer as ArrayBuffer)
-    : (bytes.slice().buffer as ArrayBuffer);
+    : bytes.slice().buffer;
 
 export const openRuntimeCache = async (
   arch: RuntimeCacheArch,
@@ -387,8 +387,8 @@ export const createAssetPipeline = <T extends PipelineAsset>(
     if (opfsStore && hasReceipt) {
       const hit = await opfsStore.has(
         logicalName,
-        asset.uncompressedSha256!,
-        asset.uncompressedBytes!,
+        asset.uncompressedSha256,
+        asset.uncompressedBytes,
       );
       if (hit) {
         targets.opfsPacks[logicalName] = hit;
@@ -401,8 +401,8 @@ export const createAssetPipeline = <T extends PipelineAsset>(
       const retainedCompressed = opfsStore && cache ? compressed.slice() : undefined;
       const decoded = await workerPool.decode({
         compressed: transferableBuffer(compressed),
-        expectedBytes: asset.uncompressedBytes!,
-        expectedSha256: asset.uncompressedSha256!,
+        expectedBytes: asset.uncompressedBytes,
+        expectedSha256: asset.uncompressedSha256,
         logicalName,
         opfsNamespace: opfsStore?.dir ?? null,
       });

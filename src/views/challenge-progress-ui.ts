@@ -97,21 +97,23 @@ export const bindProgressBackup = (
     importInput.click();
   });
 
-  importInput?.addEventListener('change', async () => {
+  importInput?.addEventListener('change', () => {
     const file = importInput.files?.[0];
     if (!file) return;
-    let raw: string;
-    try {
-      raw = await file.text();
-    } catch {
-      setBackupStatus(statusEl, t.backup.importFailed, false);
-      return;
-    }
-    if (!importChallengeProgressJson(raw, store)) {
-      setBackupStatus(statusEl, t.backup.importFailed, false);
-      return;
-    }
-    onImported();
-    setBackupStatus(statusEl, t.backup.imported, true);
+    void (async () => {
+      let raw: string;
+      try {
+        raw = await file.text();
+      } catch {
+        setBackupStatus(statusEl, t.backup.importFailed, false);
+        return;
+      }
+      if (!importChallengeProgressJson(raw, store)) {
+        setBackupStatus(statusEl, t.backup.importFailed, false);
+        return;
+      }
+      onImported();
+      setBackupStatus(statusEl, t.backup.imported, true);
+    })();
   });
 };

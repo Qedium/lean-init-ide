@@ -113,7 +113,8 @@ const boot = async (route: Route, root: HTMLElement) => {
         mountReference(root, route.locale);
         break;
       }
-      default:
+      case 'notFound':
+      case 'privacy':
         break;
     }
     return;
@@ -171,11 +172,12 @@ const boot = async (route: Route, root: HTMLElement) => {
     case 'notFound':
       content = renderNotFound(route.locale);
       break;
-    default: {
+    case 'home': {
       const visited = readProgress();
       const completed = readCompleted();
       content = renderHome(route.locale, visited, completed);
       mount = () => hydrateHome(root, route.locale, visited, completed);
+      break;
     }
   }
 

@@ -38,7 +38,7 @@ type DecodeReply = {
 };
 
 const scope = self as unknown as {
-  onmessage: ((event: MessageEvent<DecodeJob>) => void) | null;
+  onmessage: ((event: MessageEvent<DecodeJob>) => void | Promise<void>) | null;
   postMessage: (message: DecodeReply, transfer?: Transferable[]) => void;
 };
 

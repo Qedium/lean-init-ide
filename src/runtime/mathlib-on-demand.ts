@@ -210,7 +210,7 @@ const formatBudgetErrorFallback = (decision: MathlibBudgetDecision): string => {
       return `Estimated peak memory (~${Math.round((decision.estimatedPeakMemoryBytes ?? 0) / MIB)} MiB) exceeds ${decision.arch ?? 'wasm32'} ${decision.tier ?? 'low'} safety budget (${Math.round((decision.maxPeakMemoryBytes ?? 0) / MIB)} MiB). ${SUBMODULE_IMPORT_HINT}`;
     case 'insufficient-storage':
       return `Insufficient browser storage for Mathlib chunks (need ~${Math.round((decision.requiredStorageBytes ?? 0) / MIB)} MiB, free ~${Math.round((decision.availableStorageBytes ?? 0) / MIB)} MiB). ${SUBMODULE_IMPORT_HINT}`;
-    default:
+    case 'ok':
       return 'Mathlib budget check failed.';
   }
 };

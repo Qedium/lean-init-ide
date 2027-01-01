@@ -132,7 +132,10 @@ type RawFileProgress = {
 const extractFileProgressLineRange = (
   processing: readonly RawFileProgressItem[] | undefined,
 ): FileProgressLineRange | undefined => {
-  if (!Array.isArray(processing) || processing.length === 0) return undefined;
+  const isArr: (value: unknown) => boolean = Array.isArray;
+  if (!processing || !isArr(processing) || processing.length === 0) {
+    return undefined;
+  }
   let minLine = Number.POSITIVE_INFINITY;
   let maxLine = -1;
   for (const item of processing) {
@@ -418,9 +421,9 @@ export class LeanSession {
       if (generation !== this.generation || this.connection !== connection) {
         throw new Error('Lean session stopped');
       }
-      connection.sendNotification('initialized', {});
+      void connection.sendNotification('initialized', {});
       // didOpen 先于 ready 发出：isReady 为真时文档一定已经打开，补全不会打到空文档。
-      connection.sendNotification('textDocument/didOpen', {
+      void connection.sendNotification('textDocument/didOpen', {
         textDocument: {
           uri: this.uri,
           languageId: this.languageId,
@@ -508,7 +511,7 @@ export class LeanSession {
         this.version += 1;
         active.version = this.version;
         active.opened = true;
-        connection.sendNotification('textDocument/didChange', {
+        void connection.sendNotification('textDocument/didChange', {
           textDocument: { uri: this.uri, version: this.version },
           contentChanges: [{ text: code }],
         });
@@ -528,7 +531,7 @@ export class LeanSession {
         const reopenedImports = importLines(reopenCode);
         this.lastRunImports = reopenedImports;
         this.lastNudgedImports = reopenedImports;
-        this.connection?.sendNotification('textDocument/didOpen', {
+        void this.connection?.sendNotification('textDocument/didOpen', {
           textDocument: {
             uri: this.uri,
             languageId: this.languageId,
@@ -549,7 +552,9 @@ export class LeanSession {
       this.reopening = true;
       this.reopeningRun = active;
       this.pendingReopenCode = null;
-      connection.sendNotification('textDocument/didClose', { textDocument: { uri: this.uri } });
+      void connection.sendNotification('textDocument/didClose', {
+        textDocument: { uri: this.uri },
+      });
       this.documentClosed = true;
       active.reopenTimer = window.setTimeout(() => {
         active.reopenTimer = undefined;
