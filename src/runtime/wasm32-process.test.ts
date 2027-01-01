@@ -48,10 +48,12 @@ class FakePthreadWorker {
   onerror: ((event: ErrorEvent) => void) | null = null;
   terminated = false;
 
-  constructor(
-    public readonly url: string,
-    public readonly opts?: WorkerOptions,
-  ) {
+  readonly url: string;
+  readonly opts: WorkerOptions | undefined;
+
+  constructor(url: string, opts?: WorkerOptions) {
+    this.url = url;
+    this.opts = opts;
     FakePthreadWorker.instances.push(this);
   }
 

@@ -116,21 +116,21 @@ export const toMonacoCompletion = (
     })
     .filter((entry): entry is { range: monaco.Range; text: string } => entry !== null);
 
+  const documentation =
+    typeof item.documentation === 'string' ? item.documentation : item.documentation?.value;
   const completion: monaco.languages.CompletionItem = {
     label: labelOf(item.label),
     kind: kindOf(item.kind),
     insertText,
     range,
-    insertTextRules:
-      item.insertTextFormat === 2
-        ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
-        : undefined,
-    detail: item.detail,
-    documentation:
-      typeof item.documentation === 'string' ? item.documentation : item.documentation?.value,
-    sortText: item.sortText,
-    filterText: item.filterText,
-    preselect: item.preselect,
+    ...(item.insertTextFormat === 2
+      ? { insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet }
+      : {}),
+    ...(item.detail !== undefined ? { detail: item.detail } : {}),
+    ...(documentation !== undefined ? { documentation } : {}),
+    ...(item.sortText !== undefined ? { sortText: item.sortText } : {}),
+    ...(item.filterText !== undefined ? { filterText: item.filterText } : {}),
+    ...(item.preselect !== undefined ? { preselect: item.preselect } : {}),
   };
 
   if (shiftedAdditionalTextEdits.length > 0) {

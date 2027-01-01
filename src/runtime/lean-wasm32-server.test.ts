@@ -173,7 +173,10 @@ describe('createLeanWasm32Server', () => {
     const factory: LeanProcessFactory = (args, callbacks) => ({
       ready: Promise.resolve(),
       send(message) {
-        forwarded.push({ args: [...args], method: message.method });
+        forwarded.push({
+          args: [...args],
+          ...(message.method !== undefined ? { method: message.method } : {}),
+        });
         if (args.includes('--server') && message.method === 'initialize') {
           respondInitialize = (response) => callbacks.onMessage(response);
         }

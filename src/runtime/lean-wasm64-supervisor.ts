@@ -486,7 +486,9 @@ export const createWasm64Supervisor = async (
           emit({
             jsonrpc: '2.0',
             ...(message.id !== undefined ? { id: message.id } : {}),
-            result: options.cachedInitializeResult as LspMessage['result'],
+            ...(options.cachedInitializeResult !== undefined
+              ? { result: options.cachedInitializeResult as NonNullable<LspMessage['result']> }
+              : {}),
           });
           return;
         }

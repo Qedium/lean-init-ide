@@ -460,7 +460,11 @@ const runTimelinePersistenceCheck = async (browser: Browser): Promise<void> => {
 
 const main = async (): Promise<void> => {
   await waitForGateway();
-  const browser = await chromium.launch({ channel, executablePath, headless: true });
+  const browser = await chromium.launch({
+    channel,
+    ...(executablePath !== undefined ? { executablePath } : {}),
+    headless: true,
+  });
   try {
     await runBootFallbackChecks(browser);
     await runCdnFaultChecks(browser);

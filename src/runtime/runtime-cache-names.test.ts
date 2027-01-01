@@ -41,7 +41,7 @@ describe('opfsNamespaceLockName', () => {
 describe('buildActiveRuntimeCacheNames', () => {
   it('ignores missing, null, undefined, and empty cache keys', () => {
     expect(buildActiveRuntimeCacheNames({})).toEqual(new Set());
-    expect(buildActiveRuntimeCacheNames({ wasm32: null, wasm64: undefined })).toEqual(new Set());
+    expect(buildActiveRuntimeCacheNames({ wasm32: null })).toEqual(new Set());
     expect(buildActiveRuntimeCacheNames({ wasm32: '', wasm64: '' })).toEqual(new Set());
   });
 

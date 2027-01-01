@@ -23,7 +23,7 @@ const main = async (): Promise<void> => {
   await waitForGateway();
   const browser = await chromium.launch({
     channel,
-    executablePath,
+    ...(executablePath !== undefined ? { executablePath } : {}),
     headless: true,
     args: process.env.LEAN_E2E_MEASURE === '1' ? ['--enable-precise-memory-info'] : [],
   });

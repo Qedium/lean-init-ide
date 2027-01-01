@@ -640,7 +640,11 @@ describe('loadExtensionPacks', () => {
     const seen: Array<{ url: string; mode?: RequestMode; credentials?: RequestCredentials }> = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString();
-      seen.push({ url, mode: init?.mode, credentials: init?.credentials });
+      seen.push({
+        url,
+        ...(init?.mode !== undefined ? { mode: init.mode } : {}),
+        ...(init?.credentials !== undefined ? { credentials: init.credentials } : {}),
+      });
       if (url.includes('lean-batteries.index.json')) {
         return new Response(new Uint8Array(w32IndexBytes), { status: 200 });
       }

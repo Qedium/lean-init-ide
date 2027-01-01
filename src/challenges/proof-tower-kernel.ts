@@ -1192,7 +1192,11 @@ export const stepKernel = (
           }
         }
       }
-      const stmt: TacticStmt = { k: 'simp', names: action.names, only: action.only };
+      const stmt: TacticStmt = {
+        k: 'simp',
+        names: action.names,
+        ...(action.only !== undefined ? { only: action.only } : {}),
+      };
       if (!changed) {
         return failKernel(
           state,

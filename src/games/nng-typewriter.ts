@@ -352,7 +352,10 @@ const hasForbiddenOrLocked = (
   const probe = replaceUnmaskedSorry(candidateCode, 'skip');
   const check = validateNngProof(level, probe, [], locale);
   if (!check.ok && (check.reason === 'forbidden-tactic' || check.reason === 'locked-tactic')) {
-    return { reason: check.reason, token: check.token };
+    return {
+      reason: check.reason,
+      ...(check.token !== undefined ? { token: check.token } : {}),
+    };
   }
   return null;
 };

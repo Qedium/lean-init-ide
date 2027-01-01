@@ -163,7 +163,7 @@ export const setNngRuntimeAck = (
 };
 
 export class NngProgressStore {
-  private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined;
 
   constructor(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     this.storage = storage;

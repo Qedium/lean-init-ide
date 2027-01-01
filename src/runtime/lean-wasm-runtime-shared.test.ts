@@ -197,7 +197,7 @@ describe('partitionAndValidateExtensions', () => {
     ).toThrow(/重名/);
 
     const noRegistry = makeManifest([], []);
-    delete (noRegistry as { extensions?: RemoteExtension[] }).extensions;
+    delete (noRegistry as { extensions?: readonly RemoteExtension[] }).extensions;
     const extension = makeExtension('free', [indexAsset('free.index.json')]);
     const partition = partitionAndValidateExtensions('wasm32', noRegistry, [extension]);
     expect(partition.onDemandExtensions).toEqual([]);
@@ -414,7 +414,7 @@ describe('pruneRuntimeOpfsPacks', () => {
         makeExtension('mathlib', [
           packAsset('Mathlib/Z.olean.pack', { uncompressedSha256: '2'.repeat(64) }),
           packAsset('Ignored.index.json', { uncompressedSha256: '3'.repeat(64) }),
-          packAsset('NoSha.pack', { uncompressedSha256: undefined }),
+          packAsset('NoSha.pack'),
         ]),
       ],
     );

@@ -175,13 +175,15 @@ export const loadWasm32Runtime = async (
   const { opfsStore, namespaceLease, pipeline } = await createRuntimePipelineSession<Wasm32Asset>({
     arch: 'wasm32',
     manifest,
-    fetchImpl: options.fetchImpl,
-    createZstd: options.createZstd,
-    createAssetLoaderPool: options.createAssetLoaderPool,
-    opfsStorage: options.opfsStorage,
-    onStage: options.onStage,
-    assetTimeoutMs: options.assetTimeoutMs,
-    sourceMode: options.sourceMode,
+    ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {}),
+    ...(options.createZstd !== undefined ? { createZstd: options.createZstd } : {}),
+    ...(options.createAssetLoaderPool !== undefined
+      ? { createAssetLoaderPool: options.createAssetLoaderPool }
+      : {}),
+    ...(options.opfsStorage !== undefined ? { opfsStorage: options.opfsStorage } : {}),
+    ...(options.onStage !== undefined ? { onStage: options.onStage } : {}),
+    ...(options.assetTimeoutMs !== undefined ? { assetTimeoutMs: options.assetTimeoutMs } : {}),
+    ...(options.sourceMode !== undefined ? { sourceMode: options.sourceMode } : {}),
     candidateUrls: (asset) => wasm32CandidateUrls(manifest, asset),
     cacheUrl: (asset) => wasm32CdnUrl(manifest, asset),
     rawWasmCacheUrl,

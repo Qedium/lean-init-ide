@@ -236,7 +236,6 @@ describe('wasm-worker-common', () => {
     expect(
       resolveWasmPthreadPoolSize({
         isServerBootstrap: false,
-        hardwareConcurrency: undefined,
         isIOS: false,
       }),
     ).toBe(16);
@@ -289,8 +288,8 @@ describe('wasm-worker-common', () => {
           const serverPool = resolveWasmPthreadPoolSize({
             isServerBootstrap: true,
             isIOS,
-            hardwareConcurrency,
-            maxWorkerThreads,
+            ...(hardwareConcurrency !== undefined ? { hardwareConcurrency } : {}),
+            ...(maxWorkerThreads !== undefined ? { maxWorkerThreads } : {}),
           });
           expect(serverPool).toBeGreaterThanOrEqual(SERVER_PTHREAD_POOL_FLOOR);
           expect(serverPool).toBe(8);
@@ -298,8 +297,8 @@ describe('wasm-worker-common', () => {
           const workerPool = resolveWasmPthreadPoolSize({
             isServerBootstrap: false,
             isIOS,
-            hardwareConcurrency,
-            maxWorkerThreads,
+            ...(hardwareConcurrency !== undefined ? { hardwareConcurrency } : {}),
+            ...(maxWorkerThreads !== undefined ? { maxWorkerThreads } : {}),
           });
           expect(workerPool).toBeGreaterThanOrEqual(WORKER_PTHREAD_POOL_FLOOR);
           const expectedWorkerPool =

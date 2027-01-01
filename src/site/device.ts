@@ -299,11 +299,12 @@ export const readMemorySignals = (scope: SignalScope = {}): MemorySignals => {
   }
 
   return {
-    deviceMemory: typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : undefined,
-    hardwareConcurrency:
-      typeof nav?.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : undefined,
-    coarsePointer,
-    noHover,
+    ...(typeof nav?.deviceMemory === 'number' ? { deviceMemory: nav.deviceMemory } : {}),
+    ...(typeof nav?.hardwareConcurrency === 'number'
+      ? { hardwareConcurrency: nav.hardwareConcurrency }
+      : {}),
+    ...(coarsePointer !== undefined ? { coarsePointer } : {}),
+    ...(noHover !== undefined ? { noHover } : {}),
     isIOS: isIOSDevice(nav),
   };
 };

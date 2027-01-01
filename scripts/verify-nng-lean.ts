@@ -229,7 +229,12 @@ export const evaluateLevelCompilationResult = (
     return { ok: false, reason: `${slug} [solution]: 存在错误诊断 (${firstError})` };
   }
   if (expectedTargets !== undefined) {
-    return evaluateAxiomAudit(slug, combined, expectedTargets, { allowedExtraAxioms });
+    return evaluateAxiomAudit(
+      slug,
+      combined,
+      expectedTargets,
+      allowedExtraAxioms !== undefined ? { allowedExtraAxioms } : {},
+    );
   }
   return { ok: true };
 };
@@ -274,8 +279,8 @@ const main = async (): Promise<void> => {
         const verdict = evaluateLevelCompilationResult(item.slug, item.kind, {
           ...run,
           source: item.source,
-          expectedTargets,
-          allowedExtraAxioms: item.kind === 'solution' ? preludeAxioms : undefined,
+          ...(expectedTargets !== undefined ? { expectedTargets } : {}),
+          ...(item.kind === 'solution' ? { allowedExtraAxioms: preludeAxioms } : {}),
         });
         if (!verdict.ok) {
           const failure = `${verdict.reason ?? 'unknown'} · ${item.lang}`;

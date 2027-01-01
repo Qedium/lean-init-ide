@@ -94,7 +94,8 @@ describe('assetSources', () => {
   });
 
   it('does not invent a fallback for a local-only asset', () => {
-    const localOnly = { ...assetByName('lean.mjs'), source: undefined };
+    const localOnly = { ...assetByName('lean.mjs') };
+    delete localOnly.source;
     const sources = assetSources(manifest, localOnly);
     expect(sources).toHaveLength(1);
     expect(sources[0]?.url).toBe(`/cdn/${localOnly.key}?r=${manifest.cacheKey}`);
@@ -194,7 +195,12 @@ describe('assetSources', () => {
         'http://localhost:5173',
         'https://lean-init-ide.pages.dev',
       ]) {
-        const sources = browserAssetSources(mirrored, asset, undefined, { pageOrigin });
+        const sources = browserAssetSources(
+          mirrored,
+          asset,
+          undefined,
+          pageOrigin !== undefined ? { pageOrigin } : undefined,
+        );
         expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
         expect(sources[0]?.url).toBe(`/cdn/${asset.key}?r=${manifest.cacheKey}`);
       }
@@ -241,7 +247,8 @@ describe('assetSources', () => {
     });
 
     it('没有 fallback 的资产不会凭空造源', () => {
-      const localOnly = { ...assetByName('lean.mjs'), source: undefined };
+      const localOnly = { ...assetByName('lean.mjs') };
+      delete localOnly.source;
       const sources = assetSources(manifest, localOnly, undefined, { githubFirst: true });
       expect(sources.map((source) => source.label)).toEqual(['Pages Functions (R2)']);
     });

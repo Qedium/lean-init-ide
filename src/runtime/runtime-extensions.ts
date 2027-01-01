@@ -284,7 +284,7 @@ const fetchAsset = async (
       ...(fetchImpl ? { fetchImpl } : {}),
       signal: controller.signal,
       timeoutMs: CN_MIRROR_TIMEOUT_MS,
-      sourceMode,
+      ...(sourceMode !== undefined ? { sourceMode } : {}),
     });
     if (!mirrorUrl) return null;
     try {
@@ -612,7 +612,7 @@ export const loadExtensionPacks = async (
   } finally {
     // 解压结束（无论成功或抛错）立刻回收 Worker 与主线程解码器，释放 zstddec 的 Wasm 堆。
     workerPool?.dispose();
-    state.decoder = undefined;
+    delete state.decoder;
     if (!leaseTransferred) await namespaceLease?.release();
   }
   emitProgress(1, '');

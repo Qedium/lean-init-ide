@@ -177,8 +177,12 @@ describe('createSessionController', () => {
       },
       log: (m) => logs.push(m),
       setStatus: (s) => statuses.push(s),
-      setExtensionProgress: opts?.setExtensionProgress,
-      syncExtensionsForCode: opts?.syncExtensionsForCode,
+      ...(opts?.setExtensionProgress !== undefined
+        ? { setExtensionProgress: opts.setExtensionProgress }
+        : {}),
+      ...(opts?.syncExtensionsForCode !== undefined
+        ? { syncExtensionsForCode: opts.syncExtensionsForCode }
+        : {}),
       setProgress: vi.fn(),
       setGoalText: vi.fn(),
       getSelectedArch: () => opts?.arch ?? 'wasm32',
@@ -211,8 +215,8 @@ describe('createSessionController', () => {
       onScheduleGoal,
       onUpdateStatement: vi.fn(),
       onReleaseMemory,
-      hiddenPrefix: opts?.hiddenPrefix,
-      starterCode: opts?.starterCode,
+      ...(opts?.hiddenPrefix !== undefined ? { hiddenPrefix: opts.hiddenPrefix } : {}),
+      ...(opts?.starterCode !== undefined ? { starterCode: opts.starterCode } : {}),
       createConnection: () =>
         ({
           listen: vi.fn(),

@@ -364,7 +364,7 @@ export const createSwBridge = (options: SwBridgeOptions): SwBridge => {
         assetName: data.name,
         loaded: data.loaded,
         total: data.total,
-        source: normalizedSource,
+        ...(normalizedSource !== undefined ? { source: normalizedSource } : {}),
       });
       return;
     }

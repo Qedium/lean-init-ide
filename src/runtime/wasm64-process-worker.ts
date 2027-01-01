@@ -107,7 +107,10 @@ const start = async (data: BaseStartMessage): Promise<void> => {
       ...(typeof initialMemoryBytes === 'number' ? { memoryBytes: initialMemoryBytes } : {}),
     });
 
-    applyLeanWorkerEnv(lean, { maxThreads: data.pthreadPoolSize });
+    applyLeanWorkerEnv(
+      lean,
+      data.pthreadPoolSize !== undefined ? { maxThreads: data.pthreadPoolSize } : {},
+    );
     // PROXY_TO_PTHREAD 下 callMain 只负责派发，返回不代表进程结束；真实退出码走 lspProcessExit。
     const code = runCallMain(lean, data.args);
     if (code !== 0) {

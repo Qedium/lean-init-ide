@@ -49,10 +49,13 @@ const createFakeOpfs = (options: { throwOnWrite?: Error; noWritable?: boolean } 
         files.set(fileName, { bytes: new Uint8Array(0), lastModified: Date.now() });
       }
       const handle: OpfsFileHandle = {
-        getFile: async () => ({
-          size: files.get(fileName)?.bytes.byteLength ?? 0,
-          lastModified: files.get(fileName)?.lastModified,
-        }),
+        getFile: async () => {
+          const entry = files.get(fileName);
+          return {
+            size: entry?.bytes.byteLength ?? 0,
+            ...(entry !== undefined ? { lastModified: entry.lastModified } : {}),
+          };
+        },
         ...(options.noWritable
           ? {}
           : {
@@ -929,10 +932,13 @@ describe('openOpfsPackStore', () => {
           files.set(name, { bytes: new Uint8Array(0), lastModified });
         }
         return {
-          getFile: async () => ({
-            size: files.get(name)?.bytes.byteLength ?? 0,
-            lastModified: files.get(name)?.lastModified,
-          }),
+          getFile: async () => {
+            const entry = files.get(name);
+            return {
+              size: entry?.bytes.byteLength ?? 0,
+              ...(entry !== undefined ? { lastModified: entry.lastModified } : {}),
+            };
+          },
           createWritable: async (): Promise<OpfsWritable> => {
             let pending = new Uint8Array(0);
             return {
