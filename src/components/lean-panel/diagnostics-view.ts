@@ -536,6 +536,7 @@ export const createDiagnosticsView = (options: DiagnosticsViewOptions) => {
   const resetCycle = () => {
     hideLoadFailure();
     clearProcessingFallback();
+    stopProgressHeartbeat();
     lastOracleVerdict = null;
     fileProcessing = false;
     awaitingDiagnostics = false;
