@@ -995,4 +995,28 @@ describe('loadWasm32Runtime — schema-1 on-demand extensions & memory guardrail
     ).rejects.toThrow(/prune keep boom/);
     expect(release).toHaveBeenCalledTimes(1);
   });
+
+  it('按需扩展无匹配分片或含原型链 import 名时，不把未裁剪预热 .index.json 透传到 library', async () => {
+    createCacheStub();
+    const { manifest, depIndex, packIdx } = makeOnDemandManifest('zondemand-trim');
+    const prewarmedIndex = new SharedArrayBuffer(packIdx.byteLength);
+    new Uint8Array(prewarmedIndex).set(packIdx);
+    const prewarmedDep = new SharedArrayBuffer(depIndex.byteLength);
+    new Uint8Array(prewarmedDep).set(depIndex);
+
+    const runtime = await loadWasm32Runtime({
+      manifest,
+      fetchImpl: fetchBySuffix(payloads()).fetchImpl,
+      createZstd,
+      extensions: ['aesop'],
+      onDemandImports: ['toString', 'constructor'],
+      extensionPacks: {
+        'aesop.index.json': prewarmedIndex,
+        'aesop-ondemand-index.json': prewarmedDep,
+      },
+    });
+
+    expect(runtime.library['aesop.index.json']).toBeUndefined();
+    runtime.dispose();
+  });
 });

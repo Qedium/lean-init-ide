@@ -96,6 +96,8 @@ type ActiveRun = {
   timer: number | undefined;
   /** 静默等待定时器，结算时清理。 */
   quietTimer: number | undefined;
+  /** didClose -> didOpen 延迟重开定时器，结算或释放资源时清理。 */
+  reopenTimer: number | undefined;
   /** 最近一次收到该文档诊断的时间，用于判断静默。 */
   lastPublishAt: number;
   opened: boolean;
@@ -182,6 +184,7 @@ export class LeanSession {
   private reopening = false;
   private reopeningRun: ActiveRun | null = null;
   private pendingReopenCode: string | null = null;
+  private documentClosed = false;
   /** 上一次成功 run 的代码、import 集合与诊断，用于同文复用。 */
   private lastRunCode: string | null = null;
   private lastRunDiagnostics: LspDiagnostic[] | null = null;
@@ -423,6 +426,7 @@ export class LeanSession {
           text: code,
         },
       });
+      this.documentClosed = false;
       this.lastRunCode = null;
       this.lastRunDiagnostics = null;
       this.lastRunImports = importLines(code);
@@ -455,7 +459,7 @@ export class LeanSession {
     }
 
     const imports = importLines(code);
-    const reopen = imports !== this.lastRunImports;
+    const reopen = this.documentClosed || imports !== this.lastRunImports;
     this.options.onLog?.(
       `[run] start (length ${code.length}, ${reopen ? 'reopen document' : 'reuse session'})`,
     );
@@ -465,6 +469,7 @@ export class LeanSession {
         resolve,
         timer: undefined,
         quietTimer: undefined,
+        reopenTimer: undefined,
         lastPublishAt: Date.now(),
         opened: false,
         diagnostics: [],
@@ -510,11 +515,42 @@ export class LeanSession {
         return;
       }
 
+      const finishReopen = () => {
+        const reopenCode = this.pendingReopenCode ?? code;
+        this.reopening = false;
+        this.reopeningRun = null;
+        this.pendingReopenCode = null;
+        this.version += 1;
+        active.version = this.version;
+        active.opened = true;
+        const reopenedImports = importLines(reopenCode);
+        this.lastRunImports = reopenedImports;
+        this.lastNudgedImports = reopenedImports;
+        this.connection?.sendNotification('textDocument/didOpen', {
+          textDocument: {
+            uri: this.uri,
+            languageId: this.languageId,
+            version: this.version,
+            text: reopenCode,
+          },
+        });
+        this.documentClosed = false;
+        syncEditor();
+        barrier();
+      };
+
+      if (this.documentClosed) {
+        finishReopen();
+        return;
+      }
+
       this.reopening = true;
       this.reopeningRun = active;
       this.pendingReopenCode = null;
       connection.sendNotification('textDocument/didClose', { textDocument: { uri: this.uri } });
-      window.setTimeout(() => {
+      this.documentClosed = true;
+      active.reopenTimer = window.setTimeout(() => {
+        active.reopenTimer = undefined;
         if (this.reopeningRun !== active) return;
         if (
           this.activeRun !== active ||
@@ -527,26 +563,7 @@ export class LeanSession {
           this.pendingReopenCode = null;
           return;
         }
-        const reopenCode = this.pendingReopenCode ?? code;
-        this.reopening = false;
-        this.reopeningRun = null;
-        this.pendingReopenCode = null;
-        this.version += 1;
-        active.version = this.version;
-        active.opened = true;
-        const reopenedImports = importLines(reopenCode);
-        this.lastRunImports = reopenedImports;
-        this.lastNudgedImports = reopenedImports;
-        this.connection.sendNotification('textDocument/didOpen', {
-          textDocument: {
-            uri: this.uri,
-            languageId: this.languageId,
-            version: this.version,
-            text: reopenCode,
-          },
-        });
-        syncEditor();
-        barrier();
+        finishReopen();
       }, this.reopenDelayMs);
     });
   }
@@ -614,6 +631,7 @@ export class LeanSession {
     }
     if (active.timer !== undefined) window.clearTimeout(active.timer);
     if (active.quietTimer !== undefined) window.clearTimeout(active.quietTimer);
+    if (active.reopenTimer !== undefined) window.clearTimeout(active.reopenTimer);
     if (cache && this.stateValue === 'ready' && active.version === this.version) {
       this.lastRunCode = active.code;
       this.lastRunDiagnostics = diagnostics;
@@ -636,9 +654,14 @@ export class LeanSession {
   }
 
   private releaseResources(): void {
+    if (this.reopeningRun?.reopenTimer !== undefined) {
+      window.clearTimeout(this.reopeningRun.reopenTimer);
+      this.reopeningRun.reopenTimer = undefined;
+    }
     this.reopening = false;
     this.reopeningRun = null;
     this.pendingReopenCode = null;
+    this.documentClosed = false;
     const connection = this.connection;
     const server = this.server;
     this.connection = null;

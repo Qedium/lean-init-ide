@@ -508,6 +508,30 @@ describe('LeanSession', () => {
     expect(sync).toHaveBeenCalledOnce();
   });
 
+  it('reopen 延迟窗口内超时会清理重开定时器，并在下次 run 时补发 didOpen 而非向已关闭文档发 didChange', async () => {
+    const h = makeHarness({ diagnosticTimeoutMs: 100, reopenDelayMs: 300 });
+    await h.session.start('import Init\n#check 1');
+
+    // import 变化触发 didClose + 300ms 延迟重开，但在 100ms 时即超时结算
+    const timedOut = h.session.run('import Std\n#check 1', vi.fn());
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(timedOut).resolves.toEqual([]);
+    expect(h.sent('textDocument/didClose')).toHaveLength(1);
+    expect(h.sent('textDocument/didOpen')).toHaveLength(1);
+
+    // 越过原 300ms 重开窗口，定时器已被清理，不应发出孤立 didOpen
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.sent('textDocument/didOpen')).toHaveLength(1);
+
+    // 再次以旧 import 运行：由于上次 didClose 未配对 didOpen，必须重开而不是发 didChange
+    const recovered = h.session.run('import Init\n#check 2', vi.fn());
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.sent('textDocument/didOpen')).toHaveLength(2);
+    expect(h.sent('textDocument/didChange')).toHaveLength(0);
+    expect(h.sent('textDocument/didClose')).toHaveLength(1);
+    await expect(recovered).resolves.toEqual([]);
+  });
+
   it('停止会结束等待中的 run，延迟重开不会写入已停止的连接', async () => {
     const h = makeHarness();
     await h.session.start('initial');
