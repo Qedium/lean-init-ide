@@ -62,7 +62,7 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\
  */
 const tacticHeadPattern = (tactic: NngTacticId): RegExp =>
   new RegExp(
-    `(?:(?:^|[;·{|]|=>|<;>|<\\|>|(?<![A-Za-z0-9_'])(?:by|repeat|try|all_goals|any_goals|focus)(?![A-Za-z0-9_']))(?:[ \\t]*\\()*|\\n)[ \\t]*${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`,
+    `(?:(?:^|[;·{|]|(?<!\\.)\\.(?=\\s)|=>|<;>|<\\|>|(?<![A-Za-z0-9_'])(?:by|repeat|try|all_goals|any_goals|focus)(?![A-Za-z0-9_']))(?:[ \\t]*\\()*|\\n)[ \\t]*${escapeRegExp(tactic)}(?![A-Za-z0-9_'])`,
   );
 
 const extractProofBody = (
