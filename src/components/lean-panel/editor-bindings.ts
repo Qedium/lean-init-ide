@@ -394,6 +394,7 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   });
 
+  let disposed = false;
   importEl?.addEventListener('click', () => importInputEl?.click());
   importInputEl?.addEventListener('change', () => {
     const file = importInputEl.files?.[0];
@@ -406,19 +407,20 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
     file
       .text()
       .then((text) => {
+        if (disposed) return;
         replaceContentAtStart(text);
         saveDraftNow();
         log(t.logCodeImported(file.name));
       })
       .catch((error: unknown) => {
+        if (disposed) return;
         log(t.logImportFailed(error instanceof Error ? error.message : String(error)));
       })
       .finally(() => {
+        if (disposed) return;
         importInputEl.value = '';
       });
   });
-
-  let disposed = false;
   let shareSeq = 0;
   let shareTimer: number | undefined;
   cleanups.push(() => window.clearTimeout(shareTimer));

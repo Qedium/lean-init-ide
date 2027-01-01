@@ -161,6 +161,7 @@ describe('createSessionController', () => {
 
     const onReleaseMemory = vi.fn();
     const onScheduleGoal = vi.fn();
+    const persistSession = vi.fn();
     const events: string[] = [];
     const sentNotifications: Array<{ method: string; params: unknown }> = [];
     const notifyHandlers = new Map<string, (params: unknown) => void>();
@@ -184,7 +185,7 @@ describe('createSessionController', () => {
       getSelectedArch: () => opts?.arch ?? 'wasm32',
       getActiveExtensions: () => opts?.activeExtensions ?? [],
       getExtensionPacks: () => ({}),
-      persistSession: vi.fn(),
+      persistSession,
       restoreSavedExtensions: () => {
         if (opts?.restoreError !== undefined) return Promise.reject(opts.restoreError);
         return opts?.deferRestore
@@ -271,6 +272,7 @@ describe('createSessionController', () => {
       statuses,
       onReleaseMemory,
       onScheduleGoal,
+      persistSession,
       setCodeValue: (v: string) => {
         code = v;
       },
@@ -1577,6 +1579,54 @@ describe('createSessionController', () => {
         h.resolveRuntime();
         expect(await startP).toBe(true);
         h.controller.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('dispose 作废在途启动、取消待刷新进度定时器并在 stop 前保留 persistSession 顺序', async () => {
+      vi.useFakeTimers();
+      try {
+        const h = makeHarness(true, {
+          arch: 'wasm64',
+          deferRuntime: true,
+        });
+        const startP = h.controller.start();
+        await vi.waitFor(() => expect(h.getCapturedRuntime()).toBeDefined());
+        const mib = 1024 * 1024;
+
+        h.controller.reportCoreAssetProgress({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 2 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+        vi.advanceTimersByTime(20);
+        h.controller.reportCoreAssetProgress({
+          assetName: 'lean-core-mirror.pack',
+          loaded: 10 * mib,
+          total: 20 * mib,
+          source: 'mirror',
+        });
+
+        const statusCountBeforeDispose = h.statuses.length;
+        h.persistSession.mockClear();
+
+        h.controller.dispose();
+
+        // unload 时在 session.stop() 之前保留会话持久化标记
+        expect(h.persistSession).toHaveBeenCalledTimes(1);
+        expect(h.persistSession).toHaveBeenLastCalledWith(true);
+
+        // 推进节流计时器：dispose 后不得触发陈旧的下载进度状态刷新
+        vi.advanceTimersByTime(500);
+        expect(h.statuses.length).toBe(statusCountBeforeDispose);
+
+        // 在途 createRuntime 在 dispose 之后才返回：应判定为过期并释放迟到句柄，不得提交会话
+        h.resolveRuntime();
+        expect(await startP).toBe(false);
+        expect(h.transport.server.dispose).toHaveBeenCalledTimes(1);
+        expect(h.persistSession).toHaveBeenCalledTimes(1);
       } finally {
         vi.useRealTimers();
       }

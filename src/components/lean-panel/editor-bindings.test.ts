@@ -413,4 +413,56 @@ describe('createEditorBindings', () => {
     });
     bindings.dispose();
   });
+
+  it('dispose 后忽略仍在读取中的导入文件 resolve 与 reject 回调', async () => {
+    const host = createHost();
+    const log = vi.fn();
+    const importInput = host.querySelector<HTMLInputElement>('[data-role="import-input"]')!;
+    const bindings = createEditorBindings({
+      host,
+      uri: 'file:///test-import-dispose.lean',
+      starterCode: 'def initial := 0',
+      draftKey: 'lesson:import-dispose',
+      t: messagesFor('en').playground,
+      log,
+      onContentChange: vi.fn(),
+    });
+
+    const dResolve = createDeferred<string>();
+    const fileOk = {
+      name: 'late.lean',
+      size: 16,
+      text: () => dResolve.promise,
+    } as unknown as File;
+    Object.defineProperty(importInput, 'files', {
+      configurable: true,
+      value: [fileOk],
+    });
+    importInput.dispatchEvent(new Event('change'));
+
+    const dReject = createDeferred<string>();
+    const fileErr = {
+      name: 'broken.lean',
+      size: 16,
+      text: () => dReject.promise,
+    } as unknown as File;
+    Object.defineProperty(importInput, 'files', {
+      configurable: true,
+      value: [fileErr],
+    });
+    importInput.dispatchEvent(new Event('change'));
+
+    bindings.dispose();
+    mocks.saveDraft.mockClear();
+
+    const valueSpy = vi.spyOn(importInput, 'value', 'set');
+    dResolve.resolve('def imported := 42');
+    dReject.reject(new Error('read aborted'));
+    await flushMicrotasks(10);
+
+    expect(mocks.model.getValue()).toBe('def initial := 0');
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(valueSpy).not.toHaveBeenCalled();
+  });
 });
