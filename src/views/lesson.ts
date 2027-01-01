@@ -15,6 +15,7 @@ import {
   type LessonPage,
 } from '../i18n/lessons';
 import { anchorImportDiagnostics } from '../runtime/lean-session';
+import { mustQuerySelector } from '../components/dom';
 import { markLessonVisited, readCompleted } from '../site/progress';
 import { bindLessonGoalPanel } from './lesson-goal-controller';
 import {
@@ -118,9 +119,9 @@ export const bindLesson = (root: HTMLElement, locale: Locale, slug?: string) => 
     for (const other of buttons) other.disabled = true;
     goalPanel.showLiveState({ badge: t.goalLive, text: t.goalChecking, tone: 'live' });
 
-    const labelEl = output.querySelector<HTMLElement>('[data-role="run-label"]')!;
-    const timeEl = output.querySelector<HTMLElement>('[data-role="run-time"]')!;
-    const barEl = output.querySelector<HTMLElement>('[data-role="run-bar"]')!;
+    const labelEl = mustQuerySelector<HTMLElement>(output, '[data-role="run-label"]', 'lesson-run');
+    const timeEl = mustQuerySelector<HTMLElement>(output, '[data-role="run-time"]', 'lesson-run');
+    const barEl = mustQuerySelector<HTMLElement>(output, '[data-role="run-bar"]', 'lesson-run');
     const startedAt = performance.now();
     const tick = () => {
       timeEl.textContent = formatElapsed(performance.now() - startedAt);
