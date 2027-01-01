@@ -16,40 +16,26 @@ import {
   resolvePageMeta,
 } from './page-meta-core';
 import type { Route } from './router';
+import { sitemapRoutes } from './seo';
 
-const hanCount = (value: string): number =>
-  Array.from(value).filter((char) => /\p{Script=Han}/u.test(char)).length;
-
-const expectFittedTitle = (locale: 'zh' | 'en', title: string): void => {
+const expectFittedTitle = (_locale: 'zh' | 'en', title: string): void => {
   expect(title.length).toBeGreaterThan(0);
-  if (locale === 'zh') {
-    expect(hanCount(title)).toBeGreaterThanOrEqual(15);
-    expect(hanCount(title)).toBeLessThanOrEqual(30);
-  } else {
-    expect(title.length).toBeGreaterThanOrEqual(30);
-    expect(title.length).toBeLessThanOrEqual(60);
-  }
+  expect(title.length).toBeLessThanOrEqual(60);
+  expect(title).not.toContain('`');
 };
 
-const expectFittedDescription = (locale: 'zh' | 'en', description: string): void => {
+const expectFittedDescription = (_locale: 'zh' | 'en', description: string): void => {
   expect(description.length).toBeGreaterThan(0);
-  if (locale === 'zh') {
-    expect(hanCount(description)).toBeGreaterThanOrEqual(55);
-    expect(hanCount(description)).toBeLessThanOrEqual(85);
-  } else {
-    expect(description.length).toBeGreaterThanOrEqual(110);
-    expect(description.length).toBeLessThanOrEqual(155);
-  }
+  expect(description.length).toBeLessThanOrEqual(155);
+  expect(description).not.toContain('`');
 };
 
 describe('fitPageTitle', () => {
-  it('pads short Chinese titles with semantic copy and appends the brand once', () => {
+  it('appends the brand once to short Chinese titles without boilerplate padding', () => {
     const short = fitPageTitle('zh', '短标题');
 
-    expect(short).toContain('短标题');
-    expect(short).toContain('Lean 4 浏览器定理证明实践与自然数游戏入门');
-    expect(short.endsWith(` · ${BRAND}`)).toBe(true);
-    expect(hanCount(short)).toBeGreaterThanOrEqual(15);
+    expect(short).toBe(`短标题 · ${BRAND}`);
+    expect(short.length).toBeLessThanOrEqual(60);
     expect(short.split(BRAND)).toHaveLength(2);
   });
 
@@ -61,28 +47,32 @@ describe('fitPageTitle', () => {
     expect(fitted.split(BRAND)).toHaveLength(2);
   });
 
-  it('truncates oversized Chinese titles by Han count and strips dangling punctuation', () => {
+  it('truncates oversized Chinese titles by total character length and strips dangling punctuation', () => {
     const fitted = fitPageTitle('zh', `${'很长的中文标题内容，'.repeat(10)}结尾`);
 
-    expect(hanCount(fitted)).toBeLessThanOrEqual(30);
-    expect(hanCount(fitted)).toBeGreaterThanOrEqual(15);
+    expect(fitted.length).toBeGreaterThan(0);
+    expect(fitted.length).toBeLessThanOrEqual(60);
     expect(fitted.endsWith('，')).toBe(false);
     expect(fitted.endsWith('·')).toBe(false);
   });
 
-  it('pads short English titles with the brand and Lean 4 suffix to the minimum length', () => {
+  it('strips paired, unpaired, and triple Markdown backticks from titles and descriptions', () => {
+    expect(fitPageTitle('zh', '按规则化简：交给 `simp` 和 ```rw``` 策略')).toBe(
+      `按规则化简：交给 simp 和 rw 策略 · ${BRAND}`,
+    );
+    expect(fitPageDescription('zh', '`2 ∣ 6` 与 `0 + n = n` 以及未闭合`反引号。')).toBe(
+      '2 ∣ 6 与 0 + n = n 以及未闭合反引号。',
+    );
+  });
+
+  it('appends the brand once to short English titles without double-suffixing', () => {
     const short = fitPageTitle('en', 'Lean 4');
 
-    expect(short).toContain('Lean 4');
-    expect(short).toContain(BRAND);
-    expect(short.length).toBeGreaterThanOrEqual(30);
+    expect(short).toBe(`Lean 4 · ${BRAND}`);
     expect(short.length).toBeLessThanOrEqual(60);
 
     const brandOnly = fitPageTitle('en', BRAND);
-    expect(brandOnly).toContain(BRAND);
-    expect(brandOnly).toContain('Lean 4');
-    expect(brandOnly.length).toBeGreaterThanOrEqual(30);
-    expect(brandOnly.length).toBeLessThanOrEqual(60);
+    expect(brandOnly).toBe(BRAND);
   });
 
   it('truncates long English titles on word boundaries without trailing stopwords', () => {
@@ -108,44 +98,28 @@ describe('fitPageTitle', () => {
     const fitted = fitPageTitle('en', base);
 
     expect(fitted).toBe('What Is Lean 4? A compiler that does math');
-    expect(fitted.length).toBeGreaterThanOrEqual(30);
     expect(fitted.length).toBeLessThanOrEqual(60);
   });
 });
 
 describe('fitPageDescription', () => {
-  it('pads short Chinese descriptions with versioned clauses up to the Han range', () => {
-    const fitted = fitPageDescription('zh', '  很短的描述  ');
+  it('preserves clean Chinese descriptions without appending repetitive boilerplate', () => {
+    const fitted = fitPageDescription('zh', '  完整的中文描述，不自动拼接模板。  ');
 
-    expect(fitted).toContain('很短的描述');
-    expect(fitted).toContain('Lean 4.36.0');
-    expect(hanCount(fitted)).toBeGreaterThanOrEqual(55);
-    expect(hanCount(fitted)).toBeLessThanOrEqual(85);
+    expect(fitted).toBe('完整的中文描述，不自动拼接模板。');
+    expect(fitted.length).toBeLessThanOrEqual(155);
   });
 
-  it('truncates oversized Chinese descriptions by Han count', () => {
-    const fitted = fitPageDescription('zh', '很长的中文描述，'.repeat(20));
+  it('truncates oversized Chinese descriptions by total character length at clause boundaries', () => {
+    const fitted = fitPageDescription('zh', '很长的中文描述，'.repeat(25));
 
-    expect(hanCount(fitted)).toBeGreaterThanOrEqual(55);
-    expect(hanCount(fitted)).toBeLessThanOrEqual(85);
+    expect(fitted.length).toBeGreaterThan(0);
+    expect(fitted.length).toBeLessThanOrEqual(155);
     expect(fitted.endsWith('，')).toBe(false);
   });
 
-  it('pads short English descriptions with clauses and fillers into the length range', () => {
-    const empty = fitPageDescription('en', '   ');
-    expect(empty).toContain('Lean 4.36.0 runs as WebAssembly');
-    expect(empty.length).toBeGreaterThanOrEqual(110);
-    expect(empty.length).toBeLessThanOrEqual(155);
-
-    for (const length of [5, 40, 80, 100, 105, 120, 150, 200]) {
-      const fitted = fitPageDescription('en', 'x'.repeat(length));
-      expect(fitted.length, `length=${length}`).toBeGreaterThanOrEqual(110);
-      expect(fitted.length, `length=${length}`).toBeLessThanOrEqual(155);
-    }
-  });
-
   it('prefers a sentence boundary when truncating long English descriptions', () => {
-    const sentence = fitPageDescription('en', `${'a'.repeat(115)}. ${'b'.repeat(60)}`);
+    const sentence = fitPageDescription('en', `${'a'.repeat(80)}. ${'b'.repeat(90)}`);
 
     expect(sentence.endsWith('.')).toBe(true);
     expect(sentence.length).toBeLessThanOrEqual(155);
@@ -155,17 +129,9 @@ describe('fitPageDescription', () => {
     expect(noSentence.endsWith(' ')).toBe(false);
   });
 
-  it('normalizes whitespace and preserves compliant Chinese copy', () => {
-    const fitted = fitPageDescription('zh', '完整的中文描述。');
-
-    expect(fitted).toContain('完整的中文描述。');
-    expect(fitted).not.toContain('  ');
-    expect(hanCount(fitted)).toBeGreaterThanOrEqual(55);
-    expect(hanCount(fitted)).toBeLessThanOrEqual(85);
-
-    const emptyZh = fitPageDescription('zh', '');
-    expect(hanCount(emptyZh)).toBeGreaterThanOrEqual(55);
-    expect(hanCount(emptyZh)).toBeLessThanOrEqual(85);
+  it('normalizes whitespace without padding empty or short inputs', () => {
+    expect(fitPageDescription('en', '   Short   clean  sentence.  ')).toBe('Short clean sentence.');
+    expect(fitPageDescription('zh', '   ')).toBe('');
   });
 });
 
@@ -406,6 +372,26 @@ describe('resolvePageMeta', () => {
         ),
       );
       expect(meta.description).toBe(fitPageDescription(locale, fallback.story[locale]));
+    }
+  });
+
+  it('satisfies total-char, backtick, and punctuation invariants across all 88 sitemap routes', async () => {
+    const routes = sitemapRoutes(['en', 'zh']);
+    expect(routes.length).toBe(88);
+    for (const route of routes) {
+      const meta = await resolvePageMeta(route);
+      const label = `${route.locale}/${route.page}${'slug' in route ? `/${route.slug}` : ''}`;
+      expect(meta.title.length, `${label} title length`).toBeGreaterThan(0);
+      expect(meta.title.length, `${label} title <= 60`).toBeLessThanOrEqual(60);
+      expect(meta.title, `${label} title backtick`).not.toContain('`');
+      expect(meta.description, `${label} desc backtick`).not.toContain('`');
+      expect(meta.description.length, `${label} desc <= 155`).toBeLessThanOrEqual(155);
+      if (route.locale === 'zh') {
+        expect(meta.description.length, `${label} zh desc >= 28`).toBeGreaterThanOrEqual(28);
+      } else {
+        expect(meta.description.length, `${label} en desc >= 50`).toBeGreaterThanOrEqual(50);
+        expect(meta.description, `${label} en desc terminal punct`).toMatch(/[.!?]$/);
+      }
     }
   });
 });

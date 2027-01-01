@@ -68,7 +68,7 @@ export const nngEn: NngMessages = {
   lead: 'Zero install, zero backend. A 1:1 port of the classic Natural Number Game — all 9 worlds and 79 levels — on the real Lean 4.36.0 compiler: addition, multiplication, powers, implication, inequalities and algorithms.',
   seoTitle: 'Natural Number Game in Lean 4: Prove Arithmetic in Browser',
   seoDescription:
-    'A 1:1 port of the classic Natural Number Game (NNG4) with 9 worlds and 79 levels, running Lean 4.36.0 Init as WebAssembly in the browser.',
+    'Play 3 interactive Lean 4.36.0 proof games in the browser (16 worlds): Natural Number Game NNG4 (9 worlds, 79 levels), Set Theory, and Natural Deduction.',
   totalProgress: (cleared, total) => `Cleared ${cleared} / ${total}`,
   continueLevel: (levelTitle) => `Continue · ${levelTitle} →`,
   startFirstLevel: 'Start Level 1 · 10-sec onboarding →',

@@ -42,7 +42,7 @@ export const coreZh: CoreMessages = {
     title: '不用装环境，在浏览器里写出你的第一行数学证明',
     lead: '它不是帮你算答案的计算器，而是像严格的数学助教一样逐行检验每一步推理。完整 Lean 4 证明检查器就在浏览器里运行，零后端、代码不会上传；先看 5 秒示例，随时进入第 1 课。',
     seoDescription:
-      '在浏览器里运行 Lean 4.36.0 定理证明器：完整编译器与语言服务器以 WebAssembly 在 Web Worker 中运行，内置 Init、按需加载 Std / Batteries 与 wasm64（64 位）全量 Mathlib 4（10,035 模块），零后端，代码不会上传，同时提供双语课程、交互式证明游戏、速查表与在线编辑器。',
+      '在浏览器里运行 Lean 4.36.0 定理证明器：WebAssembly 本地运行真实编译器与 LSP，内置 Init，按需加载 Std、Batteries 与 wasm64 全量 Mathlib 4，零后端、代码不上传。',
     facts: (lessonCount) =>
       `Qedium · Lean Init IDE · Lean 4.36.0 运行时 · 客户端 Web Worker · 内置 Init（Std / Batteries 与 wasm64 全量 Mathlib 4（10,035 模块）按需加载） · 零后端 · ${lessonCount} 节双语课程 · criticalthinking.de5.net`,
     factsRepo: 'GitHub 仓库',
@@ -151,7 +151,7 @@ export const coreZh: CoreMessages = {
     editorLoadFailed: '编辑器主包加载失败，请检查网络后重试。',
     editorAriaLabel: 'Lean 4 代码编辑器。按 Ctrl+M 切换 Tab 键焦点导航。',
     seoDescription:
-      '打开 Lean 4 在线 Playground：浏览器内 WebAssembly LSP，内置 Init，按需加载 Std 与 Mathlib 4，零后端。',
+      'Lean 4.36.0 在线 Playground：浏览器 WebAssembly 运行真实 LSP，内置 Init，按需加载 Std、Batteries 与 wasm64 Mathlib 4，零后端免安装，代码不上传。',
     facts: (lessonCount) =>
       `Lean 4.36.0 · WebAssembly 与 Web Worker · 内置 Init，Std / Batteries 与 wasm64 全量 Mathlib 4（10,035 模块）按需加载 · 零后端 · ${lessonCount} 节双语课程 · 开源仓库`,
     factsRepo: 'GitHub 仓库',

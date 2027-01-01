@@ -129,7 +129,7 @@ export const challengesEnContent = {
     'nat-sub-trap': {
       title: 'Does natural subtraction satisfy (a - b) + b = a?',
       summary:
-        'Subtract then add: it looks like you always return to the start. But natural numbers have no negatives. Pick a stance and settle it with a proof or a counterexample.',
+        'Subtract then add looks reversible, but natural numbers have no negatives. Pick a stance and settle it with a proof or a counterexample.',
       body: 'With integers, subtracting then adding always returns to the start; but natural numbers start at 0, so the rule may not carry over unchanged. Which way does your intuition lean? The prompt does not reveal the answer—choose “true” and try to prove it, or choose “false” and hunt for a counterexample.',
       hint: 'If you judge it false: make b larger than a and watch what a - b becomes. In the counterexample branch you only edit two `abbrev` numbers; the cards above can fill them for you.',
       starter:

@@ -207,7 +207,8 @@ describe('SEO 产物生成', () => {
     expect(links).toContain(`${SITE_ORIGIN}/en/game`);
     expect(links.some((link) => /\/(?:en|zh)\/game\/.+/.test(link))).toBe(false);
     expect(llms).toContain('## Key Technical Facts');
-    expect(llms).toContain(`${SITE_ORIGIN}/llms-full.txt`);
+    expect(llms.match(/\/llms-full\.txt\)/g)).toHaveLength(1);
+    expect(Buffer.byteLength(llms, 'utf8')).toBeLessThan(6000);
     expect(llms.endsWith('\n')).toBe(true);
     // 4 项 GEO 关键事实：share link、游戏世界总数、匿名遥测边界与性能基线出处。
     expect(llms).toContain('#codez=');
@@ -231,6 +232,7 @@ describe('SEO 产物生成', () => {
     expect(full).not.toContain('Click on "Start"');
     expect(full).not.toContain('请点击下面的“开始”按钮');
     expect(full).toContain('## Architecture & Comparison vs Server-Hosted Playgrounds');
+    expect(full).toMatch(/baseline measured \d{4}-\d{2}-\d{2}/);
     expect(full).toContain('## FAQ (English)');
     expect(full).toContain('## FAQ (中文)');
     expect(full).toContain(`${SITE_ORIGIN}/en/playground`);
