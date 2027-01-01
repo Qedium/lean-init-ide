@@ -3,12 +3,11 @@
  * 构建期生成 dist/sitemap.xml 与 dist/robots.txt。
  *
  * 路由从课程数据源经 allStaticRoutes 枚举，不在仓库里维护课程清单；
- * lastmod 取对应源文件的最后一次 git 提交日期，浅克隆或无 git 历史时才退到文件 mtime。
+ * lastmod 取对应源文件的最后一次 git 提交日期；浅克隆或无完整 git 历史时省略 <lastmod>，避免伪造修改日期。
  * 输出只写 dist/，仓库工作区不会因此变脏。
  */
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -22,7 +21,7 @@ interface SeoRoute {
 
 interface SitemapEntry {
   loc: string;
-  lastmod: string;
+  lastmod?: string;
   alternates: unknown;
 }
 
@@ -45,12 +44,31 @@ interface SeoSsrModule {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+const detectShallowRepository = (): boolean => {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return out !== 'false';
+  } catch {
+    return true;
+  }
+};
+
+const isShallowRepo = detectShallowRepository();
+if (isShallowRepo) {
+  console.warn(
+    '[generate-seo] 检测到浅克隆或无完整 git 历史：将省略 sitemap.xml 的 <lastmod>，避免把全部 URL 标成构建当天。',
+  );
+}
 
 const gitLastModifiedCache = new Map<string, string | null>();
 
 /** 最近一次改动这些文件的提交日期；路径不存在或没有历史时返回 null。按路径组合缓存，避免重复 fork git。 */
 const gitLastModified = (paths: string[]): string | null => {
+  if (isShallowRepo || paths.length === 0) return null;
   const key = paths.join('\0');
   if (gitLastModifiedCache.has(key)) return gitLastModifiedCache.get(key) ?? null;
   let result: string | null;
@@ -68,24 +86,12 @@ const gitLastModified = (paths: string[]): string | null => {
   return result;
 };
 
-/**
- * 浅克隆里 git log 看不到更早的提交，退到文件 mtime；
- * CI 的 checkout 会把 mtime 刷成构建当天，这与任务允许的降级行为一致。
- */
-const fileModified = (paths: string[]): string | null => {
-  for (const path of paths) {
-    const file = resolve(root, path);
-    if (existsSync(file)) return new Date(statSync(file).mtimeMs).toISOString().slice(0, 10);
-  }
-  return null;
-};
-
 const lastModifiedFor = (
   route: SeoRoute,
   routeSourceFiles: (route: SeoRoute) => string[],
-): string => {
+): string | undefined => {
   const paths = routeSourceFiles(route);
-  return gitLastModified(paths) ?? fileModified(paths) ?? today();
+  return gitLastModified(paths) ?? undefined;
 };
 
 const tempDir = await mkdtemp(join(tmpdir(), 'lean-seo-'));

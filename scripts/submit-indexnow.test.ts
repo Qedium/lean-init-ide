@@ -6,7 +6,9 @@ import {
   buildIndexNowPayload,
   DEFAULT_ORIGIN,
   diffSitemapUrls,
+  isNewerLastmod,
   parseSitemapUrls,
+  shouldBlockMassDiff,
 } from './submit-indexnow.ts';
 
 const SAMPLE_OLD = `<?xml version="1.0" encoding="UTF-8"?>
@@ -53,6 +55,36 @@ describe('submit-indexnow 纯逻辑与仓库契约', () => {
       'https://criticalthinking.de5.net/en/playground',
       'https://criticalthinking.de5.net/en/learn/new-lesson?a=1&b=2',
     ]);
+  });
+
+  it('diffSitemapUrls 忽略 lastmod 倒退、缺失或非法日期，防止浅克隆切换误推旧页', () => {
+    const prev = new Map<string, string>([
+      ['https://criticalthinking.de5.net/', '2027-01-01'],
+      ['https://criticalthinking.de5.net/zh/', '2027-01-01'],
+      ['https://criticalthinking.de5.net/en/playground', '2027-01-01'],
+      ['https://criticalthinking.de5.net/zh/playground', '2026-12-29'],
+    ]);
+    const next = new Map<string, string>([
+      ['https://criticalthinking.de5.net/', '2026-12-29'], // 日期倒退
+      ['https://criticalthinking.de5.net/zh/', ''], // 浅克隆省略 lastmod
+      ['https://criticalthinking.de5.net/en/playground', 'not-a-date'], // 非法格式
+      ['https://criticalthinking.de5.net/zh/playground', '2027-01-02'], // 严格变新
+    ]);
+    expect(isNewerLastmod('2027-01-01', '2026-12-29')).toBe(false);
+    expect(isNewerLastmod('2027-01-01', '')).toBe(false);
+    expect(isNewerLastmod('2026-12-29', '2026-12-29')).toBe(false);
+    expect(isNewerLastmod('2026-12-29', '2027-01-02')).toBe(true);
+    expect(diffSitemapUrls(prev, next, DEFAULT_ORIGIN, false)).toEqual([
+      'https://criticalthinking.de5.net/zh/playground',
+    ]);
+  });
+
+  it('shouldBlockMassDiff 在增量模式拦截超过半数且 >=20 条的异常推送风暴', () => {
+    expect(shouldBlockMassDiff(5, 88, false)).toBe(false);
+    expect(shouldBlockMassDiff(19, 20, false)).toBe(false);
+    expect(shouldBlockMassDiff(44, 88, false)).toBe(true);
+    expect(shouldBlockMassDiff(86, 88, false)).toBe(true);
+    expect(shouldBlockMassDiff(86, 88, true)).toBe(false);
   });
 
   it('buildIndexNowPayload 生成符合规范的请求体', () => {
