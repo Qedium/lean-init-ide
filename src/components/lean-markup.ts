@@ -415,7 +415,7 @@ export const renderLeanMarkup = (
         ${t.examplesTitle}
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </summary>
-      <div data-role="menu-popover" class="absolute left-0 top-[calc(100%+6px)] z-20 w-[min(320px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2 shadow-[var(--shadow)]">
+      <div data-role="menu-popover" class="absolute left-0 top-[calc(100%+6px)] z-20 w-[min(368px,calc(100vw-24px))] max-h-[calc(100svh-160px)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel p-2 shadow-[var(--shadow)]">
         <p class="m-0 mb-1.5 px-1.5 text-xs font-[650] uppercase tracking-[0.06em] text-muted">${t.templatesTitle}</p>
         <div class="flex flex-col gap-1">
           ${PLAYGROUND_TEMPLATES.map(
@@ -426,8 +426,8 @@ export const renderLeanMarkup = (
             aria-pressed="false"
             class="flex min-h-9 max-[1024px]:min-h-11 touch:min-h-11 w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs text-fg transition hover:border-line hover:bg-panel-soft aria-pressed:border-accent aria-pressed:bg-accent-soft"
           >
-            <span class="flex w-full items-center justify-between gap-2">
-              <span class="font-[650] truncate">${tpl.title[locale]}</span>
+            <span class="flex w-full items-start justify-between gap-2">
+              <span class="font-[650] leading-snug">${tpl.title[locale]}</span>
               <span class="shrink-0 rounded bg-panel-soft px-1.5 py-0.5 font-mono text-[10px] text-muted">${tpl.badge}</span>
             </span>
             <span class="text-[11px] leading-snug text-muted">${tpl.summary[locale]}</span>
@@ -497,10 +497,10 @@ export const renderLeanMarkup = (
         ${
           heading
             ? `<div
-          class="flex items-center justify-between gap-4 border-b border-line gutter-x py-2 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-2.5"
+          class="flex items-center justify-between gap-4 border-b border-line gutter-x py-2.5 max-[1024px]:flex-col max-[1024px]:items-start max-[1024px]:gap-2.5"
         >
-          <div data-embed-hide class="flex min-w-0 flex-1 max-w-[540px] flex-col gap-1.5">
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div data-embed-hide class="flex min-w-0 flex-1 max-w-[540px] flex-col gap-2.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
               <p class="m-0 text-xs uppercase tracking-[0.12em] text-accent">${runtimeLabel}</p>
               <span data-role="runtime-version-badge" data-nosnippet class="inline-flex items-center rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium leading-none text-accent">${defaultRuntimeBadge}</span>
             </div>

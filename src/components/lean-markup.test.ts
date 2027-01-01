@@ -213,7 +213,7 @@ describe('renderLeanMarkup', () => {
       .querySelector<HTMLElement>('[data-role="runtime-version-badge"]')!
       .closest('[data-embed-hide]')!;
     expect(headingGroup.classList.contains('flex-col')).toBe(true);
-    expect(headingGroup.classList.contains('gap-1.5')).toBe(true);
+    expect(headingGroup.classList.contains('gap-2.5')).toBe(true);
 
     const htmlWithExamples = renderLeanMarkup('zh', 'full', t, undefined, { showExamples: true });
     expect(htmlWithExamples).toContain('data-role="examples"');
@@ -224,6 +224,14 @@ describe('renderLeanMarkup', () => {
       '[data-role="examples"] > summary',
     )!;
     expect(examplesSummary.classList.contains('text-fg')).toBe(true);
+    const examplesPopover = document.body.querySelector<HTMLElement>(
+      '[data-role="examples"] [data-role="menu-popover"]',
+    )!;
+    expect(examplesPopover.className).toContain('w-[min(368px,calc(100vw-24px))]');
+    for (const btn of examplesPopover.querySelectorAll<HTMLButtonElement>('[data-template-id]')) {
+      const titleSpan = btn.querySelector<HTMLElement>('span > span:first-child')!;
+      expect(titleSpan.classList.contains('truncate')).toBe(false);
+    }
   });
 
   it('加载失败与崩溃告警位于 Diagnostics 面板之外的顶层插槽，compact 也不会被限高截断', () => {
