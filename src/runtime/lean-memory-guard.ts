@@ -275,6 +275,16 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
     idleTimer = null;
   };
 
+  const scheduleIdleRecycle = (): void => {
+    if (idleRecycleDelayMs <= 0) return;
+    clearIdleTimer();
+    idleTimer = globalThis.setTimeout(() => {
+      idleTimer = null;
+      if (disposed || hardTriggered || processing || !needsRecycle) return;
+      triggerRecycle('soft-limit-idle');
+    }, idleRecycleDelayMs);
+  };
+
   const setMemoryProfile = (limits: MemoryLimits): void => {
     const nextMaxBytes = limits.maxBytes;
     if (!Number.isFinite(nextMaxBytes) || nextMaxBytes <= 0) {
@@ -354,6 +364,9 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
         needsRecycle = true;
         onSoftLimit?.({ bytes, maxBytes, ratio, source });
       }
+      if (!processing && idleRecycleDelayMs > 0 && idleTimer === null) {
+        scheduleIdleRecycle();
+      }
       return;
     }
 
@@ -409,12 +422,7 @@ export const createLeanMemoryGuard = (options: LeanMemoryGuardOptions): LeanMemo
       // 软阈值只在空闲后回收；给 wasm64 这类高基线运行时留一段宽限期，
       // 期间任何编辑/重新处理都会取消回收，避免刚停手就重建 Worker。
       if (idleRecycleDelayMs > 0) {
-        clearIdleTimer();
-        idleTimer = globalThis.setTimeout(() => {
-          idleTimer = null;
-          if (disposed || hardTriggered || processing || !needsRecycle) return;
-          triggerRecycle('soft-limit-idle');
-        }, idleRecycleDelayMs);
+        scheduleIdleRecycle();
       } else {
         triggerRecycle('soft-limit-idle');
       }

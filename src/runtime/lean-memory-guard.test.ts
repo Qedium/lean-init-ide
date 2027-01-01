@@ -96,6 +96,59 @@ describe('createLeanMemoryGuard', () => {
     guard.dispose();
   });
 
+  it('空闲状态下 reportBytes 跨过软阈值时自动启动 idleTimer，且后续上报不会反复重置宽限期', async () => {
+    vi.useFakeTimers();
+    const recycles: MemoryRecycleEvent[] = [];
+    const guard = createLeanMemoryGuard({
+      maxBytes: 1000 * MIB,
+      softThresholdRatio: 0.7,
+      idleRecycleDelayMs: 30_000,
+      onRecycle: (event) => recycles.push(event),
+      onHardLimit: () => {},
+    });
+
+    // 初始已处于 processing=false，直接上报越过软阈值
+    guard.reportBytes(750 * MIB, 'event');
+    expect(guard.getSnapshot().needsRecycle).toBe(true);
+    expect(recycles).toHaveLength(0);
+
+    // 宽限期中途再次上报软阈值内内存，不应重置既有倒计时导致回收饿死
+    await vi.advanceTimersByTimeAsync(20_000);
+    guard.reportBytes(760 * MIB, 'event');
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(recycles).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recycles).toEqual([
+      { bytes: 760 * MIB, peakBytes: 760 * MIB, maxBytes: 1000 * MIB, reason: 'soft-limit-idle' },
+    ]);
+    guard.dispose();
+  });
+
+  it('空闲状态下 setMemoryProfile 下调阈值跨过软阈值时同样启动 idleTimer', async () => {
+    vi.useFakeTimers();
+    const recycles: MemoryRecycleEvent[] = [];
+    const guard = createLeanMemoryGuard({
+      maxBytes: 2000 * MIB,
+      softThresholdRatio: 0.7,
+      idleRecycleDelayMs: 15_000,
+      onRecycle: (event) => recycles.push(event),
+      onHardLimit: () => {},
+    });
+
+    guard.reportBytes(800 * MIB, 'event');
+    expect(guard.getSnapshot().needsRecycle).toBe(false);
+
+    // 下调 maxBytes 使 800 MiB 跨过 700 MiB 软阈值
+    guard.setMemoryProfile({ maxBytes: 1000 * MIB });
+    expect(guard.getSnapshot().needsRecycle).toBe(true);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(recycles).toEqual([
+      { bytes: 800 * MIB, peakBytes: 800 * MIB, maxBytes: 1000 * MIB, reason: 'soft-limit-idle' },
+    ]);
+    guard.dispose();
+  });
+
   it('setMemoryProfile 动态抬高阈值并重新分级，清空过期的 needsRecycle', () => {
     const softs: MemoryThresholdEvent[] = [];
     const guard = createLeanMemoryGuard({
