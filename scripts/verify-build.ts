@@ -76,13 +76,15 @@ if (!(await exists(dist))) {
 }
 
 // 1. 应用入口与预渲染静态页
+const BASIC_HTML_ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+};
 const decodeBasicEntities = (value: string): string =>
-  value
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'");
+  value.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => BASIC_HTML_ENTITIES[entity] ?? entity);
 
 const checkSeoLengths = (rel: string, html: string): void => {
   const title = decodeBasicEntities(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '');

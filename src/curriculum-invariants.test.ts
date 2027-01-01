@@ -156,7 +156,7 @@ describe('curriculum & route invariants', () => {
         if (resolved.kind !== 'route') continue;
         expect(canonicalRoutePath(resolved.route)).toBe(path);
         expect(pageTitle(resolved.route).length).toBeGreaterThan(0);
-        expect(pageDescription(resolved.route)).toContain(lesson.lead);
+        expect(pageDescription(resolved.route)).toContain(lesson.lead.replace(/`+/g, ''));
       }
     }
   });
