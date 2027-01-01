@@ -411,4 +411,16 @@ describe('SSG 预渲染', () => {
       expect(() => JSON.parse(raw)).not.toThrow();
     }
   });
+
+  it('inlineStylesheet 大小写不敏感地转义 </style> 闭合标签，防止 raw-text 逃逸注入', () => {
+    const html =
+      '<!doctype html><html><head><link rel="stylesheet" href="/assets/app.css"></head><body></body></html>';
+    const css = 'body{content:"</style></STYLE></StYlE><script>alert(1)</script>"}';
+    const out = inlineStylesheet(html, '/assets/app.css', css);
+    const match = /<style>([\s\S]*)<\/style>/.exec(out);
+    expect(match).toBeTruthy();
+    const inner = match![1]!;
+    expect(inner).not.toMatch(/<\/style/i);
+    expect(inner.match(/<\\\/style/gi)).toHaveLength(3);
+  });
 });
