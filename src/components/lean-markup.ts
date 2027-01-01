@@ -23,7 +23,7 @@ export const panelHeadingClass =
   'm-0 flex items-center justify-between gap-2 border-b border-line px-3.5 py-[11px] text-xs font-[650] uppercase tracking-[0.07em] text-muted';
 
 export const pillClass =
-  'inline-block h-9 flex-1 basis-0 min-w-0 max-w-[240px] truncate rounded-full border border-line px-3.5 text-center text-[13px] leading-[34px] text-muted min-[1025px]:flex-none min-[1025px]:w-auto min-[1025px]:min-w-[116px] min-[1025px]:max-w-[240px] data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
+  'inline-block h-9 min-w-[84px] max-w-[240px] truncate rounded-full border border-line px-3.5 text-center text-[13px] leading-[34px] text-muted min-[1025px]:flex-none min-[1025px]:w-auto min-[1025px]:min-w-[116px] min-[1025px]:max-w-[240px] data-[state=loading]:border-warn/45 data-[state=loading]:text-warn data-[state=ready]:border-ok/45 data-[state=ready]:text-ok data-[state=error]:border-err/45 data-[state=error]:text-err';
 
 export const mutedItemClass = 'mb-1 px-2 py-2 text-[13px] text-muted';
 
@@ -371,7 +371,11 @@ export const renderLeanMarkup = (
   options: LeanMarkupOptions = {},
 ) => {
   const compact = variant === 'compact';
-  const status = `<span class="${pillClass}" data-role="status" role="status" aria-live="polite">${t.statusIdle}</span>`;
+  const status = `<span class="${pillClass} ${
+    compact
+      ? 'shrink-0'
+      : 'max-[640px]:order-last max-[640px]:basis-full max-[640px]:max-w-none min-[641px]:max-[1024px]:flex-1 min-[641px]:max-[1024px]:basis-0'
+  }" data-role="status" role="status" aria-live="polite">${t.statusIdle}</span>`;
   const start = `<button class="${buttonClass} max-[400px]:px-3" type="button" data-role="start">${t.start}</button>`;
 
   const panelToggle = (key: string, label: string) => `

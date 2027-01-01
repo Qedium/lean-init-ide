@@ -195,9 +195,19 @@ describe('renderLeanMarkup', () => {
     expect(runtimePopover.className).toContain('left-0');
     expect(runtimePopover.className).not.toContain('right-0');
     const statusPill = document.body.querySelector<HTMLElement>('[data-role="status"]')!;
+    expect(statusPill.className).toContain('min-w-[84px]');
+    expect(statusPill.className).toContain('max-[640px]:order-last');
+    expect(statusPill.className).toContain('max-[640px]:basis-full');
+    expect(statusPill.className).toContain('max-[640px]:max-w-none');
     expect(statusPill.className).toContain('min-[1025px]:w-auto');
     expect(statusPill.className).toContain('min-[1025px]:min-w-[116px]');
     expect(statusPill.className).toContain('min-[1025px]:max-w-[240px]');
+
+    document.body.innerHTML = renderLeanMarkup('zh', 'compact', t);
+    const compactStatusPill = document.body.querySelector<HTMLElement>('[data-role="status"]')!;
+    expect(compactStatusPill.className).toContain('min-w-[84px]');
+    expect(compactStatusPill.className).not.toContain('max-[640px]:basis-full');
+    document.body.innerHTML = html;
 
     const headingGroup = document.body
       .querySelector<HTMLElement>('[data-role="runtime-version-badge"]')!
