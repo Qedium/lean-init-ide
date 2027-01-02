@@ -360,7 +360,13 @@ const restoreLocaleDraft = (root: HTMLElement): void => {
   }
 };
 
+let layoutAbortController: AbortController | null = null;
+
 export const bindLayout = (root: HTMLElement, locale: Locale) => {
+  layoutAbortController?.abort();
+  layoutAbortController = new AbortController();
+  const { signal } = layoutAbortController;
+
   const t = coreMessagesFor(locale);
   const themeButton = root.querySelector<HTMLButtonElement>('#theme-toggle');
 
@@ -378,18 +384,26 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
     if (icon) icon.innerHTML = themeIcons[pref];
   };
 
-  themeButton?.addEventListener('click', () => {
-    cycleThemePreference();
-    paintThemeButton();
-  });
+  themeButton?.addEventListener(
+    'click',
+    () => {
+      cycleThemePreference();
+      paintThemeButton();
+    },
+    { signal },
+  );
 
   root.querySelectorAll<HTMLAnchorElement>('[data-locale-switch]').forEach((link) => {
-    link.addEventListener('click', () => {
-      const target = link.dataset.localeSwitch;
-      if (isLocale(target)) rememberLocale(target);
-      const href = link.getAttribute('href');
-      if (href) stashLocaleDraft(root, href);
-    });
+    link.addEventListener(
+      'click',
+      () => {
+        const target = link.dataset.localeSwitch;
+        if (isLocale(target)) rememberLocale(target);
+        const href = link.getAttribute('href');
+        if (href) stashLocaleDraft(root, href);
+      },
+      { signal },
+    );
   });
 
   const preloadedRouteKeys = new Set<string>();
@@ -416,8 +430,8 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
     });
   };
   root.querySelectorAll<HTMLAnchorElement>('header nav a[href]').forEach((link) => {
-    link.addEventListener('pointerenter', () => hintRoutePreload(link), { once: true });
-    link.addEventListener('focusin', () => hintRoutePreload(link), { once: true });
+    link.addEventListener('pointerenter', () => hintRoutePreload(link), { once: true, signal });
+    link.addEventListener('focusin', () => hintRoutePreload(link), { once: true, signal });
   });
 
   const settingsToggle = root.querySelector<HTMLButtonElement>('#settings-toggle');
@@ -425,71 +439,91 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
   const autoStart = root.querySelector<HTMLInputElement>('#auto-start');
 
   if (autoStart) autoStart.checked = getAutoStart();
-  autoStart?.addEventListener('change', () => setAutoStart(autoStart.checked));
+  autoStart?.addEventListener('change', () => setAutoStart(autoStart.checked), { signal });
 
   const downloadSource = root.querySelector<HTMLSelectElement>('#download-source');
   if (downloadSource) {
     void readSourcePreference().then((pref) => {
       downloadSource.value = pref === 'mirror' || pref === 'cdn' ? pref : '';
     });
-    downloadSource.addEventListener('change', () => {
-      const value = downloadSource.value;
-      const mode: AssetSourcePreference = value === 'mirror' || value === 'cdn' ? value : null;
-      void setSourcePreference(mode);
-    });
+    downloadSource.addEventListener(
+      'change',
+      () => {
+        const value = downloadSource.value;
+        const mode: AssetSourcePreference = value === 'mirror' || value === 'cdn' ? value : null;
+        void setSourcePreference(mode);
+      },
+      { signal },
+    );
   }
 
   const clearCache = root.querySelector<HTMLButtonElement>('#clear-cache');
   const clearCacheStatus = root.querySelector<HTMLElement>('#clear-cache-status');
-  clearCache?.addEventListener('click', async () => {
-    if (!clearCache) return;
-    const label = clearCache.textContent;
-    clearCache.disabled = true;
-    clearCache.textContent = t.settings.clearCacheBusy;
-    if (clearCacheStatus) {
-      clearCacheStatus.hidden = true;
-      clearCacheStatus.textContent = '';
-    }
-    try {
-      await clearRuntimeCache();
+  clearCache?.addEventListener(
+    'click',
+    async () => {
+      if (!clearCache) return;
+      const label = clearCache.textContent;
+      clearCache.disabled = true;
+      clearCache.textContent = t.settings.clearCacheBusy;
       if (clearCacheStatus) {
-        clearCacheStatus.textContent = t.settings.clearCacheDone;
-        clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-ok';
-        clearCacheStatus.hidden = false;
+        clearCacheStatus.hidden = true;
+        clearCacheStatus.textContent = '';
       }
-    } catch {
-      if (clearCacheStatus) {
-        clearCacheStatus.textContent = t.settings.clearCacheFailed;
-        clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-err';
-        clearCacheStatus.hidden = false;
+      try {
+        await clearRuntimeCache();
+        if (clearCacheStatus) {
+          clearCacheStatus.textContent = t.settings.clearCacheDone;
+          clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-ok';
+          clearCacheStatus.hidden = false;
+        }
+      } catch {
+        if (clearCacheStatus) {
+          clearCacheStatus.textContent = t.settings.clearCacheFailed;
+          clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-err';
+          clearCacheStatus.hidden = false;
+        }
+      } finally {
+        clearCache.disabled = false;
+        clearCache.textContent = label;
       }
-    } finally {
-      clearCache.disabled = false;
-      clearCache.textContent = label;
-    }
-  });
+    },
+    { signal },
+  );
 
-  settingsToggle?.addEventListener('click', (event) => {
-    if (!settingsPanel) return;
-    event.stopPropagation();
-    settingsPanel.hidden = !settingsPanel.hidden;
-    settingsToggle.setAttribute('aria-expanded', String(!settingsPanel.hidden));
-  });
+  settingsToggle?.addEventListener(
+    'click',
+    (event) => {
+      if (!settingsPanel) return;
+      event.stopPropagation();
+      settingsPanel.hidden = !settingsPanel.hidden;
+      settingsToggle.setAttribute('aria-expanded', String(!settingsPanel.hidden));
+    },
+    { signal },
+  );
 
-  document.addEventListener('click', (event) => {
-    if (!settingsPanel || settingsPanel.hidden) return;
-    const target = event.target;
-    if (target instanceof Node && settingsPanel.parentElement?.contains(target)) return;
-    settingsPanel.hidden = true;
-    settingsToggle?.setAttribute('aria-expanded', 'false');
-  });
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!settingsPanel || settingsPanel.hidden) return;
+      const target = event.target;
+      if (target instanceof Node && settingsPanel.parentElement?.contains(target)) return;
+      settingsPanel.hidden = true;
+      settingsToggle?.setAttribute('aria-expanded', 'false');
+    },
+    { signal },
+  );
 
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !settingsPanel || settingsPanel.hidden) return;
-    settingsPanel.hidden = true;
-    settingsToggle?.setAttribute('aria-expanded', 'false');
-    settingsToggle?.focus();
-  });
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || !settingsPanel || settingsPanel.hidden) return;
+      settingsPanel.hidden = true;
+      settingsToggle?.setAttribute('aria-expanded', 'false');
+      settingsToggle?.focus();
+    },
+    { signal },
+  );
 
   document.documentElement.lang = htmlLangFor(locale);
   paintThemeButton();
