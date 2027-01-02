@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
@@ -311,6 +311,48 @@ export interface VerifyLocalAssetsOptions {
   onSkip?: (message: string) => void;
 }
 
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:/;
+
+/**
+ * 解析并校验清单中的 local 相对路径，确保严格位于 rootDir 目录内。
+ */
+export const resolveContainedLocalPath = (rootDir: string, localRelPath: string): string => {
+  if (localRelPath.trim() === '') {
+    throw new Error('local 路径不能为空');
+  }
+  if (localRelPath.includes('\0')) {
+    throw new Error(`local 路径不能包含空字符: ${localRelPath}`);
+  }
+  if (localRelPath.includes('\\')) {
+    throw new Error(`local 路径不能包含反斜杠: ${localRelPath}`);
+  }
+  if (
+    isAbsolute(localRelPath) ||
+    localRelPath.startsWith('/') ||
+    WINDOWS_DRIVE_RE.test(localRelPath)
+  ) {
+    throw new Error(`local 路径必须是相对路径: ${localRelPath}`);
+  }
+  if (localRelPath.split('/').includes('..')) {
+    throw new Error(`local 路径不能包含 .. 遍历段: ${localRelPath}`);
+  }
+
+  const resolvedRoot = resolve(rootDir);
+  const resolvedTarget = resolve(resolvedRoot, localRelPath);
+  const rel = relative(resolvedRoot, resolvedTarget);
+  if (
+    rel === '' ||
+    rel === '..' ||
+    rel.startsWith('../') ||
+    rel.startsWith('..\\') ||
+    isAbsolute(rel)
+  ) {
+    throw new Error(`local 路径逃逸出根目录: ${localRelPath}`);
+  }
+
+  return resolvedTarget;
+};
+
 /**
  * 校验仓库内 local 资产的字节长度与 SHA-256。
  */
@@ -330,7 +372,14 @@ export const verifyLocalAssets = async (
     const rec = isRecord(asset) ? asset : undefined;
     if (!isNonEmptyString(rec?.local)) continue;
     const label = rec.key ? `assets[${index}] (${String(rec.key)})` : `assets[${index}]`;
-    const localPath = resolve(rootDir, rec.local);
+    let localPath: string;
+    try {
+      localPath = resolveContainedLocalPath(rootDir, rec.local);
+    } catch (pathError) {
+      const message = pathError instanceof Error ? pathError.message : String(pathError);
+      errors.push(`${label} ${message}`);
+      continue;
+    }
     let data: Buffer;
     try {
       data = await readFileFn(localPath);

@@ -9,6 +9,7 @@ import {
   isPositiveSafeInteger,
   isSameOriginPath,
   isSha256Hex,
+  resolveContainedLocalPath,
   runCli,
   validateExtensionList,
   validateRuntimeManifest,
@@ -447,6 +448,85 @@ describe('verifyLocalAssets', () => {
     });
     expect(errors).toEqual([]);
     expect(onSkip).toHaveBeenCalledWith('提示：scripts/assets/missing.js 不存在，跳过本地字节校验');
+  });
+
+  it('rejects absolute paths and parent traversal without calling readFileFn', async () => {
+    const readFileFn = vi.fn();
+    const onSkip = vi.fn();
+    const manifest = {
+      assets: [
+        {
+          name: 'abs-posix.js',
+          key: 'abs-posix.js',
+          local: '/etc/passwd',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+        {
+          name: 'abs-win.js',
+          key: 'abs-win.js',
+          local: 'C:\\Windows\\System32\\config',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+        {
+          name: 'unc-win.js',
+          key: 'unc-win.js',
+          local: '\\\\server\\share\\secret.txt',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+        {
+          name: 'traverse-top.js',
+          key: 'traverse-top.js',
+          local: '../../secret.txt',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+        {
+          name: 'traverse-sub.js',
+          key: 'traverse-sub.js',
+          local: 'sub/../../escape.txt',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+        {
+          name: 'nul.js',
+          key: 'nul.js',
+          local: 'scripts/assets/bad\0.js',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+        {
+          name: 'self.js',
+          key: 'self.js',
+          local: '.',
+          bytes: 10,
+          sha256: VALID_SHA,
+        },
+      ],
+    };
+
+    const errors = await verifyLocalAssets(manifest, '/repo', { readFileFn, onSkip });
+    expect(readFileFn).not.toHaveBeenCalled();
+    expect(onSkip).not.toHaveBeenCalled();
+    expect(errors).toEqual([
+      'assets[0] (abs-posix.js) local 路径必须是相对路径: /etc/passwd',
+      'assets[1] (abs-win.js) local 路径不能包含反斜杠: C:\\Windows\\System32\\config',
+      'assets[2] (unc-win.js) local 路径不能包含反斜杠: \\\\server\\share\\secret.txt',
+      'assets[3] (traverse-top.js) local 路径不能包含 .. 遍历段: ../../secret.txt',
+      'assets[4] (traverse-sub.js) local 路径不能包含 .. 遍历段: sub/../../escape.txt',
+      'assets[5] (nul.js) local 路径不能包含空字符: scripts/assets/bad\0.js',
+      'assets[6] (self.js) local 路径逃逸出根目录: .',
+    ]);
+  });
+
+  it('resolveContainedLocalPath rejects empty strings and resolves valid relative paths', () => {
+    expect(() => resolveContainedLocalPath('/repo', '')).toThrow('local 路径不能为空');
+    expect(() => resolveContainedLocalPath('/repo', '   ')).toThrow('local 路径不能为空');
+    expect(resolveContainedLocalPath('/repo', 'scripts/assets/worker.js')).toBe(
+      resolve('/repo', 'scripts/assets/worker.js'),
+    );
   });
 });
 
