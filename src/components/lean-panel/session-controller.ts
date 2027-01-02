@@ -1020,6 +1020,10 @@ export const createSessionController = (options: SessionControllerOptions) => {
       window.clearTimeout(debounceTimer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       options.persistSession(session.isReady || session.state === 'starting');
+      startToken += 1;
+      startInflight = null;
+      startingRuntime = false;
+      resetCoreProgressState();
       activeRuntime = null;
       session.stop();
       memoryGuard.dispose();
