@@ -171,4 +171,23 @@ describe('sanitizeDiagnosticText', () => {
     expect(clean).toContain('/zh/playground');
     expect(clean).toContain('/en/playground%20v2');
   });
+
+  it('会脱敏 JSON 引号键名、含转义引号的密文以及花括号内无引号键值', () => {
+    const jsonPayload = '{"token":"my-secret-value","api_key": "sk-123456"}';
+    const jsonOut = sanitizeDiagnosticText(jsonPayload);
+    expect(jsonOut).not.toContain('my-secret-value');
+    expect(jsonOut).not.toContain('sk-123456');
+    expect(jsonOut).toBe('{"token":[redacted],"api_key":[redacted]}');
+
+    const escapedDouble = '{"token":"a\\"b"}';
+    const escapedDoubleOut = sanitizeDiagnosticText(escapedDouble);
+    expect(escapedDoubleOut).toBe('{"token":[redacted]}');
+
+    const escapedSingle = "{'password': 'a\\'b'}";
+    const escapedSingleOut = sanitizeDiagnosticText(escapedSingle);
+    expect(escapedSingleOut).toBe("{'password':[redacted]}");
+
+    const unquotedBrace = '{token:abc123}';
+    expect(sanitizeDiagnosticText(unquotedBrace)).toBe('{token:[redacted]}');
+  });
 });
