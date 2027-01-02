@@ -54,6 +54,9 @@ export const resetCnMirrorSessionState = (): void => {
   cnMirrorDisabledForSession = false;
   cnMirrorEscalatedForSession = false;
   resolvedUrlCache.clear();
+  for (const entry of inflightBatch.values()) {
+    entry.controller.abort();
+  }
   inflightBatch.clear();
 };
 
