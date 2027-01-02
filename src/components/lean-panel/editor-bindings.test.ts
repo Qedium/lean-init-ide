@@ -423,7 +423,7 @@ describe('createEditorBindings', () => {
       host,
       uri: 'file:///test-import-dispose.lean',
       starterCode: 'def initial := 0',
-      draftKey: 'lesson:import-dispose',
+      draftKey: asDraftKey('lean:draft:import-dispose'),
       t: messagesFor('en').playground,
       log,
       onContentChange: vi.fn(),
