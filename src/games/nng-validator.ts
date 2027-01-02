@@ -80,7 +80,8 @@ const extractProofBody = (
     return { scanBody: nonCodeUser, countBody: commentsUser };
   }
   const afterAssign = nonCodeUser.slice(assignIdx + 2);
-  const byMatch = /^\s*(?:by\b)?/.exec(afterAssign);
+  // 仅在 `by` 后紧跟空白、结尾或战术分隔符时剥离，避免误伤 `by_cases` / `byte` / `by'` / `byα` 等标识符。
+  const byMatch = /^\s*(?:by(?=\s|$|[;·({|])\s*)?/.exec(afterAssign);
   const offset = assignIdx + 2 + (byMatch?.[0].length ?? 0);
   return {
     scanBody: nonCodeUser.slice(offset),
