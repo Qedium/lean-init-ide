@@ -105,11 +105,12 @@ export const findLeanWarningLine = (
 
 /** Parse Lean `#print axioms` output lines into `{ name, axioms }` entries. */
 export function parsePrintAxioms(output: string): AxiomEntry[] {
+  const normalized = output.replace(/\r\n?/g, '\n');
   const results: AxiomEntry[] = [];
   const lineRegex =
     /^'([^']+)'\s+(?:depends on axioms:\s*\[([^\]]*)\]|does not depend on any axioms)$/gm;
   let match: RegExpExecArray | null;
-  while ((match = lineRegex.exec(output)) !== null) {
+  while ((match = lineRegex.exec(normalized)) !== null) {
     const name = match[1];
     if (name === undefined) continue;
     const axioms = match[2]
