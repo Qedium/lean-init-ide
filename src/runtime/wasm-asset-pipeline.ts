@@ -103,9 +103,7 @@ export const buildAssetCandidateUrls = <T extends PipelineAsset>(params: {
     normalized,
     asset as unknown as RuntimeAsset,
     undefined,
-    {
-      pageOrigin,
-    },
+    pageOrigin !== undefined ? { pageOrigin } : undefined,
   )) {
     if (!urls.includes(source.url)) urls.push(source.url);
   }

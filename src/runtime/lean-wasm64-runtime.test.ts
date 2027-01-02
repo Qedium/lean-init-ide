@@ -63,7 +63,10 @@ const createZstdAsset = async (
   const uncompressedSha256 =
     options.uncompressedSha256 ?? (uncompressed ? await sha256Hex(uncompressed) : undefined);
   return {
-    ...(await createAsset(name, compressed, { prefix: options.prefix, ranged: options.ranged })),
+    ...(await createAsset(name, compressed, {
+      ...(options.prefix !== undefined ? { prefix: options.prefix } : {}),
+      ...(options.ranged !== undefined ? { ranged: options.ranged } : {}),
+    })),
     encoding: 'zstd',
     ...(uncompressedBytes !== undefined ? { uncompressedBytes } : {}),
     ...(uncompressedSha256 !== undefined ? { uncompressedSha256 } : {}),

@@ -139,11 +139,14 @@ try {
   ]);
 
   const routes = ssr.sitemapRoutes(locales);
-  const entries: SitemapEntry[] = routes.map((route) => ({
-    loc: `${ssr.SITE_ORIGIN}${ssr.canonicalRoutePath(route)}`,
-    lastmod: lastModifiedFor(route, ssr.routeSourceFiles),
-    alternates: ssr.sitemapAlternates(route, locales),
-  }));
+  const entries: SitemapEntry[] = routes.map((route) => {
+    const lastmod = lastModifiedFor(route, ssr.routeSourceFiles);
+    return {
+      loc: `${ssr.SITE_ORIGIN}${ssr.canonicalRoutePath(route)}`,
+      ...(lastmod !== undefined ? { lastmod } : {}),
+      alternates: ssr.sitemapAlternates(route, locales),
+    };
+  });
 
   await mkdir(dist, { recursive: true });
   const wellKnownDir = resolve(dist, '.well-known');

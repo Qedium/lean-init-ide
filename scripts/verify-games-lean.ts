@@ -147,8 +147,8 @@ const main = async (): Promise<void> => {
           const verdict = evaluateGameCompilationResult(level.slug, kind, {
             ...run,
             source,
-            expectedTargets,
-            allowedExtraAxioms: kind === 'solution' ? preludeAxioms : undefined,
+            ...(expectedTargets !== undefined ? { expectedTargets } : {}),
+            ...(kind === 'solution' ? { allowedExtraAxioms: preludeAxioms } : {}),
           });
           if (!verdict.ok) {
             failures.push(`${verdict.reason ?? 'unknown'} · ${lang}`);

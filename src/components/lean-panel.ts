@@ -207,13 +207,13 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     host,
     uri: WORKSPACE_URI,
     starterCode: code,
-    lessonSlug,
-    draftKey,
+    ...(lessonSlug !== undefined ? { lessonSlug } : {}),
+    ...(draftKey !== undefined ? { draftKey } : {}),
     ignoreDraft,
     t,
     log,
     onContentChange: () => onModelContentChange(),
-    onReset,
+    ...(onReset !== undefined ? { onReset } : {}),
   });
   if (editorBindings.hadRestoredDraft) log(t.logDraftRestored);
 
@@ -266,7 +266,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     variant,
     locale,
     starterCode,
-    lessonSlug,
+    ...(lessonSlug !== undefined ? { lessonSlug } : {}),
     t,
     getCode: editorBindings.getCode,
     setModelMarkers: editorBindings.setModelMarkers,
@@ -284,7 +284,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onRunPassed: () => crashRecovery.clearCrashedCode(),
     onQuickFixLibrary: extensions.enableFromQuickFix,
     getLastAssetFallback: swBridge.getLastAssetFallback,
-    onDiagnostics,
+    ...(onDiagnostics !== undefined ? { onDiagnostics } : {}),
     alertHost,
   });
 
@@ -318,7 +318,7 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     onScheduleGoal: (delayMs) => lspProviders.scheduleGoal(delayMs),
     onUpdateStatement: () => lspProviders.updateStatement(),
     onReleaseMemory: extensions.clearPackCache,
-    hiddenPrefix,
+    ...(hiddenPrefix !== undefined ? { hiddenPrefix } : {}),
     starterCode,
     createConnection: (server) =>
       createMessageConnection(server.transport.reader, server.transport.writer),

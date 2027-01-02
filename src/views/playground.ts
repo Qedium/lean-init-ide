@@ -175,7 +175,7 @@ export const mountPlayground = async (root: HTMLElement, locale: Locale): Promis
     variant: 'full',
     code,
     locale,
-    lessonSlug: lesson?.slug,
+    ...(lesson ? { lessonSlug: lesson.slug } : {}),
     draftKey,
     showExamples: !lesson && !challenge,
     ...(sharedCode !== null ? { ignoreDraft: true } : {}),

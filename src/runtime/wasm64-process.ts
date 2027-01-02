@@ -57,7 +57,7 @@ export const createWasm64ProcessFactory =
       ...(hooks.drainTimeoutMs !== undefined ? { drainTimeoutMs: hooks.drainTimeoutMs } : {}),
       // exit:0 是 PROXY_TO_PTHREAD 派发完成的伪退出，真实进程仍在 pthread 上跑。
       ignoreZeroExit: true,
-      onMemoryBytes: hooks.onMemoryBytes,
+      ...(hooks.onMemoryBytes !== undefined ? { onMemoryBytes: hooks.onMemoryBytes } : {}),
       sampleMemoryBytes: memorySampler.sample,
       onWorkerMessage: (data, context) => {
         if (memorySampler.handleMessage(data)) return true;

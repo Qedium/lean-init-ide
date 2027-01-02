@@ -363,11 +363,13 @@ describe('loadWasm32Runtime', () => {
   });
 
   it('缺少解压回执或回执不匹配时拒绝启动', async () => {
-    const missingReceipt = zstdAssets().map((asset) =>
-      asset.name === WASM32_WASM
-        ? { ...asset, uncompressedBytes: undefined, uncompressedSha256: undefined }
-        : asset,
-    );
+    const missingReceipt = zstdAssets().map((asset) => {
+      if (asset.name !== WASM32_WASM) return asset;
+      const rest = { ...asset };
+      delete rest.uncompressedBytes;
+      delete rest.uncompressedSha256;
+      return rest;
+    });
     await expect(
       loadWasm32Runtime({
         manifest: makeManifest(missingReceipt, 'zmissing'),

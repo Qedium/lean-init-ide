@@ -6,8 +6,8 @@ const archSample = (
   cold: number | null | undefined,
   hot: number | null | undefined,
 ): ArchSample => ({
-  coldStartMs: cold,
-  hotStartMs: hot,
+  ...(cold !== undefined ? { coldStartMs: cold } : {}),
+  ...(hot !== undefined ? { hotStartMs: hot } : {}),
   coldDiagMs: typeof cold === 'number' ? cold + 100 : null,
   hotDiagMs: typeof hot === 'number' ? hot + 80 : null,
   coldJsHeapPeakBytes: 100 * 1024 * 1024,

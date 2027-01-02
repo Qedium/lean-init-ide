@@ -154,7 +154,7 @@ const main = async (): Promise<void> => {
         const verdict = evaluateTowerCompilationResult(item.id, kind, {
           ...run,
           source,
-          expectedTargets,
+          ...(expectedTargets !== undefined ? { expectedTargets } : {}),
         });
         if (!verdict.ok) {
           report.failures.push(verdict.reason ?? 'unknown');

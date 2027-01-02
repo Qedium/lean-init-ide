@@ -9,7 +9,9 @@ vi.mock('./wasm64-process-worker.ts?worker', () => {
     onmessageerror: ((event: MessageEvent) => void) | null = null;
     readonly posted: unknown[] = [];
     terminated = false;
-    constructor(readonly options?: { name?: string }) {
+    readonly options: { name?: string } | undefined;
+    constructor(options?: { name?: string }) {
+      this.options = options;
       workerState.instances.push(this);
     }
     postMessage(message: unknown): void {

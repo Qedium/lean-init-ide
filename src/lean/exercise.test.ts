@@ -142,9 +142,11 @@ describe('isExerciseSolved', () => {
     ): ChallengeSpec => ({
       mode: challenge.mode,
       starter: challenge.starter[locale],
-      verdict: challenge.verdict,
-      requiredConclusion: challenge.requiredConclusion,
-      bounty: challenge.bounty,
+      ...(challenge.verdict !== undefined ? { verdict: challenge.verdict } : {}),
+      ...(challenge.requiredConclusion !== undefined
+        ? { requiredConclusion: challenge.requiredConclusion }
+        : {}),
+      ...(challenge.bounty !== undefined ? { bounty: challenge.bounty } : {}),
     });
     for (const challenge of CHALLENGES) {
       for (const locale of ['zh', 'en'] as const) {
@@ -208,8 +210,10 @@ describe('isChallengeSolved 的其它判题模式', () => {
     const spec: ChallengeSpec = {
       mode: verdictSpec.mode,
       starter: verdictSpec.starter.zh,
-      verdict: verdictSpec.verdict,
-      requiredConclusion: verdictSpec.requiredConclusion,
+      ...(verdictSpec.verdict !== undefined ? { verdict: verdictSpec.verdict } : {}),
+      ...(verdictSpec.requiredConclusion !== undefined
+        ? { requiredConclusion: verdictSpec.requiredConclusion }
+        : {}),
     };
     expect(isChallengeSolved(spec, verdictSpec.solution.zh, [])).toBe(true);
     expect(isChallengeSolved(spec, verdictSpec.solution.zh, [{ severity: 1 }])).toBe(false);
@@ -225,7 +229,9 @@ describe('isChallengeSolved 的其它判题模式', () => {
     const spec: ChallengeSpec = {
       mode: bugfixSpec.mode,
       starter: bugfixSpec.starter.zh,
-      requiredConclusion: bugfixSpec.requiredConclusion,
+      ...(bugfixSpec.requiredConclusion !== undefined
+        ? { requiredConclusion: bugfixSpec.requiredConclusion }
+        : {}),
     };
     expect(isChallengeSolved(spec, bugfixSpec.solution.zh, [])).toBe(true);
     expect(isChallengeSolved(spec, 'theorem clamp_in_range : True := trivial', [])).toBe(false);
@@ -244,7 +250,7 @@ describe('isChallengeSolved 的其它判题模式', () => {
     const spec: ChallengeSpec = {
       mode: bountySpec.mode,
       starter: bountySpec.starter.zh,
-      bounty: bountySpec.bounty,
+      ...(bountySpec.bounty !== undefined ? { bounty: bountySpec.bounty } : {}),
     };
     expect(solvedChallengeTiers(spec, bountySpec.solution.zh, [])).toEqual(['bronze', 'silver']);
     expect(isChallengeSolved(spec, bountySpec.solution.zh, [])).toBe(true);
@@ -298,8 +304,10 @@ theorem zero_add (a : Nat) : 0 + a = a := by simp`;
         {
           mode: verdictSpec.mode,
           starter: verdictSpec.starter.zh,
-          verdict: verdictSpec.verdict,
-          requiredConclusion: verdictSpec.requiredConclusion,
+          ...(verdictSpec.verdict !== undefined ? { verdict: verdictSpec.verdict } : {}),
+          ...(verdictSpec.requiredConclusion !== undefined
+            ? { requiredConclusion: verdictSpec.requiredConclusion }
+            : {}),
         },
         verdictSpec.solution.zh,
         sorryDiag,
@@ -311,7 +319,9 @@ theorem zero_add (a : Nat) : 0 + a = a := by simp`;
         {
           mode: bugfixSpec.mode,
           starter: bugfixSpec.starter.zh,
-          requiredConclusion: bugfixSpec.requiredConclusion,
+          ...(bugfixSpec.requiredConclusion !== undefined
+            ? { requiredConclusion: bugfixSpec.requiredConclusion }
+            : {}),
         },
         bugfixSpec.solution.zh,
         sorryDiag,
@@ -345,7 +355,9 @@ theorem clamp_in_range : True := trivial`;
         {
           mode: bugfixSpec.mode,
           starter: bugfixSpec.starter.zh,
-          requiredConclusion: bugfixSpec.requiredConclusion,
+          ...(bugfixSpec.requiredConclusion !== undefined
+            ? { requiredConclusion: bugfixSpec.requiredConclusion }
+            : {}),
         },
         decoyBugfix,
         [],
@@ -390,7 +402,7 @@ theorem clamp_in_range : True := trivial`;
     const spec: ChallengeSpec = {
       mode: bountySpec.mode,
       starter: bountySpec.starter.zh,
-      bounty: bountySpec.bounty,
+      ...(bountySpec.bounty !== undefined ? { bounty: bountySpec.bounty } : {}),
     };
     const sorryDiag = [{ severity: 2, message: "declaration uses 'sorry'" }];
 
@@ -423,7 +435,7 @@ describe('solvedChallengeTiers', () => {
   const spec: ChallengeSpec = {
     mode: bountySpec.mode,
     starter: bountySpec.starter.zh,
-    bounty: bountySpec.bounty,
+    ...(bountySpec.bounty !== undefined ? { bounty: bountySpec.bounty } : {}),
   };
   const sorryDiag = [{ severity: 2, message: "declaration uses 'sorry'" }];
 

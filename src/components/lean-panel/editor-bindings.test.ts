@@ -111,20 +111,38 @@ vi.mock('monaco-editor/editor/editor.api', () => ({
   MarkerSeverity: { Warning: 4, Info: 2, Hint: 1, Error: 8 },
   KeyCode: { Tab: 2 },
   Range: class Range {
+    startLineNumber: number;
+    startColumn: number;
+    endLineNumber: number;
+    endColumn: number;
     constructor(
-      public startLineNumber: number,
-      public startColumn: number,
-      public endLineNumber: number,
-      public endColumn: number,
-    ) {}
+      startLineNumber: number,
+      startColumn: number,
+      endLineNumber: number,
+      endColumn: number,
+    ) {
+      this.startLineNumber = startLineNumber;
+      this.startColumn = startColumn;
+      this.endLineNumber = endLineNumber;
+      this.endColumn = endColumn;
+    }
   },
   Selection: class Selection {
+    selectionStartLineNumber: number;
+    selectionStartColumn: number;
+    positionLineNumber: number;
+    positionColumn: number;
     constructor(
-      public selectionStartLineNumber: number,
-      public selectionStartColumn: number,
-      public positionLineNumber: number,
-      public positionColumn: number,
-    ) {}
+      selectionStartLineNumber: number,
+      selectionStartColumn: number,
+      positionLineNumber: number,
+      positionColumn: number,
+    ) {
+      this.selectionStartLineNumber = selectionStartLineNumber;
+      this.selectionStartColumn = selectionStartColumn;
+      this.positionLineNumber = positionLineNumber;
+      this.positionColumn = positionColumn;
+    }
   },
   languages: {
     CompletionItemKind: { Text: 0 },
@@ -240,7 +258,10 @@ describe('createEditorBindings', () => {
     });
 
     class FakeClipboardItem {
-      constructor(public data: Record<string, Promise<Blob>>) {}
+      data: Record<string, Promise<Blob>>;
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data;
+      }
       getType(type: string) {
         return this.data[type]!;
       }

@@ -182,9 +182,11 @@ describe('挑战数据源', () => {
         const spec: ChallengeSpec = {
           mode: challenge.mode,
           starter: challenge.starter[locale],
-          verdict: challenge.verdict,
-          requiredConclusion: challenge.requiredConclusion,
-          bounty: challenge.bounty,
+          ...(challenge.verdict !== undefined ? { verdict: challenge.verdict } : {}),
+          ...(challenge.requiredConclusion !== undefined
+            ? { requiredConclusion: challenge.requiredConclusion }
+            : {}),
+          ...(challenge.bounty !== undefined ? { bounty: challenge.bounty } : {}),
         };
         for (const tactic of challenge.tactics) {
           expect(

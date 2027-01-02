@@ -14,11 +14,15 @@ class FakeProcess implements LeanProcess {
   readonly sent: LspMessage[] = [];
   disposed = false;
   readonly ready: Promise<void>;
+  readonly args: readonly string[];
+  readonly callbacks: LeanProcessCallbacks;
   constructor(
-    readonly args: readonly string[],
-    readonly callbacks: LeanProcessCallbacks,
+    args: readonly string[],
+    callbacks: LeanProcessCallbacks,
     ready: Promise<void> = Promise.resolve(),
   ) {
+    this.args = args;
+    this.callbacks = callbacks;
     this.ready = ready;
   }
   send(message: LspMessage): void {

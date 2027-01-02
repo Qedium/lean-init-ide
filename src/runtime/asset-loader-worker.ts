@@ -93,13 +93,22 @@ scope.onmessage = async (event) => {
       return;
     }
     if (!result.raw) {
-      scope.postMessage({ id: job.id, ok: true, writeError: result.writeError });
+      scope.postMessage({
+        id: job.id,
+        ok: true,
+        ...(result.writeError !== undefined ? { writeError: result.writeError } : {}),
+      });
       return;
     }
     // zstddec 的返回值可能是内部 Wasm 堆视图；转移前必须复制成独立 ArrayBuffer。
     const owned = copyDecodedBytes(result.raw);
     scope.postMessage(
-      { id: job.id, ok: true, raw: owned.buffer as ArrayBuffer, writeError: result.writeError },
+      {
+        id: job.id,
+        ok: true,
+        raw: owned.buffer as ArrayBuffer,
+        ...(result.writeError !== undefined ? { writeError: result.writeError } : {}),
+      },
       [owned.buffer],
     );
   } catch (error) {

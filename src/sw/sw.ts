@@ -104,7 +104,12 @@ export const buildRangeAssets = (
       {
         bytes: asset.bytes,
         sha256: asset.sha256,
-        sources: browserAssetSources(source, asset, undefined, { pageOrigin: origin }),
+        sources: browserAssetSources(
+          source,
+          asset,
+          undefined,
+          origin !== undefined ? { pageOrigin: origin } : undefined,
+        ),
       },
     ]),
   );

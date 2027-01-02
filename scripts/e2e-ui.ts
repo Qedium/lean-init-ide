@@ -100,7 +100,11 @@ const assertRootLayout = async (page: Page, label: string): Promise<void> => {
 
 const main = async (): Promise<void> => {
   await waitForGateway();
-  const browser = await chromium.launch({ channel, executablePath, headless: true });
+  const browser = await chromium.launch({
+    channel,
+    ...(executablePath !== undefined ? { executablePath } : {}),
+    headless: true,
+  });
   const startedAt = Date.now();
   const stamp = (): string => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
 

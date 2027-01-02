@@ -8,7 +8,11 @@
     "strict": true,
     "skipLibCheck": true,
     "types": [],
-    "noEmit": true
+    "noEmit": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "erasableSyntaxOnly": true,
+    "exactOptionalPropertyTypes": true
   },
   "include": ["src/sw/sw.ts"]
 }

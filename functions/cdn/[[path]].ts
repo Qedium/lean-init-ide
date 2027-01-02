@@ -80,20 +80,20 @@ export const collectManifestAssets = (input: RuntimeManifestShape): RuntimeAsset
     raw.push(...(extension.assets ?? []));
     if (extension.depIndexAsset) raw.push(extension.depIndexAsset);
   }
-  return raw.map((asset) => ({
-    ...asset,
-    mirrorUrl: buildModelScopeHop1Url(input, asset),
-  }));
+  return raw.map((asset) => {
+    const mirrorUrl = buildModelScopeHop1Url(input, asset);
+    return mirrorUrl !== undefined ? { ...asset, mirrorUrl } : { ...asset };
+  });
 };
 
 const BATCH_MIN_BYTES = 1024 * 1024;
 const collectBatchCoreAssets = (input: RuntimeManifestShape): RuntimeAsset[] =>
   (input.assets ?? [])
     .filter((asset) => asset.bytes >= BATCH_MIN_BYTES)
-    .map((asset) => ({
-      ...asset,
-      mirrorUrl: buildModelScopeHop1Url(input, asset),
-    }));
+    .map((asset) => {
+      const mirrorUrl = buildModelScopeHop1Url(input, asset);
+      return mirrorUrl !== undefined ? { ...asset, mirrorUrl } : { ...asset };
+    });
 
 const wasm32ManifestShape = manifest as unknown as RuntimeManifestShape;
 const wasm64ManifestShape = wasm64Manifest as unknown as RuntimeManifestShape;

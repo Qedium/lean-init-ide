@@ -12,7 +12,7 @@ const encodeIndex = (value: unknown): Uint8Array => new TextEncoder().encode(JSO
 
 /** 还原浏览器行为：TextDecoder.decode 拒绝 SharedArrayBuffer 视图。 */
 class SharedRejectingTextDecoder extends TextDecoder {
-  decode(input?: AllowSharedBufferSource, options?: TextDecodeOptions): string {
+  override decode(input?: AllowSharedBufferSource, options?: TextDecodeOptions): string {
     const buffer =
       input instanceof ArrayBuffer || input instanceof SharedArrayBuffer ? input : input?.buffer;
     if (buffer instanceof SharedArrayBuffer) {

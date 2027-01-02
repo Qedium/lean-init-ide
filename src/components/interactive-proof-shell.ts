@@ -168,10 +168,11 @@ export const createInteractiveProofShell = (
       panelPromise = import('./lean-panel')
         .then(({ createLeanPanel }) => {
           cleanupEarlyStart();
+          const startImmediately = startRequested || options.panelOptions.startImmediately;
           const created = createLeanPanel(host, {
             ...options.panelOptions,
             locale,
-            startImmediately: startRequested || options.panelOptions.startImmediately,
+            ...(startImmediately !== undefined ? { startImmediately } : {}),
           });
           loadedPanel = created;
           options.onReady?.(created);

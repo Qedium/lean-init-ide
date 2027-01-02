@@ -239,7 +239,7 @@ describe('wasm32/wasm64 memory ceilings & probeMemory64Support', () => {
     expect(
       probeMemory64Support({ Memory: BadMemory as unknown as typeof WebAssembly.Memory }),
     ).toBe(false);
-    expect(probeMemory64Support({ Memory: undefined })).toBeTypeOf('boolean');
+    expect(probeMemory64Support({})).toBeTypeOf('boolean');
 
     const origWasm = globalThis.WebAssembly;
     Object.defineProperty(globalThis, 'WebAssembly', { value: undefined, configurable: true });

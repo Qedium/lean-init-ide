@@ -398,8 +398,6 @@ describe('createDiagnosticsView', () => {
       onRunPassed: () => {},
       onQuickFixLibrary,
       getLastAssetFallback: () => null,
-      trackEvent: undefined,
-      perfNow: undefined,
     });
 
     // 不匹配 URI 与大小写不同 URI 的处理
@@ -422,7 +420,6 @@ describe('createDiagnosticsView', () => {
           range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } },
         },
         {
-          severity: undefined,
           message: "unknown module prefix 'Std'",
           range: { start: { line: 2, character: 0 }, end: { line: 2, character: 1 } },
         },

@@ -110,7 +110,7 @@ const main = async (): Promise<void> => {
   await waitForGateway();
   const browser = await chromium.launch({
     channel,
-    executablePath,
+    ...(executablePath !== undefined ? { executablePath } : {}),
     headless: true,
     args: ['--enable-precise-memory-info'],
   });

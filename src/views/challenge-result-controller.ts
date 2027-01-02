@@ -31,9 +31,11 @@ import { badgeLabel, formatRecordSummary } from './challenge-progress-ui';
 const challengeSpec = (challenge: Challenge, locale: Locale): ChallengeSpec => ({
   mode: challenge.mode,
   starter: challenge.starter[locale],
-  verdict: challenge.verdict,
-  requiredConclusion: challenge.requiredConclusion,
-  bounty: challenge.bounty,
+  ...(challenge.verdict !== undefined ? { verdict: challenge.verdict } : {}),
+  ...(challenge.requiredConclusion !== undefined
+    ? { requiredConclusion: challenge.requiredConclusion }
+    : {}),
+  ...(challenge.bounty !== undefined ? { bounty: challenge.bounty } : {}),
 });
 
 export type ChallengeResultControllerOptions = {

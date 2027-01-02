@@ -68,7 +68,7 @@ export const createWasm32ProcessFactory =
       isServerBootstrap,
       callbacks,
       startupTimeoutMs: hooks.startupTimeoutMs,
-      onMemoryBytes: hooks.onMemoryBytes,
+      ...(hooks.onMemoryBytes !== undefined ? { onMemoryBytes: hooks.onMemoryBytes } : {}),
       sampleMemoryBytes: () => Promise.resolve(processWasmMemory?.buffer.byteLength ?? null),
       onWorkerMessage: (data, context) => {
         if (data.thread) {

@@ -101,9 +101,9 @@ export const mountNngLevel = async (
 
   const level = gameLevelBySlug(slug)!;
   const panel = makeFakePanel(level.starter[locale], {
-    ready: opts?.ready,
-    onWhenReady: opts?.onWhenReady,
-    onRun: opts?.onRun,
+    ...(opts?.ready !== undefined ? { ready: opts.ready } : {}),
+    ...(opts?.onWhenReady !== undefined ? { onWhenReady: opts.onWhenReady } : {}),
+    ...(opts?.onRun !== undefined ? { onRun: opts.onRun } : {}),
   });
 
   let onDiagnostics:

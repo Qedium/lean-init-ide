@@ -150,7 +150,11 @@ const main = async (): Promise<void> => {
   console.log(
     `分片 ${shard}/${shards}：${slugs.length} 节课程，${challengeSlugs.length} 道挑战，${workers} 路并行`,
   );
-  const browser = await chromium.launch({ channel, executablePath, headless: true });
+  const browser = await chromium.launch({
+    channel,
+    ...(executablePath !== undefined ? { executablePath } : {}),
+    headless: true,
+  });
   // 固定海外英文环境：让 Service Worker 走同源 /cdn/ 网关，避免本机中文/中国时区优先命中外部镜像。
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },

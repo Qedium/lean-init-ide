@@ -197,8 +197,10 @@ export class LeanSession {
   private readonly diagnosticTimeoutMs: number;
   private readonly reopenDelayMs: number;
   private readonly diagnosticSettleMs: number;
+  private readonly options: LeanSessionOptions;
 
-  constructor(private readonly options: LeanSessionOptions) {
+  constructor(options: LeanSessionOptions) {
+    this.options = options;
     this.uri = options.uri ?? 'file:///workspace/Main.lean';
     this.languageId = options.languageId ?? 'lean4';
     this.readyTimeoutMs = options.readyTimeoutMs ?? 180_000;

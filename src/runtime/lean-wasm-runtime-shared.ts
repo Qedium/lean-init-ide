@@ -172,12 +172,14 @@ export const createRuntimePipelineSession = async <TAsset extends RuntimeAssetLi
       cache,
       opfsStore,
       fetchImpl,
-      createZstd: options.createZstd,
+      ...(options.createZstd !== undefined ? { createZstd: options.createZstd } : {}),
       workerPool,
-      timeoutMs: options.assetTimeoutMs,
+      ...(options.assetTimeoutMs !== undefined ? { timeoutMs: options.assetTimeoutMs } : {}),
       sourceMode,
-      onStage: options.onStage,
-      onAssetProgress: options.onAssetProgress,
+      ...(options.onStage !== undefined ? { onStage: options.onStage } : {}),
+      ...(options.onAssetProgress !== undefined
+        ? { onAssetProgress: options.onAssetProgress }
+        : {}),
       candidateUrls: (asset) => [...options.candidateUrls(asset)],
       cacheUrl: options.cacheUrl,
       rawWasmCacheUrl: options.rawWasmCacheUrl,

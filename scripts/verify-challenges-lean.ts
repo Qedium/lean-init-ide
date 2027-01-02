@@ -92,8 +92,8 @@ export const evaluateChallengeCompilationResult = (
       stdout,
       stderr,
       source,
-      expectedTargets,
-      allowedExtraAxioms,
+      ...(expectedTargets !== undefined ? { expectedTargets } : {}),
+      ...(allowedExtraAxioms !== undefined ? { allowedExtraAxioms } : {}),
     });
     if (!base.ok) return base;
     if (warningLine) {
@@ -236,7 +236,7 @@ const main = async (): Promise<void> => {
       const verdict = evaluateChallengeCompilationResult(item.id, item.kind, {
         ...run,
         source: item.source,
-        expectedTargets,
+        ...(expectedTargets !== undefined ? { expectedTargets } : {}),
       });
       if (!verdict.ok) {
         report.failures.push(verdict.reason ?? 'unknown');

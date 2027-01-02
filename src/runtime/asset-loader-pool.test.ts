@@ -9,7 +9,11 @@ class FakeWorker implements AssetLoaderWorker {
   readonly listeners = new Map<string, Listener[]>();
   terminated = false;
 
-  constructor(private readonly handle?: (job: Record<string, unknown>) => void) {}
+  private readonly handle: ((job: Record<string, unknown>) => void) | undefined;
+
+  constructor(handle?: (job: Record<string, unknown>) => void) {
+    this.handle = handle;
+  }
 
   postMessage(message: unknown): void {
     const job = message as Record<string, unknown>;
