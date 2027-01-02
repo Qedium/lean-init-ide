@@ -19,6 +19,18 @@ const stripLineComment = (line: string): string => line.replace(/--.*$/, '');
 
 const RULES: readonly HintRule[] = [
   {
+    test: ({ message }) =>
+      /exhausted its pthread pool|pthread pool(?: is)? exhausted/i.test(message),
+    zh: '并发检查的重型定理打满了 Worker 线程池：请把单文件中的大型 Mathlib 定理拆分为多个小文件，或暂用 `sorry` 分段验证。',
+    en: 'Too many concurrent heavy theorems exhausted the Worker pthread pool; split large Mathlib theorems into smaller files or stage checks with `sorry`.',
+  },
+  {
+    test: ({ message }) =>
+      /maximum call stack|call stack size exceeded|stack overflow/i.test(message),
+    zh: '触发了浏览器 Worker 调用栈上限（常见于深递归内核归约或 `rfl` 展开）；可改用 `omega`、`grind` 或 `simp` 替代深递归 `rfl`，或拆分大表达式。',
+    en: 'Hit the browser Worker call stack limit (often from deep kernel reduction or `rfl`); replace deep `rfl` reduction with `omega`, `grind`, or `simp`, or split large expressions.',
+  },
+  {
     test: ({ message, nearbyText }) =>
       /(?:^|[^<]);\s*\S/.test(nearbyText) && /unsolved goals|unexpected token ';'/i.test(message),
     zh: 'Lean 4 里多条策略直接换行写（保持相同缩进），不需要用分号 `;` 分隔。',
