@@ -193,6 +193,52 @@ describe('renderGameMarkdown', () => {
     expect(boldMath).toContain('>a * b</span> &gt; 0</strong>');
   });
 
+  it('保留链接 URL 中的 $、* 等字符并正常渲染链接文本中的行内公式', () => {
+    const plainUrl = renderGameMarkdown('[docs](https://example.com/a$b$c)');
+    expect(plainUrl).toContain(
+      '<a class="text-accent underline decoration-accent/40 underline-offset-2" href="https://example.com/a$b$c" target="_blank" rel="noreferrer noopener">docs</a>',
+    );
+    expect(plainUrl).not.toContain('<span');
+
+    const mathLabelAndDollarUrl = renderGameMarkdown(
+      '[$x + y$](https://example.com/a$b$c*d*e$$f$&g)',
+    );
+    expect(mathLabelAndDollarUrl).toContain('href="https://example.com/a$b$c*d*e$$f$&amp;g"');
+    expect(mathLabelAndDollarUrl).toContain('<span class="whitespace-nowrap');
+    expect(mathLabelAndDollarUrl).toContain('>x + y</span></a>');
+    expect(mathLabelAndDollarUrl).not.toContain('<em>');
+
+    const singleDollarLabelAndUrl = renderGameMarkdown('[a$b](https://example.com/c$d$e)');
+    expect(singleDollarLabelAndUrl).toContain('href="https://example.com/c$d$e"');
+    expect(singleDollarLabelAndUrl).toContain('>a$b</a>');
+    expect(singleDollarLabelAndUrl).not.toContain('<span');
+
+    const boldMathLink = renderGameMarkdown('**[$x$](https://example.com/a$b$c)**');
+    expect(boldMathLink).toContain('<strong><a ');
+    expect(boldMathLink).toContain('href="https://example.com/a$b$c"');
+    expect(boldMathLink).toContain('>x</span></a></strong>');
+
+    const mathWrappingLink = renderGameMarkdown('$[foo](https://example.com/a$b$c)$');
+    expect(mathWrappingLink).toContain('>[foo](https://example.com/a$b$c)</span>');
+    expect(mathWrappingLink).not.toContain('<a ');
+
+    const unsafeWithDollar = renderGameMarkdown(
+      '[bad](javascript:alert("$x$")) [ok](https://example.com/a"b$c$d)',
+    );
+    expect(unsafeWithDollar).not.toContain('href="javascript:');
+    expect(unsafeWithDollar).toContain('href="https://example.com/a&quot;b$c$d"');
+  });
+
+  it('占位符前缀碰撞时仍保留字面文本并拒绝伪造链接', () => {
+    const html = renderGameMarkdown(
+      '[fake](\uE000URL0\uE001) [real](https://example.com/a$b$c) \uE000MATH0\uE001 $z$',
+    );
+    expect(html).toContain('[fake](\uE000URL0\uE001)');
+    expect(html).toContain('href="https://example.com/a$b$c"');
+    expect(html).toContain('\uE000MATH0\uE001');
+    expect(html).toContain('>z</span>');
+  });
+
   it('段落或有序列表后紧跟 ---（无空行）时正确终止块并渲染分隔线', () => {
     const afterPara = renderGameMarkdown('above\n---\nbelow');
     expect(afterPara).toContain('>above</p><hr class="my-4 border-line" /><p ');

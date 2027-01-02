@@ -37,37 +37,68 @@ export const renderInlineCode = (text: string): string =>
     transformText: renderMathSpans,
   });
 
-const renderInlineMarkdownSegment = (escapedSegment: string): string => {
-  // 先抽出 `$...$` 行内公式为碰撞安全占位符，避免公式中的 `*` / `**` / 链接语法被误替换，
-  // 同时仍允许 `**粗体含 $x$ 公式**` 这类跨数学片段的强调正常生效。
-  let tokenPrefix = '\uE000MATH';
-  while (escapedSegment.includes(tokenPrefix)) {
-    tokenPrefix += '_';
+const makeTokenPrefix = (text: string, label: string): string => {
+  let prefix = `\uE000${label}`;
+  while (text.includes(prefix)) {
+    prefix += '_';
   }
+  return prefix;
+};
+
+const renderInlineMarkdownSegment = (escapedSegment: string): string => {
+  // 先抽出 Markdown 链接的 URL 为碰撞安全占位符，避免 URL 中的 `$...$` / `*` / `**`
+  // 被后续行内公式或强调正则破坏 href，同时保留链接文本里的 `$x$` 与 http(s) 协议白名单。
+  const urlPrefix = makeTokenPrefix(escapedSegment, 'URL');
+  const urlTokens: string[] = [];
+  const urlProtected = escapedSegment.replace(
+    /(\[[^\]\n]+\]\()(https?:\/\/[^\s)]+)(\))/g,
+    (_m, open: string, url: string, close: string) => {
+      const idx = urlTokens.length;
+      urlTokens.push(url);
+      return `${open}${urlPrefix}${idx}\uE001${close}`;
+    },
+  );
+
+  // 再抽出 `$...$` 行内公式为碰撞安全占位符，避免公式中的 `*` / `**` / 链接语法被误替换，
+  // 同时仍允许 `**粗体含 $x$ 公式**` 这类跨数学片段的强调正常生效。
+  const mathPrefix = makeTokenPrefix(urlProtected, 'MATH');
   const mathTokens: string[] = [];
-  const protectedText = escapedSegment.replace(/\$([^$\n]+)\$/g, (_m, expr: string) => {
+  const protectedText = urlProtected.replace(/\$([^$\n]+)\$/g, (_m, expr: string) => {
     const idx = mathTokens.length;
     mathTokens.push(
       `<span class="whitespace-nowrap rounded bg-panel-soft px-1 py-0.5 font-serif italic text-[0.96em] text-fg">${formatInlineLatex(
         expr,
       )}</span>`,
     );
-    return `${tokenPrefix}${idx}\uE001`;
+    return `${mathPrefix}${idx}\uE001`;
   });
 
-  const formatted = protectedText
+  let formatted = protectedText
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>')
-    .replace(
-      /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a class="text-accent underline decoration-accent/40 underline-offset-2" href="$2" target="_blank" rel="noreferrer noopener">$1</a>',
-    );
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
 
-  if (mathTokens.length === 0) return formatted;
-  return formatted.replace(
-    new RegExp(`${tokenPrefix}(\\d+)\uE001`, 'g'),
-    (_m, rawIndex: string) => mathTokens[Number(rawIndex)] ?? '',
-  );
+  if (urlTokens.length > 0) {
+    formatted = formatted.replace(
+      new RegExp(`\\[([^\\]\\n]+)\\]\\((${urlPrefix}\\d+\uE001)\\)`, 'g'),
+      (_m, label: string, urlToken: string) =>
+        `<a class="text-accent underline decoration-accent/40 underline-offset-2" href="${urlToken}" target="_blank" rel="noreferrer noopener">${label}</a>`,
+    );
+  }
+
+  // 先还原公式再还原 URL（公式片段内可能包裹了已占位的链接 URL），并使用函数替换保留字面 `$`。
+  if (mathTokens.length > 0) {
+    formatted = formatted.replace(
+      new RegExp(`${mathPrefix}(\\d+)\uE001`, 'g'),
+      (_m, rawIndex: string) => mathTokens[Number(rawIndex)] ?? '',
+    );
+  }
+  if (urlTokens.length > 0) {
+    formatted = formatted.replace(
+      new RegExp(`${urlPrefix}(\\d+)\uE001`, 'g'),
+      (_m, rawIndex: string) => urlTokens[Number(rawIndex)] ?? '',
+    );
+  }
+  return formatted;
 };
 
 const inlineMarkdown = (text: string): string =>
