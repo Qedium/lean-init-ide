@@ -140,6 +140,23 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler pages deploy dist --project-name=lean-init-ide --branch=main
+      - name: 清理主域 HTML 边缘缓存
+        env:
+          CF_OPS_TOKEN: ${{ secrets.CLOUDFLARE_OPS_API_TOKEN }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          if [ -z "$CF_OPS_TOKEN" ] || [ -z "$CF_ZONE_ID" ]; then
+            echo "未配置 CLOUDFLARE_OPS_API_TOKEN 或 CLOUDFLARE_ZONE_ID，跳过边缘缓存清理"
+            exit 0
+          fi
+          code=$(curl -sS -o /tmp/cf-purge.json -w '%{http_code}'             -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache"             -H "Authorization: Bearer $CF_OPS_TOKEN"             -H "Content-Type: application/json"             --data '{"purge_everything":true}' || echo "000")
+          if [ "$code" = "200" ]; then
+            echo "Cloudflare 边缘缓存清理成功（HTTP 200）"
+          else
+            echo "::warning::Cloudflare 边缘缓存清理返回 HTTP ${code}（不阻塞已完成的 Pages 部署；若需启用请确认 Token 具备 Cache Purge 权限）"
+            jq -c '.errors // empty' /tmp/cf-purge.json 2>/dev/null || true
+          fi
+          rm -f /tmp/cf-purge.json
       # 部署是原子的，但自定义域传播需要几秒，失败重试而不是立刻判定发布失败。
       # 打 pages.dev 而不是主域：CI 的机房 IP 会被 zone 的机器人规则拦成 403，
       # 那是安全策略生效，不代表产物有问题。
