@@ -31,9 +31,13 @@ const nextDeclarationStart = (masked: string, from: number): number => {
   return match === null ? masked.length : match.index;
 };
 
+const LEADING_BY_BLOCK = /^by(?:[ \t]*\r?\n[ \t]+|$)/;
+const LEADING_BY = /^by\s+/;
+
 /**
  * 代码里已经没有 sorry 时，把最后一条定理的证明部分换成新的证明片段。
- * 片段约定：第一行不带缩进，后续行自带相对于 `by` 块的缩进。
+ * 片段约定：第一行不带缩进，后续行自带相对于 `by` 块的缩进；若片段已以独立 `by` 开头，
+ * 则避免重复拼接 `by`。
  */
 const replaceLastProof = (code: string, proof: string): string | undefined => {
   const masked = maskLeanNonCode(code);
@@ -43,7 +47,11 @@ const replaceLastProof = (code: string, proof: string): string | undefined => {
   if (assignment < 0) return undefined;
   const end = nextDeclarationStart(masked, assignment + 2);
   const body = proof.trim();
-  return `${code.slice(0, assignment)}:= by\n  ${body}${code.slice(end)}`;
+  if (LEADING_BY_BLOCK.test(body)) {
+    return `${code.slice(0, assignment)}:= ${body}${code.slice(end)}`;
+  }
+  const tacticBody = body.replace(LEADING_BY, '');
+  return `${code.slice(0, assignment)}:= by\n  ${tacticBody}${code.slice(end)}`;
 };
 
 /**
