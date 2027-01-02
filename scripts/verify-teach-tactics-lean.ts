@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { maskLeanNonCode } from '../src/lean/lean-lexer.ts';
 import {
   ALLOWED_AXIOMS,
   findAxiomViolations,
@@ -54,14 +55,10 @@ const FORBIDDEN_PATTERNS: ForbiddenPattern[] = [
   { name: 'native_decide', regex: /\bnative_decide\b/ },
 ];
 
-export function stripLeanComments(src: string): string {
-  return src.replace(/\/-[\s\S]*?-\//g, '').replace(/--.*$/gm, '');
-}
-
 export function auditSourceText(src: string, label: string): void {
-  const stripped = stripLeanComments(src);
+  const masked = maskLeanNonCode(src);
   for (const rule of FORBIDDEN_PATTERNS) {
-    if (rule.regex.test(stripped)) {
+    if (rule.regex.test(masked)) {
       throw new Error(`静态审计失败：${label} 命中禁用模式 "${rule.name}"`);
     }
   }

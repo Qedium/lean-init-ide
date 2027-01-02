@@ -19,6 +19,51 @@ describe('TeachTactics 真 Lean 门禁脚本（verify-teach-tactics-lean）', ()
     ).not.toThrow();
   });
 
+  it('静态审计正确处理嵌套块注释与行注释，避免误报', () => {
+    expect(() =>
+      auditSourceText(
+        `/- outer /- inner -/ sorry axiom native_decide -/\n-- sorry\ntheorem ok : 1 = 1 := rfl\n`,
+        'nested-comments.lean',
+      ),
+    ).not.toThrow();
+    expect(() =>
+      auditSourceText(
+        `-- /- unclosed block start in line comment\ntheorem bad : True := by sorry\n`,
+        'line-comment-block-start.lean',
+      ),
+    ).toThrow(/sorry/);
+  });
+
+  it('静态审计正确处理字符串与原始字符串中的注释定界符与禁用词', () => {
+    // 字符串内的 /- 与 -/ 不得跨段吞掉中间的 sorry（防 fail-open）
+    expect(() =>
+      auditSourceText(
+        `def a := "/-"\ntheorem bad : True := by sorry\ndef b := "-/"\n`,
+        'string-comment-delim.lean',
+      ),
+    ).toThrow(/sorry/);
+    // 字符串字面量本身包含禁用词不应误报
+    expect(() =>
+      auditSourceText(
+        `def note := "do not use sorry, admit, or native_decide"\ntheorem ok : 1 = 1 := rfl\n`,
+        'string-keywords.lean',
+      ),
+    ).not.toThrow();
+    // 原始字符串内的 /- 与 -/ 同样不得跨段吞掉 sorry，且内部禁用词不误报
+    expect(() =>
+      auditSourceText(
+        `def a := r#"/-"#\ntheorem bad : True := by sorry\ndef b := r#"-/"#\n`,
+        'raw-string-comment-delim.lean',
+      ),
+    ).toThrow(/sorry/);
+    expect(() =>
+      auditSourceText(
+        `def note := r#"sorry axiom native_decide /- not a comment"#\ntheorem ok : 1 = 1 := rfl\n`,
+        'raw-string-keywords.lean',
+      ),
+    ).not.toThrow();
+  });
+
   it('静态审计拒绝 Mathlib/Std/Batteries 导入、sorry 与自定义 axiom', () => {
     expect(() => auditSourceText('import Mathlib.Data.Nat.Basic\n', 'a.lean')).toThrow(
       /external import/,
