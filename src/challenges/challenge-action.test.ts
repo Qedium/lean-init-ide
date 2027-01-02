@@ -9,11 +9,13 @@ const tactic = (overrides: Partial<ChallengeTactic> = {}): ChallengeTactic => ({
   ...overrides,
 });
 
-describe('出招卡应用逻辑', () => {
+describe('challengeTacticAction', () => {
   it('默认按 replace-sorry 处理', () => {
     expect(challengeTacticAction(tactic())).toBe('replace-sorry');
   });
+});
 
+describe('applyChallengeTactic', () => {
   it('只替换第一个未注释的 sorry，注释里的 sorry 不算数', () => {
     const code = `-- 这里写 sorry 只是示例
 theorem demo : True := by
@@ -53,6 +55,71 @@ theorem second : True := by
     );
     expect(next).toContain('theorem first : True := by\n  trivial');
     expect(next).toContain('theorem second : True := by\n  exact True.intro');
+  });
+
+  it('没有 sorry 且片段已以独立 by 开头时不重复拼接 by', () => {
+    const code = `theorem demo : 1 + 1 = 2 := by
+  rfl
+`;
+    const inline = applyChallengeTactic(
+      code,
+      tactic({ insert: { zh: '  by decide  ', en: '  by decide  ' } }),
+      'zh',
+    );
+    expect(inline).toBe('theorem demo : 1 + 1 = 2 := by\n  decide');
+
+    const multiline = applyChallengeTactic(
+      code,
+      tactic({ insert: { zh: '  by\n  simp', en: '  by\n  simp' } }),
+      'zh',
+    );
+    expect(multiline).toBe('theorem demo : 1 + 1 = 2 := by\n  simp');
+
+    const indentedBlock = applyChallengeTactic(
+      code,
+      tactic({
+        insert: {
+          zh: 'by\n    have h : 1 + 1 = 2 := rfl\n    exact h',
+          en: 'by\n    have h : 1 + 1 = 2 := rfl\n    exact h',
+        },
+      }),
+      'zh',
+    );
+    expect(indentedBlock).toBe(
+      'theorem demo : 1 + 1 = 2 := by\n    have h : 1 + 1 = 2 := rfl\n    exact h',
+    );
+
+    const bareBy = applyChallengeTactic(code, tactic({ insert: { zh: 'by', en: 'by' } }), 'zh');
+    expect(bareBy).toBe('theorem demo : 1 + 1 = 2 := by');
+
+    const unindentedNewline = applyChallengeTactic(
+      code,
+      tactic({ insert: { zh: 'by\nsimp', en: 'by\nsimp' } }),
+      'zh',
+    );
+    expect(unindentedNewline).toBe('theorem demo : 1 + 1 = 2 := by\n  simp');
+  });
+
+  it('没有 sorry 时保留以 by 开头的标识符和策略名', () => {
+    const code = `theorem demo : True := by
+  trivial
+`;
+    const ident = applyChallengeTactic(code, tactic({ insert: { zh: 'byte', en: 'byte' } }), 'zh');
+    expect(ident).toBe('theorem demo : True := by\n  byte');
+
+    const byCases = applyChallengeTactic(
+      code,
+      tactic({
+        insert: {
+          zh: 'by_cases h : True\n  · exact h\n  · trivial',
+          en: 'by_cases h : True\n  · exact h\n  · trivial',
+        },
+      }),
+      'zh',
+    );
+    expect(byCases).toBe(
+      'theorem demo : True := by\n  by_cases h : True\n  · exact h\n  · trivial',
+    );
   });
 
   it('set-code 直接返回该语言的完整文件', () => {
