@@ -230,4 +230,54 @@ describe('pruneRuntimeCachesWithLocks', () => {
     ).resolves.toEqual(['wasm-idle-assets-v1:wasm32:old-free']);
     expect([...store]).toContain('wasm-idle-assets-v1:wasm32:old-held');
   });
+
+  it('同时保护 snapshot.pending 中的等待锁，并兼容 snapshot/pending 缺省', async () => {
+    const undefinedSnapshotLocks: LockManagerLike = {
+      query: vi.fn(async () => undefined),
+    };
+    await expect(collectProtectedRuntimeCacheNames(undefinedSnapshotLocks)).resolves.toEqual(
+      new Set(),
+    );
+
+    const pendingMissingLocks: LockManagerLike = {
+      query: vi.fn(async () => ({
+        held: [{ name: 'lean-opfs-namespace:wasm32-old-held' }],
+      })),
+    };
+    await expect(collectProtectedRuntimeCacheNames(pendingMissingLocks)).resolves.toEqual(
+      new Set(['wasm-idle-assets-v1:wasm32:old-held']),
+    );
+
+    const pendingLocks: LockManagerLike = {
+      query: vi.fn(async () => ({
+        held: [{ name: 'lean-opfs-namespace:wasm32-old-held' }],
+        pending: [
+          { name: 'lean-opfs-namespace:wasm64-old-pending' },
+          { name: null },
+          { name: 'unrelated-lock' },
+        ],
+      })),
+    };
+    await expect(collectProtectedRuntimeCacheNames(pendingLocks)).resolves.toEqual(
+      new Set(['wasm-idle-assets-v1:wasm32:old-held', 'wasm-idle-assets-v1:wasm64:old-pending']),
+    );
+
+    const { cacheStorage, store } = createMockCaches([
+      'wasm-idle-assets-v1:wasm32:cur123',
+      'wasm-idle-assets-v1:wasm32:old-held',
+      'wasm-idle-assets-v1:wasm64:old-pending',
+      'wasm-idle-assets-v1:wasm32:old-free',
+    ]);
+    await expect(
+      pruneRuntimeCachesWithLocks({
+        cacheStorage,
+        activeKeys: { wasm32: 'cur123' },
+        locks: pendingLocks,
+        clientCount: 2,
+        allowWithSingleClient: false,
+      }),
+    ).resolves.toEqual(['wasm-idle-assets-v1:wasm32:old-free']);
+    expect([...store]).toContain('wasm-idle-assets-v1:wasm32:old-held');
+    expect([...store]).toContain('wasm-idle-assets-v1:wasm64:old-pending');
+  });
 });

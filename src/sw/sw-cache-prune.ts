@@ -68,7 +68,7 @@ export type LockManagerLike = {
 };
 
 /**
- * 查询活跃标签页持有的运行时缓存锁。
+ * 查询活跃标签页持有或等待中的运行时缓存锁。
  * 当 navigator.locks.query 不可用或抛错时返回 null，交由调用方按 fail-closed 策略处理。
  */
 export const collectProtectedRuntimeCacheNames = async (
@@ -78,7 +78,7 @@ export const collectProtectedRuntimeCacheNames = async (
   try {
     const snapshot = await locks.query();
     const protectedNames = new Set<string>();
-    for (const lock of snapshot?.held ?? []) {
+    for (const lock of [...(snapshot?.held ?? []), ...(snapshot?.pending ?? [])]) {
       const cacheName = runtimeCacheNameFromLockName(lock?.name);
       if (cacheName) protectedNames.add(cacheName);
     }

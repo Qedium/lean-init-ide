@@ -611,6 +611,43 @@ describe('resolveCnMirrorUrl', () => {
     await expect(p3).resolves.toBe(hop3);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
+
+  it('resetCnMirrorSessionState 清空 inflightBatch 前中止所有在途批量请求的 controller', async () => {
+    const hopFresh = 'https://cdn-lfs-cn-1.modelscope.cn/prod/lfs-objects/44/04/f?auth_key=4';
+    const batchSignals: AbortSignal[] = [];
+    let batchCalls = 0;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (!url.includes('_cn-mirror-batch')) {
+        return new Response('fallback-skipped', { status: 404 });
+      }
+      batchCalls += 1;
+      if (init?.signal) batchSignals.push(init.signal);
+      if (batchCalls <= 2) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        });
+      }
+      return jsonResponse({ urls: { 'wasm-lean4/fresh.bin': hopFresh } });
+    }) as unknown as typeof fetch;
+
+    const pWasm32 = resolveCnMirrorUrl('/cdn/wasm-lean4/a.bin', { fetchImpl, arch: 'wasm32' });
+    const pWasm64 = resolveCnMirrorUrl('/cdn/wasm-lean4/b.bin', { fetchImpl, arch: 'wasm64' });
+    expect(batchSignals).toHaveLength(2);
+    expect(batchSignals.every((s) => !s.aborted)).toBe(true);
+
+    resetCnMirrorSessionState();
+    expect(batchSignals.every((s) => s.aborted)).toBe(true);
+
+    await expect(pWasm32).resolves.toBeNull();
+    await expect(pWasm64).resolves.toBeNull();
+
+    // 新会话发起的同架构请求不再复用已清空的旧条目
+    expect(
+      await resolveCnMirrorUrl('/cdn/wasm-lean4/fresh.bin', { fetchImpl, arch: 'wasm32' }),
+    ).toBe(hopFresh);
+    expect(batchCalls).toBe(3);
+  });
 });
 
 describe('resolveCnMirrorUrl onUnavailable', () => {
