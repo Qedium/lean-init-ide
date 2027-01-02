@@ -58,4 +58,58 @@ describe('explainDiagnostic', () => {
     expect(explainDiagnostic({ message: "unknown module prefix 'Std'" }, '', 'zh')).toBeNull();
     expect(explainDiagnostic({ message: 'Nat.add : Nat → Nat → Nat' }, '', 'zh')).toBeNull();
   });
+
+  it('为调用栈溢出报错返回双语可执行提示并优先于通用规则', () => {
+    const messages = [
+      'RangeError: Maximum call stack size exceeded',
+      'Lean pthread failed: Uncaught RangeError: Maximum call stack size exceeded',
+      'stack overflow',
+    ];
+    for (const message of messages) {
+      const zhHint = explainDiagnostic({ message }, 'by\n  rfl; simp', 'zh');
+      expect(zhHint).toContain('调用栈');
+      expect(zhHint).toContain('omega');
+      expect(zhHint).toContain('grind');
+      expect(zhHint).toContain('simp');
+
+      const enHint = explainDiagnostic({ message }, 'by\n  rfl; simp', 'en');
+      expect(enHint).toContain('call stack');
+      expect(enHint).toContain('omega');
+      expect(enHint).toContain('grind');
+      expect(enHint).toContain('simp');
+      expect(enHint).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+  });
+
+  it('为 pthread 线程池耗尽报错返回双语可执行提示并优先于调用栈溢出', () => {
+    const messages = [
+      'Lean worker exhausted its pthread pool (8 workers)',
+      'Lean LSP exhausted its pthread pool (16 active)',
+      'pthread pool exhausted',
+      'pthread pool is exhausted',
+      'pthread pool exhausted after Maximum call stack size exceeded',
+    ];
+    for (const message of messages) {
+      const zhHint = explainDiagnostic({ message }, '', 'zh');
+      expect(zhHint).toContain('线程池');
+      expect(zhHint).toContain('Mathlib');
+
+      const enHint = explainDiagnostic({ message }, '', 'en');
+      expect(enHint).toContain('pthread pool');
+      expect(enHint).toContain('Mathlib');
+      expect(enHint).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+  });
+
+  it('不会将无关运行时或标识符消息误判为栈溢出或线程池耗尽', () => {
+    expect(
+      explainDiagnostic({ message: 'pthread pool initialized with 16 workers' }, '', 'zh'),
+    ).toBeNull();
+    expect(explainDiagnostic({ message: 'exhausted retry budget' }, '', 'zh')).toBeNull();
+    expect(explainDiagnostic({ message: 'RangeError: Invalid array length' }, '', 'zh')).toBeNull();
+    expect(explainDiagnostic({ message: 'call stack trace unavailable' }, '', 'zh')).toBeNull();
+    expect(
+      explainDiagnostic({ message: "Unknown identifier 'stack_overflow'" }, '', 'zh'),
+    ).toContain('引理');
+  });
 });
