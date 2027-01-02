@@ -107,7 +107,9 @@ const findFirst = (
         if (res) return res;
       }
       return null;
-    default:
+    case 'nat':
+    case 'nil':
+    case 'var':
       return null;
   }
 };

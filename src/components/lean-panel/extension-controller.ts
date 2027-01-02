@@ -340,12 +340,14 @@ export const createExtensionController = (options: ExtensionControllerOptions) =
     buildPacks = true,
   ) => {
     const list = [...ids];
-    extensionPacks = buildPacks
-      ? Object.assign(
-          {},
-          ...(list.length ? list.map((id) => extensionPackCache.get(packCacheKey(arch, id))) : []),
-        )
-      : {};
+    const merged: ExtensionPacks = {};
+    if (buildPacks) {
+      for (const id of list) {
+        const pack = extensionPackCache.get(packCacheKey(arch, id));
+        if (pack) Object.assign(merged, pack);
+      }
+    }
+    extensionPacks = merged;
     activeExtensions.clear();
     for (const id of list) activeExtensions.add(id);
     desiredExtensions = new Set(activeExtensions);

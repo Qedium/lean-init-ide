@@ -460,7 +460,20 @@ export const whnf = (expr: Expr, fuel = 32): Expr => {
       if (inner.k === 'cons') return whnf(succ(len(inner.tail)), f);
       return len(inner);
     }
-    default:
+    case 'and':
+    case 'app':
+    case 'cons':
+    case 'eq':
+    case 'exists':
+    case 'forall':
+    case 'imp':
+    case 'le':
+    case 'lt':
+    case 'nat':
+    case 'nil':
+    case 'not':
+    case 'or':
+    case 'var':
       return expr;
   }
 };
@@ -499,7 +512,19 @@ export const evalBool = (expr: Expr): boolean | null => {
       const r = evalBool(e.right);
       return l !== null && r !== null ? l || r : null;
     }
-    default:
+    case 'add':
+    case 'app':
+    case 'cons':
+    case 'exists':
+    case 'forall':
+    case 'imp':
+    case 'len':
+    case 'mul':
+    case 'nat':
+    case 'nil':
+    case 'sub':
+    case 'succ':
+    case 'var':
       return null;
   }
 };
@@ -555,7 +580,18 @@ const toLinear = (expr: Expr): LinearForm | null => {
       if (l.size === 0 || r.size === 0) return new Map();
       return null;
     }
-    default:
+    case 'and':
+    case 'app':
+    case 'cons':
+    case 'eq':
+    case 'exists':
+    case 'forall':
+    case 'imp':
+    case 'le':
+    case 'lt':
+    case 'nil':
+    case 'not':
+    case 'or':
       return null;
   }
 };
@@ -630,7 +666,20 @@ const toPoly = (expr: Expr): PolyForm | null => {
       const r = toPoly(e.right);
       return l && r ? mulPoly(l, r) : null;
     }
-    default:
+    case 'and':
+    case 'app':
+    case 'cons':
+    case 'eq':
+    case 'exists':
+    case 'forall':
+    case 'imp':
+    case 'le':
+    case 'len':
+    case 'lt':
+    case 'nil':
+    case 'not':
+    case 'or':
+    case 'sub':
       return null;
   }
 };

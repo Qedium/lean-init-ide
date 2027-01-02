@@ -155,7 +155,7 @@ export const createDownloadLimiter = (limit: number): DownloadLimiter => {
   return {
     acquire: (signal) => {
       if (signal.aborted) {
-        return Promise.reject(signal.reason ?? new Error('Download aborted.'));
+        return Promise.reject(errorOf(signal.reason ?? new Error('Download aborted.')));
       }
       if (active < limit) {
         active += 1;
@@ -165,7 +165,7 @@ export const createDownloadLimiter = (limit: number): DownloadLimiter => {
         const onAbort = () => {
           const index = waiters.findIndex((waiter) => waiter.onAbort === onAbort);
           if (index >= 0) waiters.splice(index, 1);
-          fail(signal.reason ?? new Error('Download aborted.'));
+          fail(errorOf(signal.reason ?? new Error('Download aborted.')));
         };
         signal.addEventListener('abort', onAbort, { once: true });
         waiters.push({ signal, settle, fail, onAbort });
@@ -234,12 +234,12 @@ export type StreamDownloadOptions = {
 const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(signal.reason ?? new Error('Download aborted.'));
+      reject(errorOf(signal.reason ?? new Error('Download aborted.')));
       return;
     }
     const onAbort = () => {
       clearTimeout(timer);
-      reject(signal?.reason ?? new Error('Download aborted.'));
+      reject(errorOf(signal?.reason ?? new Error('Download aborted.')));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);

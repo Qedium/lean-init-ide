@@ -461,7 +461,7 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
   const clearCacheStatus = root.querySelector<HTMLElement>('#clear-cache-status');
   clearCache?.addEventListener(
     'click',
-    async () => {
+    () => {
       if (!clearCache) return;
       const label = clearCache.textContent;
       clearCache.disabled = true;
@@ -470,23 +470,25 @@ export const bindLayout = (root: HTMLElement, locale: Locale) => {
         clearCacheStatus.hidden = true;
         clearCacheStatus.textContent = '';
       }
-      try {
-        await clearRuntimeCache();
-        if (clearCacheStatus) {
-          clearCacheStatus.textContent = t.settings.clearCacheDone;
-          clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-ok';
-          clearCacheStatus.hidden = false;
+      void (async () => {
+        try {
+          await clearRuntimeCache();
+          if (clearCacheStatus) {
+            clearCacheStatus.textContent = t.settings.clearCacheDone;
+            clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-ok';
+            clearCacheStatus.hidden = false;
+          }
+        } catch {
+          if (clearCacheStatus) {
+            clearCacheStatus.textContent = t.settings.clearCacheFailed;
+            clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-err';
+            clearCacheStatus.hidden = false;
+          }
+        } finally {
+          clearCache.disabled = false;
+          clearCache.textContent = label;
         }
-      } catch {
-        if (clearCacheStatus) {
-          clearCacheStatus.textContent = t.settings.clearCacheFailed;
-          clearCacheStatus.className = 'mt-2 block text-xs leading-normal text-err';
-          clearCacheStatus.hidden = false;
-        }
-      } finally {
-        clearCache.disabled = false;
-        clearCache.textContent = label;
-      }
+      })();
     },
     { signal },
   );

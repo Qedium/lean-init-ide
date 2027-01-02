@@ -330,8 +330,8 @@ const readImportedFile = (file: File): Promise<string> =>
     ? file.text()
     : new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ''));
-        reader.onerror = () => reject(reader.error);
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => reject(reader.error ?? new Error('Failed to read file.'));
         reader.readAsText(file);
       });
 
@@ -563,26 +563,28 @@ export const mountGameHub = (root: HTMLElement, locale: Locale): void => {
 
   root
     .querySelector<HTMLInputElement>('[data-role="nng-import-progress"]')
-    ?.addEventListener('change', async (event) => {
+    ?.addEventListener('change', (event) => {
       const input = event.currentTarget as HTMLInputElement;
       const file = input.files?.[0];
       if (!file) return;
-      try {
-        const result = store.importProgressJson(await readImportedFile(file));
-        if (result.ok) {
-          for (const game of GAME_REGISTRY) {
-            activeWorldByGame.set(game.id, defaultWorldForGame(game.id));
+      void (async () => {
+        try {
+          const result = store.importProgressJson(await readImportedFile(file));
+          if (result.ok) {
+            for (const game of GAME_REGISTRY) {
+              activeWorldByGame.set(game.id, defaultWorldForGame(game.id));
+            }
+            showStatus(g.multiGame.importSucceeded, true);
+            paint();
+          } else {
+            showStatus(g.multiGame.importFailed, false);
           }
-          showStatus(g.multiGame.importSucceeded, true);
-          paint();
-        } else {
+        } catch {
           showStatus(g.multiGame.importFailed, false);
+        } finally {
+          input.value = '';
         }
-      } catch {
-        showStatus(g.multiGame.importFailed, false);
-      } finally {
-        input.value = '';
-      }
+      })();
     });
 
   paint();

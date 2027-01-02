@@ -83,7 +83,7 @@ export const createWasm32ProcessFactory =
               name: 'em-pthread',
             });
             pthreads.set(thread.id, pthread);
-            pthread.onmessage = (pthreadEvent: MessageEvent) => {
+            pthread.onmessage = (pthreadEvent: MessageEvent<unknown>) => {
               if (!context.isDisposed()) {
                 context.worker.postMessage({
                   threadEvent: { id: thread.id, data: pthreadEvent.data },

@@ -477,6 +477,10 @@ export const createWasm64Supervisor = async (
 
   const handle = async (raw: LspMessage): Promise<void> => {
     const message = canonicalDocumentUri(raw);
+    if (message.method === undefined) {
+      forward(message);
+      return;
+    }
     switch (message.method) {
       case 'initialize': {
         if (initializeParams) throw new Error('Lean LSP is already initialized.');
@@ -487,7 +491,7 @@ export const createWasm64Supervisor = async (
             jsonrpc: '2.0',
             ...(message.id !== undefined ? { id: message.id } : {}),
             ...(options.cachedInitializeResult !== undefined
-              ? { result: options.cachedInitializeResult as NonNullable<LspMessage['result']> }
+              ? { result: options.cachedInitializeResult }
               : {}),
           });
           return;

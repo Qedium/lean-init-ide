@@ -303,7 +303,8 @@ export const createSessionController = (options: SessionControllerOptions) => {
           formatMb(decision.requiredStorageBytes ?? 0),
           formatMb(decision.availableStorageBytes ?? 0),
         );
-      default:
+      case 'ok':
+      case 'peak-memory-exceeded':
         return t.mathlibBudgetTitle;
     }
   };

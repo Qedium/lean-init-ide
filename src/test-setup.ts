@@ -8,7 +8,7 @@ import { loadLessons, loadLocale } from './i18n';
  * 没有 window 时直接跳过。
  */
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
-  window.matchMedia = ((query: string) => ({
+  window.matchMedia = (query: string) => ({
     matches: false,
     media: query,
     onchange: null,
@@ -17,7 +17,7 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
     addListener: () => undefined,
     removeListener: () => undefined,
     dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
+  });
 }
 
 // 预加载中英文语言包与课程正文，保持同步视图渲染函数的单测可直接调用 messagesFor / lessonsFor。

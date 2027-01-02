@@ -243,7 +243,7 @@ export const mountReference = (root: HTMLElement, locale: Locale): void => {
   };
 
   input?.addEventListener('input', (event) => {
-    if ((event as InputEvent).isComposing) return;
+    if (event.isComposing) return;
     applyFilter();
   });
   input?.addEventListener('compositionend', () => {
@@ -265,21 +265,23 @@ export const mountReference = (root: HTMLElement, locale: Locale): void => {
 
   for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-ref-copy]')) {
     let resetTimer: ReturnType<typeof setTimeout> | null = null;
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const value = btn.dataset.refCopy ?? '';
       if (!value) return;
-      try {
-        await navigator.clipboard?.writeText(value);
-        btn.textContent = `✓ ${t.copiedLabel}`;
-        btn.classList.add('text-ok', 'border-ok');
-        if (resetTimer) clearTimeout(resetTimer);
-        resetTimer = setTimeout(() => {
-          btn.textContent = t.copyLabel;
-          btn.classList.remove('text-ok', 'border-ok');
-        }, 1400);
-      } catch {
-        // 剪贴板不可用时静默忽略，不抛未捕获异常。
-      }
+      void (async () => {
+        try {
+          await navigator.clipboard?.writeText(value);
+          btn.textContent = `✓ ${t.copiedLabel}`;
+          btn.classList.add('text-ok', 'border-ok');
+          if (resetTimer) clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => {
+            btn.textContent = t.copyLabel;
+            btn.classList.remove('text-ok', 'border-ok');
+          }, 1400);
+        } catch {
+          // 剪贴板不可用时静默忽略，不抛未捕获异常。
+        }
+      })();
     });
   }
 };

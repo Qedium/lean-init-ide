@@ -516,13 +516,13 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       };
 
       for (const btn of cardBtns) {
-        const cardId = btn.dataset.towerCard as TowerTacticId | undefined;
+        const cardId = btn.dataset.towerCard;
         if (!cardId) continue;
         btn.addEventListener('pointerdown', (e) => {
-          lastPointerType = (e as PointerEvent).pointerType || '';
+          lastPointerType = e.pointerType || '';
         });
         btn.addEventListener('click', (e) => {
-          const eventPointerType = 'pointerType' in e ? (e as PointerEvent).pointerType : '';
+          const eventPointerType = 'pointerType' in e ? e.pointerType : '';
           const isTouch =
             eventPointerType === 'touch' || lastPointerType === 'touch' || isCoarsePointerDevice();
           lastPointerType = '';
@@ -545,7 +545,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
           onPlayCard(cardId);
         });
         btn.addEventListener('pointerenter', (e) => {
-          if ((e as PointerEvent).pointerType === 'touch') return;
+          if (e.pointerType === 'touch') return;
           showGoalPreview(cardId);
         });
         btn.addEventListener('mouseenter', () => {
@@ -557,7 +557,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
           showGoalPreview(cardId);
         });
         btn.addEventListener('pointerleave', (e) => {
-          if ((e as PointerEvent).pointerType === 'touch') return;
+          if (e.pointerType === 'touch') return;
           if (pendingCardId !== null) return;
           clearGoalPreview();
         });
@@ -734,7 +734,7 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
   });
 
   // 按需显式触发真实 Lean 4.36 编译验证（绝不在页面初始化时后台下载 102 MB）。
-  verifyBtn?.addEventListener('click', async () => {
+  verifyBtn?.addEventListener('click', () => {
     const floor = towerFloorById(state.floorId);
     if (!state.cleared) {
       if (verifyStatusEl) {
@@ -764,10 +764,13 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
     }
 
     if (loadingPromise) {
-      const panel = await loadingPromise;
-      if (seq !== verifySeq) return;
-      panel?.setStarterCode?.(towerFloorById(verifyingFloorId ?? floor.id).starterCode);
-      panel?.setCode(verifyingCode, { focus: false });
+      const pending = loadingPromise;
+      void (async () => {
+        const panel = await pending;
+        if (seq !== verifySeq) return;
+        panel?.setStarterCode?.(towerFloorById(verifyingFloorId ?? floor.id).starterCode);
+        panel?.setCode(verifyingCode, { focus: false });
+      })();
       return;
     }
 
@@ -857,30 +860,32 @@ export const mountProofTower = (root: HTMLElement, locale: Locale): void => {
       loadingPromise = null;
       verifyBtn.disabled = false;
     });
-    await loadingPromise;
+    void loadingPromise;
   });
 
-  copyTextBtn?.addEventListener('click', async () => {
+  copyTextBtn?.addEventListener('click', () => {
     const snap = store.snapshot();
     const rank = towerLadderRank(snap.cleared.length, locale);
     const elapsed = formatElapsedMs(currentElapsedMs());
     const url = `${location.origin}/${locale}/challenges`;
     const summary = `${tw.shareTextSummary(snap.cleared.length, TOWER_FLOORS.length, rank.tier, elapsed)} ${url}`;
-    try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(summary);
-      if (copyTextStatusEl) {
-        copyTextStatusEl.textContent = tw.copyTextDone;
-        copyTextStatusEl.className = 'text-xs font-[650] text-ok';
-        copyTextStatusEl.hidden = false;
+    void (async () => {
+      try {
+        if (!navigator.clipboard) throw new Error('clipboard unavailable');
+        await navigator.clipboard.writeText(summary);
+        if (copyTextStatusEl) {
+          copyTextStatusEl.textContent = tw.copyTextDone;
+          copyTextStatusEl.className = 'text-xs font-[650] text-ok';
+          copyTextStatusEl.hidden = false;
+        }
+      } catch {
+        if (copyTextStatusEl) {
+          copyTextStatusEl.textContent = tw.copyTextFailed;
+          copyTextStatusEl.className = 'text-xs font-[650] text-err';
+          copyTextStatusEl.hidden = false;
+        }
       }
-    } catch {
-      if (copyTextStatusEl) {
-        copyTextStatusEl.textContent = tw.copyTextFailed;
-        copyTextStatusEl.className = 'text-xs font-[650] text-err';
-        copyTextStatusEl.hidden = false;
-      }
-    }
+    })();
   });
 
   // 浏览器后退命中 bfcache 时重新对齐顶部楼层按钮高亮与默认未通关层。

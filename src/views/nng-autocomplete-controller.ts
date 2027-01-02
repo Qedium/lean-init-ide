@@ -99,7 +99,7 @@ export const createNngAutocompleteController = (options: NngAutocompleteControll
   };
 
   stepInputEl?.addEventListener('input', (event) => {
-    if ((event as InputEvent).isComposing) return;
+    if (event.isComposing) return;
     if (stepInputEl) {
       const caret = stepInputEl.selectionStart ?? stepInputEl.value.length;
       if (caret > 0 && stepInputEl.value[caret - 1] === ' ') {

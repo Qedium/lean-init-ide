@@ -70,7 +70,7 @@ export type Challenge = {
   /** 真假审判庭：正确候选与错误候选的定理名。 */
   verdict?: { correct: string; wrong: string };
   /** 真假审判庭：两个独立立场模板。 */
-  verdictBranches?: ChallengeVerdictBranches;
+  verdictBranches?: ChallengeVerdictBranches | undefined;
   /** 契约漏洞猎人：必须原样保留的核心结论片段。 */
   requiredConclusion?: string;
   /** 悬赏厅：三层槽位的定理名。 */
@@ -134,7 +134,7 @@ const localizeChallenge = (meta: ChallengeMeta): Challenge => {
         },
       };
     },
-  } as Challenge;
+  };
 };
 
 export const CHALLENGES: readonly Challenge[] = [

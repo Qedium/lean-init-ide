@@ -52,15 +52,15 @@ export const makeFakePanel = (
       code = next;
       return opts?.onRun ? opts.onRun(next) : [];
     }),
-    start: vi.fn(async () => true),
+    start: vi.fn(() => Promise.resolve(true)),
     isReady: vi.fn(() => ready),
     whenReady: vi.fn(async () => (opts?.onWhenReady ? opts.onWhenReady() : ready)),
     getProgress: vi.fn(() => ({
       label: 'ready',
-      kind: 'ready' as 'idle' | 'loading' | 'ready' | 'error',
-      ratio: 1 as number | null,
+      kind: 'ready',
+      ratio: 1,
     })),
-    restart: vi.fn(async () => true),
+    restart: vi.fn(() => Promise.resolve(true)),
   };
 };
 

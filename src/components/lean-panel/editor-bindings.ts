@@ -216,27 +216,31 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
       editor.setSelection(model.getFullModelRange());
       editor.focus();
     });
-    copyEl?.addEventListener('click', async () => {
+    copyEl?.addEventListener('click', () => {
       const selection = editor.getSelection();
       if (!selection || selection.isEmpty()) return;
-      try {
-        await navigator.clipboard.writeText(model.getValueInRange(selection));
-        showHint(t.copied);
-      } catch {
-        showHint(t.clipboardFailed);
-      }
+      void (async () => {
+        try {
+          await navigator.clipboard.writeText(model.getValueInRange(selection));
+          showHint(t.copied);
+        } catch {
+          showHint(t.clipboardFailed);
+        }
+      })();
     });
-    pick<HTMLButtonElement>('paste')?.addEventListener('click', async () => {
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!text) return;
-        const selection = editor.getSelection() ?? new monaco.Selection(1, 1, 1, 1);
-        editor.executeEdits('mobile-paste', [{ range: selection, text, forceMoveMarkers: true }]);
-        editor.focus();
-        showHint(t.pasted);
-      } catch {
-        showHint(t.clipboardFailed);
-      }
+    pick<HTMLButtonElement>('paste')?.addEventListener('click', () => {
+      void (async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (!text) return;
+          const selection = editor.getSelection() ?? new monaco.Selection(1, 1, 1, 1);
+          editor.executeEdits('mobile-paste', [{ range: selection, text, forceMoveMarkers: true }]);
+          editor.focus();
+          showHint(t.pasted);
+        } catch {
+          showHint(t.clipboardFailed);
+        }
+      })();
     });
   }
 

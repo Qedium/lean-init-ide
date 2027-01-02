@@ -118,7 +118,11 @@ const readResponseWithWatchdog = async (
         } catch {
           // ignore cancel errors on abort
         }
-        reject(signal.reason ?? new Error('Download aborted'));
+        reject(
+          signal.reason instanceof Error
+            ? signal.reason
+            : new Error(typeof signal.reason === 'string' ? signal.reason : 'Download aborted'),
+        );
       };
       if (signal.aborted) {
         onAbort();
@@ -150,7 +154,11 @@ const readResponseWithWatchdog = async (
   const abortPromise = new Promise<never>((_resolve, reject) => {
     onAbort = () => {
       void reader.cancel().catch(() => {});
-      reject(signal.reason ?? new Error('Download aborted'));
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error(typeof signal.reason === 'string' ? signal.reason : 'Download aborted'),
+      );
     };
     if (signal.aborted) {
       onAbort();
@@ -370,7 +378,7 @@ export const fetchVerifiedAsset = async (
           break;
         }
         if (stalled) {
-          const reason = controller.signal.reason;
+          const reason: unknown = controller.signal.reason;
           const detail =
             reason instanceof Error ? reason.message : `stalled for ${stallTimeoutMs}ms`;
           errors.push(`${url}: ${detail}`);

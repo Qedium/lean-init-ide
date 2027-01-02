@@ -99,7 +99,8 @@ export const canonicalRoutePath = (route: Route): string => {
       return `/${route.locale}/challenges`;
     case 'challenge':
       return `/${route.locale}/challenges/${route.slug ?? FIRST_CHALLENGE_SLUG}`;
-    default:
+    case 'home':
+    case 'notFound':
       return localeHomePath(route.locale);
   }
 };

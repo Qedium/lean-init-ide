@@ -231,10 +231,7 @@ const isFreshLastModified = (lastModified: number | undefined, now: number): boo
   lastModified !== undefined && now - lastModified < TEMP_FILE_TTL_MS;
 
 const resolveStorage = (storage?: OpfsStorageLike): OpfsStorageLike | undefined =>
-  storage ??
-  (typeof navigator === 'undefined'
-    ? undefined
-    : (navigator.storage as OpfsStorageLike | undefined));
+  storage ?? (typeof navigator === 'undefined' ? undefined : navigator.storage);
 
 const resolveLockManager = (storage?: OpfsStorageLike): OpfsLockManagerLike | undefined => {
   if (storage?.locks !== undefined) {
@@ -539,7 +536,7 @@ export const openOpfsPackStore = async (
         throw error;
       }
       try {
-        await writable.write(payload as unknown as BufferSource);
+        await writable.write(payload);
         await writable.close();
       } catch (error) {
         await writable.abort?.(error).catch(() => undefined);

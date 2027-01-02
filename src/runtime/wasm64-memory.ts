@@ -70,7 +70,7 @@ export const allocateSharedWasm64Memory = (
         shared: true,
         index: 'i64',
       };
-      const memory = new MemoryCtor(descriptor as unknown as WebAssembly.MemoryDescriptor);
+      const memory = new MemoryCtor(descriptor);
       return { memory, maxMemoryBytes: bytes };
     } catch (error) {
       lastError = error;

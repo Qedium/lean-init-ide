@@ -294,14 +294,16 @@ export const bindClipboardButton = (
   getText: () => string,
   labels: { done: string; failed: string },
 ): void => {
-  button?.addEventListener('click', async () => {
-    try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(getText());
-      setStatusFeedback(statusEl, labels.done, true);
-    } catch {
-      setStatusFeedback(statusEl, labels.failed, false);
-    }
+  button?.addEventListener('click', () => {
+    void (async () => {
+      try {
+        if (!navigator.clipboard) throw new Error('clipboard unavailable');
+        await navigator.clipboard.writeText(getText());
+        setStatusFeedback(statusEl, labels.done, true);
+      } catch {
+        setStatusFeedback(statusEl, labels.failed, false);
+      }
+    })();
   });
 };
 

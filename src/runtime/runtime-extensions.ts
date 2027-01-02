@@ -212,7 +212,7 @@ export const runWithConcurrency = async <T>(
 const transferableBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
     ? (bytes.buffer as ArrayBuffer)
-    : (bytes.slice().buffer as ArrayBuffer);
+    : bytes.slice().buffer;
 
 const RANGE_THRESHOLD_BYTES = 2 * 1024 * 1024;
 const EXTENSION_CHUNK_BYTES = 2 * 1024 * 1024;
@@ -366,7 +366,13 @@ const fetchAsset = async (
     }
   }
   const detail = primaryError ?? lastError;
-  throw new Error(`${asset.name} 下载失败：${detail instanceof Error ? detail.message : detail}`);
+  const detailText =
+    detail instanceof Error
+      ? detail.message
+      : typeof detail === 'string'
+        ? detail
+        : 'unknown error';
+  throw new Error(`${asset.name} 下载失败：${detailText}`);
 };
 
 export type LoadExtensionOptions = {
