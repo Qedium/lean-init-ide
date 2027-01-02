@@ -64,6 +64,9 @@ const APP_SAME_AS = [
   'https://www.bestpractices.dev/projects/17023',
 ] as const;
 
+const WEBSITE_ALTERNATE_NAMES = ['Qedium', 'Lean Init IDE by Qedium'] as const;
+const APP_ALTERNATE_NAMES = ['Lean Init IDE by Qedium', 'Qedium Lean Playground'] as const;
+
 const DUAL_LICENSES = [
   'https://opensource.org/licenses/Apache-2.0',
   'https://license.coscl.org.cn/MulanPSL2',
@@ -80,12 +83,7 @@ const breadcrumbList = (items: ReadonlyArray<{ name: string; item: string }>) =>
 });
 
 /** 首页与 Playground 的 @graph 结构化数据（WebSite + SoftwareApplication + FAQPage / BreadcrumbList）。 */
-const webApplicationJsonLd = (
-  route: Route,
-  canonical: string,
-  title: string,
-  description: string,
-): string => {
+const webApplicationJsonLd = (route: Route, canonical: string, description: string): string => {
   const core = messagesFor(route.locale);
   const homeUrl = `${SITE_ORIGIN}${LOCALE_META[route.locale].homePath}`;
   const inLanguage = LOCALE_META[route.locale].htmlLang;
@@ -93,7 +91,7 @@ const webApplicationJsonLd = (
     '@type': 'SoftwareApplication',
     '@id': `${SITE_ORIGIN}/#software`,
     name: 'Lean Init IDE',
-    alternateName: title,
+    alternateName: APP_ALTERNATE_NAMES,
     url: canonical,
     codeRepository: REPO_URL,
     isBasedOn: LEAN4_WASM_SOURCE,
@@ -123,6 +121,7 @@ const webApplicationJsonLd = (
         '@type': 'WebSite',
         '@id': `${SITE_ORIGIN}/#website`,
         name: 'Lean Init IDE',
+        alternateName: WEBSITE_ALTERNATE_NAMES,
         url: homeUrl,
         inLanguage,
         publisher: QEDIUM_ORG,
@@ -490,7 +489,7 @@ export const injectPrerenderedHtml = (
   const hasOgImageAlt = /<meta\s+property="og:image:alt"/.test(templateHtml);
   const hasTwitterImageAlt = /<meta\s+name="twitter:image:alt"/.test(templateHtml);
   const siteJsonLd = isAppPage
-    ? webApplicationJsonLd(route, canonical, title, description)
+    ? webApplicationJsonLd(route, canonical, description)
     : educationalJsonLd(route, canonical, title, description);
   const jsonLdOpenTag = '<script type="application/ld+json">';
   const jsonLdCloseTag = '</script>';

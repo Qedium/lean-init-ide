@@ -112,6 +112,8 @@ describe('SSG 预渲染', () => {
     const zhParsed = JSON.parse(zhScript!) as {
       '@graph': Array<{
         '@type': string;
+        name?: string;
+        alternateName?: string[];
         inLanguage?: string;
         description?: string;
         featureList?: string[];
@@ -121,7 +123,11 @@ describe('SSG 预渲染', () => {
     const zhApp = zhParsed['@graph'].find((node) => node['@type'] === 'SoftwareApplication')!;
     const zhSite = zhParsed['@graph'].find((node) => node['@type'] === 'WebSite')!;
     const zhFaq = zhParsed['@graph'].find((node) => node['@type'] === 'FAQPage')!;
+    expect(zhSite.name).toBe('Lean Init IDE');
+    expect(zhSite.alternateName).toEqual(['Qedium', 'Lean Init IDE by Qedium']);
     expect(zhSite.inLanguage).toBe('zh-CN');
+    expect(zhApp.name).toBe('Lean Init IDE');
+    expect(zhApp.alternateName).toEqual(['Lean Init IDE by Qedium', 'Qedium Lean Playground']);
     expect(zhApp.inLanguage).toBe('zh-CN');
     expect(zhApp.description).toBe(pageDescription({ page: 'home', locale: 'zh' }));
     expect(zhApp.featureList?.[0]).toContain('浏览器原生');
