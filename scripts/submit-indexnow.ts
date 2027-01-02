@@ -127,13 +127,37 @@ const readKeyFromPublic = async (publicDir: string): Promise<string> => {
   return expectedKey;
 };
 
-const parseArgs = (argv: string[]): { full: boolean; dryRun: boolean; origin: string } => {
-  const full = argv.includes('--all') || process.env.INDEXNOW_FULL === '1';
+export interface SubmitIndexNowArgs {
+  full: boolean;
+  dryRun: boolean;
+  origin: string;
+  previousSitemapPath: string | undefined;
+}
+
+export const parseArgs = (
+  argv: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): SubmitIndexNowArgs => {
+  const full = argv.includes('--all') || env.INDEXNOW_FULL === '1';
   const dryRun = argv.includes('--dry-run');
   const originIdx = argv.indexOf('--origin');
   const nextArg = originIdx >= 0 ? argv[originIdx + 1] : undefined;
-  const origin = nextArg ? nextArg : process.env.LEAN_SITE_ORIGIN || DEFAULT_ORIGIN;
-  return { full, dryRun, origin: origin.replace(/\/$/, '') };
+  const origin = nextArg ? nextArg : env.LEAN_SITE_ORIGIN || DEFAULT_ORIGIN;
+  const prevIdx = argv.indexOf('--previous-sitemap');
+  const prevArg = prevIdx >= 0 ? argv[prevIdx + 1] : undefined;
+  const rawPrev = (prevArg ?? env.INDEXNOW_PREVIOUS_SITEMAP ?? '').trim();
+  return {
+    full,
+    dryRun,
+    origin: origin.replace(/\/$/, ''),
+    previousSitemapPath: rawPrev ? rawPrev : undefined,
+  };
+};
+
+/** 读取本地缓存的上一次部署 sitemap.xml；文件不存在时返回 null（冷缓存）。 */
+export const readPreviousSitemapFile = (filePath: string): Map<string, string> | null => {
+  if (!existsSync(filePath)) return null;
+  return parseSitemapUrls(readFileSync(filePath, 'utf8'));
 };
 
 const fetchLiveSitemap = async (origin: string): Promise<string> => {
@@ -149,7 +173,7 @@ const fetchLiveSitemap = async (origin: string): Promise<string> => {
 };
 
 const main = async (): Promise<void> => {
-  const { full, dryRun, origin } = parseArgs(process.argv.slice(2));
+  const { full, dryRun, origin, previousSitemapPath } = parseArgs(process.argv.slice(2));
   const root = process.cwd();
   const distSitemapPath = resolve(root, 'dist', 'sitemap.xml');
   if (!existsSync(distSitemapPath)) {
@@ -161,13 +185,30 @@ const main = async (): Promise<void> => {
 
   let previousMap = new Map<string, string>();
   if (!full) {
-    try {
-      previousMap = parseSitemapUrls(await fetchLiveSitemap(origin));
-      console.log(`已读取线上 sitemap（${previousMap.size} 条），本次 dist 共 ${nextMap.size} 条`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.warn(`[IndexNow] ${message}；非全量模式下跳过本次提交以避免误推全量。`);
-      return;
+    if (previousSitemapPath) {
+      const resolvedPrev = resolve(root, previousSitemapPath);
+      const cached = readPreviousSitemapFile(resolvedPrev);
+      if (!cached) {
+        console.log(
+          `[IndexNow] 未找到本地基线 sitemap（${previousSitemapPath}）；冷缓存首次部署跳过增量推送，等待本次构建产物写入基线。`,
+        );
+        return;
+      }
+      previousMap = cached;
+      console.log(
+        `已读取本地基线 sitemap（${previousMap.size} 条，${previousSitemapPath}），本次 dist 共 ${nextMap.size} 条`,
+      );
+    } else {
+      try {
+        previousMap = parseSitemapUrls(await fetchLiveSitemap(origin));
+        console.log(
+          `已读取线上 sitemap（${previousMap.size} 条），本次 dist 共 ${nextMap.size} 条`,
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn(`[IndexNow] ${message}；非全量模式下跳过本次提交以避免误推全量。`);
+        return;
+      }
     }
   } else {
     console.log(`全量模式：准备推送 dist/sitemap.xml 全部 ${nextMap.size} 条 URL`);

@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,7 +8,9 @@ import {
   DEFAULT_ORIGIN,
   diffSitemapUrls,
   isNewerLastmod,
+  parseArgs,
   parseSitemapUrls,
+  readPreviousSitemapFile,
   shouldBlockMassDiff,
 } from './submit-indexnow.ts';
 
@@ -114,5 +117,31 @@ describe('submit-indexnow 纯逻辑与仓库契约', () => {
     expect(existsSync(redirectsPath)).toBe(true);
     const redirects = readFileSync(redirectsPath, 'utf8');
     expect(redirects).toMatch(new RegExp(`^/${key}\\.txt\\s+/${key}\\.txt\\s+200$`, 'm'));
+  });
+
+  it('parseArgs 支持 --previous-sitemap 参数与 INDEXNOW_PREVIOUS_SITEMAP 环境变量', () => {
+    expect(parseArgs(['--previous-sitemap', '.cache/prev.xml'], {}).previousSitemapPath).toBe(
+      '.cache/prev.xml',
+    );
+    expect(
+      parseArgs([], { INDEXNOW_PREVIOUS_SITEMAP: ' .indexnow-cache/previous-sitemap.xml ' })
+        .previousSitemapPath,
+    ).toBe('.indexnow-cache/previous-sitemap.xml');
+    expect(parseArgs([], {}).previousSitemapPath).toBeUndefined();
+  });
+
+  it('readPreviousSitemapFile 在本地基线存在时解析映射，缺失时返回 null', () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'indexnow-prev-'));
+    try {
+      const missing = resolve(dir, 'missing.xml');
+      expect(readPreviousSitemapFile(missing)).toBeNull();
+      const existing = resolve(dir, 'previous-sitemap.xml');
+      writeFileSync(existing, SAMPLE_OLD, 'utf8');
+      const map = readPreviousSitemapFile(existing);
+      expect(map?.size).toBe(3);
+      expect(map?.get('https://criticalthinking.de5.net/zh/')).toBe('2026-12-01');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -182,8 +182,21 @@ jobs:
         with:
           name: sitemap-xml
           path: dist
+      # 用 Actions Cache 保存上次部署的 sitemap.xml 做增量对比，绕开 Cloudflare 对机房 IP 的 403 拦截与部署竞态。
+      - name: 恢复上一次部署的 sitemap.xml 基线
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .indexnow-cache/previous-sitemap.xml
+          key: indexnow-sitemap-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            indexnow-sitemap-
       - name: 提交新增或变更 URL 到 IndexNow
         env:
           LEAN_SITE_ORIGIN: https://criticalthinking.de5.net
           INDEXNOW_FULL: ${{ inputs.indexnow_full && '1' || '0' }}
+          INDEXNOW_PREVIOUS_SITEMAP: .indexnow-cache/previous-sitemap.xml
         run: node scripts/submit-indexnow.ts
+      - name: 更新本地 sitemap.xml 基线缓存
+        run: |
+          mkdir -p .indexnow-cache
+          cp dist/sitemap.xml .indexnow-cache/previous-sitemap.xml
