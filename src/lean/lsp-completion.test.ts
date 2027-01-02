@@ -117,8 +117,9 @@ describe('toMonacoCompletions', () => {
       insertText: 'Nat.succ',
       range: fallback,
       documentation: '后继函数',
-      insertTextRules: undefined,
     });
+    expect(suggestions[0]?.insertTextRules).toBeUndefined();
+    expect('insertTextRules' in suggestions[0]!).toBe(false);
     expect(suggestions[1]).toMatchObject({
       label: 'exact',
       kind: monaco.languages.CompletionItemKind.Keyword,
