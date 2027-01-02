@@ -54,6 +54,31 @@ describe('lean-verify-runner shared utilities', () => {
     expect(findAxiomViolations(parsed, [...ALLOWED_AXIOMS, 'sorryAx'])).toEqual([]);
   });
 
+  it('parses CRLF and CR #print axioms output from Windows Lean binaries', () => {
+    const crlfOutput =
+      [
+        "'thm_single' depends on axioms: [propext]",
+        "'thm_multi' depends on axioms: [propext, Classical.choice, Quot.sound]",
+        "'thm_bad' depends on axioms: [propext, sorryAx]",
+        "'thm_none' does not depend on any axioms",
+      ].join('\r\n') + '\r\n';
+    const parsed = parsePrintAxioms(crlfOutput);
+    expect(parsed).toEqual([
+      { name: 'thm_single', axioms: ['propext'] },
+      { name: 'thm_multi', axioms: ['propext', 'Classical.choice', 'Quot.sound'] },
+      { name: 'thm_bad', axioms: ['propext', 'sorryAx'] },
+      { name: 'thm_none', axioms: [] },
+    ]);
+    expect(findAxiomViolations(parsed)).toEqual(['thm_bad: [sorryAx]']);
+
+    const crOnlyOutput =
+      "'thm_cr' depends on axioms: [propext]\r'thm_cr_none' does not depend on any axioms\r";
+    expect(parsePrintAxioms(crOnlyOutput)).toEqual([
+      { name: 'thm_cr', axioms: ['propext'] },
+      { name: 'thm_cr_none', axioms: [] },
+    ]);
+  });
+
   it('extracts the first Lean error diagnostic line', () => {
     expect(
       extractFirstLeanError(
