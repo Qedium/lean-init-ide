@@ -3,6 +3,8 @@
  *
  * 只存代码，不做账号同步；写入失败（隐私模式、配额满）时静默忽略。
  */
+import { asDraftKey, type DraftKey, type LessonSlug } from './brands';
+
 const PREFIX = 'lean:draft:';
 
 export type Draft = {
@@ -24,10 +26,10 @@ export const hashStarter = (code: string): string => {
 };
 
 /** 草稿跟代码走，不跟界面语言走：切中英文后应继续看到同一份编辑内容。 */
-export const draftKeyFor = (lessonSlug?: string): string =>
-  `${PREFIX}${lessonSlug && lessonSlug.length > 0 ? lessonSlug : 'playground'}`;
+export const draftKeyFor = (lessonSlug?: LessonSlug | string): DraftKey =>
+  asDraftKey(`${PREFIX}${lessonSlug && lessonSlug.length > 0 ? lessonSlug : 'playground'}`);
 
-export const readDraft = (key: string, expectedStarterHash?: string): Draft | null => {
+export const readDraft = (key: DraftKey, expectedStarterHash?: string): Draft | null => {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
@@ -53,7 +55,7 @@ export const readDraft = (key: string, expectedStarterHash?: string): Draft | nu
   }
 };
 
-export const saveDraft = (key: string, code: string, starterHash?: string): void => {
+export const saveDraft = (key: DraftKey, code: string, starterHash?: string): void => {
   try {
     const payload: Draft = {
       code,
@@ -66,7 +68,7 @@ export const saveDraft = (key: string, code: string, starterHash?: string): void
   }
 };
 
-export const clearDraft = (key: string): void => {
+export const clearDraft = (key: DraftKey): void => {
   try {
     localStorage.removeItem(key);
   } catch {

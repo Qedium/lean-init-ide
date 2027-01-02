@@ -2,6 +2,7 @@
  * NNG 视图单测共享的 lean-panel mock 与挂载辅助。
  */
 import { vi } from 'vitest';
+import { mustQuerySelector } from '../components/dom';
 import { gameLevelBySlug } from '../games/game-registry';
 import { setNngRuntimeAck } from '../games/nng-progress';
 import { renderGameLevel } from './nng-level-template';
@@ -141,15 +142,27 @@ export const mountNngLevel = async (
 };
 
 export const submitStep = async (tactic: string) => {
-  const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
-  const form = document.body.querySelector<HTMLFormElement>('[data-role="nng-step-form"]')!;
+  const input = mustQuerySelector<HTMLInputElement>(
+    document.body,
+    '[data-role="nng-step-input"]',
+    'nng-step',
+  );
+  const form = mustQuerySelector<HTMLFormElement>(
+    document.body,
+    '[data-role="nng-step-form"]',
+    'nng-step',
+  );
   input.value = tactic;
   form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
   await flush();
 };
 
 export const typeStepInput = (value: string) => {
-  const input = document.body.querySelector<HTMLInputElement>('[data-role="nng-step-input"]')!;
+  const input = mustQuerySelector<HTMLInputElement>(
+    document.body,
+    '[data-role="nng-step-input"]',
+    'nng-step',
+  );
   input.value = value;
   input.setSelectionRange(value.length, value.length);
   input.dispatchEvent(new Event('input', { bubbles: true }));

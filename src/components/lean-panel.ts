@@ -3,6 +3,7 @@
  * 将布局、SW 资产通道、扩展架构、诊断渲染、LSP/Goal、崩溃恢复与会话生命周期控制器拼装成 LeanPanel。
  */
 import { createMessageConnection } from './lean-panel/jsonrpc';
+import { DEFAULT_WORKSPACE_DOC_URI, type DocUri, type DraftKey } from '../site/brands';
 import { currentMemoryTier } from '../site/device';
 import {
   buildDiagnosticsSnapshot,
@@ -14,6 +15,7 @@ import { normalizePrefix } from '../lean/lean-prefix';
 import type { VerificationVerdict } from '../lean/verification-oracle';
 import type { LspDiagnostic } from '../runtime/lean-session';
 import type { RuntimeExtensionId } from '../runtime/runtime-extensions';
+import { mustQuerySelector } from './dom';
 import { renderLeanMarkup, type LeanPanelVariant } from './lean-markup';
 import {
   createCrashRecoveryController,
@@ -50,7 +52,7 @@ export type LeanPanelOptions = {
   autoStart?: boolean;
   startImmediately?: boolean;
   lessonSlug?: string;
-  draftKey?: string;
+  draftKey?: DraftKey;
   ignoreDraft?: boolean;
   hideShare?: boolean;
   onProgress?: (progress: LeanPanelProgress) => void;
@@ -91,7 +93,7 @@ export type LeanPanel = {
   dispose: () => void;
 };
 
-const WORKSPACE_URI = 'file:///workspace/Main.lean';
+const WORKSPACE_URI: DocUri = DEFAULT_WORKSPACE_DOC_URI;
 
 export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): LeanPanel => {
   const {
@@ -131,16 +133,20 @@ export const createLeanPanel = (host: HTMLElement, options: LeanPanelOptions): L
     });
   }
 
-  const statusEl = host.querySelector<HTMLElement>('[data-role="status"]')!;
-  const startEl = host.querySelector<HTMLButtonElement>('[data-role="start"]')!;
+  const statusEl = mustQuerySelector<HTMLElement>(host, '[data-role="status"]', 'lean-panel');
+  const startEl = mustQuerySelector<HTMLButtonElement>(host, '[data-role="start"]', 'lean-panel');
   startEl.disabled = false;
-  const barEl = host.querySelector<HTMLElement>('[data-role="bar"]')!;
+  const barEl = mustQuerySelector<HTMLElement>(host, '[data-role="bar"]', 'lean-panel');
   const progressStripEl = host.querySelector<HTMLElement>('[data-role="progress-strip"]');
   const progressArchEl = host.querySelector<HTMLElement>('[data-role="progress-arch"]');
   const progressLabelEl = host.querySelector<HTMLElement>('[data-role="progress-label"]');
   const progressBytesEl = host.querySelector<HTMLElement>('[data-role="progress-bytes"]');
-  const goalEl = host.querySelector<HTMLPreElement>('[data-role="goal"]')!;
-  const statementEl = host.querySelector<HTMLElement>('[data-role="goal-statement"]')!;
+  const goalEl = mustQuerySelector<HTMLPreElement>(host, '[data-role="goal"]', 'lean-panel');
+  const statementEl = mustQuerySelector<HTMLElement>(
+    host,
+    '[data-role="goal-statement"]',
+    'lean-panel',
+  );
 
   const logPanel = createLogPanelController({
     host,

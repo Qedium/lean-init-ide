@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor } from '../../i18n';
+import { asDraftKey } from '../../site/brands';
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -189,7 +190,7 @@ describe('createEditorBindings', () => {
       host,
       uri: 'file:///test-shared.lean',
       starterCode: 'def a := 1',
-      draftKey: 'lesson:test',
+      draftKey: asDraftKey('lean:draft:test'),
       ignoreDraft: true,
       t: messagesFor('en').playground,
       log,
@@ -339,7 +340,7 @@ describe('createEditorBindings', () => {
       host,
       uri: 'file:///test-reset-draft.lean',
       starterCode: 'def s := 1\n',
-      draftKey: 'lesson:reset-test',
+      draftKey: asDraftKey('lean:draft:reset-test'),
       t: messagesFor('en').playground,
       log: vi.fn(),
       onContentChange: vi.fn(),
@@ -352,7 +353,7 @@ describe('createEditorBindings', () => {
     resetBtn.click(); // confirm reset
 
     expect(mocks.clearDraft).toHaveBeenCalledTimes(1);
-    expect(mocks.clearDraft).toHaveBeenCalledWith('lesson:reset-test');
+    expect(mocks.clearDraft).toHaveBeenCalledWith('lean:draft:reset-test');
 
     // Advance past debounce interval: neither old timer nor synchronous onDidChangeContent should save
     vi.advanceTimersByTime(1000);
@@ -372,7 +373,7 @@ describe('createEditorBindings', () => {
       host,
       uri: 'file:///test-eol.lean',
       starterCode: 'def a := 1\ndef b := 2',
-      draftKey: 'lesson:eol-test',
+      draftKey: asDraftKey('lean:draft:eol-test'),
       t: messagesFor('en').playground,
       log: vi.fn(),
       onContentChange: vi.fn(),
@@ -422,7 +423,7 @@ describe('createEditorBindings', () => {
       host,
       uri: 'file:///test-import-dispose.lean',
       starterCode: 'def initial := 0',
-      draftKey: 'lesson:import-dispose',
+      draftKey: asDraftKey('lean:draft:import-dispose'),
       t: messagesFor('en').playground,
       log,
       onContentChange: vi.fn(),

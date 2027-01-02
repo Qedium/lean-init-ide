@@ -13,7 +13,9 @@ import {
   clearSharedCodeHash,
   isSharedCodeHash,
 } from '../../site/code-share';
+import type { DraftKey } from '../../site/brands';
 import { clearDraft, hashStarter, readDraft, saveDraft } from '../../site/draft';
+import { mustQuerySelector } from '../dom';
 import { declarationNames } from '../../lean/exercise';
 import type { CoreMessages } from '../../i18n/core';
 import {
@@ -38,7 +40,7 @@ export type EditorBindingsOptions = {
   readonly uri: string;
   readonly starterCode: string;
   readonly lessonSlug?: string;
-  readonly draftKey?: string;
+  readonly draftKey?: DraftKey;
   readonly ignoreDraft?: boolean;
   readonly t: CoreMessages['playground'];
   readonly log: (message: string) => void;
@@ -124,36 +126,39 @@ export const createEditorBindings = (options: EditorBindingsOptions) => {
   }
   const activeTheme = (theme: string) => (theme === 'light' ? 'lean-light' : 'lean-dark');
   const model = monaco.editor.createModel(draft?.code ?? starterCode, LEAN_LANGUAGE_ID, parsedUri);
-  const editor = monaco.editor.create(host.querySelector<HTMLElement>('[data-role="editor"]')!, {
-    model,
-    theme: activeTheme(getResolvedTheme()),
-    automaticLayout: true,
-    minimap: { enabled: false },
-    overviewRulerBorder: false,
-    hideCursorInOverviewRuler: true,
-    scrollbar: {
-      vertical: 'auto',
-      horizontal: 'auto',
-      useShadows: false,
-      verticalScrollbarSize: 10,
-      horizontalScrollbarSize: 10,
+  const editor = monaco.editor.create(
+    mustQuerySelector<HTMLElement>(host, '[data-role="editor"]', 'editor-bindings'),
+    {
+      model,
+      theme: activeTheme(getResolvedTheme()),
+      automaticLayout: true,
+      minimap: { enabled: false },
+      overviewRulerBorder: false,
+      hideCursorInOverviewRuler: true,
+      scrollbar: {
+        vertical: 'auto',
+        horizontal: 'auto',
+        useShadows: false,
+        verticalScrollbarSize: 10,
+        horizontalScrollbarSize: 10,
+      },
+      fontSize: 15,
+      ariaLabel: t.editorAriaLabel,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      lineHeight: 24,
+      scrollBeyondLastLine: false,
+      padding: { top: 16, bottom: 16 },
+      renderLineHighlight: 'all',
+      tabSize: 2,
+      wordWrap: 'on',
+      // 脱离编辑器 overflow-hidden 裁切框渲染 Hover / 补全浮层，避免长类型签名与文档右侧被截断。
+      fixedOverflowWidgets: true,
+      acceptSuggestionOnEnter: 'on',
+      suggestOnTriggerCharacters: true,
+      quickSuggestions: { other: true, comments: false, strings: false },
+      suggest: { selectionMode: 'always' },
     },
-    fontSize: 15,
-    ariaLabel: t.editorAriaLabel,
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-    lineHeight: 24,
-    scrollBeyondLastLine: false,
-    padding: { top: 16, bottom: 16 },
-    renderLineHighlight: 'all',
-    tabSize: 2,
-    wordWrap: 'on',
-    // 脱离编辑器 overflow-hidden 裁切框渲染 Hover / 补全浮层，避免长类型签名与文档右侧被截断。
-    fixedOverflowWidgets: true,
-    acceptSuggestionOnEnter: 'on',
-    suggestOnTriggerCharacters: true,
-    quickSuggestions: { other: true, comments: false, strings: false },
-    suggest: { selectionMode: 'always' },
-  });
+  );
   editor.layout();
   host.querySelector('[data-role="editor-loading"]')?.remove();
 

@@ -10,6 +10,7 @@ import {
 } from '../challenges/challenges';
 import { renderLeanMarkup } from '../components/lean-markup';
 import { buttonClass, ghostButtonClass, toolbarButtonClass } from '../components/ui';
+import type { DraftKey } from '../site/brands';
 import { draftKeyFor } from '../site/draft';
 import type { ChallengeMode } from '../lean/exercise';
 import { issueUrl } from '../site/feedback';
@@ -21,7 +22,7 @@ import { escapeHtml, renderInlineCode } from './html';
 import { renderProofTower } from './proof-tower-ui';
 
 /** 每道题一份独立草稿，避免不同题目的骨架互相覆盖。 */
-export const challengeDraftKey = (slug: string): string => draftKeyFor(`challenge-${slug}`);
+export const challengeDraftKey = (slug: string): DraftKey => draftKeyFor(`challenge-${slug}`);
 
 const playgroundLink = (locale: Locale, slug: string): string =>
   `/${locale}/playground?challenge=${encodeURIComponent(slug)}`;
