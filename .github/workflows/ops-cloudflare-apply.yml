@@ -73,6 +73,28 @@ jobs:
 
           DESIRED_CDN_RATELIMIT_RPM = 2000
 
+          HTML_CACHE_RULE_REF = "qedium_html_edge_cache"
+          DESIRED_HTML_CACHE_RULE = {
+              "ref": HTML_CACHE_RULE_REF,
+              "action": "set_cache_settings",
+              "description": "Cache static SSG HTML routes at Cloudflare edge (30m TTL, respect origin browser TTL)",
+              "enabled": True,
+              "expression": '(http.host eq "criticalthinking.de5.net") and (http.request.uri.path.extension in {"" "html"})',
+              "action_parameters": {
+                  "cache": True,
+                  "edge_ttl": {
+                      "mode": "override_origin",
+                      "default": 1800,
+                  },
+                  "browser_ttl": {
+                      "mode": "respect_origin",
+                  },
+                  "serve_stale": {
+                      "disable_stale_while_updating": False,
+                  },
+              },
+          }
+
 
           def cf_req(method, path, payload=None):
               data = json.dumps(payload).encode("utf-8") if payload is not None else None
@@ -86,6 +108,19 @@ jobs:
               except urllib.error.HTTPError as exc:
                   err = exc.read().decode("utf-8", errors="replace")[:400]
                   raise RuntimeError(f"HTTP {exc.code} on {method} {path}: {err}") from exc
+
+
+          def cf_get_optional(path):
+              req = urllib.request.Request(f"{API}{path}", headers=headers, method="GET")
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      return body.get("result") if body.get("success") else None
+              except urllib.error.HTTPError as exc:
+                  if exc.code == 404:
+                      return None
+                  err = exc.read().decode("utf-8", errors="replace")[:400]
+                  raise RuntimeError(f"HTTP {exc.code} on GET {path}: {err}") from exc
 
 
           current = {
@@ -132,6 +167,53 @@ jobs:
                       f"| `ratelimit:/cdn/` | `{cur_rl}/10s` | `{DESIRED_CDN_RATELIMIT_RPM}/10s` | {action} |"
                   )
 
+          # Declarative HTML edge cache rule (http_request_cache_settings)
+          cache_ruleset = cf_get_optional(
+              f"/zones/{zone_id}/rulesets/phases/http_request_cache_settings/entrypoint"
+          )
+          cache_ruleset_id = cache_ruleset["id"] if cache_ruleset else None
+          existing_cache_rule = next(
+              (
+                  r
+                  for r in ((cache_ruleset or {}).get("rules") or [])
+                  if r.get("ref") == HTML_CACHE_RULE_REF
+              ),
+              None,
+          )
+          cache_op = "noop"
+          if cache_ruleset_id is None:
+              cache_op = "create-ruleset"
+              lines.append(
+                  f"| `cache_rule:{HTML_CACHE_RULE_REF}` | `absent` | `edge_ttl=1800s, browser=respect_origin` | "
+                  f"{'would-create' if dry_run else 'create-ruleset'} |"
+              )
+          elif existing_cache_rule is None:
+              cache_op = "add-rule"
+              lines.append(
+                  f"| `cache_rule:{HTML_CACHE_RULE_REF}` | `absent` | `edge_ttl=1800s, browser=respect_origin` | "
+                  f"{'would-add' if dry_run else 'add-rule'} |"
+              )
+          else:
+              same = (
+                  existing_cache_rule.get("enabled") == DESIRED_HTML_CACHE_RULE["enabled"]
+                  and (existing_cache_rule.get("expression") or "").strip()
+                  == DESIRED_HTML_CACHE_RULE["expression"]
+                  and existing_cache_rule.get("action") == DESIRED_HTML_CACHE_RULE["action"]
+                  and existing_cache_rule.get("action_parameters")
+                  == DESIRED_HTML_CACHE_RULE["action_parameters"]
+              )
+              if same:
+                  lines.append(
+                      f"| `cache_rule:{HTML_CACHE_RULE_REF}` | `edge_ttl=1800s, browser=respect_origin` | "
+                      f"`edge_ttl=1800s, browser=respect_origin` | noop |"
+                  )
+              else:
+                  cache_op = "patch-rule"
+                  lines.append(
+                      f"| `cache_rule:{HTML_CACHE_RULE_REF}` | `{json.dumps(existing_cache_rule.get('action_parameters'))}` | "
+                      f"`edge_ttl=1800s, browser=respect_origin` | {'would-patch' if dry_run else 'patch-rule'} |"
+                  )
+
           if not dry_run:
               for key, _cur, target in changes:
                   res = cf_req("PATCH", f"/zones/{zone_id}/settings/{key}", {"value": target})
@@ -161,6 +243,43 @@ jobs:
                   if got_rpm != DESIRED_CDN_RATELIMIT_RPM:
                       raise SystemExit(f"Verification mismatch for ratelimit:/cdn/: got {got_rpm!r}")
 
+              if cache_op != "noop":
+                  if cache_op == "create-ruleset":
+                      updated_cache = cf_req(
+                          "PUT",
+                          f"/zones/{zone_id}/rulesets/phases/http_request_cache_settings/entrypoint",
+                          {"rules": [DESIRED_HTML_CACHE_RULE]},
+                      )
+                  elif cache_op == "add-rule":
+                      updated_cache = cf_req(
+                          "POST",
+                          f"/zones/{zone_id}/rulesets/{cache_ruleset_id}/rules",
+                          DESIRED_HTML_CACHE_RULE,
+                      )
+                  else:
+                      updated_cache = cf_req(
+                          "PATCH",
+                          f"/zones/{zone_id}/rulesets/{cache_ruleset_id}/rules/{existing_cache_rule['id']}",
+                          DESIRED_HTML_CACHE_RULE,
+                      )
+                  verified_cache = next(
+                      (
+                          r
+                          for r in (updated_cache.get("rules") or [])
+                          if r.get("ref") == HTML_CACHE_RULE_REF
+                      ),
+                      None,
+                  )
+                  got_ttl = (
+                      ((verified_cache or {}).get("action_parameters") or {})
+                      .get("edge_ttl", {})
+                      .get("default")
+                  )
+                  if got_ttl != 1800:
+                      raise SystemExit(
+                          f"Verification mismatch for cache_rule:{HTML_CACHE_RULE_REF}: got edge_ttl={got_ttl!r}"
+                      )
+
               lines.append("")
               lines.append("### Post-Apply Live Header Check")
               for url in ("https://criticalthinking.de5.net/", "https://assets.criticalthinking.de5.net/"):
@@ -172,7 +291,9 @@ jobs:
                               f"- `{url}` -> HTTP `{resp.status}`, "
                               f"HSTS=`{h.get('strict-transport-security', 'missing')}`, "
                               f"COOP=`{h.get('cross-origin-opener-policy', '-')}`, "
-                              f"CORP=`{h.get('cross-origin-resource-policy', '-')}`"
+                              f"CORP=`{h.get('cross-origin-resource-policy', '-')}`, "
+                              f"CF-Cache=`{h.get('cf-cache-status', '-')}`, "
+                              f"CC=`{h.get('cache-control', '-')}`"
                           )
                   except urllib.error.HTTPError as exc:
                       h = {k.lower(): v for k, v in exc.headers.items()}
