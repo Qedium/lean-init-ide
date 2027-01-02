@@ -249,4 +249,66 @@ describe('validateNngProof', () => {
       });
     }
   });
+
+  it("仅剥离作为战术块前缀的 `by`，保留无 `by` 与 `by_cases`/`byte`/`by'`/`byα` 等标识符", () => {
+    const rflLevel = {
+      starter: {
+        zh: 'theorem demo (a : Nat) : a = a := by\n  sorry\n',
+        en: 'theorem demo (a : Nat) : a = a := by\n  sorry\n',
+      },
+      allowedTactics: ['rfl'] as const,
+    };
+
+    const withBySpace = 'theorem demo (a : Nat) : a = a := by rfl\n';
+    const withByNewline = 'theorem demo (a : Nat) : a = a := by\n  rfl\n';
+    const withByCrlf = 'theorem demo (a : Nat) : a = a := by\r\n  rfl\r\n';
+    const withoutBy = 'theorem demo (a : Nat) : a = a := rfl\n';
+
+    expect(validateNngProof(rflLevel, withBySpace, [], 'zh')).toEqual({ ok: true, codeChars: 3 });
+    expect(validateNngProof(rflLevel, withByNewline, [], 'zh')).toEqual({ ok: true, codeChars: 3 });
+    expect(validateNngProof(rflLevel, withByCrlf, [], 'zh')).toEqual({ ok: true, codeChars: 3 });
+    expect(validateNngProof(rflLevel, withoutBy, [], 'zh')).toEqual({ ok: true, codeChars: 3 });
+
+    expect(
+      validateNngProof(rflLevel, 'theorem demo (a : Nat) : a = a := by(simp)\n', [], 'zh'),
+    ).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'simp',
+    });
+    expect(
+      validateNngProof(rflLevel, 'theorem demo (a : Nat) : a = a := by·rfl\n', [], 'zh'),
+    ).toEqual({
+      ok: true,
+      codeChars: 4,
+    });
+
+    const identCases: ReadonlyArray<{ name: string; expectedChars: number }> = [
+      { name: 'by_cases', expectedChars: 'by_cases'.length },
+      { name: 'byte', expectedChars: 'byte'.length },
+      { name: "by'", expectedChars: "by'".length },
+      { name: 'byα', expectedChars: 'byα'.length },
+    ];
+    for (const item of identCases) {
+      const identLevel = {
+        starter: {
+          zh: `theorem demo (${item.name} : Nat) : Nat := sorry\n`,
+          en: `theorem demo (${item.name} : Nat) : Nat := sorry\n`,
+        },
+        allowedTactics: ['rfl'] as const,
+      };
+      const code = `theorem demo (${item.name} : Nat) : Nat := ${item.name}\n`;
+      expect(validateNngProof(identLevel, code, [], 'zh')).toEqual({
+        ok: true,
+        codeChars: item.expectedChars,
+      });
+    }
+
+    const byContraCode = 'theorem demo (a : Nat) : a = a := by_contra h\n';
+    expect(validateNngProof(rflLevel, byContraCode, [], 'zh')).toEqual({
+      ok: false,
+      reason: 'locked-tactic',
+      token: 'by_contra',
+    });
+  });
 });
