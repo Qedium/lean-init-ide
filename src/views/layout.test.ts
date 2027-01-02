@@ -438,6 +438,90 @@ describe('骨架交互绑定', () => {
     expect(document.body.querySelector<HTMLTextAreaElement>('#editor-draft')!.value).toBe('');
     expect(sessionStorage.getItem(LOCALE_DRAFT_STORAGE_KEY)).toBeNull();
   });
+
+  it('重复调用 bindLayout 时中止旧监听器，click 与 keydown 处理仅触发一次', () => {
+    const addSpy = vi.spyOn(document, 'addEventListener');
+    try {
+      // 场景 1：重建 DOM 后再次 bindLayout，旧的 document 监听器不应再响应。
+      mount('zh');
+      const oldSignals = addSpy.mock.calls
+        .filter(([type]) => type === 'click' || type === 'keydown')
+        .map(([, , options]) => (options as AddEventListenerOptions | undefined)?.signal);
+      expect(oldSignals).toHaveLength(2);
+      expect(oldSignals.every((signal) => signal instanceof AbortSignal && !signal.aborted)).toBe(
+        true,
+      );
+
+      const oldToggle = document.body.querySelector<HTMLButtonElement>('#settings-toggle')!;
+      const oldPanel = document.body.querySelector<HTMLElement>('#settings-panel')!;
+      oldToggle.click();
+      expect(oldPanel.hidden).toBe(false);
+      const oldSetAttr = vi.spyOn(oldToggle, 'setAttribute');
+      const oldFocus = vi.spyOn(oldToggle, 'focus');
+
+      mount('zh');
+      expect(oldSignals.every((signal) => signal?.aborted === true)).toBe(true);
+
+      const currentToggle = document.body.querySelector<HTMLButtonElement>('#settings-toggle')!;
+      const currentPanel = document.body.querySelector<HTMLElement>('#settings-panel')!;
+      const currentSetAttr = vi.spyOn(currentToggle, 'setAttribute');
+      const currentFocus = vi.spyOn(currentToggle, 'focus');
+
+      currentToggle.click();
+      expect(currentPanel.hidden).toBe(false);
+      expect(currentSetAttr).toHaveBeenCalledTimes(1);
+      expect(currentSetAttr).toHaveBeenLastCalledWith('aria-expanded', 'true');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(currentPanel.hidden).toBe(true);
+      expect(currentFocus).toHaveBeenCalledTimes(1);
+      expect(currentSetAttr).toHaveBeenCalledTimes(2);
+      expect(currentSetAttr).toHaveBeenLastCalledWith('aria-expanded', 'false');
+      expect(oldPanel.hidden).toBe(false);
+      expect(oldSetAttr).not.toHaveBeenCalled();
+      expect(oldFocus).not.toHaveBeenCalled();
+
+      currentToggle.click();
+      currentSetAttr.mockClear();
+      document.body
+        .querySelector<HTMLElement>('#probe')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(currentPanel.hidden).toBe(true);
+      expect(currentSetAttr).toHaveBeenCalledTimes(1);
+      expect(currentSetAttr).toHaveBeenCalledWith('aria-expanded', 'false');
+      expect(oldPanel.hidden).toBe(false);
+      expect(oldSetAttr).not.toHaveBeenCalled();
+
+      // 场景 2：同一 DOM 节点重复调用 bindLayout，元素与 document 监听器均不叠加。
+      bindLayout(document.body, 'en');
+      bindLayout(document.body, 'en');
+      currentSetAttr.mockClear();
+      currentFocus.mockClear();
+
+      currentToggle.click();
+      expect(currentPanel.hidden).toBe(false);
+      expect(currentSetAttr).toHaveBeenCalledTimes(1);
+      expect(currentSetAttr).toHaveBeenLastCalledWith('aria-expanded', 'true');
+
+      currentSetAttr.mockClear();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(currentPanel.hidden).toBe(true);
+      expect(currentSetAttr).toHaveBeenCalledTimes(1);
+      expect(currentSetAttr).toHaveBeenCalledWith('aria-expanded', 'false');
+      expect(currentFocus).toHaveBeenCalledTimes(1);
+
+      currentToggle.click();
+      currentSetAttr.mockClear();
+      document.body
+        .querySelector<HTMLElement>('#probe')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(currentPanel.hidden).toBe(true);
+      expect(currentSetAttr).toHaveBeenCalledTimes(1);
+      expect(currentSetAttr).toHaveBeenCalledWith('aria-expanded', 'false');
+    } finally {
+      addSpy.mockRestore();
+    }
+  });
 });
 
 describe('download source selector', () => {
